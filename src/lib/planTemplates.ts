@@ -635,8 +635,11 @@ export function nextLearningTarget(state, reserved = new Set(), frozenCards = []
         const eligible=ids.filter(id=>!learned.has(id)&&!frozenCards.some(ref=>ref.entryId===id));
         const available=eligible.slice(0,limit);
         if(!available.length)continue;
-        const cards=available.map(id=>{const entry=source.entries.find(row=>row.id===id);return entry?.senses[0]?{entryId:id,senseId:entry.senses[0].id}:null;});
-        return {type:'vocabulary',mode:'learning-batch',assessmentMode,bookId:group.bookId,unitId:group.id,batchIndex:Math.floor(ids.indexOf(available[0])/batchSize),batchSize,selectionPolicy:'exact',entryIds:available,allocation:{batchSize,sourceRemaining:eligible.length},binding:cards.every(Boolean)?'frozen':'dynamic',cards:cards.every(Boolean)?cards:[]};
+        // Never freeze sense IDs from saved account entries before this group's memberships
+        // and curriculum teaching have loaded; leave them dynamic for bindStudyPlanTargets/startPlan.
+        const cards=source.membersLoaded?available.map(id=>{const entry=source.entries.find(row=>row.id===id);return entry?.senses[0]?{entryId:id,senseId:entry.senses[0].id}:null;}):[];
+        const frozen=cards.length===available.length&&cards.every(Boolean);
+        return {type:'vocabulary',mode:'learning-batch',assessmentMode,bookId:group.bookId,unitId:group.id,batchIndex:Math.floor(ids.indexOf(available[0])/batchSize),batchSize,selectionPolicy:'exact',entryIds:available,allocation:{batchSize,sourceRemaining:eligible.length},binding:frozen?'frozen':'dynamic',cards:frozen?cards:[]};
       }
       for(let index=0;index<Math.ceil(source.count/batchSize);index++) {
         const batchIds=ids.slice(index*batchSize,(index+1)*batchSize);

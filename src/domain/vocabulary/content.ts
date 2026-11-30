@@ -170,28 +170,45 @@ export function hasVocabularyLearningEdits(entryId: string, sense: VocabularySen
  return hasVocabularySenseEdits(sense, defaults);
 }
 
+function isRecordedPublicVocabularySource(entryId: string, source: VocabularyEntry['sources'][number]): boolean {
+ if (source.type === 'wordbook' && source.bookId && source.unitId
+  && (source.id === `${source.bookId}:${source.unitId}:${entryId}`
+   || source.id === `${source.bookId}:${source.unitId}:${entryId}:membership`
+   || source.id.includes(`:${entryId}:`))) return true;
+ if (['reading', 'listening', 'writing', 'speaking'].includes(source.type)
+  && (Boolean(source.exam?.sectionId) || source.id.includes(`:${entryId}:`))) return true;
+ if (source.type === 'personal' && (source.id === 'personal' || source.id.includes(`:${entryId}:`))) return true;
+ try {
+  const key: unknown = JSON.parse(source.id);
+  if (!Array.isArray(key)) return false;
+  if (key[0] === 'dictionary' && key[1] === 'public-dictionary') return /^dictionary account public-dictionary; source word(?: |$)/.test(source.context || '');
+  return source.type === 'wordbook' && key.length === 5 && key[0] === 'guixue'
+   && key.slice(1).every(value => typeof value === 'string' && value.trim())
+   && source.context === `guixue account ${key[1]}; source word ${key[4]}`;
+ }
+ catch { return false; }
+}
+
 /** Older public imports/enrolments materialised absent fields as empty values. Restore
  * only an exact importer snapshot with recorded import provenance, for display.
  * Personal notes and edits to any imported field remain independent. */
 export function restoreVocabularyPublicImport(entry: VocabularyEntry): VocabularyEntry {
- const imported = entry.sources?.some(source => {
-  if (source.type === 'wordbook' && source.bookId && source.unitId && source.id === `${source.bookId}:${source.unitId}:${entry.id}`) return true;
-  try {
-   const key: unknown = JSON.parse(source.id);
-   if (!Array.isArray(key)) return false;
-   if (key[0] === 'dictionary' && key[1] === 'public-dictionary') return /^dictionary account public-dictionary; source word(?: |$)/.test(source.context || '');
-   return source.type === 'wordbook' && key.length === 5 && key[0] === 'guixue'
-    && key.slice(1).every(value => typeof value === 'string' && value.trim())
-    && source.context === `guixue account ${key[1]}; source word ${key[4]}`;
-  }
-  catch { return false; }
- });
+ const imported = entry.sources?.some(source => isRecordedPublicVocabularySource(entry.id, source));
  if (!imported) return entry;
  const senses = entry.senses.map(sense => {
+  if (sense.source === 'Personal note') return sense;
   const known = [...catalogVocabularySenses(entry.id).filter(row => row.id === sense.id), ...vocabularyReadinessBaselines(entry.id,sense.id), ...vocabularyCurriculumBaselines(entry.id,sense.id)];
   const original = known.find(row => {
-   const baseline: VocabularySense = { ...row,
-    usage:row.usage || '', collocations:row.collocations || [], synonyms:row.synonyms || [], antonyms:row.antonyms || [], distinctions:row.distinctions || [] };
+   const baseline: VocabularySense = {
+    ...row,
+    usage: row.usage || '',
+    collocations: row.collocations || [],
+    synonyms: row.synonyms || [],
+    antonyms: row.antonyms || [],
+    distinctions: row.distinctions || [],
+    ...(row.wordFamily === undefined ? { wordFamily: [] } : {}),
+    ...(row.register === undefined ? { register: '' } : {}),
+   };
    return !hasVocabularySenseEdits(sense,[baseline]);
   });
   if (!original) return sense;

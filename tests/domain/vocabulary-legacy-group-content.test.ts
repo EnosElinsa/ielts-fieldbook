@@ -197,3 +197,31 @@ test('an import marker inconsistent with its context cannot authorize content re
   entry.sources[0].context = 'guixue account different-account; source word unrelated-word';
   expect(resolveVocabularyLearningContext(entry, group).sense?.definition).toBe(entry.senses[0].definition);
 });
+
+test.each([
+  ['membership', (id: string) => ({ type: 'wordbook' as const, bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01', id: `ielts-vocabulary:ielts-vocabulary-chapter-16-group-01:${id}:membership` })],
+  ['practice-session', (id: string) => ({ type: 'personal' as const, id: `session-1:${id}:kaikki:93b14cc5ea123d3592:dictation`, senseId: 'kaikki:93b14cc5ea123d3592' })],
+  ['status-save', () => ({ type: 'personal' as const, id: 'personal', senseId: 'kaikki:93b14cc5ea123d3592' })],
+  ['exam-capture', () => ({ type: 'reading' as const, id: 'c18-t1-p1', senseId: 'kaikki:93b14cc5ea123d3592', exam: { sectionId: 'c18-t1-p1' } })],
+] as const)('saved promotion snapshots with materialized empty distinctions (%s) resolve and upgrade to Society and economy Group 1 meaning', (_label, makeSource) => {
+  const economy = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01' };
+  const entry: VocabularyEntry = structuredClone(released.entries.find((row: VocabularyEntry) => row.term === 'promotion'));
+  entry.senses = entry.senses.map(sense => ({ ...sense, distinctions: [] }));
+  entry.sources = [makeSource(entry.id)];
+  const before = structuredClone(entry);
+
+  const resolved = resolveVocabularyLearningContext(entry, economy);
+  expect(resolved.sense).toMatchObject({
+    id: 'kaikki:544fbdc31eaa6d1e4f',
+    definition: 'An event intended to increase the reach or image of a product or brand.',
+    example: 'The shop ran a promotion offering discounts on winter clothes.',
+  });
+  expect(resolved.curriculumCurrent).toBe(true);
+  expect(currentGroupLearningRef({ vocabulary: [entry] }, economy, { entryId: entry.id, senseId: 'kaikki:93b14cc5ea123d3592' }).senseId).toBe('kaikki:544fbdc31eaa6d1e4f');
+  expect(entry).toEqual(before);
+
+  const edited = structuredClone(entry);
+  edited.senses[0].example = 'My manager discussed my promotion during the review.';
+  expect(resolveVocabularyLearningContext(edited, economy).sense?.example).toBe(edited.senses[0].example);
+  expect(currentGroupLearningRef({ vocabulary: [edited] }, economy, { entryId: edited.id, senseId: 'kaikki:93b14cc5ea123d3592' }).senseId).toBe('kaikki:93b14cc5ea123d3592');
+});
