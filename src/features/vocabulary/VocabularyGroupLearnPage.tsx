@@ -205,18 +205,18 @@ export function VocabularyGroupLearnPage() {
       frozenBatches.current.set(identity, frozen);
       return buildLearningBatch(state, bookId, unitId, boundPlan?.target.batchIndex ?? batch, boundPlan?.target.batchSize ?? BATCH_SIZE, boundPlan?.target?.assessmentMode || preferences.mode, frozen);
     } catch { return null; }
-  }, [state, bookId, unitId, batch, BATCH_SIZE, batchScope, preferences.mode, status, words.length, word?.entry.id, params.toString(), boundPlan]);
+  }, [state, bookId, unitId, batch, BATCH_SIZE, batchScope, preferences.mode, status, words.length, word?.entry.id, params.toString(), boundPlan, fb.vocabularyCatalogRevision]);
   const boundBatch = Boolean(boundVocabularyAssessment(fb.state, planId) && boundPlan && currentBatch && currentBatch.mode === boundPlan.target.assessmentMode && JSON.stringify(currentBatch.selection.cards) === JSON.stringify(boundPlan.target.cards));
   const meaningUpdate = useMemo(() => {
     if (status !== 'ready' || !boundPlan) return;
     try { return previewLearningPlanMeaningUpdate(state, planRow); } catch { return; }
-  }, [state, status, boundPlan, planRow]);
+  }, [state, status, boundPlan, planRow, fb.vocabularyCatalogRevision]);
   const previewingMeanings = Boolean(meaningUpdate && keepTaskMeanings !== meaningUpdateKey);
   const displayCards = useMemo(() => {
     if (previewingMeanings) return meaningUpdate!.batch.selection.cards;
     if (meaningUpdate || !boundPlan || (planRow?.target.type === 'vocabulary' && planRow.target.selectedMeanings?.length)) return currentBatch?.selection.cards || boundPlan?.target.cards;
     return boundPlan.target.cards.map(ref => currentGroupLearningRef(state, {bookId, unitId}, ref));
-  }, [previewingMeanings, meaningUpdate, boundPlan, currentBatch, planRow, state, bookId, unitId]);
+  }, [previewingMeanings, meaningUpdate, boundPlan, currentBatch, planRow, state, bookId, unitId, fb.vocabularyCatalogRevision]);
   const showingUpdatedReference = !meaningUpdate && Boolean(boundPlan?.target.cards.some((ref, index) => displayCards?.[index]?.senseId !== undefined && displayCards[index].senseId !== ref.senseId));
   const meaningUpdateBusy = meaningUpdateStatus?.key === meaningUpdateKey && meaningUpdateStatus.busy;
   const meaningUpdateError = meaningUpdateStatus?.key === meaningUpdateKey ? meaningUpdateStatus.error : '';

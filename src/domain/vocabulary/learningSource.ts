@@ -9,6 +9,7 @@ export function vocabularyLearningSource(state: Partial<VocabularyStore>, bookId
   ({ bookId, unitId } = normalizeVocabularyScope({ bookId, unitId }));
   const group = VOCABULARY_CATALOG.units?.find(row => row.bookId === bookId && row.id === unitId);
   const members = VOCABULARY_CATALOG.memberships.filter(row => row.bookId === bookId && row.unitId === unitId).slice().sort((a,b) => a.order - b.order);
+  const memberIdSet = new Set(members.map(row => row.entryId));
   const metadataIds: string[] = suppliedGroup?.entryIds || group?.entryIds || [];
   const memberIds: string[] = suppliedGroup?.studyEntryIds || [...members.map(row => row.entryId), ...metadataIds];
   const archived = new Set<string>(suppliedGroup?.archivedEntryIds || group?.archivedEntryIds || []);
@@ -22,5 +23,6 @@ export function vocabularyLearningSource(state: Partial<VocabularyStore>, bookId
   });
   // Metadata with counts but no membership can still reserve future study time.
   const count = memberIds.length ? entryIds.length : Math.max(0, Number(group?.entryCount || group?.totalSourceWords || 0));
-  return {entryIds, entries, count, complete: count === entries.length};
+  const membersLoaded = Boolean(entryIds.length) && entryIds.every(id => memberIdSet.has(id));
+  return {entryIds, entries, count, complete: count === entries.length, membersLoaded};
 }

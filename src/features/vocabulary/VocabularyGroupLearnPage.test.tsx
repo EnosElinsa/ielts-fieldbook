@@ -971,3 +971,57 @@ test('batch meaning update shows old-to-new preview with reason and post-save da
   expect(savedBanner).toHaveTextContent(/15 min/);
   expect(savedBanner).toHaveTextContent('A moving staircase that carries people between levels.');
 });
+
+test('frozen promotion task with legacy saved entry previews Society and economy Group 1 meaning and reacts to catalog revision updates', async () => {
+  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const scope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01' };
+  const promotion = structuredClone(released.entries.find((row: any) => row.term === 'promotion'));
+  const member = released.memberships.find((row: any) => row.bookId === scope.bookId && row.unitId === scope.unitId && row.entryId === promotion.id);
+  const unit = released.units.find((row: any) => row.bookId === scope.bookId && row.id === scope.unitId);
+  const book = released.books.find((row: any) => row.id === scope.bookId);
+
+  // Start with metadata-only catalog + legacy saved promotion (distinctions: [] + :membership source) and frozen old task.
+  VOCABULARY_CATALOG.books = [book];
+  VOCABULARY_CATALOG.units = [unit];
+  VOCABULARY_CATALOG.entries = [];
+  VOCABULARY_CATALOG.memberships = [];
+  mocks.fb.state.vocabulary = [{
+    ...promotion,
+    senses: promotion.senses.map((sense: any) => ({ ...sense, distinctions: [] })),
+    sources: [{ type: 'wordbook', bookId: scope.bookId, unitId: scope.unitId, id: `${scope.bookId}:${scope.unitId}:${promotion.id}:membership` }],
+  }];
+  mocks.fb.state.plans = [{
+    id: 'legacy-promotion-plan',
+    kind: 'vocabulary',
+    status: 'in_progress',
+    target: {
+      type: 'vocabulary',
+      mode: 'learning-batch',
+      selectionPolicy: 'exact',
+      assessmentMode: 'dictation',
+      bookId: scope.bookId,
+      unitId: scope.unitId,
+      batchIndex: 1,
+      batchSize: 10,
+      cards: [{ entryId: promotion.id, senseId: 'kaikki:93b14cc5ea123d3592' }],
+    },
+  }];
+  mocks.fb.vocabularyCatalogRevision = 1;
+
+  const url = `/vocabulary/wordbooks/${scope.bookId}/groups/${scope.unitId}/learn?planId=legacy-promotion-plan&word=${promotion.id}`;
+  const view = mount(url);
+  await screen.findByRole('heading', { name: 'promotion' });
+  expect(screen.getByText('An advancement in rank or position.')).toBeVisible();
+
+  // Once the group memberships/entries load and vocabularyCatalogRevision increments, meaningUpdate and displayCards recompute immediately.
+  VOCABULARY_CATALOG.entries = [promotion];
+  VOCABULARY_CATALOG.memberships = [member];
+  mocks.fb.vocabularyCatalogRevision = 2;
+  view.rerender(<MemoryRouter initialEntries={[url]}><Routes><Route path="/vocabulary/wordbooks/:bookId/groups/:unitId/learn" element={<VocabularyGroupLearnPage />} /></Routes><Location /></MemoryRouter>);
+
+  expect(await screen.findByText('An event intended to increase the reach or image of a product or brand.')).toBeVisible();
+  const updateBanner = screen.getByRole('complementary', { name: 'Batch meaning update' });
+  expect(updateBanner).toHaveTextContent(/Previewing current group meanings/);
+  expect(updateBanner).toHaveTextContent(/An advancement in rank or position\. → An event intended to increase the reach or image of a product or brand\./);
+  expect(within(document.getElementById('learning-meaning')!).queryByText('An advancement in rank or position.')).not.toBeInTheDocument();
+});

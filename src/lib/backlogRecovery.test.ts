@@ -222,3 +222,57 @@ test('placing a waiting task onto a full automatic day reclaims an automatic slo
   expect(wednesday.some(row => row.id === 'waiting-task')).toBe(true);
   expect(wednesday.reduce((sum, row) => sum + Number(row.estimatedMinutes || 0), 0)).toBeLessThanOrEqual(30);
 });
+
+test('metadata-only planning does not freeze saved account sense IDs before group memberships and teaching load', async () => {
+  const { readFileSync } = await import('node:fs');
+  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const scope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01' };
+  const unitMeta = structuredClone(released.units.find((row: any) => row.bookId === scope.bookId && row.id === scope.unitId));
+  const groupMembers = released.memberships.filter((row: any) => row.bookId === scope.bookId && row.unitId === scope.unitId);
+  const promotion = structuredClone(released.entries.find((row: any) => row.term === 'promotion'));
+  const batchIds = [promotion.id];
+  const metadataUnit = { ...unitMeta, entryIds: batchIds, entryCount: 1, totalSourceWords: 1 };
+  const s = setup();
+  s.settings.days = [1];
+  s.settings.skills = [];
+  s.settings.planning.vocabularyMinutes = 10;
+  s.wordbookEnrollments = [{ id: 'enroll-ielts', bookId: scope.bookId, updatedAt: '' }];
+  // Existing account already holds the un-contextualized dictionary default for promotion.
+  s.vocabulary = [{ ...promotion, senses: promotion.senses.map((sense: any) => ({ ...sense, distinctions: [] })), sources: [{ type: 'wordbook', bookId: scope.bookId, unitId: scope.unitId, id: `${scope.bookId}:${scope.unitId}:${promotion.id}:membership` }] }];
+
+  const priorUnits = VOCABULARY_CATALOG.units.slice();
+  const priorMemberships = VOCABULARY_CATALOG.memberships.slice();
+  const priorEntries = VOCABULARY_CATALOG.entries.slice();
+  VOCABULARY_CATALOG.units = [metadataUnit];
+  VOCABULARY_CATALOG.memberships = [];
+  VOCABULARY_CATALOG.entries = [];
+  try {
+    ensureUnifiedPlans(s, undefined, now);
+    const learning = s.plans.filter(plan => plan.target?.mode === 'learning-batch');
+    expect(learning).toHaveLength(1);
+    // Must stay dynamic with empty cards until group memberships/teaching load, never freezing old career promotion sense.
+    expect(learning[0].target).toMatchObject({ binding: 'dynamic', cards: [], selectionPolicy: 'exact', entryIds: [promotion.id] });
+
+    let loadedGroup = 0;
+    await bindStudyPlanTargets(s, {
+      bank: async () => [],
+      catalog: async () => ({ papers: [], sections: [], passages: [], questions: [], assets: [] }),
+      section: async () => ({ papers: [], sections: [], passages: [], questions: [], assets: [] }),
+      vocabulary: async (bookId, unitId) => {
+        expect({ bookId, unitId }).toEqual(scope);
+        loadedGroup++;
+        VOCABULARY_CATALOG.entries = [promotion];
+        VOCABULARY_CATALOG.memberships = groupMembers.filter((row: any) => row.entryId === promotion.id);
+      },
+    });
+    expect(loadedGroup).toBe(1);
+    expect(learning[0].target).toMatchObject({
+      binding: 'frozen',
+      cards: [{ entryId: promotion.id, senseId: 'kaikki:544fbdc31eaa6d1e4f' }],
+    });
+  } finally {
+    VOCABULARY_CATALOG.units = priorUnits;
+    VOCABULARY_CATALOG.memberships = priorMemberships;
+    VOCABULARY_CATALOG.entries = priorEntries;
+  }
+});

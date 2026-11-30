@@ -422,6 +422,107 @@ test('follow-up group meanings stay aligned across Card, List, Details, task pre
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
+test('saved legacy promotion entry in Society and economy Group 1 previews the group meaning on a frozen task without misclassifying it as a personal edit', async ({ page }) => {
+  test.setTimeout(90_000);
+  const promotionId = 've-947d1e56';
+  const savedPromotion = {
+    id: promotionId,
+    term: 'promotion',
+    category: 'word',
+    meaning: 'An advancement in rank or position.',
+    example: "I'll have to give myself a promotion!",
+    tags: ['ielts'],
+    sources: [{
+      type: 'wordbook',
+      id: `ielts-vocabulary:ielts-vocabulary-chapter-16-group-01:${promotionId}:membership`,
+      bookId: 'ielts-vocabulary',
+      unitId: 'ielts-vocabulary-chapter-16-group-01',
+      senseId: 'kaikki:93b14cc5ea123d3592',
+    }],
+    senses: [{
+      id: 'kaikki:93b14cc5ea123d3592',
+      definition: 'An advancement in rank or position.',
+      example: "I'll have to give myself a promotion!",
+      pos: 'noun',
+      synonyms: [],
+      antonyms: ['demotion'],
+      collocations: [],
+      distinctions: [],
+      usage: '',
+      register: 'countable, uncountable',
+      wordFamily: [
+        'antipromotion', 'copromotion', 'cross-promotion', 'dry promotion', 'mispromotion',
+        'nonpromotion', 'numeric promotion', 'overpromotion', 'phytopromotion', 'postpromotion',
+        'prepromotion', 'promotional', 'quiet promotion', 'repromotion', 'self-promotion', 'social promotion',
+      ],
+      source: 'English Wiktionary via Kaikki.org',
+      attribution: 'English Wiktionary contributors',
+      sourceUrl: 'https://en.wiktionary.org/wiki/promotion#English',
+      license: 'CC-BY-SA-4.0',
+    }],
+    enrichmentPending: false,
+    createdAt: '2026-10-10T07:12:48.110Z',
+    updatedAt: '2026-10-10T07:12:48.110Z',
+  };
+  const promotionPlan = {
+    id: 'promotion-group-meaning-check',
+    title: 'Vocabulary - Learn 1 word',
+    skill: 'vocabulary',
+    kind: 'vocabulary',
+    dateKey: '2026-11-17',
+    status: 'in_progress',
+    origin: 'automatic',
+    estimatedMinutes: 5,
+    target: {
+      type: 'vocabulary',
+      mode: 'learning-batch',
+      selectionPolicy: 'exact',
+      bookId: 'ielts-vocabulary',
+      unitId: 'ielts-vocabulary-chapter-16-group-01',
+      batchIndex: 1,
+      batchSize: 10,
+      assessmentMode: 'dictation',
+      cards: [{ entryId: promotionId, senseId: 'kaikki:93b14cc5ea123d3592' }],
+    },
+  };
+  await page.route('**/rest/v1/vocabulary?*', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Content-Range', 'content-range': '0-0/1' },
+    body: JSON.stringify([{ id: promotionId, payload: savedPromotion, updated_at: savedPromotion.updatedAt }]),
+  }));
+  await page.route('**/rpc/load_planning_workspace', route => route.fulfill({
+    json: {
+      profile: { settings: { dailyMinutes: 30, activeSkill: 'vocabulary' }, active_plan_id: promotionPlan.id },
+      plans: [{ id: promotionPlan.id, payload: promotionPlan }],
+      planStamp: '0'.repeat(32),
+      evidence: {},
+    },
+    headers: { 'access-control-allow-origin': '*' },
+  }));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/vocabulary/wordbooks/ielts-vocabulary/groups/ielts-vocabulary-chapter-16-group-01/learn?planId=${promotionPlan.id}&word=${promotionId}`);
+  const card = page.getByRole('article', { name: 'Current learning word' });
+  await expect(card.getByRole('heading', { level: 2, name: 'promotion', exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByText(/Previewing current group meanings/)).toBeVisible();
+  await expect(card.getByText('An event intended to increase the reach or image of a product or brand.')).toBeVisible();
+  await expect(card.getByText('The shop ran a promotion offering discounts on winter clothes.')).toBeVisible();
+  await expect(card.getByText('An advancement in rank or position.')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Use original task meanings' }).click();
+  await expect(page.getByText('Using the original task meanings.')).toBeVisible();
+  await expect(card.getByText('An advancement in rank or position.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Preview group meanings' }).click();
+  await expect(card.getByText('An event intended to increase the reach or image of a product or brand.')).toBeVisible();
+
+  // Mobile 390px check
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(card.getByText('An event intended to increase the reach or image of a product or brand.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
 test('jumping to a far word in a 50-row production session keeps document height stable and scrolls the focused row into view', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/vocabulary/study?bookId=ielts-vocabulary&unitId=ielts-vocabulary-chapter-01-group-01&mode=production');
