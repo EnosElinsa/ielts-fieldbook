@@ -243,6 +243,7 @@ export function WritingDeskPage() {
               const next =
                 fb.selectWritingQuestion(fb.state, selected && selected.type, fb.state.questions) ||
                 fb.state.questions[0];
+              fb.flushDraftPersist();
               fb.chooseQuestion(next.id);
             }}
           >

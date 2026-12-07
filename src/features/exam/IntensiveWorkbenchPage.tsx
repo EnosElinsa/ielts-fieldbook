@@ -1,7 +1,8 @@
 import { SelectField } from '../../components/SelectField';
 import { InlineLoadingState, PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { audioFileExtension } from '../../lib/audioExtension';
 import { Check, Mic, Save, Square } from 'lucide-react';
 import { ExamBackLink, ExamStudyLink } from './ExamNavigation';
 import { useFieldbook } from '../../context/FieldbookContext';
@@ -73,12 +74,14 @@ function ShadowingRecorder({ owner, sectionId, sentenceId, enabled, audioId, onS
   const stream = useRef<MediaStream | null>(null);
   const mounted = useRef(true);
   const recordingId = useRef<string | null>(null);
+  const bypassGuard = useRef(false);
+  const navigate = useNavigate();
   const pendingKey = `intensive:${sectionId}`;
   const {confirm,dialog}=useConfirmationDialog(`${owner}:${pendingKey}:${sentenceId}`);
   useEffect(() => {
     const generation=++scopeGeneration.current;
     mounted.current = true;
-    requesting.current=false;setOpening(false);
+    requesting.current=false;setOpening(false);bypassGuard.current=false;
     void readPendingAudio(owner, pendingKey, sentenceId).then(value => { if (mounted.current && scopeGeneration.current===generation && accountId() === owner && value) setBlob(value); }).catch(()=>{});
     return () => {
       mounted.current = false;
@@ -92,6 +95,78 @@ function ShadowingRecorder({ owner, sectionId, sentenceId, enabled, audioId, onS
     const next = URL.createObjectURL(blob); setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [blob]);
+  useEffect(() => {
+    if (!recording && !blob) return undefined;
+    bypassGuard.current = false;
+    const generation = scopeGeneration.current;
+    const guardedHref = window.location.href;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = 'Your shadowing recording has not been saved yet.';
+      return event.returnValue;
+    };
+    window.addEventListener('beforeunload', warn);
+    const guardLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || bypassGuard.current || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest('a[href]') as HTMLAnchorElement | null : null;
+      if (!link || link.hasAttribute('download') || link.hasAttribute('data-practice-navigation') || link.target === '_blank') return;
+      const destination = new URL(link.href, window.location.href);
+      if (destination.protocol === 'blob:' || (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void confirm({
+        title: 'Leave shadowing practice?',
+        description: 'Your shadowing recording has not been saved to your account yet.',
+        confirmLabel: 'Leave practice',
+      }).then((accepted) => {
+        if (!accepted || !mounted.current || scopeGeneration.current !== generation || accountId() !== owner) return;
+        bypassGuard.current = true;
+        if (destination.origin === window.location.origin) {
+          navigate(`${destination.pathname}${destination.search}${destination.hash}`);
+        } else {
+          window.location.assign(destination.href);
+        }
+      });
+    };
+    document.addEventListener('click', guardLink, true);
+    const guardRequest = (event: Event) => {
+      if (event.defaultPrevented || bypassGuard.current) return;
+      event.preventDefault();
+      const detail = (event as CustomEvent<{ proceed?: () => void }>).detail;
+      void confirm({
+        title: 'Leave shadowing practice?',
+        description: 'Your shadowing recording has not been saved to your account yet.',
+        confirmLabel: 'Leave practice',
+      }).then((accepted) => {
+        if (accepted && mounted.current && scopeGeneration.current === generation && accountId() === owner) {
+          bypassGuard.current = true;
+          detail?.proceed?.();
+        }
+      });
+    };
+    document.addEventListener('fieldbook:before-navigate', guardRequest);
+    const guardPopState = () => {
+      if (bypassGuard.current) return;
+      window.history.pushState(window.history.state, '', guardedHref);
+      void confirm({
+        title: 'Leave shadowing practice?',
+        description: 'Your shadowing recording has not been saved to your account yet.',
+        confirmLabel: 'Leave practice',
+      }).then((accepted) => {
+        if (accepted && mounted.current && scopeGeneration.current === generation && accountId() === owner) {
+          bypassGuard.current = true;
+          window.history.back();
+        }
+      });
+    };
+    window.addEventListener('popstate', guardPopState);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      document.removeEventListener('click', guardLink, true);
+      document.removeEventListener('fieldbook:before-navigate', guardRequest);
+      window.removeEventListener('popstate', guardPopState);
+    };
+  }, [recording, blob, owner, confirm, navigate]);
 
   async function start() {
     if (!enabled || accountId() !== owner || requesting.current || recording) return;
@@ -115,7 +190,13 @@ function ShadowingRecorder({ owner, sectionId, sentenceId, enabled, audioId, onS
         nextStream.getTracks().forEach(track => track.stop());
         if (!mounted.current || scopeGeneration.current!==generation || recorder.current!==nextRecorder || accountId() !== owner) return;
         const value = new Blob(chunks, { type: nextRecorder.mimeType || 'audio/webm' });
-        if (value.size) void writePendingAudio(owner, pendingKey, sentenceId, value);
+        if (value.size) {
+          void writePendingAudio(owner, pendingKey, sentenceId, value).then((ok) => {
+            if (ok === false && mounted.current && scopeGeneration.current === generation && accountId() === owner) {
+              setError('Could not save your recording locally (storage space may be full). Download or save it before leaving.');
+            }
+          }).catch(() => {});
+        }
         setRecording(false);
         if (value.size) setBlob(value); else setError('No audio was recorded. Check the microphone and try again.');
       };
@@ -123,7 +204,7 @@ function ShadowingRecorder({ owner, sectionId, sentenceId, enabled, audioId, onS
         nextStream.getTracks().forEach(track => track.stop());
         if (mounted.current && scopeGeneration.current===generation && recorder.current===nextRecorder && accountId() === owner) { setRecording(false); setError('Microphone recording failed. Try recording again.'); }
       };
-      nextRecorder.start(); setRecording(true);
+      nextRecorder.start(1000); setRecording(true);
     } catch {
       stream.current?.getTracks().forEach(track => track.stop());
       if (mounted.current && scopeGeneration.current===generation && accountId() === owner) setError('Microphone permission was denied or the device is unavailable. Allow access and retry.');
@@ -156,7 +237,7 @@ function ShadowingRecorder({ owner, sectionId, sentenceId, enabled, audioId, onS
     <p className="intensive-action-hint" id="intensive-recording-hint">{recording ? 'Recording… Stop when you finish, then listen back and save.' : !enabled ? 'Compare your dictation with the transcript to unlock recording.' : 'Record, listen back, then save your shadowing to continue.'}</p>
     {!owner ? <p role="status">Sign in to save a shadowing recording.</p> : null}
     {error ? <p role="alert">{error}</p> : null}
-    {url ? <><RecordingPlayer src={url} label="Shadowing preview" /><div className="intensive-actions"><button className="btn" disabled={uploading || recording} onClick={() => void upload()}>{uploading ? 'Saving recording…' : 'Save shadowing recording'}</button><a className="btn line" href={url} download="ielts-shadowing.webm">Download recording</a></div></> : audioId ? <SessionAudioPlayer audioId={audioId} label="Saved shadowing" /> : null}
+    {url ? <><RecordingPlayer src={url} label="Shadowing preview" /><div className="intensive-actions"><button className="btn" disabled={uploading || recording} onClick={() => void upload()}>{uploading ? 'Saving recording…' : 'Save shadowing recording'}</button><a className="btn line" href={url} download={`ielts-shadowing${audioFileExtension(blob?.type)}`}>Download recording</a></div></> : audioId ? <SessionAudioPlayer audioId={audioId} label="Saved shadowing" /> : null}
   </div>;
 }
 

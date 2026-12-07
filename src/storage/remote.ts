@@ -375,7 +375,8 @@ export async function ensureCompleteAccount() {
   const complete=await readPlanningWorkspace(true);
   assertAccount(generation,id);
   if(planStamp&&complete.planStamp!==planStamp)throw new Error('Your schedule changed on another device. Refresh planning before exporting or replacing account data.');
-  return {...structuredClone(accountState),plans:migrateState({...emptyState(),plans:rowsToList(complete.plans)}).plans,planningRows:complete.plans};
+  const studyActivityDates=Array.isArray(complete.studyActivityDates)?complete.studyActivityDates.filter(value=>typeof value==='string'):accountState.studyActivityDates;
+  return {...structuredClone(accountState),...(Array.isArray(studyActivityDates)?{studyActivityDates}:{}),plans:migrateState({...emptyState(),plans:rowsToList(complete.plans)}).plans,planningRows:complete.plans};
 }
 
 async function readPlanningWorkspace(full=false) {
@@ -465,11 +466,12 @@ export async function refreshPlanningState() {
   profileBaseline=profile?{settings:raw.settings,activePlanId:raw.activePlanId,reviewedAt:raw.reviewedAt}:null;
   planBaselines=new Map(plans.map(row=>[row.id,structuredClone(row.payload)]));
   pendingCommit=null;snapshot.profile=profileStamp(normalized);snapshot.lists.plans=structuredClone(normalized.plans);
-  Object.assign(accountState,{settings:normalized.settings,activePlanId:normalized.activePlanId,reviewedAt:normalized.reviewedAt,plans:normalized.plans});
+  const studyActivityDates=Array.isArray(workspace.studyActivityDates)?workspace.studyActivityDates.filter(value=>typeof value==='string'):accountState.studyActivityDates;
+  Object.assign(accountState,{settings:normalized.settings,activePlanId:normalized.activePlanId,reviewedAt:normalized.reviewedAt,plans:normalized.plans,...(Array.isArray(studyActivityDates)?{studyActivityDates}:{})});
   if (planningLoaded || vocabularyEvidence.length) {
     accountState.planningEvidence=[...(accountState.planningEvidence||[]).filter(row=>row.id!=='vocabularySessions'),...vocabularyEvidence];
   }
-  return structuredClone({settings:normalized.settings,activePlanId:normalized.activePlanId,reviewedAt:normalized.reviewedAt,plans:normalized.plans,...(accountState.planningEvidence?{planningEvidence:accountState.planningEvidence}:{})});
+  return structuredClone({settings:normalized.settings,activePlanId:normalized.activePlanId,reviewedAt:normalized.reviewedAt,plans:normalized.plans,...(Array.isArray(studyActivityDates)?{studyActivityDates}:{}),...(accountState.planningEvidence?{planningEvidence:accountState.planningEvidence}:{})});
 }
 
 export async function hydrateState(options?: { modules?: AccountModule[]; prefetchModules?: AccountModule[]; prefetchBanks?: ('writing' | 'speaking')[] }) {
@@ -511,6 +513,9 @@ export async function hydrateState(options?: { modules?: AccountModule[]; prefet
     plans: rowsToList(plans),
   };
   const state = migrateState(raw);
+  if (Array.isArray(workspace.studyActivityDates)) {
+    state.studyActivityDates = workspace.studyActivityDates.filter(value => typeof value === 'string');
+  }
   snapshot = takeSnapshot(state);
   accountState = state;
   statuses.profile = statuses.plans = 'ready';

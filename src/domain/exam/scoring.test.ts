@@ -22,4 +22,34 @@ describe('word limits that allow a number', () => {
     expect(exceedsWordLimit(question({ maxWords: undefined }), 'a b c d')).toBe(false);
     expect(exceedsWordLimit(limited, ['July'])).toBe(false);
   });
+
+  test('enforces ONE NUMBER ONLY, A NUMBER ONLY, thousands commas, and counts digit-bearing words', () => {
+    const oneNumOnly = question({ instructions: 'Write ONE NUMBER ONLY.', maxWords: 0, answer: '1,500' });
+    expect(permitsAnswerNumber(oneNumOnly)).toBe(true);
+    expect(exceedsWordLimit(oneNumOnly, '1500')).toBe(false);
+    expect(exceedsWordLimit(oneNumOnly, '15 20')).toBe(true);
+    expect(exceedsWordLimit(oneNumOnly, 'fifteen')).toBe(true);
+    expect(gradeQuestion(oneNumOnly, '1500')).toBe(true);
+    expect(gradeQuestion({ ...oneNumOnly, answer: '1500' }, '1,500')).toBe(true);
+
+    const aNumberOnly = question({ instructions: 'Write A NUMBER ONLY.', maxWords: undefined, answer: '25' });
+    expect(permitsAnswerNumber(aNumberOnly)).toBe(true);
+    expect(exceedsWordLimit(aNumberOnly, '25')).toBe(false);
+    expect(exceedsWordLimit(aNumberOnly, '25 30')).toBe(true);
+
+    const oneWordOrNum = question({ instructions: 'Write ONE WORD AND/OR A NUMBER.', maxWords: 1 });
+    expect(exceedsWordLimit(oneWordOrNum, '10 20')).toBe(true);
+    expect(exceedsWordLimit(oneWordOrNum, 'a1 b2')).toBe(true);
+    expect(exceedsWordLimit(oneWordOrNum, '3-day tour')).toBe(true);
+    expect(exceedsWordLimit(oneWordOrNum, '20th July')).toBe(true);
+    expect(exceedsWordLimit(oneWordOrNum, '20 July')).toBe(false);
+  });
+
+  test('gap-fill answers accept regional UK/US spelling while option questions stay exact', () => {
+    expect(gradeQuestion(question({ type: 'gap', answer: 'colour' }), 'color')).toBe(true);
+    expect(gradeQuestion(question({ type: 'summary', answer: 'city centre', maxWords: 2 }), 'city center')).toBe(true);
+    expect(gradeQuestion(question({ type: 'single', options: ['A', 'B'], answer: 'A' }), 'B')).toBe(false);
+    expect(gradeQuestion(question({ type: 'matching', options: ['colour', 'shape'], answer: 'colour' }), 'color')).toBe(false);
+    expect(gradeQuestion(question({ type: 'gap', options: ['colour', 'shape'], answer: 'colour' }), 'color')).toBe(false);
+  });
 });

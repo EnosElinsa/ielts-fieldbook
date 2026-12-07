@@ -280,12 +280,11 @@ test('background refresh keeps the draft and writes only the changed preferences
   expect(context.current.saveVocabularyPreferences).toHaveBeenCalledWith({ accent: 'us' });
 });
 
-test('theme saves locally and backup actions reach the Shell event contract', async () => {
+test('theme applies immediately via useTheme and backup actions reach the Shell event contract', async () => {
   setup('appearance'); const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Dark' }));
-  expect(context.setTheme).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button', { name: 'Save settings' }));
   expect(context.setTheme).toHaveBeenCalledWith('dark');
+  expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument();
   expect(context.current.saveStudySettings).not.toHaveBeenCalled();
   expect(context.current.saveVocabularyPreferences).not.toHaveBeenCalled();
   const actions: string[] = [];
@@ -398,5 +397,69 @@ test('unchecking all skills raises vocabulary allocation to 100% and re-enabling
     skills: ['reading'],
     skillMix: 'reading',
     planning: expect.objectContaining({ vocabularyPercent: 20 }),
+  }));
+});
+
+test('validates integer dailyMinutes, newly edited past examDate, 0-minute vocab-only plans, and 0 active study days', async () => {
+  const user = userEvent.setup();
+  setup('schedule');
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Minutes a day' }), { target: { value: '30.5' } });
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(context.current.saveStudySettings).not.toHaveBeenCalled();
+
+  cleanup();
+  context.current.state.settings.examDate = '2020-01-01';
+  setup('target');
+  // Keeping an already-saved past exam date unchanged allows saving another setting like targetBand.
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Target band' }), { target: { value: '7.5' } });
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(context.current.saveStudySettings).toHaveBeenCalledWith({ targetBand: '7.5' });
+
+  // Newly editing examDate to a past date is rejected.
+  context.current.saveStudySettings.mockClear();
+  fireEvent.change(screen.getByLabelText('Exam date'), { target: { value: '2020-02-01' } });
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(context.current.saveStudySettings).not.toHaveBeenCalled();
+
+  cleanup();
+  context.current.state.settings.examDate = '';
+  setup('schedule');
+  for (const label of ['Writing', 'Speaking', 'Reading', 'Listening']) {
+    await user.click(screen.getByRole('checkbox', { name: label }));
+  }
+  await user.click(screen.getByRole('link', { name: 'Vocabulary sources and balance' }));
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Vocabulary percent' }), { target: { value: '0' } });
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(context.current.saveStudySettings).not.toHaveBeenCalled();
+
+  cleanup();
+  setup('schedule');
+  await user.click(screen.getByText('Customise individual days'));
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Mon study minutes' }), { target: { value: '0' } });
+  const summary = document.querySelector('.settings-week-summary') as HTMLElement;
+  expect(summary).toHaveTextContent('Study days0 / week');
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(context.current.saveStudySettings).not.toHaveBeenCalled();
+});
+
+test('clearing a skill resets orphaned weekday focus entries and Speaking focus supports Part 3 only', async () => {
+  context.current.state.settings.planning = { week: { 1: { focus: 'writing' } } };
+  setup('schedule');
+  const user = userEvent.setup();
+  await selectChoice(screen.getByLabelText('Speaking focus'), 'Part 3 only');
+  await user.click(screen.getByRole('checkbox', { name: 'Writing' }));
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(context.current.saveStudySettings).toHaveBeenCalledWith(expect.objectContaining({
+    speakingFocus: 'part3',
+    skills: ['speaking', 'reading', 'listening'],
+    planning: expect.objectContaining({
+      week: expect.objectContaining({
+        1: expect.objectContaining({ focus: 'balanced' }),
+      }),
+    }),
   }));
 });

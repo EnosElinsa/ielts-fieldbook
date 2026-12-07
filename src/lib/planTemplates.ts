@@ -70,6 +70,14 @@ export const speakingPlanTemplates = {
     { kind: 'review', title: 'Review · Last attempt', description: 'Look at attempts that have not been marked.', deskMode: 'full' },
     { kind: 'speaking-p1', title: 'Part 1 · Warm-up', description: 'A short run of questions to find the pace.', deskMode: 'full' },
   ],
+  part3: [
+    { kind: 'speaking-p3', title: 'Part 3 · Follow-up', description: 'About a minute each.', deskMode: 'full' },
+    { kind: 'speaking-p3', title: 'Part 3 · Timed', description: 'Use the exam timing.', deskMode: 'timed' },
+    { kind: 'speaking-p2', title: 'Part 2 · Long turn', description: 'One minute of notes, then two minutes of speaking.', deskMode: 'full' },
+    { kind: 'stories', title: 'A story', description: 'Write down something that actually happened to you.', deskMode: 'full' },
+    { kind: 'review', title: 'Review · Last attempt', description: 'Look at attempts that have not been marked.', deskMode: 'full' },
+    { kind: 'speaking-p1', title: 'Part 1 · Short answers', description: 'About 20–30 seconds each.', deskMode: 'full' },
+  ],
 };
 
 export const mixedPlanTemplates = [
@@ -471,14 +479,14 @@ export function skillTask(state, skill, minutes, sequence = 0, useEvidence = tru
     const full = minutes >= (task2 ? 40 : 20);
     template = {kind:task2?'2':'1',title:full?`Writing · Task ${task2?'2':'1'} · Timed writing`:task2?'Writing · Task 2 · Position and support':'Writing · Task 1 · Chart overview',description:full?'Complete the response and save your attempt.':task2?'Write your position and two supporting points.':'Write the introduction and overview.',deskMode:full?'timed':task2?'outline':'overview'};
   } else if (skill === 'speaking') {
-    const part = state.settings.speakingFocus === 'part2' ? '2' : state.settings.speakingFocus === 'part1' ? '1' : String(sequence % 3 + 1);
+    const part = state.settings.speakingFocus === 'part3' ? '3' : state.settings.speakingFocus === 'part2' ? '2' : state.settings.speakingFocus === 'part1' ? '1' : String(sequence % 3 + 1);
     template = {kind:`speaking-p${part}`,title:`Speaking - Part ${part}`,description:'Record your response and save the attempt.',deskMode:'full'};
   } else template = {...receptivePlanTemplates[skill][0], deskMode:minutes>=20?'timed':'full'};
   const weak = useEvidence && ['writing','speaking'].includes(skill) ? practiceFromWeakness(state,skill) : null;
   if (weak) {
     const required = weak.deskMode === 'full' || weak.deskMode === 'timed' ? weak.kind === '2' ? 40 : weak.kind === '1' ? 20 : 5 : 1;
     const focus=skill==='writing'?state.settings.focus:state.settings.speakingFocus;
-    const matchesFocus=!focus||focus==='balanced'||weak.kind===(skill==='writing'?(focus==='task1'?'1':'2'):`speaking-p${focus==='part1'?'1':'2'}`);
+    const matchesFocus=!focus||focus==='balanced'||weak.kind===(skill==='writing'?(focus==='task1'?'1':'2'):`speaking-p${focus==='part1'?'1':focus==='part2'?'2':'3'}`);
     const keepFullWriting=skill==='writing'&&state.settings.planning?.multipleTasks!==false&&state.settings.planning?.preferFullTasks&&template.deskMode==='timed';
     if (minutes >= required&&matchesFocus&&(!keepFullWriting||['full','timed'].includes(weak.deskMode))) template = {...template,...weak};
   }
@@ -854,13 +862,20 @@ export function previewBacklogChange(state,action,now=new Date()) {
   if(!selected.length)throw new Error('Select at least one eligible waiting task.');
   const selectedIds=new Set(selected.map(plan=>plan.id));
   const reasons=new Map<string,string>(),overBudget=new Map<string,number>(),placed=new Set<string>();
+  const allowedDates = Array.isArray(action.allowOverBudgetDates)
+    ? new Set(action.allowOverBudgetDates)
+    : action.allowOverBudgetDates && typeof action.allowOverBudgetDates === 'object'
+      ? new Set(Object.entries(action.allowOverBudgetDates).filter(([, allowed]) => Boolean(allowed)).map(([key]) => key))
+      : null;
+  const isDateAllowed = (key?: string | null) => Boolean(action.allowOverBudget || (key && allowedDates?.has(key)));
   if(action.type==='replan')ensureUnifiedPlans(draft,undefined,now,selectedIds);
   else for(const plan of selected){
     const placing=action.type==='reschedule'?action.dateKey:action.type==='resume'&&plan.dateKey>=today?plan.dateKey:null;
-    if(placing&&/^\d{4}-\d{2}-\d{2}$/.test(placing)&&(action.type==='reschedule'||plan.onHold))reclaimAutomaticSlots(draft,placing,Number(plan.estimatedMinutes||0),new Set([plan.id]),reasons,studyPlanTitle(plan),action.allowOverBudget);
+    const dateAllowed = isDateAllowed(placing);
+    if(placing&&/^\d{4}-\d{2}-\d{2}$/.test(placing)&&(action.type==='reschedule'||plan.onHold))reclaimAutomaticSlots(draft,placing,Number(plan.estimatedMinutes||0),new Set([plan.id]),reasons,studyPlanTitle(plan),dateAllowed);
     const live=draft.plans.find(row=>row.id===plan.id)||plan;
     try {
-      mutateStudyPlan(draft,plan.id,action.type==='reschedule'?{type:'reschedule',dateKey:action.dateKey,allowOverBudget:action.allowOverBudget}:{type:action.type,allowOverBudget:action.allowOverBudget},now);
+      mutateStudyPlan(draft,plan.id,action.type==='reschedule'?{type:'reschedule',dateKey:action.dateKey,allowOverBudget:dateAllowed}:{type:action.type,allowOverBudget:dateAllowed},now);
       if(action.type==='skip')live.skipReason='bulk-skip';
       if(placing)placed.add(placing);
       if(action.type==='resume')reasons.set(plan.id,live.dateKey>=today?'Returned to your schedule.':'Returned to Waiting.');
@@ -875,7 +890,7 @@ export function previewBacklogChange(state,action,now=new Date()) {
     }
   }
   // Keep offering the consent control after it is ticked, with the extra time that will be kept.
-  if(action.allowOverBudget)for(const key of placed){const over=dayMinutes(draft.plans,key,new Set())-studyBudget(draft.settings,key).daily;if(over>0)overBudget.set(key,Math.max(overBudget.get(key)||0,over));}
+  if(action.allowOverBudget || allowedDates?.size)for(const key of placed){if(!isDateAllowed(key))continue;const over=dayMinutes(draft.plans,key,new Set())-studyBudget(draft.settings,key).daily;if(over>0)overBudget.set(key,Math.max(overBudget.get(key)||0,over));}
   return {snapshot:backlogSnapshot(state,now),createdAt:now.toISOString(),action,plans:draft.plans,activePlanId:draft.activePlanId,changes:describeScheduleChanges(state.plans,draft.plans,selectedIds,today,reasons),overBudget:[...overBudget].map(([dateKey,minutes])=>({dateKey,minutes}))};
 }
 

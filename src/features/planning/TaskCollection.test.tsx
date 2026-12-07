@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -158,4 +158,50 @@ test('date filters preserve ISO values, clearing and range limits',async()=>{
   chooseDate('To','20 October 2026');
   chooseDate('From','10 October 2026');
   await waitFor(()=>expect(mocks.fb.loadPlanningHistoryPage).toHaveBeenLastCalledWith(expect.objectContaining({from:'2026-10-10',to:'2026-10-20'})));
+});
+
+test('archived deep link switches status filter to archived when server reports targetArchived', async () => {
+  const archivedTask = {
+    ...mocks.fb.state.plans[0],
+    id: 'archived-old',
+    title: 'Archived deep link task',
+    archivedAt: '2026-09-01T00:00:00Z',
+  };
+  mocks.fb.loadPlanningHistoryPage = vi.fn(async (options) => {
+    if (options.status === 'archived') {
+      return { plans: [archivedTask], total: 1, offset: 0, ids: null, targetArchived: true };
+    }
+    return { plans: [], total: 0, offset: 0, ids: null, targetArchived: options.targetId === 'archived-old' };
+  });
+  mount('/planning#task-archived-old');
+  expect(await screen.findByText('Archived deep link task')).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Status' })).toHaveTextContent('Archived');
+});
+
+test('over-budget confirmation in backlog preview tracks per-date allowOverBudgetDates independently', async () => {
+  const state = {
+    ...emptyState(),
+    settings: { ...emptyState().settings, dailyMinutes: 30, days: [1, 2, 3, 4, 5, 6, 7], planning: { ...emptyState().settings.planning, vocabularyMode: 'fixed', vocabularyMinutes: 0 } },
+    plans: [
+      { id: 'hold-1', title: 'Task One', kind: 'writing', skill: 'writing', status: 'pending', onHold: true, origin: 'manual', dateKey: '2026-10-22', estimatedMinutes: 40, target: { type: 'question', skill: 'writing', questionId: 'q1', mode: 'timed' }, completion: { type: 'attempt', description: 'Save.' } },
+      { id: 'hold-2', title: 'Task Two', kind: 'speaking', skill: 'speaking', status: 'pending', onHold: true, origin: 'manual', dateKey: '2026-10-23', estimatedMinutes: 40, target: { type: 'question', skill: 'speaking', questionId: 's1', mode: 'speaking', part: '2' }, completion: { type: 'attempt', description: 'Save.' } },
+    ] as StudyPlan[],
+  };
+  mocks.fb.state = state;
+  mocks.fb.loadPlanningHistoryPage = undefined;
+  mocks.fb.saveBacklogPreview = vi.fn(async () => true);
+  render(<MemoryRouter><TaskCollection tasks={state.plans} kind="waiting" renderTask={plan => <article>{plan.title}</article>} /></MemoryRouter>);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('checkbox', { name: 'Select Task One' }));
+  await user.click(screen.getByRole('checkbox', { name: 'Select Task Two' }));
+  await user.click(screen.getByRole('button', { name: 'Preview return to schedule' }));
+  const dialog = await screen.findByRole('dialog');
+  const boxes = within(dialog).getAllByRole('checkbox');
+  expect(boxes).toHaveLength(2);
+  await user.click(boxes[0]);
+  await user.click(within(dialog).getByRole('button', { name: 'Save task changes' }));
+  await waitFor(() => expect(mocks.fb.saveBacklogPreview).toHaveBeenCalledTimes(1));
+  const savedPreview = mocks.fb.saveBacklogPreview.mock.calls[0][0];
+  expect(Boolean(savedPreview.plans.find((p: StudyPlan) => p.id === 'hold-1')?.onHold)).toBe(false);
+  expect(Boolean(savedPreview.plans.find((p: StudyPlan) => p.id === 'hold-2')?.onHold)).toBe(true);
 });

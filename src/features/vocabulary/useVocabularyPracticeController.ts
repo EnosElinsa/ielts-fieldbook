@@ -654,6 +654,7 @@ export function useVocabularyPracticeController() {
         !sessionRef.current
       )
         return;
+      startedAt.current = Date.now();
       replaceSession({ ...sessionRef.current, index: cursor });
       const ok = await playCardRef.current(cursor);
       if (!ok || generation !== loopGeneration.current) { completed = false; break; }
@@ -909,6 +910,7 @@ export function useVocabularyPracticeController() {
     if (index !== sessionRef.current.index) {
       finalizeAnswer(sessionRef.current.index, false);
       stopAudio();
+      startedAt.current = Date.now();
       replaceSession({ ...sessionRef.current!, index });
     }
     if (forcePlayback) {

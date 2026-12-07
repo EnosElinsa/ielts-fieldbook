@@ -1,7 +1,8 @@
 // @ts-nocheck
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Save } from "lucide-react";
 import { useFieldbook } from "../../context/FieldbookContext";
+import { accountId } from "../../storage/remote";
 import { ModalFrame } from "../../components/ModalFrame";
 import { FilterMenu } from "../../components/ui";
 import {
@@ -35,6 +36,14 @@ export function VocabularyModal() {
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const lock = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const editing = (fb.state.vocabulary || []).find(
     (item) => item.id === fb.editingVocabularyId,
   );
@@ -64,6 +73,7 @@ export function VocabularyModal() {
         .join("; "),
     });
     setError("");
+    lock.current = false;
     setSaving(false);
   }, [open, fb.editingVocabularyId, fb.vocabularySeed]);
   const change = (key, value) =>
@@ -75,13 +85,15 @@ export function VocabularyModal() {
       .filter(Boolean);
   const save = async (event) => {
     event.preventDefault();
-    if (saving) return;
+    if (lock.current || saving) return;
     if (!form.term.trim()) {
       setError("Enter a word, phrase, or sentence pattern.");
       return;
     }
+    lock.current = true;
     setSaving(true);
     setError("");
+    const saveOwner = accountId();
     const draft = structuredClone(fb.stateRef.current);
     const original = editing || fb.vocabularySeed || {};
     const target = editing ? editedSenseOf(editing, fb.vocabularySeed) : undefined;
@@ -90,7 +102,7 @@ export function VocabularyModal() {
     const addDisplayed = Boolean(target && !storedTarget);
     const editsFirst = !target || (original.senses || [])[0]?.id === target.id;
     const firstSense = (editing ? storedTarget || target : original.senses?.[0]) || {};
-    const sourceSkill = form.skill || original.skill;
+    const sourceSkill = form.skill;
     const normalizedCollocations = split(form.collocations);
     const normalizedSynonyms = split(form.synonyms);
     const normalizedAntonyms = split(form.antonyms);
@@ -140,6 +152,7 @@ export function VocabularyModal() {
               ...(original.context ? { context: original.context } : {}),
             },
           ],
+      skill: sourceSkill,
     };
     let result = fb.editingVocabularyId
       ? updateVocabularyItem(draft, fb.editingVocabularyId, input)
@@ -149,7 +162,7 @@ export function VocabularyModal() {
         term: form.term.trim(),
         category: form.category,
         senses: [editedSense],
-        sources: original.sources,
+        sources: result.sources || original.sources,
       });
     }
     if (!result || result.invalid) {
@@ -157,12 +170,15 @@ export function VocabularyModal() {
         result?.reason ||
           "This entry could not be saved. Check the word and definition.",
       );
+      lock.current = false;
       setSaving(false);
       return;
     }
     let feedback = '';
     try {
-      if (await fb.persistNow(draft, { collections: ['vocabulary', 'vocabularyStates'], onError: message => { feedback = message; } })) {
+      const ok = await fb.persistNow(draft, { collections: ['vocabulary', 'vocabularyStates'], onError: message => { feedback = message; } });
+      if (!mounted.current || accountId() !== saveOwner) return;
+      if (ok) {
         fb.setEditingVocabularyId(null);
         fb.setVocabularySeed(null);
         fb.closeModal();
@@ -174,9 +190,13 @@ export function VocabularyModal() {
       } else
         setError(feedback || 'Vocabulary could not be saved. Your changes are still here.');
     } catch {
-      setError("Vocabulary could not be saved. Your changes are still here.");
+      if (mounted.current && accountId() === saveOwner) {
+        setError("Vocabulary could not be saved. Your changes are still here.");
+      }
+    } finally {
+      lock.current = false;
+      if (mounted.current) setSaving(false);
     }
-    setSaving(false);
   };
   const fields = [
     ["term", "Word / phrase / pattern"],

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, type ChangeEvent } from "react";
+import { memo, useCallback, useMemo, useRef, type ChangeEvent, type KeyboardEvent } from "react";
 import { SelectField } from '../../components/SelectField';
 import { ArrowLeft, ArrowRight, Check, Flag, Pause, Play, Volume2 } from "lucide-react";
 import { IconButton, TooltipProvider } from "../../components/IconButton";
@@ -89,6 +89,98 @@ function renderFeedback(
   );
 }
 
+function DistinctionOptions({
+  options,
+  index,
+  answer,
+  feedbackMode,
+  readOnly,
+  fieldRef,
+  onUpdateAnswer,
+  onFocusCard,
+  onFinalizeAnswer,
+}: {
+  options: string[];
+  index: number;
+  answer: VocabularySessionAnswer | undefined;
+  feedbackMode: VocabularyPreferences["feedback"];
+  readOnly: boolean;
+  fieldRef: (element: HTMLInputElement | HTMLTextAreaElement | null) => void;
+  onUpdateAnswer: (index: number, response: string) => void;
+  onFocusCard: (index: number, forcePlayback?: boolean, focusAnswer?: boolean) => void;
+  onFinalizeAnswer: (index: number) => void;
+}) {
+  const keyboardSelection = useRef(false);
+  const checkedIndex = options.findIndex((option) => option === answer?.response);
+  const activeOptionIndex = checkedIndex >= 0 ? checkedIndex : 0;
+
+  return (
+    <fieldset
+      className="practice-options"
+      disabled={readOnly}
+      onPointerDown={() => {
+        keyboardSelection.current = false;
+      }}
+      onMouseDown={() => {
+        keyboardSelection.current = false;
+      }}
+    >
+      <legend className="sr-only">Answer {index + 1}</legend>
+      {options.map((option, optionIndex) => (
+        <label key={optionIndex}>
+          <input
+            ref={optionIndex === activeOptionIndex ? fieldRef : undefined}
+            type="radio"
+            name={`practice-choice-${index + 1}`}
+            checked={answer?.response === option}
+            onFocus={() => onFocusCard(index)}
+            onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+              if (
+                event.key === "ArrowUp" ||
+                event.key === "ArrowDown" ||
+                event.key === "ArrowLeft" ||
+                event.key === "ArrowRight" ||
+                event.key === " "
+              ) {
+                keyboardSelection.current = true;
+                return;
+              }
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                !event.altKey
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+                keyboardSelection.current = false;
+                onFinalizeAnswer(index);
+              }
+            }}
+            onChange={() => {
+              onUpdateAnswer(index, option);
+              if (feedbackMode === "immediate" && !keyboardSelection.current) {
+                onFinalizeAnswer(index);
+              }
+            }}
+          />
+          <span>{option}</span>
+        </label>
+      ))}
+      {feedbackMode === "immediate" && answer?.response && !answer.revealed && !readOnly ? (
+        <button
+          type="button"
+          className="btn line"
+          onClick={() => onFinalizeAnswer(index)}
+        >
+          Check
+        </button>
+      ) : null}
+    </fieldset>
+  );
+}
+
 function renderAnswerControl({
   card,
   index,
@@ -126,33 +218,24 @@ function renderAnswerControl({
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onUpdateAnswer(index, event.target.value),
     onFocus: () => onFocusCard(index),
-    onBlur: () => onFinalizeAnswer(index),
   };
+  const distinctionOptions = card.task?.options || senseFor(card)?.distinctionTask?.options;
   if (
     sessionMode === "distinction" &&
-    (card.task?.options || senseFor(card)?.distinctionTask?.options)?.length
+    distinctionOptions?.length
   )
     return (
-      <fieldset className="practice-options" disabled={readOnly}>
-        <legend className="sr-only">Answer {index + 1}</legend>
-        {(card.task?.options || senseFor(card)!.distinctionTask!.options).map(
-          (option, optionIndex) => (
-            <label key={optionIndex}>
-              <input
-                type="radio"
-                name={`practice-choice-${index + 1}`}
-                checked={answer?.response === option}
-                onFocus={() => onFocusCard(index)}
-                onChange={() => {
-                  onUpdateAnswer(index, option);
-                  if (feedbackMode === "immediate") onFinalizeAnswer(index);
-                }}
-              />
-              <span>{option}</span>
-            </label>
-          ),
-        )}
-      </fieldset>
+      <DistinctionOptions
+        options={distinctionOptions}
+        index={index}
+        answer={answer}
+        feedbackMode={feedbackMode}
+        readOnly={readOnly}
+        fieldRef={fieldRef}
+        onUpdateAnswer={onUpdateAnswer}
+        onFocusCard={onFocusCard}
+        onFinalizeAnswer={onFinalizeAnswer}
+      />
     );
   return sessionMode === "production" ? (
     <textarea
@@ -567,49 +650,57 @@ export function VocabularyPracticeSession({ controller, session }: {
         <div className="practice-focus">
           <div className="practice-focus-meta">
             <span className="practice-focus-counter">
-              {currentIndex + 1} / {count}
+              {count ? currentIndex + 1 : 0} / {count}
             </span>
-            <IconButton
-              label={`Flag word ${currentIndex + 1}`}
-              aria-pressed={Boolean(currentAnswer?.flagged)}
-              disabled={locked}
-              onClick={() => toggleFlag(currentIndex)}
-            >
-              <Flag size={17} />
-            </IconButton>
+            {currentCard ? (
+              <IconButton
+                label={`Flag word ${currentIndex + 1}`}
+                aria-pressed={Boolean(currentAnswer?.flagged)}
+                disabled={locked}
+                onClick={() => toggleFlag(currentIndex)}
+              >
+                <Flag size={17} />
+              </IconButton>
+            ) : null}
           </div>
-          {session.mode === "dictation" ? (
-            <IconButton
-              label="Listen to word"
-              className="practice-listen-button"
-              disabled={locked}
-              onClick={() => replayCard(currentIndex)}
-            >
-              <Volume2 size={34} />
-            </IconButton>
-          ) : null}
-          {renderPrompt(currentCard, sessionMode)}
-          {renderAnswerControl({
-            card: currentCard,
-            index: currentIndex,
-            answer: currentAnswer,
-            sessionMode,
-            feedbackMode,
-            locked,
-            fieldRef: focusFieldRef,
-            onUpdateAnswer: updateAnswer,
-            onFocusCard: focusCard,
-            onFinalizeAnswer: finalizeAnswer,
-          })}
-          {renderFeedback(currentCard, currentAnswer, sessionMode, feedbackMode, session.filter)}
-          {renderProductionRating({
-            index: currentIndex,
-            answer: currentAnswer,
-            sessionMode,
-            locked,
-            onFocusCard: focusCard,
-            onReportProduction: reportProduction,
-          })}
+          {currentCard ? (
+            <>
+              {session.mode === "dictation" ? (
+                <IconButton
+                  label="Listen to word"
+                  className="practice-listen-button"
+                  disabled={locked}
+                  onClick={() => replayCard(currentIndex)}
+                >
+                  <Volume2 size={34} />
+                </IconButton>
+              ) : null}
+              {renderPrompt(currentCard, sessionMode)}
+              {renderAnswerControl({
+                card: currentCard,
+                index: currentIndex,
+                answer: currentAnswer,
+                sessionMode,
+                feedbackMode,
+                locked,
+                fieldRef: focusFieldRef,
+                onUpdateAnswer: updateAnswer,
+                onFocusCard: focusCard,
+                onFinalizeAnswer: finalizeAnswer,
+              })}
+              {renderFeedback(currentCard, currentAnswer, sessionMode, feedbackMode, session.filter)}
+              {renderProductionRating({
+                index: currentIndex,
+                answer: currentAnswer,
+                sessionMode,
+                locked,
+                onFocusCard: focusCard,
+                onReportProduction: reportProduction,
+              })}
+            </>
+          ) : (
+            <p className="practice-empty-card">No vocabulary card is currently available.</p>
+          )}
         </div>
       )}
       <div className="practice-footer">
@@ -623,7 +714,7 @@ export function VocabularyPracticeSession({ controller, session }: {
           Back
         </button>
         <span>
-          {currentIndex + 1} / {count}
+          {count ? currentIndex + 1 : 0} / {count}
         </span>
         <button
           className="btn line"

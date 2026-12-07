@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { expect, test } from 'vitest';
-import { emptyState, migrateState } from '../domain';
+import { emptyState, migrateState, persistShape } from '../domain';
 import { addVocabularyItem, recordVocabularyReview } from '../domain/vocabulary';
-import { ensureUnifiedPlans, mutateStudyPlan, skillTask, studyBudget } from './planTemplates';
+import { ensureUnifiedPlans, mutateStudyPlan, previewBacklogChange, skillTask, speakingPlanTemplates, studyBudget } from './planTemplates';
 import { VOCABULARY_CATALOG } from '../domain/vocabulary/catalog';
 const now = new Date('2026-10-14T12:00:00');
 const setup = () => { const state=emptyState(); state.settings.days=[1,2,3,4,5,6,7]; state.settings.dailyMinutes=90; return state; };
@@ -172,4 +172,36 @@ test('rescheduling and restores honor overridden rest-day capacity',()=>{
  mutateStudyPlan(state,task.id,{type:'skip'},now);
  expect(()=>mutateStudyPlan(state,task.id,{type:'restore'},now)).toThrow(/budget/i);
  expect(task.status).toBe('skipped');
+});
+
+test('part3 speakingFocus is preserved, scheduled, and persistShape strips studyActivityDates', () => {
+  const state = migrateState({
+    settings: { dailyMinutes: 60, days: [1, 2, 3, 4, 5, 6, 7], skills: ['speaking'], speakingFocus: 'part3' },
+    studyActivityDates: ['2026-10-14T08:00:00Z'],
+  });
+  expect(state.settings.speakingFocus).toBe('part3');
+  expect(speakingPlanTemplates.part3).toBeDefined();
+  expect(skillTask(state, 'speaking', 20)).toMatchObject({ kind: 'speaking-p3' });
+  const payload = persistShape(state);
+  expect(payload.studyActivityDates).toBeUndefined();
+});
+
+test('previewBacklogChange tracks allowOverBudgetDates per destination date without overriding unconfirmed dates', () => {
+  const state = setup();
+  state.settings.dailyMinutes = 30;
+  state.settings.planning = { ...state.settings.planning, vocabularyMode: 'fixed', vocabularyMinutes: 0 };
+  state.plans = [
+    { id: 't1', kind: 'writing', skill: 'writing', status: 'pending', origin: 'manual', dateKey: '2026-10-10', estimatedMinutes: 40, target: { type: 'question', skill: 'writing', questionId: 'q1', mode: 'timed' }, completion: { type: 'attempt', description: 'Save.' } },
+    { id: 't2', kind: 'speaking', skill: 'speaking', status: 'pending', origin: 'manual', dateKey: '2026-10-11', estimatedMinutes: 40, target: { type: 'question', skill: 'speaking', questionId: 's1', mode: 'speaking', part: '2' }, completion: { type: 'attempt', description: 'Save.' } },
+    { id: 'hold-1', kind: 'writing', skill: 'writing', status: 'pending', onHold: true, origin: 'manual', dateKey: '2026-10-15', estimatedMinutes: 40, target: { type: 'question', skill: 'writing', questionId: 'q2', mode: 'timed' }, completion: { type: 'attempt', description: 'Save.' } },
+    { id: 'hold-2', kind: 'speaking', skill: 'speaking', status: 'pending', onHold: true, origin: 'manual', dateKey: '2026-10-16', estimatedMinutes: 40, target: { type: 'question', skill: 'speaking', questionId: 's2', mode: 'speaking', part: '2' }, completion: { type: 'attempt', description: 'Save.' } },
+  ];
+  const preview = previewBacklogChange(state, {
+    type: 'resume',
+    ids: ['hold-1', 'hold-2'],
+    allowOverBudgetDates: ['2026-10-15'],
+  }, now);
+  expect(Boolean(preview.plans.find((p: { id: string }) => p.id === 'hold-1')?.onHold)).toBe(false);
+  expect(Boolean(preview.plans.find((p: { id: string }) => p.id === 'hold-2')?.onHold)).toBe(true);
+  expect(preview.overBudget.map((row: { dateKey: string }) => row.dateKey)).toContain('2026-10-16');
 });

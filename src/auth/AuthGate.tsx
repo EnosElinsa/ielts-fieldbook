@@ -10,6 +10,40 @@ const LegalModal = lazy(() => import('../features/modals/LegalModal').then(modul
 type SessionState = 'loading' | 'in' | 'out';
 type Mailbox = 'confirm' | 'reset' | null;
 
+const ERROR_PARAMS = ['error', 'error_code', 'error_description'];
+const AUTH_TOKEN_PARAMS = ['code', 'state', 'access_token', 'refresh_token', 'expires_in', 'expires_at', 'token_type', 'provider_token', 'provider_refresh_token', 'token_hash', 'type'];
+
+function stripLocationParams(keys: string[]) {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return;
+  const url = new URL(window.location.href);
+  let changed = false;
+  for (const key of keys) {
+    if (url.searchParams.has(key)) {
+      url.searchParams.delete(key);
+      changed = true;
+    }
+  }
+  const rawHash = url.hash.replace(/^#/, '');
+  if (rawHash && rawHash.includes('=')) {
+    const hashParams = new URLSearchParams(rawHash);
+    let hashChanged = false;
+    for (const key of keys) {
+      if (hashParams.has(key)) {
+        hashParams.delete(key);
+        hashChanged = true;
+      }
+    }
+    if (hashChanged) {
+      const nextHash = hashParams.toString();
+      url.hash = nextHash ? `#${nextHash}` : '';
+      changed = true;
+    }
+  }
+  if (changed) {
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+}
+
 function errorMessage(error: unknown) {
   return error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
     ? error.message
@@ -58,13 +92,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!supabaseConfigured()) return undefined;
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const hashError = [hash.get('error_description'), hash.get('error_code')].filter(Boolean).join(' ');
-    const hashType = hash.get('type');
-    if (hashError) {
-      const linkMode = hashType === 'signup' ? 'signup' : hashType === 'recovery' ? 'reset' : 'signin';
-      setError(authError(hashError.replace(/\+/g, ' '), linkMode));
+    const searchParams = new URLSearchParams(window.location.search);
+    const rawHash = window.location.hash.replace(/^#/, '');
+    const hashParams = new URLSearchParams(rawHash.includes('=') ? rawHash : '');
+    const callbackError = [
+      searchParams.get('error_description') || hashParams.get('error_description'),
+      searchParams.get('error_code') || hashParams.get('error_code'),
+      searchParams.get('error') || hashParams.get('error'),
+    ].filter(Boolean).join(' ');
+    const callbackType = searchParams.get('type') || hashParams.get('type');
+    if (callbackError) {
+      const linkMode = callbackType === 'signup' ? 'signup' : callbackType === 'recovery' ? 'reset' : 'signin';
+      setError(authError(callbackError.replace(/\+/g, ' '), linkMode));
       if (linkMode === 'reset') setMode('reset');
+      stripLocationParams([...ERROR_PARAMS, 'type']);
     }
     const supabase = getSupabase();
     let cancelled = false;
@@ -79,6 +120,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         previousOwnerRef.current = owner;
         setSessionOwner(owner);
         setSessionState(data.session ? 'in' : 'out');
+        stripLocationParams(AUTH_TOKEN_PARAMS);
       } catch (cause) {
         if (cancelled || authStateChanged) return;
         setError(authError(errorMessage(cause), 'signin'));
@@ -100,6 +142,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
       setSessionOwner(nextOwner);
       setSessionState(session ? 'in' : 'out');
+      if (session) stripLocationParams(AUTH_TOKEN_PARAMS);
     });
     return () => {
       cancelled = true;
@@ -260,7 +303,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
             minLength={6}
             value={nextPassword}
             required
-            onChange={(event) => setNextPassword(event.target.value)}
+            onChange={(event) => {
+              setNextPassword(event.target.value);
+              if (error) setError('');
+            }}
           />
           <label htmlFor="auth-confirm-password">Confirm password</label>
           <input
@@ -270,7 +316,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
             minLength={6}
             value={confirmPassword}
             required
-            onChange={(event) => setConfirmPassword(event.target.value)}
+            onChange={(event) => {
+              setConfirmPassword(event.target.value);
+              if (error) setError('');
+            }}
           />
           <button className="btn text" type="button" aria-pressed={showPassword} onClick={() => setShowPassword((current) => !current)}>
             {showPassword ? 'Hide password' : 'Show password'}
@@ -278,6 +327,36 @@ export function AuthGate({ children }: { children: ReactNode }) {
           {error ? <p className="auth-error" role="alert">{error}</p> : null}
           <button className="btn primary" type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Save password'}
+          </button>
+          <button
+            className="btn text"
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              if (busy) return;
+              setBusy(true);
+              setError('');
+              try {
+                await signOut(sessionOwner);
+              } catch {
+                try {
+                  await requestTimeout(getSupabase().auth.signOut({ scope: 'local' }), 5_000);
+                } catch { /* Continue local reset if remote revocation already occurred. */ }
+                try {
+                  const { clearAccountLocalState } = await import('../storage/accountCleanup');
+                  await clearAccountLocalState(sessionOwner);
+                } catch { /* Continue returning to sign-in. */ }
+              } finally {
+                setRecovery(false);
+                setNextPassword('');
+                setConfirmPassword('');
+                setSessionOwner(null);
+                setSessionState('out');
+                setBusy(false);
+              }
+            }}
+          >
+            Cancel and sign out
           </button>
         </form>
       </main>
@@ -347,7 +426,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         {mode === 'signup' ? <p>You will need to confirm your email before signing in.</p> : null}
         {mode === 'reset' ? <p>Enter your account email to request a password reset link.</p> : null}
         <label htmlFor="auth-email">Email</label>
-        <input id="auth-email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} required onChange={(event) => setEmail(event.target.value)} />
+        <input id="auth-email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} required onChange={(event) => { setEmail(event.target.value); if (error) setError(''); }} />
         {mode === 'reset' ? null : (
           <>
             <label htmlFor="auth-password">Password</label>
@@ -359,7 +438,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
               minLength={6}
               value={password}
               required
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => { setPassword(event.target.value); if (error) setError(''); }}
             />
             <button className="btn text" type="button" aria-pressed={showPassword} onClick={() => setShowPassword((current) => !current)}>
               {showPassword ? 'Hide password' : 'Show password'}

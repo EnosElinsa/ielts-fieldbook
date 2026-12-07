@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { speakingCoverage } from '../../domain';
@@ -8,6 +8,7 @@ import { useFieldbook } from '../../context/FieldbookContext';
 import { useSpeakingSample, SpeakingSampleStatus } from './useSpeakingSample';
 import { coverageClass, coverageLabel } from '../../lib/format';
 import { Empty, FilterMenu } from '../../components/ui';
+import { accountId } from '../../storage/remote';
 
 function SampleBlock({ topic, part }) {
   const wanted = String(part || topic.part);
@@ -90,16 +91,22 @@ export function SpeakingTopicPage() {
   const fb = useFieldbook();
   const navigate = useNavigate();
   const [attachStoryId, setAttachStoryId] = useState('');
+  const [attaching, setAttaching] = useState(false);
+  const attachLock = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const topic =
     fb.state.speakingTopics.find((t) => String(t.id) === String(id)) ||
-    fb.selectedTopic ||
     null;
   const sampleStatus = useSpeakingSample(topic?.id);
 
   if (!topic) {
     return (
       <section className="view active">
-        <Empty message="The speaking bank did not load." />
+        <Empty message={fb.state.speakingTopics.length ? 'Speaking question not found.' : 'The speaking bank did not load.'} />
         <Link className="btn line" to="/speak/questions">
           <ArrowLeft size={16} aria-hidden="true" />Back to questions
         </Link>
@@ -108,12 +115,13 @@ export function SpeakingTopicPage() {
   }
 
   const statusValue = speakingCoverage(fb.state, topic.id);
-  const part2Prompt = Number(topic.part) === 2 ? speakingPrompts(topic, '2')[0] : null;
-  const notePromptKey = part2Prompt?.promptKey;
+  const isPart2 = Number(topic.part) === 2;
+  const topicPrompt = speakingPrompts(topic, String(topic.part))[0] || null;
+  const notePromptKey = topicPrompt?.promptKey;
   const draft = fb.speakingDraft(topic.id, notePromptKey);
   const saveStatus = fb.draftSaveStatus?.(topic.id, notePromptKey) || 'saved';
   const notesStatusLabel = saveStatus === 'failed' || saveStatus === 'error' ? 'Notes could not be saved.' : saveStatus === 'unsaved' ? 'Notes have unsaved changes.' : saveStatus === 'pending' ? 'Waiting to save notes...' : saveStatus === 'saving' ? 'Saving notes...' : saveStatus === 'saved' ? 'Notes saved.' : 'Autosave enabled.';
-  const stories = (fb.state.stories || []).filter((story) => (story.topicIds || []).includes(topic.id));
+  const stories = isPart2 ? (fb.state.stories || []).filter((story) => (story.topicIds || []).includes(topic.id)) : [];
 
   return (
     <section className="view active">
@@ -166,85 +174,100 @@ export function SpeakingTopicPage() {
           <p className="file-hint">Candidates reported this topic. It is not an official paper. No recording.</p>
         </div>
         <div className="panel">
-          <h3>Stories</h3>
-          {stories.length ? (
-            stories.map((story) => (
-              <div className="linked-story" key={story.id}>
-                <h4>{story.title || 'Untitled story'}</h4>
-                <p>{[story.people, story.place, story.time].filter(Boolean).join(' · ') || 'No notes yet'}</p>
+          {isPart2 ? (
+            <>
+              <h3>Stories</h3>
+              {stories.length ? (
+                stories.map((story) => (
+                  <div className="linked-story" key={story.id}>
+                    <h4>{story.title || 'Untitled story'}</h4>
+                    <p>{[story.people, story.place, story.time].filter(Boolean).join(' · ') || 'No notes yet'}</p>
+                    <div className="topic-actions">
+                      <button
+                        className="btn line"
+                        type="button"
+                        onClick={() => {
+                          fb.setEditingStoryId(story.id);
+                          fb.setStoryPresetTopicIds([]);
+                          fb.openModal('story');
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="btn primary"
+                        type="button"
+                        onClick={() => fb.startSpeakingPractice(topic.id, '2', story.id)}
+                      >
+                        Practise with this
+                      </button>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="empty">No story for this topic yet.</div>
+              )}
+              <div className="story-attach">
+                <span className="story-attach-label" aria-hidden="true">Linked story</span>
                 <div className="topic-actions">
+                  <FilterMenu
+                    label="Linked story"
+                    value={attachStoryId}
+                    onChange={setAttachStoryId}
+                    options={[
+                      { value: '', label: (fb.state.stories || []).length ? 'No story linked' : 'No stories yet' },
+                      ...(fb.state.stories || []).map((story) => ({
+                        value: story.id,
+                        label: story.title || 'Untitled story',
+                      })),
+                    ]}
+                  />
+                  <button
+                    className="btn line"
+                    type="button"
+                    disabled={!fb.state.stories.length || attaching}
+                    onClick={async () => {
+                      if (!isPart2 || attachLock.current) return;
+                      if (!attachStoryId) {
+                        fb.toast('Choose a story first.');
+                        return;
+                      }
+                      const attachOwner = accountId();
+                      attachLock.current = true;
+                      setAttaching(true);
+                      try {
+                        const draftState = structuredClone(fb.stateRef.current);
+                        const story = (draftState.stories || []).find((item) => item.id === attachStoryId);
+                        if (!story) return;
+                        fb.updateStory(draftState, story.id, {
+                          topicIds: Array.from(new Set((story.topicIds || []).concat([topic.id]))),
+                        });
+                        const saved = await fb.persistNow(draftState, { collections: ['stories'] });
+                        if (!mounted.current || accountId() !== attachOwner) return;
+                        if (saved) fb.toast('Added to this topic.');
+                      } finally {
+                        attachLock.current = false;
+                        if (mounted.current) setAttaching(false);
+                      }
+                    }}
+                  >
+                    Add to this topic
+                  </button>
                   <button
                     className="btn line"
                     type="button"
                     onClick={() => {
-                      fb.setEditingStoryId(story.id);
-                      fb.setStoryPresetTopicIds([]);
+                      fb.setEditingStoryId(null);
+                      fb.setStoryPresetTopicIds([topic.id]);
                       fb.openModal('story');
                     }}
                   >
-                    Edit
-                  </button>
-                  <button
-                    className="btn primary"
-                    type="button"
-                    onClick={() => fb.startSpeakingPractice(topic.id, '2', story.id)}
-                  >
-                    Practise with this
+                    Write one for this topic
                   </button>
                 </div>
               </div>
-            ))
-          ) : (
-            <div className="empty">No story for this topic yet.</div>
-          )}
-          <div className="story-attach">
-          <span className="story-attach-label" aria-hidden="true">Linked story</span>
-          <div className="topic-actions">
-            <FilterMenu
-              label="Linked story"
-              value={attachStoryId}
-              onChange={setAttachStoryId}
-              options={[
-                { value: '', label: (fb.state.stories || []).length ? 'No story linked' : 'No stories yet' },
-                ...(fb.state.stories || []).map((story) => ({
-                  value: story.id,
-                  label: story.title || 'Untitled story',
-                })),
-              ]}
-            />
-            <button
-              className="btn line"
-              type="button"
-              disabled={!fb.state.stories.length}
-              onClick={async () => {
-                if (!attachStoryId) {
-                  fb.toast('Choose a story first.');
-                  return;
-                }
-                const draftState = structuredClone(fb.stateRef.current);
-                const story = (draftState.stories || []).find((item) => item.id === attachStoryId);
-                if (!story) return;
-                fb.updateStory(draftState, story.id, {
-                  topicIds: Array.from(new Set((story.topicIds || []).concat([topic.id]))),
-                });
-                if (await fb.persistNow(draftState, { collections: ['stories'] })) fb.toast('Added to this topic.');
-              }}
-            >
-              Add to this topic
-            </button>
-            <button
-              className="btn line"
-              type="button"
-              onClick={() => {
-                fb.setEditingStoryId(null);
-                fb.setStoryPresetTopicIds([topic.id]);
-                fb.openModal('story');
-              }}
-            >
-              Write one for this topic
-            </button>
-          </div>
-          </div>
+            </>
+          ) : null}
           <h3 className="topic-notes-title">Notes</h3>
           <textarea
             className="notes-area"
@@ -252,7 +275,7 @@ export function SpeakingTopicPage() {
             placeholder="Notes for this question"
             value={draft.notes}
             onChange={(e) => {
-              fb.setSpeakingDraft(topic.id, { ...(part2Prompt || {}), notes: e.target.value });
+              fb.setSpeakingDraft(topic.id, { ...(topicPrompt || {}), notes: e.target.value });
               fb.scheduleDraftPersist();
             }}
           />

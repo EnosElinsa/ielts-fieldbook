@@ -55,12 +55,21 @@ export function ReviewPage() {
   const awaiting = allSessions.filter((session) => !assessmentFor(session)).length;
 
   const exportRequest = (session, copy = false) => exportAttemptRequest(fb, session, copy);
-  const errors = fb.state.errors.filter((error) => {
-    if (!error?.sourceSessionId) return true;
-    const sess = fb.state.sessions.find((item) => item.id === error.sourceSessionId);
-    if (!sess) return true;
-    return sessionSkill(sess) === reviewSkill;
-  });
+  const errorSkill = (error) => {
+    const sess = error?.sourceSessionId ? fb.state.sessions.find((item) => item.id === error.sourceSessionId) : null;
+    if (sess) return sessionSkill(sess);
+    const assessment = error?.sourceAssessmentId ? fb.state.assessments.find((item) => item.id === error.sourceAssessmentId) : null;
+    if (assessment?.skill === 'speaking' || assessment?.skill === 'writing') return assessment.skill;
+    if (assessment?.sessionId) {
+      const linked = fb.state.sessions.find((item) => item.id === assessment.sessionId);
+      if (linked) return sessionSkill(linked);
+    }
+    const code = String(error?.code || '').trim().toUpperCase();
+    if (/^(FC|PRON)(?:-|$)/.test(code)) return 'speaking';
+    if (/^(TA|TR|CC)(?:-|$)/.test(code)) return 'writing';
+    return error?.skill === 'speaking' ? 'speaking' : 'writing';
+  };
+  const errors = fb.state.errors.filter((error) => errorSkill(error) === reviewSkill);
 
   const openHistory = async (session, reuse) => {
     if (reuse) {
@@ -123,15 +132,15 @@ export function ReviewPage() {
       return { errorIds: [item.id], collections: ['errors'], completed: finishReviewTasks(draft) };
     });
     if (!saved) return;
-    if (saved.completed.length) fb.toast('Review task complete.');
     const session = error.sourceSessionId && fb.stateRef.current.sessions.find((entry) => entry.id === error.sourceSessionId);
     if (!session) {
-      fb.toast('No matching attempt. The review was still saved.');
+      fb.toast(saved.completed.length ? 'Review task complete.' : 'No matching attempt. The review was still saved.');
       return;
     }
     if (session.assessmentId) navigate(`/review/${session.assessmentId}`);
     else openHistory(session, false);
-    fb.toast('Review saved.');
+    if (saved.completed.length) fb.toast('Review task complete.');
+    else fb.toast('Review saved.');
   };
 
   const toggleResolved = async (error) => {
@@ -239,6 +248,8 @@ export function ReviewPage() {
             .map((error) => {
               const source = error.sourceSessionId ? fb.state.sessions.find((session) => session.id === error.sourceSessionId) : null;
               const showNext = error.next && !String(error.text || '').includes(error.next);
+              const validDate = Boolean(error.date && !Number.isNaN(Date.parse(error.date)));
+              const metaTail = [validDate ? formatDate(error.date) : '', source ? displayName(source.name) : ''].filter(Boolean).join(' · ');
               return (
                 <li className="review-row review-mistake" key={error.id}>
                   <div className="review-row-main">
@@ -246,7 +257,7 @@ export function ReviewPage() {
                     {showNext ? <p className="review-mistake-next">Next: {error.next}</p> : null}
                     <small>
                       <span className={`pill ${error.resolved ? 'green' : 'red'}`}>{error.resolved ? 'Fixed' : `Reviewed ${error.reviewCount || 0}`}</span>
-                      {formatDate(error.date || new Date())}{source ? ` · ${displayName(source.name)}` : ''}
+                      {metaTail}
                     </small>
                   </div>
                   <div className="review-row-actions">

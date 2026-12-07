@@ -149,4 +149,46 @@ describe('unified vocabulary', () => {
     }
     expect(vocabulary.deriveVocabularyStatus(state.vocabularyStates[0])).not.toBe('mastered');
   });
+
+  test('updateVocabularyItem persists source skill and explicit sources without breaking existing callers', () => {
+    const state = fresh();
+    const wordbookEntry = vocabulary.addVocabularyItem(state, {
+      term: 'resilient',
+      meaning: 'Able to recover quickly.',
+      sources: [{ type: 'wordbook', id: 'b1:u1', bookId: 'b1', unitId: 'u1', skill: 'reading' }],
+    }).item;
+    vocabulary.updateVocabularyItem(state, wordbookEntry.id, { meaning: 'Quick to recover.' });
+    expect(wordbookEntry.sources[0]).toMatchObject({ type: 'wordbook', id: 'b1:u1', bookId: 'b1', unitId: 'u1', skill: 'reading' });
+
+    vocabulary.updateVocabularyItem(state, wordbookEntry.id, { skill: 'speaking' });
+    expect(wordbookEntry.sources[0]).toMatchObject({ type: 'wordbook', id: 'b1:u1', bookId: 'b1', unitId: 'u1', skill: 'speaking' });
+
+    vocabulary.updateVocabularyItem(state, wordbookEntry.id, { skill: '' });
+    expect(wordbookEntry.sources[0].skill).toBeUndefined();
+
+    const manualEntry = vocabulary.addVocabularyItem(state, { term: 'pragmatic', meaning: 'Practical and realistic.' }).item;
+    manualEntry.sources = [];
+    vocabulary.updateVocabularyItem(state, manualEntry.id, { skill: 'writing' });
+    expect(manualEntry.sources).toEqual([{ type: 'personal', id: 'manual', skill: 'writing' }]);
+  });
+
+  test('recordVocabularyReview keeps each dimension nextReviewAt at the earliest due card across its modes', () => {
+    const state = fresh();
+    const entry = add(state);
+    // Both definition and cloze map to the 'meaning' dimension.
+    vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-10T00:00:00Z' });
+    vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-15T00:00:00Z' });
+    const laterDue = state.vocabularyStates[0].cards.definition.due;
+
+    // Now fail cloze on the same dimension so cloze has a much earlier due date.
+    vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'cloze', result: 'failure', occurredAt: '2026-10-15T00:05:00Z' });
+    const earlierDue = state.vocabularyStates[0].cards.cloze.due;
+    expect(Date.parse(earlierDue)).toBeLessThan(Date.parse(laterDue));
+    expect(state.vocabularyStates[0].dimensions.meaning.nextReviewAt).toBe(earlierDue);
+
+    // Reviewing definition again with a later due date must NOT overwrite meaning.nextReviewAt with laterDue.
+    vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-16T00:00:00Z' });
+    expect(Date.parse(state.vocabularyStates[0].cards.definition.due)).toBeGreaterThan(Date.parse(earlierDue));
+    expect(state.vocabularyStates[0].dimensions.meaning.nextReviewAt).toBe(earlierDue);
+  });
 });

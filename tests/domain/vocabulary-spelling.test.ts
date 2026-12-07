@@ -22,10 +22,65 @@ test.each([
 test.each([['colour', 'colur'], ['metre', 'metro'], ['organ', 'orgon'], ['price', 'prize'], ['advice', 'advise'], ['colour', 'colors'], ['shopping centre', 'shopping centers'], ['grey', ''], ['humorous', 'humourous']])('rejects genuine spelling or form errors: %s / %s', (word, response) => {
   expect(matchesDictationSpelling(word, response)).toBe(false);
 });
-test('regional equivalence does not change vocabulary identity or non-dictation grading', () => {
+test('regional equivalence preserves vocabulary identity while accepting regional variants across objective modes', () => {
   const state = fresh(); addVocabularyItem(state, { term: 'colour', meaning: 'A visual property.' }); addVocabularyItem(state, { term: 'color', meaning: 'A visual property.' });
   expect(state.vocabulary).toHaveLength(2);
-  expect(evaluateVocabularySessionAnswer(getVocabularyReviewQueue(state, { mode: 'definition', dueOnly: false }).find(card => card.entry.term === 'colour')!, 'color').result).toBe('failure');
+  expect(evaluateVocabularySessionAnswer(getVocabularyReviewQueue(state, { mode: 'definition', dueOnly: false }).find(card => card.entry.term === 'colour')!, 'color').result).toBe('success');
+
+  const taskState = fresh();
+  addVocabularyItem(taskState, {
+    term: 'analyse',
+    senses: [{
+      id: 'sense-analyse',
+      definition: 'Examine something carefully.',
+      example: 'We analyse the data.',
+      pos: 'verb',
+      synonyms: ['realise'],
+      distinctions: ['Not guess.'],
+      distinctionTask: { prompt: 'Choose the closest synonym.', options: ['realise', 'ignore'], answer: 'realise', explanation: 'Both mean understand clearly.' },
+    }],
+  });
+  const clozeCard = { ...getVocabularyReviewQueue(taskState, { mode: 'definition', dueOnly: false })[0], mode: 'cloze' as const, task: { prompt: 'We ___ the data.', acceptedAnswers: ['analyse'], explanation: 'Examine carefully.' } };
+  const synonymCard = { ...clozeCard, mode: 'synonym' as const, task: { prompt: 'Synonym of inspect:', acceptedAnswers: ['analyse'], explanation: 'Examine carefully.' } };
+  const distinctionCard = getVocabularyReviewQueue(taskState, { mode: 'distinction', dueOnly: false })[0];
+  expect(evaluateVocabularySessionAnswer(clozeCard, 'analyze').result).toBe('success');
+  expect(evaluateVocabularySessionAnswer(synonymCard, 'analyze').result).toBe('success');
+  expect(evaluateVocabularySessionAnswer(distinctionCard, 'realize').result).toBe('success');
+});
+test('distinction cards reject explicit regional-spelling distractors like practise for practice', () => {
+  const state = fresh();
+  addVocabularyItem(state, {
+    term: 'practice',
+    senses: [{
+      id: 'sense-practice',
+      definition: 'Repeated exercise to improve a skill.',
+      example: 'Daily practice helps.',
+      pos: 'noun',
+      synonyms: ['training'],
+      distinctions: ['Noun form uses -ce; verb form in British English uses -se.'],
+      distinctionTask: {
+        prompt: 'Choose the noun form.',
+        options: ['practice', 'practise'],
+        answer: 'practice',
+        explanation: 'Practice is the noun.',
+      },
+    }],
+  });
+  const distinctionCard = getVocabularyReviewQueue(state, { mode: 'distinction', dueOnly: false })[0];
+  expect(evaluateVocabularySessionAnswer(distinctionCard, 'practise').result).toBe('failure');
+  expect(evaluateVocabularySessionAnswer(distinctionCard, 'practice').result).toBe('success');
+
+  const taskCard = {
+    ...distinctionCard,
+    task: {
+      prompt: 'Choose the noun form.',
+      options: ['practice', 'practise'],
+      acceptedAnswers: ['practice'],
+      explanation: 'Practice is the noun.',
+    },
+  };
+  expect(evaluateVocabularySessionAnswer(taskCard, 'practise').result).toBe('failure');
+  expect(evaluateVocabularySessionAnswer(taskCard, 'practice').result).toBe('success');
 });
 test('clears only regional dictation flags and retains original histories and other modes', () => {
   const state = fresh(); const entry = addVocabularyItem(state, { term: 'colour' }).item!;

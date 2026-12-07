@@ -27,7 +27,12 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
   const [failedFavorite, setFailedFavorite] = useState<{ id: string; wanted: boolean } | null>(null);
   const [savingFavorite, setSavingFavorite] = useState(false);
   const favoriteLock = useRef(false);
+  const mounted = useRef(true);
   const results = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(() => {
     if (skill !== 'listening' || params.get('mode') !== 'intensive') return;
     setParams(current => { const next = new URLSearchParams(current); next.delete('mode'); return next; }, { replace: true });
@@ -75,6 +80,7 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
   };
   const toggleFavorite = async (id: string, wanted = !favorites.has(id)) => {
     if (favoriteLock.current) return;
+    const actionOwner = accountId();
     favoriteLock.current = true;
     setSavingFavorite(true);
     try {
@@ -82,10 +88,19 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
       const next = new Set<string>(draft.settings.favoriteExamSectionIds || []);
       if (wanted) next.add(id); else next.delete(id);
       draft.settings.favoriteExamSectionIds = [...next];
-      if (await fb.persistNow(draft)) { setSaveError(''); setFailedFavorite(null); }
+      const saved = await fb.persistNow(draft, { collections: ['profile'] });
+      if (!mounted.current || accountId() !== actionOwner) return;
+      if (saved) { setSaveError(''); setFailedFavorite(null); }
       else { setSaveError('Could not save your favourite.'); setFailedFavorite({ id, wanted }); }
-    } catch { setSaveError('Could not save your favourite.'); setFailedFavorite({ id, wanted }); }
-    finally { favoriteLock.current = false; setSavingFavorite(false); }
+    } catch {
+      if (mounted.current && accountId() === actionOwner) {
+        setSaveError('Could not save your favourite.');
+        setFailedFavorite({ id, wanted });
+      }
+    } finally {
+      favoriteLock.current = false;
+      if (mounted.current) setSavingFavorite(false);
+    }
   };
   const recent = attempts.filter(attempt => attempt.skill === skill && attempt.status !== 'discarded').sort((a, b) => Number(a.status === 'completed') - Number(b.status === 'completed') || b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4);
   return <section className="view active exam-bank">

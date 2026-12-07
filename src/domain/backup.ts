@@ -40,6 +40,43 @@ function mergeVocabularyRows(current, incoming, immutable = false) {
   return Array.from(map.values());
 }
 
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function mergeSettings(currentSettings, incomingSettings) {
+  const base = isPlainObject(currentSettings) ? currentSettings : {};
+  if (!isPlainObject(incomingSettings)) return base;
+  const merged = Object.assign({}, base, incomingSettings);
+  if (isPlainObject(base.planning) || isPlainObject(incomingSettings.planning)) {
+    const leftPlanning = isPlainObject(base.planning) ? base.planning : {};
+    const rightPlanning = isPlainObject(incomingSettings.planning) ? incomingSettings.planning : {};
+    merged.planning = Object.assign({}, leftPlanning, rightPlanning);
+    if (isPlainObject(leftPlanning.weights) || isPlainObject(rightPlanning.weights)) {
+      merged.planning.weights = Object.assign(
+        {},
+        isPlainObject(leftPlanning.weights) ? leftPlanning.weights : {},
+        isPlainObject(rightPlanning.weights) ? rightPlanning.weights : {},
+      );
+    }
+    if (isPlainObject(leftPlanning.week) || isPlainObject(rightPlanning.week)) {
+      merged.planning.week = Object.assign(
+        {},
+        isPlainObject(leftPlanning.week) ? leftPlanning.week : {},
+        isPlainObject(rightPlanning.week) ? rightPlanning.week : {},
+      );
+    }
+  }
+  if (isPlainObject(base.vocabulary) || isPlainObject(incomingSettings.vocabulary)) {
+    merged.vocabulary = Object.assign(
+      {},
+      isPlainObject(base.vocabulary) ? base.vocabulary : {},
+      isPlainObject(incomingSettings.vocabulary) ? incomingSettings.vocabulary : {},
+    );
+  }
+  return merged;
+}
+
 export function mergeBackup(current, incoming, options) {
   const settings = Object.assign({ includeSettings: false }, options || {});
   const left = migrateState(current);
@@ -48,13 +85,15 @@ export function mergeBackup(current, incoming, options) {
   left.sessions = mergeById(left.sessions, right.sessions);
   left.assessments = mergeById(left.assessments, right.assessments);
   VOCABULARY_COLLECTIONS.forEach(key => {
-    left[key] = mergeVocabularyRows(left[key], right[key], ['vocabularyEvidence', 'vocabularyReviews', 'vocabularyActivities', 'vocabularyImportBatches'].includes(key));
+    left[key] = mergeVocabularyRows(left[key], right[key], ['vocabularyEvidence', 'vocabularyReviews', 'vocabularyActivities', 'vocabularyImportBatches', 'vocabularySessions'].includes(key));
   });
   EXAM_COLLECTIONS.forEach(key => { left[key] = mergeVocabularyRows(left[key], right[key]); });
   left.errors = mergeById(left.errors, right.errors);
   left.plans = mergeById(left.plans, right.plans);
   left.stories = mergeById(left.stories, right.stories);
   left.drafts = Object.assign({}, right.drafts, left.drafts);
-  if (settings.includeSettings) left.settings = Object.assign({}, left.settings, right.settings);
+  if (settings.includeSettings && isPlainObject(incoming) && isPlainObject(incoming.settings)) {
+    left.settings = mergeSettings(left.settings, incoming.settings);
+  }
   return migrateState(left);
 }

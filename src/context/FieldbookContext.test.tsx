@@ -2268,3 +2268,54 @@ test('/speak hydrates selectedTopic and deskPart from an in-progress active spea
   expect(fieldbook.selectedTopic?.id).toBe('sp-target');
   expect(fieldbook.deskPart).toBe('1');
 });
+
+test('Phase 1D: fallback question uses English format, drafts clone immutably, toggleFavorite scopes profile, and startSpeakingPractice enforces Part 2 stories', async () => {
+  mocks.initial.questions = [];
+  mocks.initial.speakingTopics = [
+    { id: 'p1', part: 1, title: 'Hometown', questions: ['Where do you live?'] },
+    { id: 'p2', part: 2, title: 'A trip', cueCard: 'Describe a trip.', bullets: ['Where'], part3: ['Why travel?'] },
+  ];
+  mocks.initial.stories = [{ id: 'st-1', title: 'Train ride', event: 'Took a train.', topicIds: [] }];
+  await mount('/write');
+  expect(fieldbook.selectedQuestion.format).toBe('line graph');
+  expect(/[\u4e00-\u9fff]/.test(fieldbook.selectedQuestion.format)).toBe(false);
+
+  const draftsBefore = fieldbook.stateRef.current.drafts;
+  await act(async () => {
+    fieldbook.setWritingDraft('1342', 'Immutable draft');
+  });
+  expect(draftsBefore['1342']).toBeUndefined();
+  expect(fieldbook.stateRef.current.drafts['1342'].text).toBe('Immutable draft');
+
+  const speakingDraftsBefore = fieldbook.stateRef.current.drafts;
+  await act(async () => {
+    fieldbook.setSpeakingDraft('p2', { notes: 'Immutable notes', part: '2' });
+  });
+  expect(speakingDraftsBefore['p2']).toBeUndefined();
+
+  mocks.saveState.mockClear();
+  await act(async () => {
+    await fieldbook.toggleFavorite('1342', 'writing');
+  });
+  expect(mocks.saveState.mock.calls.at(-1)[2].collections).toEqual(['profile']);
+
+  // Part 1 topic must NOT attach a story when startSpeakingPractice is called with storyId.
+  const storiesBeforeP1 = fieldbook.stateRef.current.stories;
+  mocks.saveState.mockClear();
+  await act(async () => {
+    fieldbook.startSpeakingPractice('p1', '1', 'st-1');
+  });
+  expect(storiesBeforeP1[0].topicIds).toEqual([]);
+  expect(fieldbook.stateRef.current.stories[0].topicIds).toEqual([]);
+
+  // Part 2 topic attaches the story immutably and aligns promptKey with resolved Part 2.
+  const storiesBeforeP2 = fieldbook.stateRef.current.stories;
+  await act(async () => {
+    fieldbook.startSpeakingPractice('p2', '2', 'st-1');
+  });
+  expect(storiesBeforeP2[0].topicIds).toEqual([]);
+  expect(fieldbook.stateRef.current.stories[0].topicIds).toEqual(['p2']);
+  const p2PromptKey = speakingPrompts(mocks.initial.speakingTopics[1], '2')[0].promptKey;
+  expect(fieldbook.speakingDraft('p2', p2PromptKey).notes).toContain('Title: Train ride');
+  expect(mocks.saveState.mock.calls.at(-1)[2].collections).toEqual(['stories', 'drafts']);
+});

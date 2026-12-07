@@ -9,6 +9,7 @@ import { formatAccountDate } from '../../lib/format';
 import { requestTimeout } from '../../lib/requestTimeout';
 import { getSupabase } from '../../lib/supabase';
 import { clearAccountLocalState } from '../../storage/accountCleanup';
+import { deleteAllUserAudio } from '../../storage/audio';
 import { AccountMark } from './AccountMark';
 
 export function AccountPage() {
@@ -56,7 +57,7 @@ export function AccountPage() {
     try {
       const { error } = await requestTimeout(getSupabase().auth.updateUser({ data: { display_name: next } }), 15_000);
       if (error) {
-        setNameError(error.message);
+        setNameError(authError(error.message, 'signin'));
         return;
       }
       setNameNote('Name saved.');
@@ -84,7 +85,7 @@ export function AccountPage() {
     try {
       const { error } = await requestTimeout(getSupabase().auth.updateUser({ password }), 15_000);
       if (error) {
-        setPasswordError(error.message);
+        setPasswordError(authError(error.message, 'reset'));
         return;
       }
       setPassword('');
@@ -152,6 +153,7 @@ export function AccountPage() {
         return;
       }
       setPendingEmail(next);
+      setNextEmail('');
     } catch (cause) {
       setEmailError(authError(cause instanceof Error ? cause.message : '', 'signup'));
     } finally {
@@ -162,15 +164,16 @@ export function AccountPage() {
   async function removeAccount(event: FormEvent) {
     event.preventDefault();
     if (!deleteReady || busy) return;
+    const owner = user?.id || null;
     setBusy('delete');
     setDeleteError('');
     try {
+      await deleteAllUserAudio(owner);
       const { error } = await requestTimeout(Promise.resolve(getSupabase().rpc('delete_own_account')), 15_000);
       if (error) {
         setDeleteError('Could not delete this account. Try again.');
         return;
       }
-      const owner = user?.id || null;
       try {
         await signOut(owner);
       } catch {
@@ -346,7 +349,7 @@ export function AccountPage() {
           <input
             id="account-delete-email"
             type="email"
-            autoComplete="email"
+            autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
             aria-invalid={Boolean(deleteError) || undefined}

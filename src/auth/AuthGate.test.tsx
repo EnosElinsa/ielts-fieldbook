@@ -5,11 +5,12 @@ import '@testing-library/jest-dom/vitest';
 import { AuthGate } from './AuthGate';
 import { ThemeProvider } from '../context/ThemeContext';
 
-const { signUp, signInWithPassword, getSession, resend, resetPasswordForEmail, onAuthStateChange, remoteOwner, resetAccountStore } = vi.hoisted(() => {
+const { signUp, signInWithPassword, signOutMock, getSession, resend, resetPasswordForEmail, onAuthStateChange, remoteOwner, resetAccountStore } = vi.hoisted(() => {
   type AuthListener = (event: string, session: unknown) => void;
   return {
     signUp: vi.fn(),
     signInWithPassword: vi.fn(),
+    signOutMock: vi.fn(async () => ({ error: null })),
     getSession: vi.fn(async () => ({ data: { session: null }, error: null })),
     resend: vi.fn(),
     resetPasswordForEmail: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('../lib/supabase', () => ({
       resend,
       resetPasswordForEmail,
       signInWithPassword,
+      signOut: signOutMock,
       updateUser: vi.fn(),
       getSession,
       onAuthStateChange,
@@ -47,6 +49,7 @@ afterEach(() => {
   vi.useRealTimers();
   signUp.mockReset();
   signInWithPassword.mockReset();
+  signOutMock.mockReset().mockResolvedValue({ error: null });
   getSession.mockReset();
   getSession.mockResolvedValue({ data: { session: null }, error: null });
   resend.mockReset();
@@ -54,7 +57,7 @@ afterEach(() => {
   onAuthStateChange.mockClear();
   remoteOwner.current = null;
   resetAccountStore.mockReset();
-  window.location.hash = '';
+  window.history.replaceState(null, '', '/');
 });
 
 test('a stalled session check offers a real retry and can reach sign-in', async () => {
@@ -300,4 +303,54 @@ test('a slow initial getSession resolution or failure cannot overwrite a newer o
   });
   expect(screen.getByText('Notebook')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument();
+});
+
+test('reads query-string OAuth errors, strips consumed URL params safely, and clears error on input edit', async () => {
+  window.history.replaceState(null, '', '/?error_description=Email+link+is+invalid+or+has+expired&error_code=otp_expired&type=signup&keep=1#section');
+  await renderGate();
+  expect(screen.getByText('This link no longer works. Send another confirmation email.')).toBeInTheDocument();
+  expect(window.location.search).toBe('?keep=1');
+  expect(window.location.hash).toBe('#section');
+
+  await userEvent.type(screen.getByLabelText('Email'), 'a');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('strips PKCE code query parameters only after session handling finishes', async () => {
+  let resolveSession!: (value: { data: { session: { user: { id: string } } | null }; error: null }) => void;
+  getSession.mockImplementationOnce(
+    (() => new Promise<{ data: { session: { user: { id: string } } | null }; error: null }>(resolve => { resolveSession = resolve; })) as typeof getSession,
+  );
+  window.history.replaceState(null, '', '/today?code=pkce-secret&view=1');
+  render(<AuthGate><p>Notebook</p></AuthGate>);
+  expect(window.location.search).toContain('code=pkce-secret');
+  await act(async () => {
+    resolveSession({ data: { session: { user: { id: 'account-a' } } }, error: null });
+    await Promise.resolve();
+  });
+  expect(await screen.findByText('Notebook')).toBeInTheDocument();
+  await waitFor(() => expect(window.location.search).toBe('?view=1'));
+});
+
+test('password recovery form clears error on edit and exposes a cancel/sign-out escape hatch', async () => {
+  getSession.mockResolvedValueOnce({ data: { session: { user: { id: 'account-a' } } }, error: null } as never);
+  render(<AuthGate><p>Notebook</p></AuthGate>);
+  await screen.findByText('Notebook');
+  const listener = onAuthStateChange.mock.calls[0][0];
+  await act(async () => {
+    listener('PASSWORD_RECOVERY', { user: { id: 'account-a' } });
+  });
+  expect(await screen.findByRole('heading', { name: 'New password' })).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText('New password'), '123');
+  await userEvent.type(screen.getByLabelText('Confirm password'), '123');
+  await userEvent.click(screen.getByRole('button', { name: 'Save password' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Use at least 6 characters.');
+  await userEvent.type(screen.getByLabelText('New password'), '4');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+  signOutMock.mockRejectedValueOnce(new Error('Network error'));
+  const escapeButton = screen.getByRole('button', { name: /cancel|sign out/i });
+  await userEvent.click(escapeButton);
+  await waitFor(() => expect(signOutMock).toHaveBeenCalled());
+  expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
 });

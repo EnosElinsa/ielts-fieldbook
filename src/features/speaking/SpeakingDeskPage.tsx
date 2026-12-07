@@ -14,6 +14,7 @@ import { useElapsedCountdown } from '../../lib/useElapsedCountdown';
 import { navigateTabs } from '../../lib/tabNavigation';
 import { speakingPrompts } from '../../domain/speaking';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
+import { audioFileExtension } from '../../lib/audioExtension';
 
 function speakSecondsFor(part) {
   if (String(part) === '1') return 30;
@@ -98,7 +99,7 @@ export function SpeakingDeskPage() {
   const [audioBlob, setAudioBlob] = useState(null);
   const [audioUrl, setAudioUrl] = useState(null);
   const [micError, setMicError] = useState(null);
-  const [phase, setPhase] = useWorkspacePageState(`${uiKey}:phase`, part === '2' ? 'prepare' : 'answer', value => ['prepare', 'answer', 'playback'].includes(value));
+  const [phase, setPhase] = useWorkspacePageState(`${uiKey}:phase`, part === '2' ? 'prepare' : 'answer', value => ['prepare', 'answer', 'record', 'playback'].includes(value));
   const [mobileTab, setMobileTab] = useWorkspacePageState(`${uiKey}:mobileTab`, 'practice', value => value === 'practice' || value === 'prompt');
   const [notesOpen, setNotesOpen] = useWorkspacePageState(`${uiKey}:notesOpen`, part === '2', value => typeof value === 'boolean');
   const [uploadError, setUploadError] = useState(false);
@@ -122,7 +123,13 @@ export function SpeakingDeskPage() {
         const capture = activeCapture.current;
         const chunks = chunksRef.current;
         recorder.onstop = () => {
-          if (capture && chunks.length) void writePendingAudio(capture.owner, capture.topicId, capture.part, new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), capture.promptKey);
+          if (capture && chunks.length) {
+            void writePendingAudio(capture.owner, capture.topicId, capture.part, new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), capture.promptKey).then((ok) => {
+              if (ok === false && capture.owner === accountId()) {
+                fb.toast('Could not store your recording locally. Keep this page open or download it before leaving.');
+              }
+            }).catch(() => {});
+          }
         };
         mediaRecorderRef.current.stop();
       } catch {
@@ -261,7 +268,7 @@ export function SpeakingDeskPage() {
       .sort((a, b) => new Date(b.date) - new Date(a.date));
   }, [fb.state.sessions, topic]);
 
-  const stories = topic
+  const stories = topic && Number(topic.part) === 2
     ? (fb.state.stories || []).filter((story) => (story.topicIds || []).includes(topic.id))
     : [];
 
@@ -284,7 +291,9 @@ export function SpeakingDeskPage() {
         ? topics.filter((t) => Number(t.part) === 2)
         : topics.filter((t) => String(t.part) === wanted);
     const usable = pool.filter((t) => !t.incomplete);
-    const list = usable.length ? usable : pool.length ? pool : topics;
+    const base = usable.length ? usable : pool.length ? pool : topics;
+    const withoutCurrent = topic ? base.filter((t) => String(t.id) !== String(topic.id)) : base;
+    const list = withoutCurrent.length ? withoutCurrent : base;
     if (!list.length) return;
     const next = list[Math.floor(Math.random() * list.length)];
     keepCurrentDraft(); fb.setSelectedTopicId(String(next.id));
@@ -391,7 +400,7 @@ export function SpeakingDeskPage() {
           )}
           {!mockMode ? (
             <button className="btn text" type="button" onClick={randomTopic} disabled={recording || uploading}>
-              <Shuffle size={16} /> Another question
+              <Shuffle size={16} /> Another topic
             </button>
           ) : null}
         </div>
@@ -675,7 +684,11 @@ export function SpeakingDeskPage() {
                           setMicError('No audio was recorded. Check your microphone and try again.');
                           return;
                         }
-                        void writePendingAudio(captureOwner, topic.id, part, blob, promptKey);
+                        void writePendingAudio(captureOwner, topic.id, part, blob, promptKey).then((ok) => {
+                          if (ok === false && captureOwner === accountId() && scopeRef.current === scope && recordingGeneration === microphoneGeneration.current) {
+                            setMicError('Could not save your recording locally (storage space may be full). Download or upload it before leaving.');
+                          }
+                        }).catch(() => {});
                         setAudioBlob(blob);
                         setAudioUrl((prev) => {
                           if (prev) URL.revokeObjectURL(prev);
@@ -686,7 +699,7 @@ export function SpeakingDeskPage() {
                         setSpeakRunning(false);
                         setPhase('playback');
                       };
-                      recorder.start();
+                      recorder.start(1000);
                       // Replace recoverable audio only once a new recording has started.
                       if (audioBlob) void deletePendingAudio(captureOwner, topic.id, part, promptKey);
                       resetRecording();
@@ -736,15 +749,15 @@ export function SpeakingDeskPage() {
             </div>
           </div>
           {micError ? <p className="file-hint warn-note" role="alert">{micError}</p> : null}
-          {topicDraft.transcript || topicDraft.notes || topicDraft.text || legacyAudio ? <details className="editor-block"><summary>Unassociated earlier response</summary>{topicDraft.transcript || topicDraft.text ? <p>{topicDraft.transcript || topicDraft.text}</p> : null}{topicDraft.notes ? <p>{topicDraft.notes}</p> : null}{legacyAudioUrl ? <><RecordingPlayer src={legacyAudioUrl} label="Unassociated earlier recording" /><a className="btn line" href={legacyAudioUrl} download="ielts-earlier-recording.webm"><Download size={16} /> Download earlier recording</a></> : null}<button className="btn line" type="button" disabled={recording || uploading || requestingMicrophone} onClick={async () => {
+          {topicDraft.transcript || topicDraft.notes || topicDraft.text || legacyAudio ? <details className="editor-block"><summary>Unassociated earlier response</summary>{topicDraft.transcript || topicDraft.text ? <p>{topicDraft.transcript || topicDraft.text}</p> : null}{topicDraft.notes ? <p>{topicDraft.notes}</p> : null}{legacyAudioUrl ? <><RecordingPlayer src={legacyAudioUrl} label="Unassociated earlier recording" /><a className="btn line" href={legacyAudioUrl} download={`ielts-earlier-recording${audioFileExtension(legacyAudio?.type)}`}><Download size={16} /> Download earlier recording</a></> : null}<button className="btn line" type="button" disabled={recording || uploading || requestingMicrophone} onClick={async () => {
             if (!await confirm({ title: 'Associate earlier response?', description: `Use the earlier response for: ${prompt.promptText}`, confirmLabel: 'Associate response' })) return;
             if (scopeRef.current !== scope || owner !== accountId()) return;
             const text = topicDraft.transcript || topicDraft.text || '';
             if (text || topicDraft.notes) { setTranscript(text); setNotes(topicDraft.notes || ''); liveSave({ transcript: text, notes: topicDraft.notes || '', parentSessionId: topicDraft.parentSessionId }); }
-            if (legacyAudio) { await writePendingAudio(owner, topic.id, part, legacyAudio, promptKey); if (scopeRef.current !== scope || owner !== accountId()) return; setAudioBlob(legacyAudio); setAudioUrl(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(legacyAudio); }); setAudioSaved(false); setPhase('playback'); }
+            if (legacyAudio) { const stored = await writePendingAudio(owner, topic.id, part, legacyAudio, promptKey); if (scopeRef.current !== scope || owner !== accountId()) return; if (!stored) setMicError('Could not save your recording locally (storage space may be full). Download or upload it before leaving.'); setAudioBlob(legacyAudio); setAudioUrl(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(legacyAudio); }); setAudioSaved(false); setPhase('playback'); }
           }}>Associate with current question</button></details> : null}
           {audioUrl ? <RecordingPlayer src={audioUrl} label="Current recording" onPlaybackChange={() => setPhase('playback')} /> : null}
-          {uploadError ? <div className="recording-upload-error" role="alert"><p>The recording could not upload. It remains available until you leave this practice.</p><div className="btn-row"><button className="btn line" disabled={uploading} onClick={() => finishAttempt()}><RotateCcw size={16} /> Retry upload</button>{audioUrl ? <a className="btn line" href={audioUrl} download="ielts-recording.webm"><Download size={16} /> Download recording</a> : null}<button className="btn line" disabled={uploading} onClick={() => finishAttempt(true)}>Continue with transcript only</button></div></div> : null}
+          {uploadError ? <div className="recording-upload-error" role="alert"><p>The recording could not upload. It remains available until you leave this practice.</p><div className="btn-row"><button className="btn line" disabled={uploading} onClick={() => finishAttempt()}><RotateCcw size={16} /> Retry upload</button>{audioUrl ? <a className="btn line" href={audioUrl} download={`ielts-recording${audioFileExtension(audioBlob?.type)}`}><Download size={16} /> Download recording</a> : null}<button className="btn line" disabled={uploading} onClick={() => finishAttempt(true)}>Continue with transcript only</button></div></div> : null}
           <textarea
             aria-label="Speaking transcript"
             placeholder={

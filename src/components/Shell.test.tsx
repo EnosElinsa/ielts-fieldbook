@@ -1,11 +1,13 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { IconButton, TooltipProvider } from './IconButton';
 import { Shell } from './Shell';
+import { SETTINGS_BACKUP_EVENT } from '../features/settings/backupActions';
 
-const { fb } = vi.hoisted(() => ({
+const { fb, owner } = vi.hoisted(() => ({
+  owner: { current: 'user-1' as string | null },
   fb: {
     booted: true,
     loadError: '',
@@ -27,6 +29,8 @@ const { fb } = vi.hoisted(() => ({
       vocabulary: [],
       examAttempts: [],
       plans: [],
+      settings: { days: [1, 2, 3, 4, 5, 6, 7] },
+      studyActivityDates: undefined as string[] | undefined,
     },
     modal: null,
     openModal: vi.fn(),
@@ -36,10 +40,16 @@ const { fb } = vi.hoisted(() => ({
     toastMessage: '',
     toastVisible: false,
     toastRevision: 0,
-    moduleStatus: { productive: 'ready', receptive: 'ready', vocabulary: 'ready', vocabularyCore: 'ready', planning: 'ready' },
+    moduleStatus: { productive: 'ready', receptive: 'ready', vocabulary: 'ready', vocabularyCore: 'ready', planning: 'ready' } as Record<string, string> | null,
     bankStatus: { writing: 'ready', speaking: 'ready' },
     ensureAccountModule: vi.fn(async () => true),
     ensureQuestionBank: vi.fn(async () => true),
+    ensureCompleteAccount: vi.fn(async () => fb.state),
+    downloadFile: vi.fn(),
+    dateKey: () => '2026-10-14',
+    persistShape: (state: unknown) => state,
+    validateBackup: vi.fn(() => ({ valid: true, counts: {} })),
+    setPendingBackup: vi.fn(),
   },
 }));
 
@@ -47,11 +57,16 @@ vi.mock('../context/FieldbookContext', () => ({ useFieldbook: () => fb }));
 vi.mock('../context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light', setTheme: vi.fn() }) }));
 vi.mock('../auth/useAuthUser', () => ({ useAuthUser: () => ({ id: 'user-1', email: 'learner@example.test', user_metadata: { display_name: 'Learner' } }) }));
 vi.mock('../auth/AuthGate', () => ({ signOut: vi.fn() }));
-vi.mock('../storage/remote', () => ({ accountId: () => 'user-1' }));
+vi.mock('../storage/remote', () => ({ accountId: () => owner.current }));
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
+  owner.current = 'user-1';
+  fb.state.studyActivityDates = undefined;
+  fb.moduleStatus = { productive: 'ready', receptive: 'ready', vocabulary: 'ready', vocabularyCore: 'ready', planning: 'ready' };
+  fb.ensureCompleteAccount.mockImplementation(async () => fb.state);
 });
 
 function renderShell() {
@@ -119,5 +134,60 @@ describe('IconButton tooltip provider compatibility', () => {
     );
     expect(screen.getByRole('button', { name: 'Shared action one' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Shared action two' })).toBeInTheDocument();
+  });
+});
+
+describe('Shell backup safety and streak hydration', () => {
+  test('exportBackup records window.location.origin, deduplicates concurrent exports, and aborts on account switch', async () => {
+    let finishExport!: (value: typeof fb.state) => void;
+    fb.ensureCompleteAccount.mockImplementationOnce(() => new Promise<typeof fb.state>(resolve => { finishExport = resolve; }));
+    renderShell();
+
+    act(() => {
+      document.dispatchEvent(new CustomEvent(SETTINGS_BACKUP_EVENT, { detail: 'export' }));
+      document.dispatchEvent(new CustomEvent(SETTINGS_BACKUP_EVENT, { detail: 'export' }));
+    });
+    expect(fb.ensureCompleteAccount).toHaveBeenCalledTimes(1);
+
+    await act(async () => { finishExport(fb.state); });
+    await waitFor(() => expect(fb.downloadFile).toHaveBeenCalledTimes(1));
+    const exportedJson = JSON.parse(fb.downloadFile.mock.calls[0][1]);
+    expect(exportedJson.backupMeta.origin).toBe(window.location.origin);
+
+    let finishSecond!: (value: typeof fb.state) => void;
+    fb.ensureCompleteAccount.mockImplementationOnce(() => new Promise<typeof fb.state>(resolve => { finishSecond = resolve; }));
+    act(() => {
+      document.dispatchEvent(new CustomEvent(SETTINGS_BACKUP_EVENT, { detail: 'export' }));
+    });
+    owner.current = 'user-2';
+    await act(async () => { finishSecond(fb.state); });
+    expect(fb.downloadFile).toHaveBeenCalledTimes(1);
+  });
+
+  test('previewBackup rejects files larger than 50 MiB before invoking FileReader', () => {
+    const readAsText = vi.fn();
+    vi.stubGlobal('FileReader', class {
+      readAsText = readAsText;
+    });
+    try {
+      const view = renderShell();
+      const input = view.container.querySelector('input[type="file"]') as HTMLInputElement;
+      const huge = new File(['x'], 'huge-backup.json', { type: 'application/json' });
+      Object.defineProperty(huge, 'size', { value: 50 * 1024 * 1024 + 1 });
+      fireEvent.change(input, { target: { files: [huge] } });
+      expect(readAsText).not.toHaveBeenCalled();
+      expect(fb.toast).toHaveBeenCalledWith(expect.stringMatching(/50\s*MB|too large|size/i));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('renders study streak from studyActivityDates even before productive and receptive modules hydrate', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-14T12:00:00Z'));
+    fb.moduleStatus = { productive: 'unloaded', receptive: 'unloaded', vocabulary: 'unloaded', vocabularyCore: 'unloaded', planning: 'ready' };
+    fb.state.studyActivityDates = ['2026-10-14T08:00:00Z', '2026-10-13T08:00:00Z'];
+    renderShell();
+    expect(screen.getByText('2 days')).toBeInTheDocument();
   });
 });

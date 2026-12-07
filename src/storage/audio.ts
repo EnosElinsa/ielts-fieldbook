@@ -51,3 +51,58 @@ export async function hasAudio(audioId: string): Promise<boolean> {
   const blob = await getAudio(audioId);
   return Boolean(blob && blob.size);
 }
+
+const LIST_PAGE_SIZE = 100;
+
+export async function deleteAllUserAudio(expectedOwner?: string | null): Promise<void> {
+  if (!supabaseConfigured()) return;
+  const generation = accountGeneration();
+  if (expectedOwner !== undefined && expectedOwner !== accountId()) {
+    throw new Error('Account changed while deleting recordings');
+  }
+  const supabase = getSupabase();
+  const { data: sessionData, error: sessionError } = await requestTimeout(supabase.auth.getSession(), 15_000);
+  if (sessionError) throw sessionError;
+  const userId = sessionData.session?.user?.id || null;
+  if (expectedOwner !== undefined && (userId !== expectedOwner || accountId() !== expectedOwner || generation !== accountGeneration())) {
+    throw new Error('Account changed while deleting recordings');
+  }
+  if (!userId) throw new Error('Sign in to delete recordings');
+
+  const prefixes = [userId];
+  const filePaths: string[] = [];
+
+  while (prefixes.length) {
+    const prefix = prefixes.shift()!;
+    for (let offset = 0; ; offset += LIST_PAGE_SIZE) {
+      if (expectedOwner !== undefined && (accountId() !== expectedOwner || generation !== accountGeneration())) {
+        throw new Error('Account changed while deleting recordings');
+      }
+      const { data, error } = await requestTimeout(
+        supabase.storage.from(BUCKET).list(prefix, { limit: LIST_PAGE_SIZE, offset }),
+        15_000,
+      );
+      if (error) throw error;
+      const items = data || [];
+      for (const item of items) {
+        if (!item?.name || item.name === '.' || item.name === '..') continue;
+        const path = `${prefix}/${item.name}`;
+        if (item.id == null || !item.metadata) {
+          prefixes.push(path);
+        } else {
+          filePaths.push(path);
+        }
+      }
+      if (items.length < LIST_PAGE_SIZE) break;
+    }
+  }
+
+  for (let i = 0; i < filePaths.length; i += LIST_PAGE_SIZE) {
+    if (expectedOwner !== undefined && (accountId() !== expectedOwner || generation !== accountGeneration())) {
+      throw new Error('Account changed while deleting recordings');
+    }
+    const batch = filePaths.slice(i, i + LIST_PAGE_SIZE);
+    const { error } = await requestTimeout(supabase.storage.from(BUCKET).remove(batch), 30_000);
+    if (error) throw error;
+  }
+}

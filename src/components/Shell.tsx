@@ -73,6 +73,7 @@ function RailHint({ label, enabled, children }) {
 }
 
 const RAIL_KEY = 'ielts-fieldbook-rail';
+const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 // The boot failure text set by FieldbookContext; the error state already says the same thing.
 const WORKSPACE_LOAD_ERROR = 'Could not load your workspace. Check your connection and retry.';
 
@@ -139,6 +140,12 @@ export function Shell() {
   const navigate = useNavigate();
   const backupInput = useRef(null);
   const mainContent = useRef<HTMLElement>(null);
+  const exportLock = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(RAIL_KEY) === 'collapsed';
@@ -158,7 +165,7 @@ export function Shell() {
   const secondaryLinks = studyLinks[module] || [];
   const vocabularyOwnHeading = location.pathname.startsWith('/vocabulary');
   const ownHeading = /^\/(today)?$/.test(location.pathname) || location.pathname === '/planning' || EXAM_PATH.test(location.pathname) || location.pathname.startsWith('/speak/topics/');
-  const streak = !fb.moduleStatus || fb.moduleStatus.productive === 'ready' && fb.moduleStatus.receptive === 'ready' ? studyStreak(fb.state) : null;
+  const streak = !fb.moduleStatus || Array.isArray(fb.state.studyActivityDates) || (fb.moduleStatus.productive === 'ready' && fb.moduleStatus.receptive === 'ready' && (fb.moduleStatus.vocabulary === 'ready' || fb.moduleStatus.vocabularyCore === 'ready')) ? studyStreak(fb.state) : null;
   // Filters and answer edits stay still; changing the reviewed skill is a new view.
   const transitionKey = location.pathname + (location.pathname === '/review' ? `:${new URLSearchParams(location.search).get('skill') || fb.activeSkill}` : location.pathname === '/progress' ? `:${new URLSearchParams(location.search).get('category') || fb.activeSkill}` : '');
   // The built-in fallback question would flash its raw name before the bank loads.
@@ -212,16 +219,32 @@ export function Shell() {
   };
 
   const exportBackup = async () => {
+    if (exportLock.current) return;
+    exportLock.current = true;
+    const exportOwner = accountId();
     try {
       const complete = fb.ensureCompleteAccount ? await fb.ensureCompleteAccount() : fb.state;
-      fb.downloadFile(`ielts-fieldbook-backup-${fb.dateKey(new Date())}.json`, JSON.stringify(Object.assign({}, fb.persistShape(complete), { backupMeta: { origin: location.origin, exportedAt: new Date().toISOString() } }), null, 2), 'application/json');
+      if (!mounted.current || accountId() !== exportOwner) return;
+      fb.downloadFile(`ielts-fieldbook-backup-${fb.dateKey(new Date())}.json`, JSON.stringify(Object.assign({}, fb.persistShape(complete), { backupMeta: { origin: window.location.origin, exportedAt: new Date().toISOString() } }), null, 2), 'application/json');
       fb.toast('Backup exported. Recordings stay in your account and are not in the JSON.');
-    } catch { fb.toast('Could not load the complete account for backup. Try again.'); }
+    } catch {
+      if (mounted.current && accountId() === exportOwner) {
+        fb.toast('Could not load the complete account for backup. Try again.');
+      }
+    } finally {
+      exportLock.current = false;
+    }
   };
 
   const previewBackup = (file: File) => {
+    if (file.size > MAX_BACKUP_BYTES) {
+      fb.toast('Backup file is too large (50 MB maximum).');
+      return;
+    }
+    const importOwner = accountId();
     const reader = new FileReader();
     reader.onload = () => {
+      if (!mounted.current || accountId() !== importOwner) return;
       try {
         const payload = JSON.parse(String(reader.result));
         const validation = fb.validateBackup(payload);
@@ -235,7 +258,9 @@ export function Shell() {
         fb.toast('Could not import: this is not a JSON backup.');
       }
     };
-    reader.onerror = () => fb.toast('Could not read the backup.');
+    reader.onerror = () => {
+      if (mounted.current && accountId() === importOwner) fb.toast('Could not read the backup.');
+    };
     reader.readAsText(file);
   };
 

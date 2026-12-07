@@ -7,9 +7,14 @@ export async function onRequest({ request, env }: { request: Request; env: Envir
   const origin = new URL(request.url).origin;
   const requestOrigin = request.headers.get('Origin');
   const site = request.headers.get('Sec-Fetch-Site');
-  if ((requestOrigin !== null && requestOrigin !== origin)
+  const contentType = (request.headers.get('Content-Type') || '').split(';', 1)[0].trim().toLowerCase();
+  const isCspReportContentType = contentType === 'application/csp-report' || contentType === 'application/reports+json';
+  const nullOriginAllowed = requestOrigin === 'null' && site === 'same-origin' && isCspReportContentType;
+  if (
+    (!nullOriginAllowed && requestOrigin !== null && requestOrigin !== origin)
     || (site !== null && site !== 'same-origin')
-    || (requestOrigin !== origin && site !== 'same-origin')) return response(403);
+    || (!nullOriginAllowed && requestOrigin !== origin && site !== 'same-origin')
+  ) return response(403);
   const reader = request.body?.getReader();
   if (!reader) return response(400);
   const chunks: Uint8Array[] = [];
@@ -33,6 +38,7 @@ export async function onRequest({ request, env }: { request: Request; env: Envir
   }
   catch { return response(400); }
   if (!payload) return response(400);
+  if (nullOriginAllowed && !payload.events.every(event => event.name.startsWith('csp-'))) return response(403);
   // Cloudflare's centralized logs receive only the sanitized allowlisted shape.
   try {
     console.info('fieldbook:diagnostics', payload);

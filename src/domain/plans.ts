@@ -199,7 +199,14 @@ export function completePlanIfMatched(state, planId, attempt) {
     const stage = plan.stage || 'task1';
     if (stage === 'task1') {
       plan.stage = 'task2';
-      if(plan.target){const next=(state.questions||[]).find(question=>String(question.type)==='2');if(next){plan.questionId=String(next.id);plan.target={...plan.target,questionId:String(next.id)};}}
+      if (plan.target) {
+        const task2Pool = (state.questions || []).filter(question => String(question.type) === '2');
+        const next = selectWritingQuestion(state, '2', task2Pool) || task2Pool[0];
+        if (next) {
+          plan.questionId = String(next.id);
+          plan.target = { ...plan.target, questionId: String(next.id) };
+        }
+      }
       plan.status = 'in_progress';
       plan.linkedSessionId = attempt && attempt.id || plan.linkedSessionId;
       return plan;
@@ -210,16 +217,40 @@ export function completePlanIfMatched(state, planId, attempt) {
     const stage = plan.stage || 'p1';
     if (stage === 'p1') {
       plan.stage = 'p2';
-      if(plan.speakingGroups?.p2) { plan.target = { ...plan.target, ...plan.speakingGroups.p2 }; plan.questionId = plan.target.questionId; }
-      else if(plan.target){const next=(state.speakingTopics||[]).find(topic=>String(topic.part)==='2'&&!topic.incomplete);if(next){plan.questionId=String(next.id);plan.target={...plan.target,questionId:String(next.id),part:'2'};}}
+      if (plan.speakingGroups?.p2) {
+        plan.target = { ...plan.target, ...plan.speakingGroups.p2 };
+        plan.questionId = plan.target.questionId;
+      } else if (plan.target) {
+        const part2Pool = (state.speakingTopics || []).filter(topic => String(topic.part) === '2' && !topic.incomplete);
+        const next = selectSpeakingTopic(state, '2', part2Pool) || part2Pool[0];
+        if (next) {
+          plan.questionId = String(next.id);
+          plan.target = { ...plan.target, questionId: String(next.id), part: '2', prompts: speakingPrompts(next, '2') };
+        }
+      }
+      plan.completedPromptKeys = [];
       plan.status = 'in_progress';
       plan.linkedSessionId = attempt && attempt.id || plan.linkedSessionId;
       return plan;
     }
     if (stage === 'p2') {
       plan.stage = 'p3';
-      if(plan.speakingGroups?.p3) { plan.target = { ...plan.target, ...plan.speakingGroups.p3 }; plan.questionId = plan.target.questionId; }
-      else if(plan.target)plan.target={...plan.target,part:'3'};
+      if (plan.speakingGroups?.p3) {
+        plan.target = { ...plan.target, ...plan.speakingGroups.p3 };
+        plan.questionId = plan.target.questionId;
+      } else if (plan.target) {
+        const currentTopic = (state.speakingTopics || []).find(topic => String(topic.id) === String(plan.questionId || plan.target?.questionId));
+        const hasPairedPart3 = currentTopic && (Array.isArray(currentTopic.part3) ? currentTopic.part3.length > 0 : Boolean(currentTopic.part3));
+        const part3Pool = (state.speakingTopics || []).filter(topic => String(topic.part) === '3' && !topic.incomplete);
+        const next = (hasPairedPart3 ? currentTopic : null) || selectSpeakingTopic(state, '3', part3Pool) || currentTopic || (state.speakingTopics || []).find(topic => String(topic.part) === '2' && !topic.incomplete);
+        if (next) {
+          plan.questionId = String(next.id);
+          plan.target = { ...plan.target, questionId: String(next.id), part: '3', prompts: speakingPrompts(next, '3') };
+        } else {
+          plan.target = { ...plan.target, part: '3' };
+        }
+      }
+      plan.completedPromptKeys = [];
       plan.status = 'in_progress';
       plan.linkedSessionId = attempt && attempt.id || plan.linkedSessionId;
       return plan;
@@ -441,10 +472,18 @@ export function ensureMockPlan(state, kind, details) {
 export function studyStreak(state, now) {
   const scheduled = new Set(((state.settings && state.settings.days) || []).map(Number));
   if (!scheduled.size) return 0;
+  const listeningReviewDates = (state.intensiveSessions || []).flatMap(item =>
+    Array.isArray(item?.listeningReviews) ? item.listeningReviews.map(review => review?.reviewedAt) : [],
+  );
   const activity = new Set([
+    ...(Array.isArray(state.studyActivityDates) ? state.studyActivityDates : []),
     ...(state.sessions || []).map(item => item.date),
     ...(state.examAttempts || []).filter(item => item.status === 'completed').map(item => item.completedAt),
     ...(state.intensiveSessions || []).filter(item => item.stage === 6).map(item => item.completedAt),
+    ...listeningReviewDates,
+    ...(state.vocabularySessions || []).filter(item => item.status === 'submitted').map(item => item.submittedAt),
+    ...(state.vocabularyReviews || []).map(item => item.occurredAt),
+    ...(state.vocabularyActivities || []).map(item => item.occurredAt),
   ].filter(value => value && Number.isFinite(Date.parse(value))).map(value => dateKey(value)));
   const cursor = now ? new Date(now) : new Date();
   cursor.setHours(0, 0, 0, 0);

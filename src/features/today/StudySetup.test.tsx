@@ -63,3 +63,41 @@ test('needsStudySetup stays false when remote planningEvidence exists or skills 
   vocabOnly.settings.skills = [];
   expect(needsStudySetup(vocabOnly)).toBe(false);
 });
+
+test('allows saving a vocabulary-only plan with 100% auto ratio, restores 20% when re-selecting a skill, and sets min=today on exam date', async () => {
+  mount();
+  const user = userEvent.setup();
+  for (const label of ['Writing', 'Speaking', 'Reading', 'Listening']) {
+    await user.click(screen.getByRole('checkbox', { name: label }));
+  }
+  await user.click(screen.getByRole('button', { name: 'Save study plan' }));
+  await waitFor(() => expect(mock.save).toHaveBeenCalledOnce());
+  expect(mock.save.mock.calls[0][0]).toMatchObject({
+    skills: [],
+    planning: expect.objectContaining({ vocabularyMode: 'ratio', vocabularyPercent: 100 }),
+  });
+
+  cleanup();
+  mock.save.mockReset().mockResolvedValue(true);
+  mount();
+  for (const label of ['Writing', 'Speaking', 'Reading', 'Listening']) {
+    await user.click(screen.getByRole('checkbox', { name: label }));
+  }
+  await user.click(screen.getByRole('checkbox', { name: 'Reading' }));
+  await user.click(screen.getByRole('button', { name: 'Save study plan' }));
+  await waitFor(() => expect(mock.save).toHaveBeenCalledOnce());
+  expect(mock.save.mock.calls[0][0]).toMatchObject({
+    skills: ['reading'],
+  });
+  expect(mock.save.mock.calls[0][0].planning?.vocabularyPercent).not.toBe(100);
+
+  cleanup();
+  mount();
+  await user.click(screen.getByText('Exam target (optional)'));
+  const examDateInput = screen.getByLabelText('Exam date');
+  const today = new Date().toLocaleDateString('en-CA');
+  await user.type(examDateInput, '2020-01-01');
+  await user.tab();
+  expect(screen.getByText(new RegExp(`on or after ${today}`))).toBeInTheDocument();
+  expect(examDateInput).toHaveValue('');
+});

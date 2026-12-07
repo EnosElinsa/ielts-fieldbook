@@ -1,3 +1,4 @@
+import { matchesDictationSpelling } from '../vocabulary/spelling';
 import type { ExamAttempt, ExamQuestion } from './types';
 
 export function normalizeAnswer(value: unknown): string {
@@ -5,17 +6,41 @@ export function normalizeAnswer(value: unknown): string {
     .replace(/^[\s"'.,!?;:()[\]{}]+|[\s"'.,!?;:()[\]{}]+$/g, '').replace(/\s+/g, ' ').trim();
 }
 
-/** "ONE WORD AND/OR A NUMBER" style limits do not count numeric tokens as words. */
-export function permitsAnswerNumber(question: Pick<ExamQuestion, 'instructions'>): boolean {
-  return /\b(?:AND\s*\/\s*OR|AND|OR)\s+A\s+NUMBER\b/i.test(question.instructions || '');
+function normalizeThousandsCommas(value: string): string {
+  return value.replace(/(\d),(?=(?:\d{3})+(?!\d))/g, '$1');
 }
 
-/** True when a free-text answer uses more words than the question allows. */
+function isPureNumericToken(token: string): boolean {
+  if (!token || /[a-z]/i.test(token) || !/\d/.test(token)) return false;
+  return /^[$£€¥+-]?\d+(?:,\d{3})*(?:[.:/]\d+)?%?$/.test(token) || /^[$£€¥+-]?\d+(?:[.,:/]\d+)*%?$/.test(token);
+}
+
+/** "ONE WORD AND/OR A NUMBER" style limits do not count a single pure number as a word. */
+export function permitsAnswerNumber(question: Pick<ExamQuestion, 'instructions'>): boolean {
+  return /\b(?:(?:AND\s*\/\s*OR|AND|OR)\s+A\s+NUMBER|(?:ONE|A)\s+NUMBER(?:\s+ONLY)?(?!\s+of\b))\b/i.test(question.instructions || '');
+}
+
+/** True when a free-text answer uses more words or numbers than the question allows. */
 export function exceedsWordLimit(question: Pick<ExamQuestion, 'instructions' | 'maxWords'>, value: unknown): boolean {
-  if (!question.maxWords || typeof value !== 'string') return false;
+  if (typeof value !== 'string') return false;
   const permitsNumber = permitsAnswerNumber(question);
-  const words = value.trim().split(/\s+/).filter(token => token && (!permitsNumber || !/\d/.test(token)));
-  return words.length > question.maxWords;
+  const numberOnly = /\b(?:ONE|A)\s+NUMBER\s+ONLY\b/i.test(question.instructions || '');
+  const maxWords = question.maxWords !== undefined ? question.maxWords : numberOnly ? 0 : undefined;
+  if (maxWords === undefined && !permitsNumber) return false;
+  const tokens = value.trim().split(/\s+/)
+    .map(token => token.replace(/^[\s"'.,!?;:()[\]{}]+|[\s"'.,!?;:()[\]{}]+$/g, ''))
+    .filter(Boolean);
+  let wordCount = 0;
+  let numberCount = 0;
+  for (const token of tokens) {
+    if (isPureNumericToken(token)) numberCount += 1;
+    else wordCount += 1;
+  }
+  if (permitsNumber) {
+    if (numberCount > 1) return true;
+    return maxWords !== undefined && wordCount > maxWords;
+  }
+  return maxWords !== undefined && wordCount + numberCount > maxWords;
 }
 
 export function gradeQuestion(question: ExamQuestion, response: string | string[] | undefined): boolean {
@@ -29,7 +54,13 @@ export function gradeQuestion(question: ExamQuestion, response: string | string[
   const actual = normalizeAnswer(Array.isArray(response) ? response[0] : response);
   if (!actual || exceedsWordLimit(question, actual)) return false;
   const answers = [...(Array.isArray(question.answer) ? question.answer : [question.answer]), ...(question.alternatives || [])];
-  return answers.some(answer => normalizeAnswer(answer) === actual);
+  const isFreeTextGap = !question.options?.length && ['gap', 'summary', 'flow', 'map'].includes(question.type);
+  if (!isFreeTextGap) return answers.some(answer => normalizeAnswer(answer) === actual);
+  const actualComparable = normalizeThousandsCommas(actual);
+  return answers.some(answer => {
+    const expectedComparable = normalizeThousandsCommas(normalizeAnswer(answer));
+    return Boolean(expectedComparable) && (expectedComparable === actualComparable || matchesDictationSpelling(expectedComparable, actualComparable));
+  });
 }
 
 export function gradeAttempt(attempt: ExamAttempt, questions: ExamQuestion[], now = new Date().toISOString()): ExamAttempt {

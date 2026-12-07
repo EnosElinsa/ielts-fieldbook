@@ -130,6 +130,7 @@ export function persistShape(state) {
   delete payload.questions;
   delete payload.speakingTopics;
   delete payload.planningEvidence;
+  delete payload.studyActivityDates;
   payload.assessments = (state.assessments || []).map(migrateAssessmentVocabulary);
   return normalizeVocabularyIdentities(payload);
 }
@@ -307,7 +308,7 @@ function migrateNormalizedState(source) {
   state.settings.days = Array.isArray(state.settings.days) && state.settings.days.length ? state.settings.days.map(Number) : clone(DEFAULT_SETTINGS.days);
   if (!['writing', 'speaking', 'reading', 'listening'].includes(state.settings.activeSkill)) state.settings.activeSkill = 'writing';
   if (!['writing', 'speaking', 'reading', 'listening', 'mixed'].includes(state.settings.skillMix)) state.settings.skillMix = 'mixed';
-  if (!['balanced', 'part1', 'part2'].includes(state.settings.speakingFocus)) state.settings.speakingFocus = 'balanced';
+  if (!['balanced', 'part1', 'part2', 'part3'].includes(state.settings.speakingFocus)) state.settings.speakingFocus = 'balanced';
   return state;
 }
 

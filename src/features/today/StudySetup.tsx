@@ -35,7 +35,7 @@ export function StudySetup() {
   async function save(useCurrent = false) {
     if (busy.current) return;
     if (!useCurrent) {
-      if (!draft.days.length || !draft.skills.length) { setError('Select at least one study day and skill.'); return; }
+      if (!draft.days.length) { setError('Select at least one study day.'); return; }
       if (!Number.isInteger(draft.dailyMinutes) || draft.dailyMinutes < 10 || draft.dailyMinutes > 180) { setError('Use a daily study time from 10 to 180 minutes.'); return; }
       if (draft.targetBand && (!Number.isFinite(Number(draft.targetBand)) || Number(draft.targetBand) < 1 || Number(draft.targetBand) > 9 || !Number.isInteger(Number(draft.targetBand) * 2))) { setError('Use a target band from 1 to 9 in half-band steps.'); return; }
       if (draft.examDate && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.examDate) || draft.examDate < dateKey(new Date()))) { setError('Choose an exam date today or later.'); return; }
@@ -55,8 +55,17 @@ export function StudySetup() {
     <fieldset className="study-setup-fields" disabled={saving}>
       <div className="study-setup-time"><label className="field">Minutes a day<input type="number" aria-label="Minutes a day" min={10} max={180} step={1} value={draft.dailyMinutes || ''} onChange={event => update({ dailyMinutes: Number(event.target.value) })} /></label><div className="study-setup-presets" role="group" aria-label="Daily time presets">{[15, 30, 45, 60].map(minutes => <button type="button" key={minutes} aria-pressed={draft.dailyMinutes === minutes} onClick={() => update({ dailyMinutes: minutes })}>{minutes} min</button>)}</div></div>
       <fieldset className="study-setup-choices"><legend>Study days</legend><div className="study-setup-days">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, index) => <label className="check-chip" key={label}><input type="checkbox" aria-label={label} checked={draft.days.includes(index + 1)} onChange={event => update({ days: event.target.checked ? [...draft.days, index + 1].sort() : draft.days.filter(day => day !== index + 1) })} /><span>{label}</span></label>)}</div></fieldset>
-      <fieldset className="study-setup-choices"><legend>Skills</legend><div className="study-setup-skills">{['listening', 'reading', 'writing', 'speaking'].map(skill => <label className="check-chip" key={skill}><input type="checkbox" checked={draft.skills.includes(skill)} onChange={event => update({ skills: ['writing', 'speaking', 'reading', 'listening'].filter(value => value === skill ? event.target.checked : draft.skills.includes(value)) })} /><span>{skill[0].toUpperCase() + skill.slice(1)}</span></label>)}</div></fieldset>
-      <details className="study-setup-target"><summary>Exam target (optional)</summary><div><label className="field">Target band<input type="number" aria-label="Target band" min={1} max={9} step={0.5} placeholder="None" value={draft.targetBand} onChange={event => update({ targetBand: event.target.value })} /></label><div className="field"><label htmlFor="setup-exam-date">Exam date</label><DateField id="setup-exam-date" label="Exam date" value={draft.examDate} onChange={(examDate: string) => update({ examDate })} /></div></div></details>
+      <fieldset className="study-setup-choices"><legend>Skills</legend><div className="study-setup-skills">{['listening', 'reading', 'writing', 'speaking'].map(skill => <label className="check-chip" key={skill}><input type="checkbox" checked={draft.skills.includes(skill)} onChange={event => {
+        const nextSkills = ['writing', 'speaking', 'reading', 'listening'].filter(value => value === skill ? event.target.checked : draft.skills.includes(value));
+        if (!nextSkills.length && draft.skills.length) {
+          update({ skills: nextSkills, planning: { ...draft.planning, vocabularyMode: 'ratio', vocabularyPercent: 100 } });
+        } else if (nextSkills.length && !draft.skills.length && draft.planning.vocabularyMode === 'ratio' && draft.planning.vocabularyPercent === 100) {
+          update({ skills: nextSkills, planning: { ...draft.planning, vocabularyPercent: 20 } });
+        } else {
+          update({ skills: nextSkills });
+        }
+      }} /><span>{skill[0].toUpperCase() + skill.slice(1)}</span></label>)}</div></fieldset>
+      <details className="study-setup-target"><summary>Exam target (optional)</summary><div><label className="field">Target band<input type="number" aria-label="Target band" min={1} max={9} step={0.5} placeholder="None" value={draft.targetBand} onChange={event => update({ targetBand: event.target.value })} /></label><div className="field"><label htmlFor="setup-exam-date">Exam date</label><DateField id="setup-exam-date" label="Exam date" min={dateKey(new Date())} value={draft.examDate} onChange={(examDate: string) => update({ examDate })} /></div></div></details>
     </fieldset>
     {error && <p className="inline-error" role="alert">{error}</p>}
     <footer><button className="btn primary" type="submit" disabled={saving}><Save size={16} />{saving ? 'Saving...' : error ? 'Retry save' : 'Save study plan'}</button><button className="btn text" type="button" disabled={saving} onClick={() => void save(true)}>Use current plan <ArrowRight size={15} /></button></footer>

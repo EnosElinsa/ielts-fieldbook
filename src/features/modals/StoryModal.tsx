@@ -11,7 +11,13 @@ export function StoryModal() {
   const editing = fb.editingStoryId
     ? (fb.state.stories || []).find((item) => item.id === fb.editingStoryId)
     : null;
+  const topicsLoaded = (fb.state.speakingTopics || []).length > 0;
   const part2 = (fb.state.speakingTopics || []).filter((topic) => Number(topic.part) === 2);
+  const part2IdSet = new Set(part2.map((topic) => String(topic.id)));
+  const filterPart2TopicIds = (ids) => {
+    const list = Array.isArray(ids) ? ids : [];
+    return topicsLoaded ? list.filter((id) => part2IdSet.has(String(id))) : list;
+  };
   const [title, setTitle] = useState('');
   const [people, setPeople] = useState('');
   const [place, setPlace] = useState('');
@@ -28,6 +34,8 @@ export function StoryModal() {
 
   useEffect(() => {
     if (!open) return;
+    lock.current = false;
+    setSaving(false);
     setError('');
     pendingId.current = null;
     if (editing) {
@@ -38,7 +46,7 @@ export function StoryModal() {
       setEvent(editing.event || '');
       setFeeling(editing.feeling || '');
       setTags((editing.tags || []).join('; '));
-      setTopicIds(editing.topicIds || []);
+      setTopicIds(filterPart2TopicIds(editing.topicIds));
     } else {
       setTitle('');
       setPeople('');
@@ -47,7 +55,7 @@ export function StoryModal() {
       setEvent('');
       setFeeling('');
       setTags('');
-      setTopicIds(fb.storyPresetTopicIds || []);
+      setTopicIds(filterPart2TopicIds(fb.storyPresetTopicIds));
     }
   }, [open, editing?.id, fb.storyPresetTopicIds]);
 
@@ -59,7 +67,7 @@ export function StoryModal() {
     let feedback = '';
     try {
       const draft = structuredClone(fb.stateRef.current);
-      const input = { title, people, place, time, event, feeling, tags, topicIds };
+      const input = { title, people, place, time, event, feeling, tags, topicIds: filterPart2TopicIds(topicIds) };
       const storyId = editingId || pendingId.current;
       if (storyId && draft.stories.some(row => row.id === storyId)) fb.updateStory(draft, storyId, input);
       else {
@@ -74,7 +82,7 @@ export function StoryModal() {
     } catch {
       if (mounted.current && accountId() === owner) setError('Story could not be saved. Your changes are still here. Retry saving.');
     } finally {
-      lock.current = false; if (mounted.current && accountId() === owner) setSaving(false);
+      lock.current = false; if (mounted.current) setSaving(false);
     }
   };
 

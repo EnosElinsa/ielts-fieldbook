@@ -97,7 +97,7 @@ const FALLBACK_QUESTIONS = [
     id: '1342',
     type: '1',
     name: 'C21T1 line graph',
-    format: '折线图',
+    format: 'line graph',
     prompt:
       'The graph below gives information about the number of jobs in four sectors of the economy in the US between 1960 and 2020. Summarise the information by selecting and reporting the main features, and make comparisons where relevant.',
     image: 'question-assets/1342.png',
@@ -205,13 +205,13 @@ function useFieldbookValue() {
   }, []);
 
   const persist = useCallback(
-    (mutate?: (draft: any) => void, options?: { silent?: boolean }) => {
+    (mutate?: (draft: any) => void, options?: { silent?: boolean; collections?: string[]; onError?: (message: string) => void }) => {
       const next = structuredClone(stateRef.current);
       if (mutate) mutate(next);
       completeReceptivePlanIfMatched(next, lastSaved.current);
       stateRef.current = next;
       setState(next);
-      return queueSave(next, options?.silent);
+      return queueSave(next, options?.silent, false, options);
     },
     [toast],
   );
@@ -1293,7 +1293,13 @@ function useFieldbookValue() {
         }),
       );
       if (JSON.stringify(current) === JSON.stringify(next)) return false;
-      stateRef.current.drafts[id] = next;
+      stateRef.current = {
+        ...stateRef.current,
+        drafts: {
+          ...stateRef.current.drafts,
+          [id]: next,
+        },
+      };
       markDraftEdited(id, current, next);
       saveGeneration.current += 1;
       writeDraftRecoveryEntry(accountId(), id, next);
@@ -1314,7 +1320,13 @@ function useFieldbookValue() {
     const current = normalizeDraft(stateRef.current.drafts[topicId]);
     const next = updateSpeakingResponse(current, patch);
     if (JSON.stringify(current) === JSON.stringify(next)) return false;
-    stateRef.current.drafts[topicId] = next;
+    stateRef.current = {
+      ...stateRef.current,
+      drafts: {
+        ...stateRef.current.drafts,
+        [topicId]: next,
+      },
+    };
     markDraftEdited(topicId, current, next);
     saveGeneration.current += 1;
     writeDraftRecoveryEntry(accountId(), topicId, next);
@@ -1469,6 +1481,8 @@ function useFieldbookValue() {
 
   const startSpeakingPractice = useCallback(
     (topicId: string | null, part: string, storyId?: string) => {
+      const owner = accountId();
+      const epoch = loadEpoch.current;
       const topics = stateRef.current.speakingTopics || [];
       let topic = topicId ? topics.find((t) => String(t.id) === String(topicId)) : null;
       if (!topic) {
@@ -1481,18 +1495,18 @@ function useFieldbookValue() {
         const list = usable.length ? usable : pool.length ? pool : topics;
         topic = list.length ? list[Math.floor(Math.random() * list.length)] : null;
       }
+      const resolvedPart = String(part || (topic && topic.part) || '2');
       if (topic && normalizeDraft(stateRef.current.drafts[topic.id]).targetPrompt) {
         setSpeakingDraft(topic.id, { targetPrompt: undefined });
         scheduleDraftPersist();
       }
       if (topic) setSelectedTopicId(String(topic.id));
-      setDeskPart(String(part || (topic && topic.part) || '2'));
+      setDeskPart(resolvedPart);
       setQuestionIndex(0);
-      if (storyId && topic) {
+      if (storyId && topic && Number(topic.part) === 2) {
         const story = (stateRef.current.stories || []).find((item) => item.id === storyId);
-        if (story) {
+        if (story && alive.current && accountId() === owner && epoch === loadEpoch.current) {
           const ids = Array.from(new Set((story.topicIds || []).concat([topic.id])));
-          updateStory(stateRef.current, story.id, { topicIds: ids });
           const notes = [
             story.title && `Title: ${story.title}`,
             story.people && `People: ${story.people}`,
@@ -1503,13 +1517,25 @@ function useFieldbookValue() {
           ]
             .filter(Boolean)
             .join('\n');
-          setSpeakingDraft(topic.id, { ...speakingPrompts(topic, '2')[0], notes });
-          persistNow();
+          const prompt = speakingPrompts(topic, resolvedPart)[0];
+          const nextState = {
+            ...stateRef.current,
+            stories: structuredClone(stateRef.current.stories || []),
+            drafts: { ...stateRef.current.drafts },
+          };
+          updateStory(nextState, story.id, { topicIds: ids });
+          const currentDraft = normalizeDraft(nextState.drafts[topic.id]);
+          const nextDraft = updateSpeakingResponse(currentDraft, { ...(prompt || {}), notes });
+          nextState.drafts[topic.id] = nextDraft;
+          markDraftEdited(topic.id, currentDraft, nextDraft);
+          saveGeneration.current += 1;
+          writeDraftRecoveryEntry(owner, topic.id, nextDraft);
+          void persistNow(nextState, { collections: ['stories', 'drafts'] });
         }
       }
-      navigate('/speak');
+      if (alive.current && accountId() === owner && epoch === loadEpoch.current) navigate('/speak');
     },
-    [navigate, persistNow, setSpeakingDraft],
+    [navigate, persistNow, scheduleDraftPersist, setSpeakingDraft],
   );
 
   const legacyStartPlan = useCallback(
@@ -2132,11 +2158,16 @@ function useFieldbookValue() {
     return { ...result, saved, error };
   }, [persistNow, ensureCompleteAccount]);
 
-  const toggleFavorite = useCallback((id, skill) => persist((draft) => {
-    const favorites = draft.settings.favoriteQuestions || [];
-    const key = `${skill}:${id}`;
-    draft.settings.favoriteQuestions = favorites.includes(key) ? favorites.filter((value) => value !== key) : [...favorites, key];
-  }), [persist]);
+  const toggleFavorite = useCallback((id, skill) => {
+    const owner = accountId();
+    const epoch = loadEpoch.current;
+    if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return Promise.resolve(false);
+    return persist((draft) => {
+      const favorites = draft.settings.favoriteQuestions || [];
+      const key = `${skill}:${id}`;
+      draft.settings.favoriteQuestions = favorites.includes(key) ? favorites.filter((value) => value !== key) : [...favorites, key];
+    }, { collections: ['profile'] });
+  }, [persist]);
 
   const startingTargetedPractice = useRef(false);
   const startTargetedPractice = useCallback((session, errorId = null) => {

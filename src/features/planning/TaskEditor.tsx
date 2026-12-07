@@ -66,7 +66,16 @@ export function TaskEditor({mode,plan,dateKey,onClose}) {
     ...(material&&['reading','listening'].includes(skill)?{sectionId:material}:{}),
     ...(sentence?{sentenceId:sentence}:{}),
     ...(skill==='vocabulary'&&material?{bookId:selected?.bookId,unitId:material,batchIndex:batch-1}:{})};
-  const preview=useMemo(()=>{try{if(!editing){if(mode==='resize')validatePlanDuration(plan,Number(minutes));return {task:plan};}return {task:manualStudyTask(fb.state,config)};}catch(cause){return {error:cause.message};}},[editing,mode,plan,skill,practice,minutes,material,sentence,batch,fb.state]);
+  const preview=useMemo(()=>{
+    try{
+      if(!editing){if(mode==='resize')validatePlanDuration(plan,Number(minutes));return {task:plan};}
+      if(skill==='vocabulary'&&material&&practice!=='due-review'){
+        const maxBatch=selected?.batches||1;
+        if(!Number.isInteger(batch)||batch<1||batch>maxBatch)return {error:`Choose a whole batch number from 1 to ${maxBatch}.`};
+      }
+      return {task:manualStudyTask(fb.state,config)};
+    }catch(cause){return {error:cause.message};}
+  },[editing,mode,plan,skill,practice,minutes,date,material,selected,sentence,batch,fb.state]);
   const duration=mode==='resize'||editing?Number(minutes):Number(plan?.estimatedMinutes||0);
   const used=fb.state.plans.filter(row=>row.dateKey===date&&row.status!=='skipped'&&!row.onHold&&!row.archivedAt&&(mode==='duplicate'||row.id!==plan?.id)).reduce((sum,row)=>sum+Number(row.estimatedMinutes||0),0);
   const budget=studyBudget(fb.state.settings,date).daily;const over=Math.max(0,used+duration-budget);
@@ -94,7 +103,7 @@ export function TaskEditor({mode,plan,dateKey,onClose}) {
           {!visible.length&&<p className="settings-field-help">{search?'No matching materials. Try another search.':'No selectable materials loaded. You can retry or use a recommendation.'}</p>}
         </>}
         {practice==='listening-intensive'&&material&&<label className="study-edit-field">Sentence<SelectField aria-label="Sentence" value={sentence} disabled={saving} onValueChange={setSentence} options={[{value:'',label:'Choose a sentence'},...sentences.map((row,index)=>({value:row.id,label:`Sentence ${index+1} · ${row.text||row.transcript||''}`}))]}/></label>}
-        {skill==='vocabulary'&&material&&<label className="study-edit-field">Batch number<input type="number" aria-label="Batch number" min={1} max={selected?.batches||1} value={batch} onChange={event=>setBatch(Number(event.target.value))}/></label>}
+        {skill==='vocabulary'&&material&&<label className="study-edit-field">Batch number<input type="number" aria-label="Batch number" min={1} max={selected?.batches||1} step={1} value={Number.isNaN(batch)?'':batch} onChange={event=>setBatch(event.target.value===''?NaN:Number(event.target.value))}/></label>}
       </section>}
       {materialError&&<div className="study-alert" role="alert">{materialError}<button type="button" className="btn line" onClick={()=>setRetry(value=>value+1)}>Retry materials</button></div>}
       <section className={`task-budget${over?' is-over':''}`} aria-label="Task budget"><p>Daily budget <strong>{budget} min</strong></p><dl><div><dt>Other tasks</dt><dd>{used} min</dd></div><div><dt>After this change</dt><dd>{used+duration} min</dd></div><div><dt>{over?'Extra time':'Remaining'}</dt><dd>{over||Math.max(0,budget-used-duration)} min</dd></div></dl>

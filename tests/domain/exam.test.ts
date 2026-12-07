@@ -29,11 +29,12 @@ describe('exam scoring', () => {
     expect(gradeQuestion(q, ['A', 'C', 'D'])).toBe(false);
     expect(gradeQuestion(question({ type: 'multiple', answer: [] }), [])).toBe(false);
   });
-  test('one word and a number permits a number/date/postcode without consuming the word budget', () => {
+  test('one word and a number permits one pure number without consuming the word budget while counting digit-bearing words', () => {
     const limit = { instructions: 'Write ONE WORD AND/OR A NUMBER.', maxWords: 1 };
     expect(gradeQuestion(question({ ...limit, answer: '10 days' }), '10 days')).toBe(true);
-    expect(gradeQuestion(question({ ...limit, answer: '24th April' }), '24th April')).toBe(true);
-    expect(gradeQuestion(question({ ...limit, answer: 'DG7 4PH' }), 'DG7 4PH')).toBe(true);
+    expect(gradeQuestion(question({ ...limit, answer: '24 April' }), '24 April')).toBe(true);
+    expect(gradeQuestion(question({ ...limit, answer: '24th April' }), '24th April')).toBe(false);
+    expect(gradeQuestion(question({ ...limit, answer: 'DG7 4PH' }), 'DG7 4PH')).toBe(false);
     expect(gradeQuestion(question({ ...limit, answer: '10 extra days' }), '10 extra days')).toBe(false);
     expect(gradeQuestion(question({ maxWords: 1, answer: '10 days' }), '10 days')).toBe(false);
   });
