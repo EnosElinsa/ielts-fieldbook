@@ -27,8 +27,8 @@ export function useStudySchedule() {
     }
     return next;
   }, [fb.state, clock]);
-  const inFlight=useRef(null),rerun=useRef(false);const [revision,setRevision]=useState(0);
-  const activityKey=JSON.stringify([
+  const inFlight=useRef(null),rerun=useRef(false),lastForegroundAt=useRef(0);const [revision,setRevision]=useState(0);
+  const activityKey=useMemo(()=>JSON.stringify([
     (fb.state.vocabularySessions||[]).filter(row=>row.status==='submitted').map(row=>[row.id,row.submittedAt]),
     (fb.state.sessions||[]).map(row=>[row.id,row.date]),
     (fb.state.examAttempts||[]).filter(row=>row.status==='completed').map(row=>[row.id,row.completedAt]),
@@ -37,7 +37,7 @@ export function useStudySchedule() {
     (fb.state.errors||[]).map(row=>[row.id,row.resolved,row.nextReviewAt]),
     // Edited, held and archived automatic tasks change what the planner may rebuild, so they are tracked too.
     (fb.state.plans||[]).filter(row=>row.origin==='manual'||row.manuallyEditedAt||row.onHold||row.archivedAt||['completed','skipped'].includes(row.status)).map(row=>[row.id,row.status,row.dateKey,row.manuallyEditedAt,row.estimatedMinutes,Boolean(row.onHold),Boolean(row.archivedAt)]),
-  ]);
+  ]),[fb.state.vocabularySessions,fb.state.sessions,fb.state.examAttempts,fb.state.intensiveSessions,fb.state.assessments,fb.state.errors,fb.state.plans]);
   const refresh=useCallback((reconcile=false)=>{
     if(inFlight.current){if(reconcile)rerun.current=true;return inFlight.current;}
     const operation=Promise.resolve().then(async()=>{
@@ -57,7 +57,15 @@ export function useStudySchedule() {
       setClock(current);
       if (nextEvidenceReviewAt <= current.getTime() && dateKey(current) === today) void refresh(true);
     }, Math.max(1, wakeAt - at.getTime()));
-    const foreground=()=>{if(document.visibilityState==='hidden')return;const current=new Date();setClock(current);if(dateKey(current)===today)void refresh(nextEvidenceReviewAt<=current.getTime());};
+    const foreground=()=>{
+      if(document.visibilityState==='hidden')return;
+      const nowMs=Date.now();
+      if(nowMs-lastForegroundAt.current<500)return;
+      lastForegroundAt.current=nowMs;
+      const current=new Date(nowMs);
+      setClock(current);
+      if(dateKey(current)===today)void refresh(nextEvidenceReviewAt<=current.getTime());
+    };
     window.addEventListener('focus',foreground);document.addEventListener('visibilitychange',foreground);
     return()=>{clearTimeout(timer);window.removeEventListener('focus',foreground);document.removeEventListener('visibilitychange',foreground);};
   },[refresh,today,nextReviewAt,nextEvidenceReviewAt]);

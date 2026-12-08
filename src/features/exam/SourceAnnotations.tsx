@@ -2,9 +2,10 @@ import { questionLabel } from '../../domain/exam/questionSlots';
 import { SelectField } from '../../components/SelectField';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BookmarkPlus, BookOpen, Eraser, MessageSquarePlus, Pencil, Trash2, LocateFixed, X } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { ModalFrame } from '../../components/ModalFrame';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
+import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { readExamRecovery, writeExamRecovery, clearExamRecovery } from '../../storage/examRecovery';
 import { annotationSegments, HIGHLIGHT_COLORS, makeTextAnchor, normalizeExamAnnotations, resolveTextAnchor, type ExamAnnotation, type HighlightColor, type TextAnchor } from '../../domain/exam/annotations';
@@ -18,6 +19,39 @@ export type SourceSelection = SelectionData;
 type Block = { text: string; version: string };
 type Recovery = { upserts: ExamAnnotation[]; deletes: { id: string; updatedAt: string }[] };
 const emptyRecovery = (): Recovery => ({ upserts: [], deletes: [] });
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function cloneAnnotationsScope<T extends Record<string, any>>(state: T): T {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  if (remoteClone) return remoteClone(state, ['examAnnotations']);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  if (Object.prototype.hasOwnProperty.call(state, 'examAnnotations')) {
+    Object.defineProperty(next, 'examAnnotations', {
+      value: structuredClone(state.examAnnotations),
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  return next;
+}
 const SourceContext = createContext<{
   rows: ExamAnnotation[]; selectBlock: (blockId: string, text: string, version: string) => void;
   open: (id: string, trigger: HTMLElement, keyboard?: boolean, annotationIds?: string[]) => void; register: (id: string, block: Block) => () => void;
@@ -52,11 +86,16 @@ export function AnnotatedText({ blockId, text, version, hiddenPrefixLength = 0, 
   const context = useContext(SourceContext);
   const register = context?.register;
   useEffect(() => register?.(blockId, { text, version }), [register, blockId, text, version]);
-  const segments = annotationSegments(blockId, text, version, context?.rows || []).flatMap(segment => {
-    const end = segment.start + segment.text.length;
-    const boundaries = [...new Set([segment.start, end, ...evidenceRanges.flatMap(range => [range.start, range.end]).filter(offset => offset > segment.start && offset < end)])].sort((a, b) => a - b);
-    return boundaries.slice(0, -1).map((start, index) => ({ ...segment, start, text: text.slice(start, boundaries[index + 1]), evidence: evidenceRanges.some(range => start >= range.start && boundaries[index + 1] <= range.end) }));
-  });
+  const rows = context?.rows;
+  const segments = useMemo(
+    () =>
+      annotationSegments(blockId, text, version, rows || []).flatMap(segment => {
+        const end = segment.start + segment.text.length;
+        const boundaries = [...new Set([segment.start, end, ...evidenceRanges.flatMap(range => [range.start, range.end]).filter(offset => offset > segment.start && offset < end)])].sort((a, b) => a - b);
+        return boundaries.slice(0, -1).map((start, index) => ({ ...segment, start, text: text.slice(start, boundaries[index + 1]), evidence: evidenceRanges.some(range => start >= range.start && boundaries[index + 1] <= range.end) }));
+      }),
+    [blockId, text, version, rows, evidenceRanges],
+  );
   return <span data-source-block={blockId} data-source-version={version} data-evidence-block={evidenceRanges.length ? true : undefined} tabIndex={context ? 0 : evidenceRanges.length ? -1 : undefined}
     title={context ? 'Annotate this text' : undefined}
     onKeyDown={event => { if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); context?.selectBlock(blockId, text, version); } }}>
@@ -92,7 +131,7 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   onRevealBlock?: (blockId: string) => void;
   allowedBlockIds?: string[];
 }) {
-  const fb = useFieldbook(); const owner = accountId(); const scope = `${owner}:${skill}:${sourceId}`;
+  const fb = useCoreFieldbook(); const owner = accountId(); const scope = `${owner}:${skill}:${sourceId}`;
   const recoveryKey = `source-annotations:${skill}:${sourceId}`;
   const scopeRef = useRef(scope); scopeRef.current = scope;
   const mounted = useRef(true); const lock = useRef(false);
@@ -112,15 +151,18 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   const [noteHighlighted, setNoteHighlighted] = useState(true);
   const [saving, setSaving] = useState(false); const [error, setError] = useState(''); const [status, setStatus] = useState('');
   const [questionId, setQuestionId] = useState(focusedQuestion);
-  const [blocks, setBlocks] = useState<Record<string, Block>>({});
+  const blocksRef = useRef<Record<string, Block>>({});
+  const [, setBlockSyncTick] = useState(0);
   const allowedBlockKey = allowedBlockIds ? JSON.stringify([...new Set(allowedBlockIds)].sort()) : '*';
   const allowedBlocks = useRef<Set<string> | null>(null);
   allowedBlocks.current = allowedBlockIds ? new Set(allowedBlockIds) : null;
   const accessible = (anchors: TextAnchor[]) => !allowedBlocks.current || anchors.every(anchor => allowedBlocks.current!.has(anchor.blockId));
   const { confirm, dialog } = useConfirmationDialog(`${scope}:${allowedBlockKey}`);
   const register = useCallback((id: string, block: Block) => {
-    setBlocks(previous => ({ ...previous, [id]: block }));
-    return () => setBlocks(previous => { const next = { ...previous }; delete next[id]; return next; });
+    blocksRef.current[id] = block;
+    return () => {
+      if (blocksRef.current[id] === block) delete blocksRef.current[id];
+    };
   }, []);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { setLocal({ scope, pending: load() }); setSelection(null); setEditing(null); setNoteOpen(false); setError(''); setStatus(''); setSaving(false); lock.current = false; }, [scope]);
@@ -134,19 +176,29 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && !noteOpen && !document.querySelector('[role="listbox"]')) { setSelection(null); window.getSelection()?.removeAllRanges(); selectionTrigger.current?.focus({ preventScroll: true }); }
     };
+    let rafId: number | null = null;
     const scroll = (event: Event) => {
       if (noteOpen || event.target instanceof Element && event.target.closest('.source-selection-tools,[role="dialog"],[role="listbox"],[data-radix-popper-content-wrapper]')) return;
-      const selected = window.getSelection();
-      const rect = selected?.rangeCount && !selected.isCollapsed ? selected.getRangeAt(0).getBoundingClientRect?.() : selectionTrigger.current?.getBoundingClientRect();
-      if (!rect) return;
-      const viewport = toolViewport();
-      const position = toolPosition(rect);
-      setSelection(previous => !previous || rect.bottom < viewport.top || rect.top > viewport.bottom ? null : previous.x === position.x && previous.y === position.y ? previous : { ...previous, ...position });
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const selected = window.getSelection();
+        const rect = selected?.rangeCount && !selected.isCollapsed ? selected.getRangeAt(0).getBoundingClientRect?.() : selectionTrigger.current?.getBoundingClientRect();
+        if (!rect) return;
+        const viewport = toolViewport();
+        const position = toolPosition(rect);
+        setSelection(previous => !previous || rect.bottom < viewport.top || rect.top > viewport.bottom ? null : previous.x === position.x && previous.y === position.y ? previous : { ...previous, ...position });
+      });
     };
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('keydown', escape);
-    window.addEventListener('scroll', scroll, true);
-    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); window.removeEventListener('scroll', scroll, true); };
+    window.addEventListener('scroll', scroll, { capture: true, passive: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', escape);
+      window.removeEventListener('scroll', scroll, true);
+    };
   }, [Boolean(selection), noteOpen]);
   useEffect(() => {
     if (!selection?.x) return;
@@ -155,9 +207,20 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
     window.visualViewport?.addEventListener('resize', dismiss);
     return () => { window.removeEventListener('resize', dismiss); window.visualViewport?.removeEventListener('resize', dismiss); };
   }, [selection?.x]);
-  const rows = applyRecovery(normalizeExamAnnotations(fb.stateRef.current.examAnnotations).filter(row => row.sourceId === sourceId && row.skill === skill), pending).filter(row => accessible(row.anchors));
+  const rawAnnotations = fb.stateRef.current.examAnnotations;
+  const scopedSavedRows = useMemo(
+    () => normalizeExamAnnotations(rawAnnotations).filter(row => row.sourceId === sourceId && row.skill === skill),
+    [rawAnnotations, sourceId, skill],
+  );
+  const rows = useMemo(
+    () => applyRecovery(scopedSavedRows, pending).filter(row => accessible(row.anchors)),
+    [scopedSavedRows, pending, allowedBlockKey],
+  );
+  useEffect(() => {
+    if (rows.length > 0) setBlockSyncTick(tick => tick + 1);
+  }, [scope, rows.length]);
   const sameAnchors = (row: ExamAnnotation) => selection && row.anchors.length === selection.anchors.length && row.anchors.every((anchor, index) => {
-    const target = selection.anchors[index]; const block = blocks[anchor.blockId];
+    const target = selection.anchors[index]; const block = blocksRef.current[anchor.blockId];
     const resolved = block && resolveTextAnchor(anchor, block.text, block.version);
     return anchor.blockId === target.blockId && resolved?.start === target.start && resolved.end === target.end;
   });
@@ -175,7 +238,7 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
     try {
       await fb.ensureAccountModule?.('receptive');
       if (!current()) return false;
-      const draft = structuredClone(fb.stateRef.current);
+      const draft = cloneAnnotationsScope(fb.stateRef.current);
       const all = normalizeExamAnnotations(draft.examAnnotations);
       draft.examAnnotations = [...all.filter(row => row.sourceId !== sourceId || row.skill !== skill), ...applyRecovery(all.filter(row => row.sourceId === sourceId && row.skill === skill), snapshot)];
       saved = await fb.persistNow(draft, { collections: ['examAnnotations'], onError: (message: string) => { feedback = message; } });
@@ -205,13 +268,13 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   const open = (id: string, trigger: HTMLElement, keyboard = false, annotationIds = [id]) => {
     const row = rows.find(item => item.id === id); if (!row || disabled || saving || !accessible(row.anchors)) return;
     const anchors = row.anchors.flatMap(anchor => {
-      const block = blocks[anchor.blockId]; const range = block && resolveTextAnchor(anchor, block.text, block.version);
+      const block = blocksRef.current[anchor.blockId]; const range = block && resolveTextAnchor(anchor, block.text, block.version);
       const snapped = range && (snapTextSelection(block.text, range.start, range.end) || range);
       return snapped ? [makeTextAnchor(anchor.blockId, block.text, snapped.start, snapped.end, block.version)] : [];
     });
     if (anchors.length !== row.anchors.length) { edit(id); return; }
     window.getSelection()?.removeAllRanges(); selectionTrigger.current = trigger;
-    setSelection({ annotationId: id, annotationIds, quote: anchors.map(anchor => anchor.quote).join(' '), anchors, context: anchors.map(anchor => blocks[anchor.blockId].text).join(' '), ...toolPosition(trigger.getBoundingClientRect()) });
+    setSelection({ annotationId: id, annotationIds, quote: anchors.map(anchor => anchor.quote).join(' '), anchors, context: anchors.map(anchor => blocksRef.current[anchor.blockId].text).join(' '), ...toolPosition(trigger.getBoundingClientRect()) });
     setStatus('');
     if (keyboard) requestAnimationFrame(() => container.current?.querySelector<HTMLElement>('.source-selection-tools button')?.focus({ preventScroll: true }));
   };
@@ -254,7 +317,7 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
     if (current()) selectionTrigger.current?.closest<HTMLElement>('[data-source-block]')?.focus({ preventScroll: true });
   };
   const jump = (row: ExamAnnotation) => {
-    const anchor = row.anchors.find(item => { const block = blocks[item.blockId]; return block && resolveTextAnchor(item, block.text, block.version); });
+    const anchor = row.anchors.find(item => { const block = blocksRef.current[item.blockId]; return block && resolveTextAnchor(item, block.text, block.version); });
     if (!anchor) { setStatus('This annotation is saved, but its original text could not be located.'); return; }
     onRevealBlock?.(anchor.blockId);
     requestAnimationFrame(() => {
@@ -266,7 +329,14 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
       node?.scrollIntoView?.({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' }); node?.focus({ preventScroll: true });
     });
   };
-  const contextValue = useMemo(() => ({ rows, selectBlock, open, register }), [JSON.stringify(rows), selectBlock, register, disabled, saving, blocks, scope, allowedBlockKey]);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const openAnnotation = useCallback(
+    (id: string, trigger: HTMLElement, keyboard?: boolean, annotationIds?: string[]) =>
+      openRef.current(id, trigger, keyboard, annotationIds),
+    [],
+  );
+  const contextValue = useMemo(() => ({ rows, selectBlock, open: openAnnotation, register }), [rows, selectBlock, openAnnotation, register]);
   return <SourceContext.Provider value={contextValue}><div className="source-annotations-workspace" ref={container} onMouseUp={capture} onTouchEnd={capture} onKeyUp={event => { if (event.shiftKey) capture(); }}>
     {children}
     {selection && !noteOpen && accessible(selection.anchors) && <div className={`source-selection-tools${selection.x !== undefined ? ' is-floating' : ''}`} role="toolbar" aria-label="Selected text tools" style={selection.x !== undefined ? { left: selection.x, top: selection.y, maxHeight: Math.max(80, toolViewport().bottom - (selection.y || 0) - 12) } : undefined}>
@@ -283,7 +353,7 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
     {error && !noteOpen && <div className="source-annotation-error" role="alert">{error}<button className="btn line" disabled={saving} onClick={() => void persist(pendingRef.current)} aria-label="Retry annotation save">Retry save</button></div>}
     {status && <p className="source-annotation-status" role="status">{status}</p>}
     {(rows.length > 0 || hasPending) && <details className="source-annotation-list" open><summary>Highlights & notes ({rows.length}){saving ? ' · Saving…' : hasPending ? ' · Unsaved' : ''}</summary>{hasPending && !error && <button className="btn line" aria-label="Retry annotation save" disabled={saving} onClick={() => void persist(pendingRef.current)}>Save pending annotations</button>}
-      {rows.map(row => { const located = row.anchors.every(anchor => { const block = blocks[anchor.blockId]; return block && resolveTextAnchor(anchor, block.text, block.version); }); return <div className="source-annotation-row" key={row.id}><span className={`source-note-color ${row.highlighted === false ? 'source-note-only' : `source-highlight-${row.color}`}`} /><div><blockquote>{row.quote}</blockquote>{row.note && <p>{row.note}</p>}{!located && <small>Original position unavailable</small>}</div><div className="source-note-actions"><button className="icon-button" title="Go to annotation" aria-label="Go to annotation" onClick={() => jump(row)}><LocateFixed size={16} /></button><button className="icon-button" title="Edit annotation" aria-label="Edit annotation" disabled={disabled || saving} onClick={() => edit(row.id)}><Pencil size={16} /></button><button className="icon-button" title="Delete annotation" aria-label="Delete annotation" disabled={disabled || saving} onClick={async () => { if (await confirm({ title: 'Delete this annotation?', description: row.note ? `${row.quote}\n\nThis also deletes its note.` : row.quote, confirmLabel: 'Delete annotation', destructive: true })) await deleteRow(row); }}><Trash2 size={16} /></button></div></div>; })}
+      {rows.map(row => { const located = row.anchors.every(anchor => { const block = blocksRef.current[anchor.blockId]; return block && resolveTextAnchor(anchor, block.text, block.version); }); return <div className="source-annotation-row" key={row.id}><span className={`source-note-color ${row.highlighted === false ? 'source-note-only' : `source-highlight-${row.color}`}`} /><div><blockquote>{row.quote}</blockquote>{row.note && <p>{row.note}</p>}{!located && <small>Original position unavailable</small>}</div><div className="source-note-actions"><button className="icon-button" title="Go to annotation" aria-label="Go to annotation" onClick={() => jump(row)}><LocateFixed size={16} /></button><button className="icon-button" title="Edit annotation" aria-label="Edit annotation" disabled={disabled || saving} onClick={() => edit(row.id)}><Pencil size={16} /></button><button className="icon-button" title="Delete annotation" aria-label="Delete annotation" disabled={disabled || saving} onClick={async () => { if (await confirm({ title: 'Delete this annotation?', description: row.note ? `${row.quote}\n\nThis also deletes its note.` : row.quote, confirmLabel: 'Delete annotation', destructive: true })) await deleteRow(row); }}><Trash2 size={16} /></button></div></div>; })}
     </details>}
     <ModalFrame open={noteOpen && Boolean(editing ? accessible(editing.anchors) : selection && accessible(selection.anchors))} title={editing ? 'Edit annotation' : 'Add note'} onClose={() => { if (!saving) setNoteOpen(false); }} busy={saving} description={editing?.quote || selection?.quote} footer={<>
       {editing && editing.highlighted !== false && <button className="btn line" disabled={saving || disabled} onClick={() => void removeHighlight({ ...editing, note })}><Eraser size={15} />Remove highlight</button>}

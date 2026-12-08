@@ -6,8 +6,9 @@ import { IconButton, TooltipProvider } from './IconButton';
 import { Shell } from './Shell';
 import { SETTINGS_BACKUP_EVENT } from '../features/settings/backupActions';
 
-const { fb, owner } = vi.hoisted(() => ({
+const { fb, owner, preloadRoute } = vi.hoisted(() => ({
   owner: { current: 'user-1' as string | null },
+  preloadRoute: vi.fn(),
   fb: {
     booted: true,
     loadError: '',
@@ -58,6 +59,7 @@ vi.mock('../context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light', s
 vi.mock('../auth/useAuthUser', () => ({ useAuthUser: () => ({ id: 'user-1', email: 'learner@example.test', user_metadata: { display_name: 'Learner' } }) }));
 vi.mock('../auth/AuthGate', () => ({ signOut: vi.fn() }));
 vi.mock('../storage/remote', () => ({ accountId: () => owner.current }));
+vi.mock('../routePreload', () => ({ preloadRoute }));
 
 afterEach(() => {
   cleanup();
@@ -189,5 +191,69 @@ describe('Shell backup safety and streak hydration', () => {
     fb.state.studyActivityDates = ['2026-10-14T08:00:00Z', '2026-10-13T08:00:00Z'];
     renderShell();
     expect(screen.getByText('2 days')).toBeInTheDocument();
+  });
+});
+
+describe('Shell route preloading, split-context fallback, and workspace module requirements', () => {
+  test('desktop navigation hover and focus trigger preloadRoute for target routes', () => {
+    const view = renderShell();
+    const nav = view.container.querySelector('aside.rail nav[aria-label="Main navigation"]')!;
+    fireEvent.mouseEnter(nav.querySelector('a[href="/planning"]')!);
+    fireEvent.focus(nav.querySelector('a[href="/vocabulary"]')!);
+    fireEvent.mouseEnter(nav.querySelector('a[href="/write"]')!);
+    fireEvent.focus(nav.querySelector('a[href="/progress"]')!);
+
+    expect(preloadRoute).toHaveBeenCalledWith('/planning');
+    expect(preloadRoute).toHaveBeenCalledWith('/vocabulary');
+    expect(preloadRoute).toHaveBeenCalledWith('/write');
+    expect(preloadRoute).toHaveBeenCalledWith('/progress');
+  });
+
+  test('renders cleanly using only the mocked useFieldbook fallback without split context hooks', () => {
+    const view = renderShell();
+    expect(screen.getByText('Today content')).toBeInTheDocument();
+    expect(view.container.querySelector('aside.rail nav[aria-label="Main navigation"]')).toBeInTheDocument();
+  });
+
+  test.each(['/', '/today', '/planning'] as const)('WorkspaceRoute requests planning and vocabularyCore with teachingScope=[] when unloaded, and skips vocabularyCore when ready (%s)', async (path) => {
+    // 1. When planning & vocabularyCore are ready, empty teachingScope skips re-requesting vocabularyCore.
+    fb.moduleStatus = { productive: 'ready', receptive: 'ready', vocabulary: 'ready', vocabularyCore: 'ready', planning: 'ready' };
+    fb.ensureAccountModule.mockClear();
+    const readyView = render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route path="/" element={<div>Home content</div>} />
+            <Route path="/today" element={<div>Today content</div>} />
+            <Route path="/planning" element={<div>Planning content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(fb.ensureAccountModule).toHaveBeenCalledWith('planning');
+    });
+    expect(fb.ensureAccountModule).not.toHaveBeenCalledWith('vocabularyCore');
+    expect(fb.ensureAccountModule).not.toHaveBeenCalledWith('vocabularyCore', { entryIds: [] });
+    readyView.unmount();
+
+    // 2. When unloaded, WorkspaceRoute requests planning and vocabularyCore with empty entry scope.
+    fb.moduleStatus = { productive: 'ready', receptive: 'ready', vocabulary: 'unloaded', vocabularyCore: 'unloaded', planning: 'unloaded' };
+    fb.ensureAccountModule.mockClear();
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route path="/" element={<div>Home content</div>} />
+            <Route path="/today" element={<div>Today content</div>} />
+            <Route path="/planning" element={<div>Planning content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(fb.ensureAccountModule).toHaveBeenCalledWith('planning');
+      expect(fb.ensureAccountModule).toHaveBeenCalledWith('vocabularyCore', { entryIds: [] });
+    });
   });
 });

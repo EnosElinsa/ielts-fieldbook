@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { accountGeneration, accountId } from '../../storage/accountIdentity';
 import { loadProgressPlans, type ProgressPlan } from '../../storage/progressPlans';
 import type { StudyPlan, StudySkill } from '../../domain/plans';
@@ -9,12 +10,30 @@ import { PanelLoadingState } from '../../components/AsyncState';
 
 const statusNames = { pending: 'Not started', in_progress: 'In progress', completed: 'Completed', skipped: 'Skipped' };
 const PAGE_SIZE = 20;
-export function ProgressPlansPanel({ skill, since, revision, headingLevel = 2 }: { skill: StudySkill; since: number; revision?: string; headingLevel?: 2 | 3 }) {
-  const from = since ? dateKey(new Date(since)) : '', to = dateKey(new Date());
-  return <PlanStatusFilter key={`${accountId()}:${accountGeneration()}:${skill}`} skill={skill} from={from} to={to} revision={revision} headingLevel={headingLevel} />;
+const LEGACY_STATUS_REVISIONS = new Set(['idle', 'saving', 'saved', 'failed']);
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
 }
 
-type PlanScope = { skill: StudySkill; from: string; to: string; revision?: string };
+export function ProgressPlansPanel({ skill, since, revision, headingLevel = 2 }: { skill: StudySkill; since: number; revision?: number | string; headingLevel?: 2 | 3 }) {
+  const fb = useCoreFieldbook();
+  const effectiveRevision = typeof revision === 'number'
+    ? revision
+    : typeof revision === 'string' && !LEGACY_STATUS_REVISIONS.has(revision)
+      ? revision
+      : (fb.plansRevision ?? 0);
+  const from = since ? dateKey(new Date(since)) : '', to = dateKey(new Date());
+  return <PlanStatusFilter key={`${accountId()}:${accountGeneration()}:${skill}`} skill={skill} from={from} to={to} revision={effectiveRevision} headingLevel={headingLevel} />;
+}
+
+type PlanScope = { skill: StudySkill; from: string; to: string; revision?: number | string };
 
 function PlanStatusFilter({ skill, from, to, revision, headingLevel = 2 }: PlanScope & { headingLevel?: 2 | 3 }) {
   const [status, setStatus] = useState<StudyPlan['status'] | 'all'>('all');

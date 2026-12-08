@@ -1,7 +1,10 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
 import { Save } from "lucide-react";
-import { useFieldbook } from "../../context/FieldbookContext";
+import * as FieldbookModule from "../../context/FieldbookContext";
+import { useModal } from "../../context/ModalContext";
+import { useToast } from "../../context/ToastContext";
+import * as remoteModule from "../../storage/remote";
 import { accountId } from "../../storage/remote";
 import { ModalFrame } from "../../components/ModalFrame";
 import { FilterMenu } from "../../components/ui";
@@ -18,9 +21,46 @@ function editedSenseOf(editing, seed) {
   return displayed?.id ? displayed : editing?.senses?.[0];
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function cloneVocabularyModalScope<T extends Record<string, any>>(state: T): T {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  if (remoteClone) return remoteClone(state, ['vocabulary', 'vocabularyStates', 'vocabularyEvidence', 'wordbookProgress']);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  for (const key of ['vocabulary', 'vocabularyStates', 'vocabularyEvidence', 'wordbookProgress']) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Object.defineProperty(next, key, {
+        value: structuredClone(state[key]),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return next;
+}
+
 export function VocabularyModal() {
-  const fb = useFieldbook();
-  const open = fb.modal === "vocabulary";
+  const fb = useCoreFieldbook();
+  const { modal, editingVocabularyId, vocabularySeed, setEditingVocabularyId, setVocabularySeed, closeModal } = useModal();
+  const { toast } = useToast();
+  const open = modal === "vocabulary";
   const [form, setForm] = useState({
     term: "",
     category: "word",
@@ -45,13 +85,13 @@ export function VocabularyModal() {
     };
   }, []);
   const editing = (fb.state.vocabulary || []).find(
-    (item) => item.id === fb.editingVocabularyId,
+    (item) => item.id === editingVocabularyId,
   );
-  const sourceQuote = (editing || fb.vocabularySeed)?.sources?.filter(source => source.exam?.quote).map(source => source.exam.quote).join(' ');
+  const sourceQuote = (editing || vocabularySeed)?.sources?.filter(source => source.exam?.quote).map(source => source.exam.quote).join(' ');
   useEffect(() => {
     if (!open) return;
-    const item = editing || fb.vocabularySeed || {};
-    const sense = (editing ? editedSenseOf(editing, fb.vocabularySeed) : item.senses?.[0]) || {};
+    const item = editing || vocabularySeed || {};
+    const sense = (editing ? editedSenseOf(editing, vocabularySeed) : item.senses?.[0]) || {};
     setForm({
       term: item.term || "",
       category: item.category || "word",
@@ -75,7 +115,7 @@ export function VocabularyModal() {
     setError("");
     lock.current = false;
     setSaving(false);
-  }, [open, fb.editingVocabularyId, fb.vocabularySeed]);
+  }, [open, editingVocabularyId, vocabularySeed]);
   const change = (key, value) =>
     setForm((current) => ({ ...current, [key]: value }));
   const split = (value) =>
@@ -94,9 +134,9 @@ export function VocabularyModal() {
     setSaving(true);
     setError("");
     const saveOwner = accountId();
-    const draft = structuredClone(fb.stateRef.current);
-    const original = editing || fb.vocabularySeed || {};
-    const target = editing ? editedSenseOf(editing, fb.vocabularySeed) : undefined;
+    const draft = cloneVocabularyModalScope(fb.stateRef.current);
+    const original = editing || vocabularySeed || {};
+    const target = editing ? editedSenseOf(editing, vocabularySeed) : undefined;
     const storedTarget = target ? (original.senses || []).find((sense) => sense.id === target.id) : undefined;
     // A displayed meaning absent from the saved entry is added under its own id.
     const addDisplayed = Boolean(target && !storedTarget);
@@ -154,8 +194,8 @@ export function VocabularyModal() {
           ],
       skill: sourceSkill,
     };
-    let result = fb.editingVocabularyId
-      ? updateVocabularyItem(draft, fb.editingVocabularyId, input)
+    let result = editingVocabularyId
+      ? updateVocabularyItem(draft, editingVocabularyId, input)
       : addVocabularyItem(draft, input);
     if (result && !result.invalid && addDisplayed) {
       result = addVocabularyItem(draft, {
@@ -179,10 +219,10 @@ export function VocabularyModal() {
       const ok = await fb.persistNow(draft, { collections: ['vocabulary', 'vocabularyStates'], onError: message => { feedback = message; } });
       if (!mounted.current || accountId() !== saveOwner) return;
       if (ok) {
-        fb.setEditingVocabularyId(null);
-        fb.setVocabularySeed(null);
-        fb.closeModal();
-        fb.toast(
+        setEditingVocabularyId(null);
+        setVocabularySeed(null);
+        closeModal();
+        toast(
           result.duplicate
             ? "Existing vocabulary updated."
             : "Vocabulary saved.",
@@ -209,14 +249,14 @@ export function VocabularyModal() {
     ["synonyms", "Synonyms"],
     ["antonyms", "Antonyms"],
   ];
-  if (!editing) return <VocabularyCollectionDialog open={open} seed={fb.vocabularySeed} />;
+  if (!editing) return <VocabularyCollectionDialog open={open} seed={vocabularySeed} />;
   return (
     <ModalFrame
       open={open}
       busy={saving}
       title={editing ? "Edit vocabulary" : "Add vocabulary"}
       onClose={() => {
-        if (!saving) fb.closeModal();
+        if (!saving) closeModal();
       }}
     >
       <form className="modal vocabulary-modal" onSubmit={save}>
@@ -287,7 +327,7 @@ export function VocabularyModal() {
             className="btn line"
             type="button"
             disabled={saving}
-            onClick={() => fb.closeModal()}
+            onClick={() => closeModal()}
           >
             Cancel
           </button>

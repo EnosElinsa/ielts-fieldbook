@@ -148,8 +148,36 @@ function curriculumRuntimePlugin(): Plugin {
   };
 }
 
+function fontPreloadPlugin(): Plugin {
+  return {
+    name: 'manrope-font-preload',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const bundle = ctx.bundle;
+        if (!bundle) return;
+        const targets = Object.keys(bundle)
+          .filter(name => /^assets\/Manrope-(?:400|600)-[^/]+\.woff2$/.test(name))
+          .sort((a, b) => a.localeCompare(b));
+        return targets.map(fileName => ({
+          tag: 'link',
+          attrs: {
+            rel: 'preload',
+            as: 'font',
+            type: 'font/woff2',
+            href: `/${fileName}`,
+            crossorigin: true,
+          },
+          injectTo: 'head' as const,
+        }));
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), privateBankPlugin(), curriculumRuntimePlugin(), vocabularyResourcesPlugin(rootDir)],
+  plugins: [react(), privateBankPlugin(), curriculumRuntimePlugin(), vocabularyResourcesPlugin(rootDir), fontPreloadPlugin()],
   // Reference HTML and retired checkouts are not application entry points.
   optimizeDeps: { entries: ['index.html'] },
   build: {

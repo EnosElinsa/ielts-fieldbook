@@ -1,10 +1,10 @@
 // @ts-nocheck
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { normalizeStory, dedupeStories } from './stories';
-import { collectVocabularyProduction, migrateLegacyVocabulary } from './vocabulary';
+import { collectVocabularyProduction, migrateLegacyVocabulary } from './vocabulary/stateRuntime';
 import { DEFAULT_VOCABULARY_PREFERENCES, normalizeVocabularyPreferences } from './vocabulary/preferences';
 import { normalizeExamStore } from './exam/store';
-import { normalizeVocabularyIdentities } from './vocabulary/identities';
+import { ensureLegacyVocabularyIdentities, normalizeVocabularyIdentities } from './vocabulary/identities';
 import { yieldToBrowser } from '../lib/yieldToBrowser';
 import { DEFAULT_PLANNING, normalizePlanning } from './planningPreferences';
 import { normalizeWritingQuestion } from './writingQuestions';
@@ -208,6 +208,7 @@ export function migrateState(raw) {
 
 /** Remote workspaces can contain years of evidence. Normalize bounded batches before migration. */
 export async function migrateStateAsync(raw) {
+  await ensureLegacyVocabularyIdentities(raw);
   const source = {};
   let deadline=performance.now()+8;
   for(const [key,value] of Object.entries(raw && typeof raw==='object' ? raw : {})) {

@@ -9,12 +9,13 @@ import { ArrowRight, Download, ArrowLeft, RotateCcw } from 'lucide-react';
 import { exportAttemptRequest } from './assessmentRequest';
 
 function Lines({ text }: { text: string }) {
+  const lines = markdownLines(text);
   return (
     <>
-      {markdownLines(text).map((line, index) => (
+      {lines.map((line, index) => (
         <span key={index}>
           {line}
-          {index < markdownLines(text).length - 1 ? <br /> : null}
+          {index < lines.length - 1 ? <br /> : null}
         </span>
       ))}
     </>

@@ -1,20 +1,21 @@
+import { lazy, Suspense } from 'react';
 import { ProgressPlansPanel } from './ProgressPlansPanel';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-react';
 import { criterionBands, criterionLabel, criterionSeries, numericOveralls } from '../../domain';
 import type { StudySkill } from '../../domain/plans';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { formatDate, plural, sessionSkill } from '../../lib/format';
 
+import { PanelLoadingState } from '../../components/AsyncState';
 import { Empty, FilterMenu } from '../../components/ui';
 import { VocabularyProgressPage } from '../vocabulary/VocabularyPages';
 import { ExamProgressPanel } from '../exam/ExamProgressPanel';
 import { activityBuckets, activityInRange, progressRangeStart } from './practiceActivity';
 
-const BAND_TICKS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-// Point labels are "3 Oct, 17:00"; the axis shows only the day.
-const shortChartDate = (value: unknown) => String(value || '').split(',')[0];
+const ProgressTrendChart = lazy(() =>
+  import('./ProgressTrendChart').then(module => ({ default: module.ProgressTrendChart })),
+);
 
 type ProgressSession = {
   id: string;
@@ -111,6 +112,8 @@ export function ProgressPage() {
   });
   const scoreGroups = [...new Set(chartData.map((item) => item.group))].filter(Boolean);
   const scoreGroupLabel = (group: string) => group === 'unknown' ? `Unspecified ${speaking ? 'part' : 'task'}` : `${speaking ? 'Part' : 'Task'} ${group}`;
+  const scoreGroupLabels = Object.fromEntries(scoreGroups.map(group => [group, scoreGroupLabel(group)]));
+  const keyLabels = Object.fromEntries(keys.map(key => [key, String(criterionLabel(key))]));
   const activity = activityBuckets(sessions.map(session => session.date), since, now);
   const weeks = activity.buckets;
   const max = Math.max(1, ...weeks.map((week) => week.count));
@@ -131,9 +134,21 @@ export function ProgressPage() {
       <div className="progress-score-section">
         <div className="section-head"><div><h2>Band trend</h2><p>{plural(scores.length, 'comparable sample')}{hasTarget ? ` · Target ${target}` : ''}</p></div></div>
         {chartData.length ? <>
-          <div className="progress-chart" role="img" aria-label={`Band score trend: ${scores.map((score) => score.overall).join(', ')}`}>
-            <ResponsiveContainer width="100%" height="100%"><LineChart data={chartData} margin={{ top: 18, right: 18, bottom: 8, left: -18 }}><CartesianGrid stroke="var(--rule)" vertical={false} /><XAxis dataKey="label" tickFormatter={shortChartDate} tickLine={false} axisLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} /><YAxis domain={[0, 9]} ticks={BAND_TICKS} interval={0} tickLine={false} axisLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} /><Tooltip contentStyle={{ background: 'var(--sheet)', border: '1px solid var(--rule)', borderRadius: 6, color: 'var(--ink)' }} labelFormatter={(value, payload) => { const entry = payload?.[0]?.payload as { attempt?: number; label?: string } | undefined; return entry ? `Attempt ${entry.attempt} · ${entry.label}` : String(value ?? ''); }} />{hasTarget ? <ReferenceLine y={target} stroke="var(--muted)" strokeDasharray="4 4" /> : null}{task === 'all' ? scoreGroups.map((group, index) => <Line key={group} type="linear" dataKey={`group${group}`} name={`${scoreGroupLabel(group)} overall`} stroke={groupColors[index % 3]} strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} connectNulls isAnimationActive={false} />) : <Line type="linear" dataKey="overall" name="Overall" stroke="var(--blue)" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} isAnimationActive={false} />}{task !== 'all' ? keys.map((key) => <Line key={key} type="linear" dataKey={key} name={criterionLabel(key)} stroke={colors[key]} strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />) : null}</LineChart></ResponsiveContainer>
-          </div>
+          <Suspense fallback={<div className="progress-chart"><PanelLoadingState variant="document" message="Loading score chart…" /></div>}>
+            <ProgressTrendChart
+              ariaLabel={`Band score trend: ${scores.map(score => score.overall).join(', ')}`}
+              chartData={chartData}
+              hasTarget={hasTarget}
+              target={target}
+              task={task}
+              scoreGroups={scoreGroups}
+              scoreGroupLabels={scoreGroupLabels}
+              groupColors={groupColors}
+              keys={keys}
+              keyLabels={keyLabels}
+              colors={colors}
+            />
+          </Suspense>
           <div className="progress-legend">{task === 'all' ? scoreGroups.map((group, index) => <span key={group}><i style={{ background: groupColors[index % 3] }} />{scoreGroupLabel(group)} · {plural(chartData.filter((item) => item.group === group).length, 'sample')}</span>) : <><span><i style={{ background: 'var(--blue)' }} />Overall</span>{keys.filter((key) => bands.bands[key] != null).map((key) => <span key={key}><i style={{ background: colors[key] }} />{criterionLabel(key)} <strong>{bands.bands[key]}</strong></span>)}</>}</div>
           <div className="progress-score-table" tabIndex={0} role="region" aria-label="Comparable scores by attempt"><table><caption className="sr-only">Comparable scores by attempt</caption><thead><tr><th scope="col">Date</th><th scope="col">Overall</th><th scope="col">Feedback</th></tr></thead><tbody>{scores.slice().reverse().map((score) => <tr key={score.id}><td id={`score-date-${score.id}`}>{formatDate(score.date, true)}</td><td>{score.overall}{score.estimated ? ' · estimated' : ''}</td><td><Link to={`/review/${score.id}`} aria-describedby={`score-date-${score.id}`}>View feedback</Link></td></tr>)}</tbody></table></div>
         </> : <Empty message="No comparable scores in this range." label="Import feedback" onAction={() => fb.openFeedbackImport()} />}

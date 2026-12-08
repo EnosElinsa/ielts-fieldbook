@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useLocation } from 'react-router-dom';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { planTaskIdFromHash, studyPlanTitle } from '../../lib/planTargets';
 import { needsCarryoverConfirmation, previewBacklogChange, suggestWaitingTaskDate } from '../../lib/planTemplates';
 import { dateKey } from '../../domain/utils';
@@ -18,8 +18,18 @@ import { ScheduleChanges, scheduleChangeReason, scheduleChangeWhen } from './Sch
 const PAGE_SIZE=20;
 const SYSTEM_REASONS=['merged-review','no-longer-due','replanned-learning'];
 const DEFAULT_FILTERS={status:'all',skill:'all',origin:'all',reason:'all',from:'',to:''};
+function useCoreFieldbook(){
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try{
+    hook='useFieldbookCore' in FieldbookModule?FieldbookModule.useFieldbookCore:undefined;
+  }catch{
+    hook=undefined;
+  }
+  return (hook??FieldbookModule.useFieldbook)();
+}
+
 export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'waiting'|'history';renderTask:(plan:StudyPlan)=>ReactNode}){
-  const fb=useFieldbook(),location=useLocation();
+  const fb=useCoreFieldbook(),location=useLocation();
   const fieldId=useId();
   const [filters,setFilters]=useState(DEFAULT_FILTERS);
   const [includeStarted,setIncludeStarted]=useState(false),[selected,setSelected]=useState<string[]>([]);
@@ -46,7 +56,7 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
       setRemote(result);const actual=Math.floor(result.offset/PAGE_SIZE);if(actual!==page)setPage(actual);
     }).catch(cause=>{if(active)setError(cause instanceof Error?cause.message:'History could not load. Retry.');}).finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
-  },[server,readHistory,filters,page,reload,targetId,archivedTarget,fb.saveStatus]);
+  },[server,readHistory,filters,page,reload,targetId,archivedTarget,fb.plansRevision]);
   const total=server?remote.total:filtered.length;
   const pages=Math.max(1,Math.ceil(total/PAGE_SIZE)),current=server?Math.floor(remote.offset/PAGE_SIZE):Math.min(page,pages-1),visible=server?remote.plans.map(plan=>tasks.find(row=>row.id===plan.id)||plan):filtered.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE);
   useVocabularyPosition(location.pathname+location.search+location.hash,!loading&&(!targetId||visible.some(plan=>plan.id===targetId)));

@@ -1,15 +1,17 @@
-import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import * as formatModule from '../lib/format';
 import { CommandSearch, MobileNavigation } from './WorkbenchNavigation';
 import { canonicalListeningUrl, moduleFor, studyLinkActive } from './workspaceNavigation';
-const { fb } = vi.hoisted(() => ({ fb: { state: { questions: [], speakingTopics: [], sessions: [], vocabulary: [], examAttempts: [] }, setSkill: vi.fn(), moduleStatus: undefined as any, ensureAccountModule: vi.fn(), ensureQuestionBank: vi.fn() } }));
+const { fb, preloadRoute } = vi.hoisted(() => ({ preloadRoute: vi.fn(), fb: { state: { questions: [], speakingTopics: [], sessions: [], vocabulary: [], examAttempts: [] }, setSkill: vi.fn(), moduleStatus: undefined as any, ensureAccountModule: vi.fn(), ensureQuestionBank: vi.fn() } }));
 vi.mock('../context/FieldbookContext', () => ({ useFieldbook: () => fb }));
 vi.mock('../context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light', setTheme: vi.fn() }) }));
 vi.mock('../auth/AuthGate', () => ({ signOut: vi.fn() }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); fb.moduleStatus = undefined; });
+vi.mock('../routePreload', () => ({ preloadRoute }));
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.clearAllMocks(); fb.moduleStatus = undefined; });
 test('search routes reading and listening through skill selection', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
@@ -199,4 +201,61 @@ test('CommandSearch collapses aria-expanded on zero matches and indexes Stories,
   } finally {
     fb.state.questions = originalQuestions;
   }
+});
+
+test('CommandSearch separates index construction from query filtering across rapid keystrokes', () => {
+  const originalQuestions = fb.state.questions;
+  fb.state.questions = Array.from({ length: 25 }, (_, i) => ({ id: `q-${i}`, name: `Question topic ${i}` })) as any;
+  const displaySpy = vi.spyOn(formatModule, 'displayName');
+  try {
+    render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
+    const input = screen.getByRole('combobox', { name: 'Search Fieldbook' });
+    displaySpy.mockClear();
+    for (const q of ['q', 'qu', 'que', 'ques', 'quest']) {
+      fireEvent.change(input, { target: { value: q } });
+    }
+    // Building the index once runs displayName at most 25 times, not 5 * 25 = 125 times.
+    expect(displaySpy.mock.calls.length).toBeLessThanOrEqual(25);
+  } finally {
+    fb.state.questions = originalQuestions;
+  }
+});
+
+test('CommandSearch debounces cloud module hydration by 200ms and skips hydration when cleared before timeout', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  fb.moduleStatus = { productive: 'unloaded', vocabulary: 'unloaded', receptive: 'unloaded' };
+  fb.ensureAccountModule.mockResolvedValue(undefined);
+  fb.ensureQuestionBank.mockResolvedValue([]);
+
+  render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
+  const input = screen.getByRole('combobox', { name: 'Search Fieldbook' });
+
+  // Character 0 & rapid type + clear before 200ms must not trigger hydration.
+  expect(fb.ensureAccountModule).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: 'r' } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  expect(fb.ensureAccountModule).not.toHaveBeenCalled();
+
+  fireEvent.change(input, { target: { value: '' } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+  expect(fb.ensureAccountModule).not.toHaveBeenCalled();
+
+  // Sustained query hydrates once the 200ms debounce elapses.
+  fireEvent.change(input, { target: { value: 'reading' } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+  expect(fb.ensureAccountModule).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(60); });
+  expect(fb.ensureAccountModule).toHaveBeenCalled();
+});
+
+test('MobileNavigation preloads routes on hover and focus', () => {
+  render(<MemoryRouter initialEntries={['/today']}><MobileNavigation onMore={() => {}} /></MemoryRouter>);
+  const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+  fireEvent.mouseEnter(within(nav).getByRole('link', { name: 'Today' }));
+  fireEvent.focus(within(nav).getByRole('link', { name: 'Planning' }));
+  fireEvent.mouseEnter(within(nav).getByRole('link', { name: 'Vocabulary' }));
+
+  expect(preloadRoute).toHaveBeenCalledWith('/');
+  expect(preloadRoute).toHaveBeenCalledWith('/planning');
+  expect(preloadRoute).toHaveBeenCalledWith('/vocabulary');
 });

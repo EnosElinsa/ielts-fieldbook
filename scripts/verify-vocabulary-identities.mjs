@@ -2,11 +2,19 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { compactVocabularyIdentities } from './compact-vocabulary-identities.mjs';
+
 const catalog=JSON.parse(fs.readFileSync('public/vocabulary-catalog.json','utf8'));
 const prior=JSON.parse(execFileSync('git',['show','HEAD:public/vocabulary-catalog.json'],{encoding:'utf8',maxBuffer:30*1024*1024}));
 const mappingPath='src/domain/vocabulary/identityMapping.json';
 const mapping=JSON.parse(fs.readFileSync(mappingPath,'utf8'));
 assert.equal(mapping.books.length,6); assert.equal(mapping.units.length,206); assert.equal(mapping.memberships.length,9205);
+const expectedCompact = compactVocabularyIdentities(mapping);
+const scopePath = 'src/domain/vocabulary/identityScopeRuntime.json';
+const legacyPath = 'src/domain/vocabulary/identityLegacyRuntime.json';
+assert.ok(fs.statSync(scopePath).size < 10 * 1024, 'identityScopeRuntime.json must stay under 10 KB');
+assert.deepEqual(JSON.parse(fs.readFileSync(scopePath, 'utf8')), expectedCompact.scope);
+assert.deepEqual(JSON.parse(fs.readFileSync(legacyPath, 'utf8')), expectedCompact.legacy);
 assert.deepEqual(catalog.entries,prior.entries);
 assert.deepEqual(catalog.memberships.map(row=>[row.entryId,row.order,row.sourceWordId,row.source,row.verifiedSourceMembership]),prior.memberships.map(row=>[row.entryId,row.order,row.sourceWordId,row.source,row.verifiedSourceMembership]));
 for(const unit of catalog.units) { assert(mapping.units.some(row=>row.id===unit.id)); assert(catalog.books.some(book=>book.id===unit.bookId)); if(unit.parentId) assert(catalog.units.some(row=>row.id===unit.parentId)); }

@@ -10,6 +10,18 @@ import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { IconButton } from '../../components/IconButton';
 import { SaveFailure } from '../../components/SaveFailure';
 import { accountId } from '../../storage/remote';
+import * as RemoteModule from '../../storage/remote';
+
+function cloneStateCollections(state, collections) {
+  try {
+    if (typeof RemoteModule.cloneCollections === 'function') {
+      return RemoteModule.cloneCollections(state, collections);
+    }
+  } catch {
+    // Fallback for unit tests that partially mock storage/remote with only accountId.
+  }
+  return structuredClone(state);
+}
 
 function storySummary(story) {
   return [
@@ -37,12 +49,30 @@ export function StoriesPage() {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  const tags = [...new Set((fb.state.stories || []).flatMap((story) => story.tags || []))].sort();
+  const { tags, linkedStoryTopicIds } = useMemo(() => {
+    const tagSet = new Set();
+    const linked = new Set();
+    for (const story of fb.state.stories || []) {
+      for (const value of story.tags || []) tagSet.add(value);
+      for (const id of story.topicIds || []) linked.add(String(id));
+    }
+    return { tags: [...tagSet].sort(), linkedStoryTopicIds: linked };
+  }, [fb.state.stories]);
+  const topicById = useMemo(() => {
+    const map = new Map();
+    for (const entry of fb.state.speakingTopics || []) {
+      map.set(String(entry.id), entry);
+    }
+    return map;
+  }, [fb.state.speakingTopics]);
   const isPart2TopicId = (topicId) => {
-    const match = fb.state.speakingTopics.find((entry) => String(entry.id) === String(topicId));
+    const match = topicById.get(String(topicId));
     return !match || Number(match.part) === 2;
   };
-  const linkedTopics = fb.state.speakingTopics.filter((entry) => Number(entry.part) === 2 && fb.state.stories.some((story) => (story.topicIds || []).map(String).includes(String(entry.id))));
+  const linkedTopics = useMemo(
+    () => (fb.state.speakingTopics || []).filter((entry) => Number(entry.part) === 2 && linkedStoryTopicIds.has(String(entry.id))),
+    [fb.state.speakingTopics, linkedStoryTopicIds],
+  );
   const items = useMemo(() => {
     const q = search.toLowerCase();
     return (fb.state.stories || []).filter((story) => {
@@ -85,8 +115,8 @@ export function StoriesPage() {
           items.map((story) => {
             const part2TopicIds = (story.topicIds || []).filter(isPart2TopicId);
             const names = part2TopicIds.map((id) => {
-              const topic = fb.state.speakingTopics.find((t) => String(t.id) === String(id));
-              return topic ? topic.title : id;
+              const topicRow = topicById.get(String(id));
+              return topicRow ? topicRow.title : id;
             });
             return (
               <article className="story-card" key={story.id}>
@@ -148,7 +178,7 @@ export function StoriesPage() {
                         const priorStory = structuredClone(story);
                         let feedback = '';
                         try {
-                          const draft = structuredClone(fb.stateRef.current);
+                          const draft = cloneStateCollections(fb.stateRef.current, ['stories']);
                           fb.removeStory(draft, story.id);
                           const saved = await fb.persistNow(draft, {
                             collections: ['stories'],

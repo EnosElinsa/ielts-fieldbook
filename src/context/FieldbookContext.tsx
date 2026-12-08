@@ -49,18 +49,12 @@ import {
   wordCount,
 } from '../domain';
 import { downloadFile, hydrateState, loadState, saveState, saveVocabularyImport, saveVocabularySession, loadVocabularyCatalog as readVocabularyCatalog, ensureAccountModule as readAccountModule, ensureCompleteAccount as readCompleteAccount, getCollectionStatuses, ensureQuestionBank as readQuestionBank, ensureSpeakingSample as readSpeakingSample } from '../storage';
-import { vocabularyTaskSubmissionOutcome } from '../domain/vocabulary/submissionOutcome';
 import { ACCOUNT_MODULES } from '../storage/accountModules';
-import { loadVocabularyHistoryPage, loadVocabularySession, refreshPlanningState as readPlanningState, loadPlanningHistoryPage as readPlanningHistoryPage, loadPlanningRows, rememberPlanningRows } from '../storage/remote';
+import * as remoteModule from '../storage/remote';
+import { loadVocabularyHistoryPage, loadVocabularySession, refreshPlanningState as readPlanningState, loadPlanningHistoryPage as readPlanningHistoryPage, loadPlanningRows, rememberPlanningRows, accountId } from '../storage/remote';
 import { subscribeQuestionBank } from '../storage';
-import { loadReleasedVocabulary, loadReleasedVocabularyTeaching, VocabularyScopeUnavailableError } from '../storage/vocabularyCatalog';
-import { VOCABULARY_CATALOG } from '../domain/vocabulary/catalog';
-import { genericWordbook } from '../domain/vocabulary/wordbookNames';
-import { resolveRegionalSpellingWrongWords } from '../domain/vocabulary/regionalWrongWords';
-import { vocabularyLists, setVocabularyManualStatus, normalizeAnswer } from '../domain/vocabulary';
 import type { VocabularyEntry, VocabularySkill, VocabularySource } from '../domain/vocabulary';
 import { vocabularySourceKey } from '../domain/vocabulary/sources';
-import { collectVocabularyChoice } from '../domain/vocabulary/collection';
 import { normalizeVocabularyPreferences } from '../domain/vocabulary/preferences';
 import { clearVocabularyDraft, readVocabularyDraft } from '../storage/vocabularyDrafts';
 import { ensurePlans, ensureUnifiedPlans, ensureUnifiedPlansAsync, inferredDeskMode, planMatchesSkill, planningSettingsKey, mutateStudyPlan, applyBacklogPreview, compareStudyPlans, describeScheduleChanges, upcomingReviewTime } from '../lib/planTemplates';
@@ -71,26 +65,54 @@ import { loadExamCatalog, loadExamSections } from '../storage/examCatalog';
 import { sectionQuestionCount, sectionQuestionsComplete } from '../domain/exam/integrity';
 import { questionSlotCount } from '../domain/exam/questionSlots';
 import type { ExamAttempt } from '../domain/exam/types';
-import { getVocabularyReviewQueue } from '../domain/vocabulary';
-import { selectVocabularyPlanReview } from '../domain/vocabulary/planning';
-import { selectScheduledVocabularyReview } from '../domain/vocabulary/reviewPlanning';
-import { isAssessedReviewMode } from '../lib/vocabularyReviewTask';
-import { vocabularyLearningSource } from '../domain/vocabulary/learningSource';
-import { isVocabularySessionSelection } from '../domain/vocabulary/selection';
+import { isVocabularySessionSelection } from '../domain/vocabulary/selectionGuard';
 import { vocabularyForwardState } from '../features/vocabulary/VocabularyRouteLink';
 import { safeExamReturn, withExamReturn } from '../lib/examNavigation';
 import { safeVocabularyReturn, rememberVocabularyPosition } from '../features/vocabulary/vocabularyNavigation';
 import { studySourceUrl } from '../lib/studyNavigation';
-import { buildLearningBatch } from '../domain/vocabulary/learningBatch';
-import { previewLearningPlanMeaningUpdate } from '../domain/vocabulary/learningMeaningUpdate';
 import { captureReceptiveCompletion, completeReceptivePlanIfMatched, receptivePlanPath, isListeningCheckPlan } from '../lib/receptivePlans';
 import { bindStudyPlanTargets } from '../lib/planTargets';
 import { normalizeVocabularyIdentities } from '../domain/vocabulary/identities';
 import { safeImage, sessionSkill } from '../lib/format';
 import { attemptSections } from '../domain/desk';
-import { accountId } from '../storage/remote';
 import { captureDraftRecovery, differentDrafts, discardDraftRecovery, readDraftRecovery, writeDraftRecovery, writeDraftRecoveryEntry, type DraftRecoveryVersions } from '../storage/recovery';
 import { deletePendingAudio } from '../storage/pendingAudio';
+import { ToastContext, useToast } from './ToastContext';
+import { ModalContext, useModal, type ModalName } from './ModalContext';
+import { DraftStatusContext, useDraftStatus } from './DraftStatusContext';
+import { SyncStatusContext, useSyncStatus } from './SyncStatusContext';
+
+export { useToast, useModal, useDraftStatus, useSyncStatus };
+
+const vocabularyLists = ACCOUNT_MODULES.vocabulary;
+
+const fallbackCloneCollections = <T extends Record<string, any>>(state: T, collections: readonly string[]): T => {
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  for (const key of collections) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Object.defineProperty(next, key, {
+        value: structuredClone(state[key]),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return next;
+};
+
+const cloneScope = <T extends Record<string, any>>(state: T, collections: readonly string[]): T => {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  return (remoteClone ?? fallbackCloneCollections)(state, collections);
+};
 
 const FALLBACK_QUESTIONS = [
   {
@@ -105,20 +127,11 @@ const FALLBACK_QUESTIONS = [
   },
 ];
 
-type ModalName =
-  | 'settings'
-  | 'save'
-  | 'history'
-  | 'vocabulary'
-  | 'vocabularyImport'
-  | 'story'
-  | 'backup'
-  | 'assessment'
-  | null;
-
-type FieldbookContextValue = ReturnType<typeof useFieldbookValue>;
+type FieldbookContextValue = ReturnType<typeof useFieldbookValue>['combinedValue'];
+type FieldbookCoreContextValue = ReturnType<typeof useFieldbookValue>['coreValue'];
 
 const FieldbookContext = createContext<FieldbookContextValue | null>(null);
+const FieldbookCoreContext = createContext<FieldbookCoreContextValue | null>(null);
 
 function useFieldbookValue() {
   const navigate = useNavigate();
@@ -145,12 +158,14 @@ function useFieldbookValue() {
   const [vocabularyDueAtVisit, setVocabularyDueAtVisit] = useState(0);
   const [revealedVocabulary, setRevealedVocabulary] = useState<Record<string, boolean>>({});
   const [pendingAttempt, setPendingAttempt] = useState<any>(null);
+  const pendingAttemptRef = useRef<any>(null);
+  pendingAttemptRef.current = pendingAttempt;
   const [pendingBackup, setPendingBackup] = useState<any>(null);
   const [viewedSession, setViewedSession] = useState<any>(null);
-  const [editingVocabularyId, setEditingVocabularyId] = useState(null);
+  const [editingVocabularyId, setEditingVocabularyId] = useState<string | null>(null);
   const [vocabularySeed, setVocabularySeed] = useState<(Partial<VocabularyEntry> & { skill?: VocabularySkill; sourceId?: string; sourceType?: VocabularySource['type']; context?: string; sessionId?: string; source?: string }) | null>(null);
-  const [editingStoryId, setEditingStoryId] = useState(null);
-  const [storyPresetTopicIds, setStoryPresetTopicIds] = useState([]);
+  const [editingStoryId, setEditingStoryId] = useState<string | null>(null);
+  const [storyPresetTopicIds, setStoryPresetTopicIds] = useState<string[]>([]);
   const [checklistToastNeeded, setChecklistToastNeeded] = useState(false);
   const [booted, setBooted] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -166,6 +181,7 @@ function useFieldbookValue() {
   const [recoveryDrafts, setRecoveryDrafts] = useState(null);
   const recoveryOfferVersions = useRef<DraftRecoveryVersions | undefined>(undefined);
   const [draftRevision, setDraftRevision] = useState(0);
+  const [plansRevision, setPlansRevision] = useState(0);
   const [vocabularyCatalogRevision, setVocabularyCatalogRevision] = useState(0);
   const [moduleStatus, setModuleStatus] = useState({planning:'unloaded',productive:'unloaded', vocabulary:'unloaded', vocabularyCore:'unloaded', receptive:'unloaded'});
   const [bankStatus, setBankStatus] = useState({writing:'unloaded', speaking:'unloaded'});
@@ -173,6 +189,7 @@ function useFieldbookValue() {
   const moduleReads = useRef(new Map());
   const vocabularyTeachingReads = useRef(new Map());
   const vocabularyTeachingIds = useRef(new Set());
+  const vocabularyAllPrepared = useRef(false);
   const hydratedCollections = useRef(new Set());
   const bankReads = useRef(new Map());
   const loadEpoch = useRef(0);
@@ -204,11 +221,28 @@ function useFieldbookValue() {
     toastTimer.current = window.setTimeout(() => setToastVisible(false), 2600);
   }, []);
 
+  const clearToast = useCallback(() => {
+    if (toastTimer.current) {
+      window.clearTimeout(toastTimer.current);
+      toastTimer.current = null;
+    }
+    setToastVisible(false);
+  }, []);
+
   const persist = useCallback(
     (mutate?: (draft: any) => void, options?: { silent?: boolean; collections?: string[]; onError?: (message: string) => void }) => {
-      const next = structuredClone(stateRef.current);
+      const collections = options?.collections;
+      const cloneKeys = collections
+        ? [...new Set([
+            ...collections.flatMap(key => key === 'profile' ? ['settings', 'activePlanId', 'reviewedAt'] : [key]),
+            ...(collections.some(key => key === 'examAttempts' || key === 'intensiveSessions') ? ['plans'] : []),
+          ])]
+        : null;
+      const next = cloneKeys ? cloneScope(stateRef.current, cloneKeys) : structuredClone(stateRef.current);
       if (mutate) mutate(next);
-      completeReceptivePlanIfMatched(next, lastSaved.current);
+      if (!collections || collections.some(key => key === 'plans' || key === 'examAttempts' || key === 'intensiveSessions')) {
+        completeReceptivePlanIfMatched(next, lastSaved.current);
+      }
       stateRef.current = next;
       setState(next);
       return queueSave(next, options?.silent, false, options);
@@ -268,9 +302,14 @@ function useFieldbookValue() {
   function markDraftEdited(id, before, after) {
     const scopes = changedDraftScopes({ drafts: { [id]: after } }, { drafts: { [id]: before } }, accountId(), false);
     const updated = { ...draftStatusesRef.current };
-    scopes.forEach(scope => { updated[scope.key] = { status: 'unsaved', stamp: scope.stamp, generation: scope.generation + 1 }; });
+    let statusChanged = false;
+    scopes.forEach(scope => {
+      const prev = updated[scope.key];
+      if (!prev || prev.status !== 'unsaved') statusChanged = true;
+      updated[scope.key] = { id: scope.id, promptKey: scope.promptKey, key: scope.key, status: 'unsaved', stamp: scope.stamp, generation: scope.generation + 1 };
+    });
     draftStatusesRef.current = updated;
-    setDraftStatuses(updated);
+    if (statusChanged) setDraftStatuses(updated);
   }
 
   function saveFeedback(options?: { onError?: (message: string) => void }) {
@@ -288,11 +327,25 @@ function useFieldbookValue() {
     let generation = ++saveGeneration.current;
     const owner = accountId();
     const epoch = loadEpoch.current;
-    let frozen = structuredClone(next);
-    let planningRowsAtEnqueue = new Map(acceptedPlanningRows.current);
-    let planningRevisionAtEnqueue = planningStateRevision.current;
     let collections = readySaveCollections();
     if (options?.collections) collections = options.collections.filter(key => !collections || collections.includes(key));
+    const mutatedCommitKeys = () => [
+      ...(acceptedPlanningRows.current.size > 0 || committedPlanChanges.current.length > 0 ? ['plans', 'activePlanId', 'settings'] : []),
+      ...(committedVocabularyFields.current.length > 0 || committedVocabularyImports.current.length > 0 ? vocabularyLists : []),
+      ...(committedStudySettings.current.length > 0 || committedVocabularyPreferences.current.length > 0 ? ['settings', 'plans', 'activePlanId'] : []),
+      ...(committedExamExpansions.current.length > 0 ? ['examAttempts', 'plans'] : []),
+    ];
+    const enqueueKeys = collections
+      ? [...new Set([
+          ...collections.flatMap(key => key === 'profile' ? ['settings', 'activePlanId', 'reviewedAt'] : [key]),
+          ...(collections.some(key => key === 'examAttempts' || key === 'intensiveSessions') ? ['plans'] : []),
+          ...mutatedCommitKeys(),
+        ])]
+      : null;
+    let frozen = enqueueKeys ? cloneScope(next, enqueueKeys) : structuredClone(next);
+    let clonedKeys = enqueueKeys ? new Set(enqueueKeys) : null;
+    let planningRowsAtEnqueue = new Map(acceptedPlanningRows.current);
+    let planningRevisionAtEnqueue = planningStateRevision.current;
     let scopes = changedDraftScopes(frozen);
     if (completion) {
       const combined = new Map([...scopes, ...changedDraftScopes(stateRef.current)].map(scope => [scope.key, scope]));
@@ -312,6 +365,7 @@ function useFieldbookValue() {
     if (!silent) pendingAutomaticSave.current = null;
     if (silent && pendingAutomaticSave.current?.epoch === epoch) {
       pendingAutomaticSave.current.snapshot = frozen;
+      pendingAutomaticSave.current.clonedKeys = clonedKeys;
       pendingAutomaticSave.current.generation = generation;
       pendingAutomaticSave.current.collections = collections;
       pendingAutomaticSave.current.scopes = scopes;
@@ -320,11 +374,11 @@ function useFieldbookValue() {
       pendingAutomaticSave.current.planningRevisionAtEnqueue = planningRevisionAtEnqueue;
       return pendingAutomaticSave.current.operation;
     }
-    const automatic = silent ? { snapshot:frozen, generation, collections, scopes, recoveryVersions, planningRowsAtEnqueue, planningRevisionAtEnqueue, epoch, operation:null } : null;
+    const automatic = silent ? { snapshot:frozen, clonedKeys, generation, collections, scopes, recoveryVersions, planningRowsAtEnqueue, planningRevisionAtEnqueue, epoch, operation:null } : null;
     if (automatic) pendingAutomaticSave.current = automatic;
     const operation = saveQueue.current.catch(() => {}).then(async () => {
       if (automatic) {
-        frozen = automatic.snapshot; generation = automatic.generation;
+        frozen = automatic.snapshot; clonedKeys = automatic.clonedKeys; generation = automatic.generation;
         collections = automatic.collections;
         scopes = automatic.scopes;
         recoveryVersions = automatic.recoveryVersions;
@@ -338,6 +392,13 @@ function useFieldbookValue() {
         markDraftScopes(scopes, 'failed');
         if (generation === saveGeneration.current) { setSaveFailed(!options?.onError); setSaveStatus('failed'); }
         return false;
+      }
+      if (clonedKeys) {
+        const missingMutated = [...new Set(mutatedCommitKeys())].filter(key => !clonedKeys!.has(key));
+        if (missingMutated.length > 0) {
+          frozen = cloneScope(frozen, missingMutated);
+          missingMutated.forEach(key => clonedKeys!.add(key));
+        }
       }
       // Rows accepted after this snapshot was frozen were never explicit deletions.
       // Reads share this queue, so acceptance cannot race an executing save.
@@ -361,7 +422,12 @@ function useFieldbookValue() {
       } catch { saved = false; }
       finally { finishSave(!saved); }
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
-      if (saved) acknowledgeSaved(frozen, collections);
+      if (saved) {
+        const plansChanged = (!collections || collections.includes('plans')) && JSON.stringify(frozen.plans) !== JSON.stringify(lastSaved.current?.plans);
+        const planningSettingsChanged = (!collections || collections.includes('profile')) && planningSettingsKey(frozen.settings || {}) !== planningSettingsKey(lastSaved.current?.settings || {});
+        if (plansChanged || planningSettingsChanged) setPlansRevision(value => value + 1);
+        acknowledgeSaved(frozen, collections);
+      }
       if (saved && recoveryVersions && (committedDraftIds.length || submittedRecovery)) {
         const committedDrafts = Object.fromEntries(committedDraftIds.map(id => [id, frozen.drafts[id]]));
         discardDraftRecovery(owner, submittedRecovery ? [committedDrafts, submittedRecovery] : [committedDrafts], recoveryVersions);
@@ -391,6 +457,7 @@ function useFieldbookValue() {
       committedVocabularyPreferences.current=committedVocabularyPreferences.current.filter(row=>row.owner!==owner);
       const next={...stateRef.current,...latest};stateRef.current=next;setState(next);
       acknowledgeSaved(next,['profile','plans']);
+      setPlansRevision(value => value + 1);
       return latest;
     });
     saveQueue.current=operation.then(()=>true,()=>false);return operation;
@@ -398,14 +465,16 @@ function useFieldbookValue() {
 
   const persistNow = useCallback(
     (draft?: any, options?: { collections?: string[]; onError?: (message: string) => void }) => {
+      const checkPlans = !options?.collections || options.collections.some(key => key === 'plans' || key === 'examAttempts' || key === 'intensiveSessions');
       const next = draft || stateRef.current;
-      next.schemaVersion = STATE_VERSION;
-      const guard = captureReceptiveCompletion(next);
-      completeReceptivePlanIfMatched(next, lastSaved.current);
-      const completedIds = guard.completedIds(next);
-      stateRef.current = next;
-      setState({ ...next });
-      if (!completedIds.length) return queueSave(next, false, false, options);
+      const prepared = checkPlans && next.plans === stateRef.current.plans ? cloneScope(next, ['plans']) : next;
+      prepared.schemaVersion = STATE_VERSION;
+      const guard = captureReceptiveCompletion(prepared);
+      if (checkPlans) completeReceptivePlanIfMatched(prepared, lastSaved.current);
+      const completedIds = guard.completedIds(prepared);
+      stateRef.current = prepared;
+      setState({ ...prepared });
+      if (!completedIds.length) return queueSave(prepared, false, false, options);
       // A completed task is only real once its save finishes. A failure returns
       // the task to its saved state; a schedule conflict is refreshed and retried.
       const owner = accountId(), epoch = loadEpoch.current;
@@ -418,19 +487,20 @@ function useFieldbookValue() {
         if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
         const restored = source.rollback(stateRef.current, ids);
         stateRef.current = restored; setState(restored);
+        setPlansRevision(value => value + 1);
         saveFeedback(external ? { onError: external } : undefined)(feedback || 'Could not save to your account. Try again.');
         if (!external) setSaveFailed(true);
         setSaveStatus('failed');
         return false;
       };
-      return attempt(next, guard).then(async saved => {
+      return attempt(prepared, guard).then(async saved => {
         if (saved) return true;
         if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
         if (!/changed on another device|baseline conflict|refresh.*preview/i.test(feedback)) return fail(completedIds, guard);
         try {
           await refreshPlanningState();
           if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
-          const retry = structuredClone(stateRef.current);
+          const retry = cloneScope(stateRef.current, ['plans', 'examAttempts', 'intensiveSessions']);
           const retryGuard = captureReceptiveCompletion(retry);
           completeReceptivePlanIfMatched(retry, lastSaved.current);
           const retryIds = retryGuard.completedIds(retry);
@@ -501,25 +571,37 @@ function useFieldbookValue() {
   const ensureVocabularyTeaching = useCallback((entries, options = {}) => {
     const ids = [...new Set(options.entryIds || entries.map(entry => entry.id))]
       .filter(id => options.force || !vocabularyTeachingIds.current.has(id)).sort();
-    if (!ids.length) return Promise.resolve();
+    const owner = accountId(), epoch = loadEpoch.current;
+    if (!ids.length) {
+      if (options.entryIds === undefined) vocabularyAllPrepared.current = true;
+      return Promise.resolve();
+    }
     const key = JSON.stringify([ids,Boolean(options.force)]);
     if (vocabularyTeachingReads.current.has(key)) return vocabularyTeachingReads.current.get(key);
-    const owner = accountId(), epoch = loadEpoch.current;
-    const request = loadReleasedVocabularyTeaching({entryIds:ids,allowMissingEntryIds:true,...(options.force?{force:true}:{})}).then(teaching => {
-      if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) throw new Error('Account load superseded');
-      for (const key of ['books','units','memberships']) {
-        const identity = row => key === 'units' ? `${row.bookId}:${row.id}` : row.id;
-        const rows = new Map(normalizeVocabularyIdentities(VOCABULARY_CATALOG[key]).map(row => [identity(row), row]));
-        normalizeVocabularyIdentities(teaching[key]).forEach(row => rows.set(identity(row), key === 'books' ? genericWordbook(row) : row));
-        VOCABULARY_CATALOG[key] = [...rows.values()];
-      }
-      ids.forEach(id => vocabularyTeachingIds.current.add(id));
-      setVocabularyCatalogRevision(revision => revision + 1);
-    }).finally(() => {
+    const request = import('./fieldbookVocabulary').then(({ VOCABULARY_CATALOG, loadReleasedVocabularyTeaching, genericWordbook }) =>
+      loadReleasedVocabularyTeaching({entryIds:ids,allowMissingEntryIds:true,...(options.force?{force:true}:{})}).then(teaching => {
+        if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) throw new Error('Account load superseded');
+        for (const key of ['books','units','memberships']) {
+          const identity = row => key === 'units' ? `${row.bookId}:${row.id}` : row.id;
+          const rows = new Map(normalizeVocabularyIdentities(VOCABULARY_CATALOG[key]).map(row => [identity(row), row]));
+          normalizeVocabularyIdentities(teaching[key]).forEach(row => rows.set(identity(row), key === 'books' ? genericWordbook(row) : row));
+          VOCABULARY_CATALOG[key] = [...rows.values()];
+        }
+        ids.forEach(id => vocabularyTeachingIds.current.add(id));
+        if (options.entryIds === undefined) vocabularyAllPrepared.current = true;
+        setVocabularyCatalogRevision(revision => revision + 1);
+      })
+    ).finally(() => {
       if (vocabularyTeachingReads.current.get(key) === request) vocabularyTeachingReads.current.delete(key);
     });
     vocabularyTeachingReads.current.set(key, request);
     return request;
+  }, []);
+
+  const hasPreparedVocabularyScope = useCallback((entryIds?: string[]) => {
+    if (entryIds !== undefined && entryIds.length === 0) return true;
+    if (entryIds === undefined) return vocabularyAllPrepared.current;
+    return entryIds.every(id => vocabularyTeachingIds.current.has(id));
   }, []);
 
   const ensureAccountModule = useCallback((module, options = {}) => {
@@ -554,6 +636,7 @@ function useFieldbookValue() {
         setRecoveryDrafts(Object.keys(changed).length ? changed : null);
       }
       if (module.startsWith('vocabulary')) {
+        const { resolveRegionalSpellingWrongWords } = await import('./fieldbookVocabulary');
         const corrected = resolveRegionalSpellingWrongWords(next);
         if (corrected.length) void persistNow(next);
       }
@@ -578,6 +661,7 @@ function useFieldbookValue() {
     rememberPlanningRows(result.rows);
     const next={...current,plans};stateRef.current=next;setState(next);
     if(lastSaved.current)lastSaved.current={...lastSaved.current,plans:[...new Map([...result.plans,...lastSaved.current.plans].map(row=>[row.id,row])).values()]};
+    if (result.plans?.length) setPlansRevision(value => value + 1);
     return {...result,plans:result.plans.map(row=>plans.find(plan=>plan.id===row.id))};
   },[]);
   const queuePlanningRead=useCallback(read=>{
@@ -794,6 +878,7 @@ function useFieldbookValue() {
       if(saved){
         committedExamExpansions.current.push(change);acknowledgeSaved(current,['examAttempts','plans']);
         const latest=structuredClone(stateRef.current);applyCommittedVocabulary(latest,owner);stateRef.current=latest;setState(latest);
+        setPlansRevision(value => value + 1);
       }
       return saved;
     });
@@ -890,44 +975,50 @@ function useFieldbookValue() {
     }, options);
   }, [commitVocabularyFields]);
 
-  const saveVocabularyStatus = useCallback((entryId, senseId, status, sourceEntry, options?) => commitVocabularyFields(next => {
-    const stored = sourceEntry ? addVocabularyItem(next, sourceEntry).item : next.vocabulary.find(row=>row.id===entryId);
-    const requestedSense = sourceEntry?.senses.find(sense=>sense.id===senseId);
-    const canonicalSense = stored?.senses.find(sense=>sense.id===senseId) || (requestedSense && stored?.senses.find(sense=>normalizeAnswer(sense.definition)===normalizeAnswer(requestedSense.definition) && normalizeAnswer(sense.pos)===normalizeAnswer(requestedSense.pos)));
-    if (!stored || !canonicalSense) return null;
-    const learning = setVocabularyManualStatus(next, stored.id, status, canonicalSense.id);
-    if (!learning) return null;
-    const targets = [{key:'vocabularyStates',id:learning.id,fields:['manualStatus','statusSource','updatedAt']}];
-    if (sourceEntry) targets.push({key:'vocabulary',id:stored.id,fields:['senses','sources','updatedAt']});
-    return targets;
-  }, options), [commitVocabularyFields]);
-
-  const saveVocabularyEntry = useCallback((input, options?) => {
-    const frozen = structuredClone(input);
+  const saveVocabularyStatus = useCallback(async (entryId, senseId, status, sourceEntry, options?) => {
+    const { addVocabularyItem: addItem, normalizeAnswer: normAnswer, setVocabularyManualStatus: setManual } = await import('./fieldbookVocabulary');
     return commitVocabularyFields(next => {
-      const result = addVocabularyItem(next, frozen);
+      const stored = sourceEntry ? addItem(next, sourceEntry).item : next.vocabulary.find(row=>row.id===entryId);
+      const requestedSense = sourceEntry?.senses.find(sense=>sense.id===senseId);
+      const canonicalSense = stored?.senses.find(sense=>sense.id===senseId) || (requestedSense && stored?.senses.find(sense=>normAnswer(sense.definition)===normAnswer(requestedSense.definition) && normAnswer(sense.pos)===normAnswer(requestedSense.pos)));
+      if (!stored || !canonicalSense) return null;
+      const learning = setManual(next, stored.id, status, canonicalSense.id);
+      if (!learning) return null;
+      const targets = [{key:'vocabularyStates',id:learning.id,fields:['manualStatus','statusSource','updatedAt']}];
+      if (sourceEntry) targets.push({key:'vocabulary',id:stored.id,fields:['senses','sources','updatedAt']});
+      return targets;
+    }, options);
+  }, [commitVocabularyFields]);
+
+  const saveVocabularyEntry = useCallback(async (input, options?) => {
+    const frozen = structuredClone(input);
+    const { addVocabularyItem: addItem } = await import('./fieldbookVocabulary');
+    return commitVocabularyFields(next => {
+      const result = addItem(next, frozen);
       if (!result.item) return null;
       return [{key:'vocabulary',id:result.item.id,fields:['senses','sources','updatedAt']}, ...next.vocabularyStates.filter(row=>row.entryId===result.item.id).map(row=>({key:'vocabularyStates',id:row.id,fields:[]}))];
     }, options);
   }, [commitVocabularyFields]);
 
-  const collectVocabularyEntry = useCallback((input, options?) => {
+  const collectVocabularyEntry = useCallback(async (input, options?) => {
     const frozen = structuredClone(input);
+    const { collectVocabularyChoice: collectChoice } = await import('./fieldbookVocabulary');
     return commitVocabularyFields(next => {
       const existingStates = new Set(next.vocabularyStates.map(row => row.id));
-      const result = collectVocabularyChoice(next, frozen);
+      const result = collectChoice(next, frozen);
       if (!result.item) return null;
       return [{key:'vocabulary',id:result.item.id,fields:['senses','sources','tags','meaning','example','enrichmentPending','updatedAt']},
         ...next.vocabularyStates.filter(row=>row.entryId===result.item.id && !existingStates.has(row.id)).map(row=>({key:'vocabularyStates',id:row.id,fields:[]}))];
     }, options);
   }, [commitVocabularyFields]);
 
-  const saveVocabularyStatuses = useCallback((ids, status, options?) => {
+  const saveVocabularyStatuses = useCallback(async (ids, status, options?) => {
     const selected = [...ids];
+    const { setVocabularyManualStatus: setManual } = await import('./fieldbookVocabulary');
     return commitVocabularyFields(next => selected.flatMap(id => {
       const entry = next.vocabulary.find(item => item.id === id);
       return (entry?.senses || []).flatMap(sense => {
-        const learning = setVocabularyManualStatus(next, id, status, sense.id);
+        const learning = setManual(next, id, status, sense.id);
         return learning ? [{key:'vocabularyStates',id:learning.id,fields:['manualStatus','statusSource','updatedAt']}] : [];
       });
     }), options);
@@ -952,8 +1043,8 @@ function useFieldbookValue() {
   const persistVocabularyImport = useCallback((draft, batchId, options?) => {
     const owner = accountId();
     const epoch = loadEpoch.current;
-    const before = structuredClone(stateRef.current);
-    const frozen = structuredClone(draft);
+    const before = cloneScope(stateRef.current, vocabularyLists);
+    const frozen = cloneScope(draft, vocabularyLists);
     setSaveStatus('saving');
     pendingAutomaticSave.current = null;
     const operation = saveQueue.current.catch(() => {}).then(async () => {
@@ -970,7 +1061,7 @@ function useFieldbookValue() {
               if (prior.get(row.id) !== JSON.stringify(row)) committedVocabularyImports.current.push({ owner, key, before: prior.get(row.id), after: structuredClone(row) });
             });
           });
-          const next = structuredClone(stateRef.current);
+          const next = cloneScope(stateRef.current, vocabularyLists);
           applyCommittedVocabulary(next, owner);
           stateRef.current = next; setState(next);
         }
@@ -982,10 +1073,11 @@ function useFieldbookValue() {
   }, [toast]);
 
   const persistVocabularySession = useCallback((draft, sessionId, options?) => {
-    const owner=accountId();const before=structuredClone(stateRef.current);const frozen=structuredClone(draft);
+    const owner=accountId();
+    const keys=[...vocabularyLists,'vocabularySessions'];
+    const before=cloneScope(stateRef.current, keys);const frozen=cloneScope(draft, keys);
     const epoch = loadEpoch.current;
     const generation=++saveGeneration.current;setSaveStatus('saving');
-    const keys=[...vocabularyLists,'vocabularySessions'];
     pendingAutomaticSave.current = null;
     const operation=saveQueue.current.catch(()=>{}).then(async()=>{
       if(!alive.current || accountId()!==owner || epoch !== loadEpoch.current)return false;
@@ -996,7 +1088,7 @@ function useFieldbookValue() {
         if(generation===saveGeneration.current){setSaveFailed(!saved && !options?.onError);setSaveStatus(saved?'saved':'failed');}
         if(saved){
           keys.forEach(key=>{const previous=new Map((before[key]||[]).map(row=>[row.id,JSON.stringify(row)]));(frozen[key]||[]).forEach(row=>{if(previous.get(row.id)!==JSON.stringify(row))committedVocabularyImports.current.push({owner,key,before:previous.get(row.id),after:structuredClone(row)});});});
-          const next=structuredClone(stateRef.current);applyCommittedVocabulary(next,owner);stateRef.current=next;setState(next);
+          const next=cloneScope(stateRef.current, keys);applyCommittedVocabulary(next,owner);stateRef.current=next;setState(next);
         }
       }
       return saved;
@@ -1007,6 +1099,8 @@ function useFieldbookValue() {
     // the practice saved but the following plan write needs another attempt.
     return operation.then(async saved=>{
       if(!saved || !alive.current || accountId()!==owner || epoch!==loadEpoch.current)return false;
+      const { vocabularyTaskSubmissionOutcome } = await import('./fieldbookVocabulary');
+      if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
       const session=frozen.vocabularySessions?.find(row=>row.id===sessionId);
       const outcome=vocabularyTaskSubmissionOutcome(stateRef.current,session);
       if(session?.planId){
@@ -1128,6 +1222,7 @@ function useFieldbookValue() {
         stateRef.current = next;
         setState(next);
         acknowledgeSaved(current, collections);
+        setPlansRevision(value => value + 1);
       }
       return saved;
     });
@@ -1140,6 +1235,7 @@ function useFieldbookValue() {
     if (options.force) vocabularyCatalogReads.current.delete(key);
     if (vocabularyCatalogReads.current.has(key)) return vocabularyCatalogReads.current.get(key);
     const read = (async () => {
+      const { VOCABULARY_CATALOG, loadReleasedVocabulary, loadReleasedVocabularyTeaching, VocabularyScopeUnavailableError, genericWordbook } = await import('./fieldbookVocabulary');
       const merge = (key, values) => {
         const identity = item => key === 'units' ? `${item.bookId}:${item.id}` : item.id;
         const rows = new Map(normalizeVocabularyIdentities(VOCABULARY_CATALOG[key]).map(item => [identity(item), item]));
@@ -1208,19 +1304,28 @@ function useFieldbookValue() {
   }, []);
 
   const scheduleDraftPersist = useCallback(() => {
-    const scopes = changedDraftScopes(stateRef.current).filter(scope => {
-      const tracked = draftStatusesRef.current[scope.key];
-      return tracked?.stamp !== scope.stamp || tracked.status === 'unsaved' || tracked.status === 'failed';
+    const currentOwner = accountId();
+    const dirty = Object.values(draftStatusesRef.current).filter(
+      (tracked: any) => tracked && (!tracked.key || tracked.key.startsWith(`[${JSON.stringify(currentOwner)},`)) && (tracked.status === 'unsaved' || tracked.status === 'failed'),
+    );
+    if (!dirty.length) return;
+    const updated = { ...draftStatusesRef.current };
+    let transitioned = false;
+    dirty.forEach((tracked: any) => {
+      const currentStamp = JSON.stringify(draftScopeValue(stateRef.current, tracked.id, tracked.promptKey));
+      if (currentStamp !== tracked.stamp) return;
+      updated[tracked.key] = { ...tracked, status: 'pending', queued: false };
+      transitioned = true;
     });
-    if (!scopes.length) return;
-    markDraftScopes(scopes, 'pending');
+    if (!transitioned) return;
+    draftStatusesRef.current = updated;
+    setDraftStatuses(updated);
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
     draftTimer.current = window.setTimeout(() => {
       draftTimer.current = null;
-      const needsSave = changedDraftScopes(stateRef.current).some(scope => {
-        const tracked = draftStatusesRef.current[scope.key];
-        return tracked?.status !== 'saving' && !tracked?.queued;
-      });
+      const needsSave = Object.values(draftStatusesRef.current).some(
+        (tracked: any) => tracked && (tracked.status === 'pending' || tracked.status === 'unsaved' || tracked.status === 'failed') && !tracked.queued,
+      );
       if (!needsSave) return;
       queueSave(stateRef.current, true, false, { collections: ['drafts'] });
     }, 1500);
@@ -1266,7 +1371,7 @@ function useFieldbookValue() {
     return (activePlan ? inferredDeskMode(activePlan) : null) || activeDeskMode || 'full';
   }, [standaloneWriting, activePlan, activeDeskMode]);
 
-  const openModal = useCallback((name: ModalName) => setModal(name), []);
+  const openModal = useCallback((name: string | null) => setModal((name ?? null) as ModalName), []);
   const closeModal = useCallback(() => { if (!completingAttempt.current) setModal(null); }, []);
 
   const setSkill = useCallback(
@@ -1382,7 +1487,7 @@ function useFieldbookValue() {
     setRecoveryDrafts(null);
     hydratedCollections.current.clear();
     moduleReads.current.clear(); bankReads.current.clear(); vocabularyCatalogReads.current.clear();
-    vocabularyTeachingReads.current.clear(); vocabularyTeachingIds.current.clear();
+    vocabularyTeachingReads.current.clear(); vocabularyTeachingIds.current.clear(); vocabularyAllPrepared.current = false;
     setBooted(false);
     (async () => {
       let draft;
@@ -1412,7 +1517,10 @@ function useFieldbookValue() {
       setModuleStatus(Object.fromEntries(Object.entries(ACCOUNT_MODULES).map(([module,keys]) => [module, moduleReady(module, keys) ? 'ready' : 'unloaded'])));
       setBankStatus({writing:draft.questions.length?'ready':'unloaded',speaking:draft.speakingTopics.length?'ready':'unloaded'});
       lastSaved.current = structuredClone(draft);
-      const correctedSpellings = resolveRegionalSpellingWrongWords(draft);
+      const correctedSpellings = (draft.vocabulary?.length || draft.vocabularyStates?.length)
+        ? (await import('./fieldbookVocabulary')).resolveRegionalSpellingWrongWords(draft)
+        : [];
+      if (cancelled) return;
       const recovery = !statuses || statuses.drafts === 'ready' ? readDraftRecovery(accountId()) : null;
       recoveryOfferVersions.current = recovery?.versions;
       const changedDrafts = recovery ? differentDrafts(recovery.drafts, draft.drafts) : {};
@@ -1428,6 +1536,7 @@ function useFieldbookValue() {
         if (draft.speakingTopics[0]) setSelectedTopicId(String(draft.speakingTopics[0].id));
         stateRef.current = draft;
         setState(draft);
+        setPlansRevision(value => value + 1);
         setBooted(true);
         if (correctedSpellings.length) void persistNow(draft);
         const params = new URLSearchParams(location.search);
@@ -1664,6 +1773,7 @@ function useFieldbookValue() {
         const next=readOnlyEvidence ? {...stateRef.current,plans:structuredClone(stateRef.current.plans),settings:structuredClone(stateRef.current.settings)} : structuredClone(stateRef.current);
         if(readOnlyEvidence)applyCommittedPlans(next,owner);else applyCommittedVocabulary(next,owner);
         stateRef.current=next;setState(next);acknowledgeSaved(current,collections);
+        setPlansRevision(value => value + 1);
       }
       return saved;
     }).catch(error=>{if(alive.current&&accountId()===owner&&epoch===loadEpoch.current&&generation===saveGeneration.current){setSaveStatus('failed');setSaveFailed(!options?.onError);}throw error;});
@@ -1778,14 +1888,15 @@ function useFieldbookValue() {
       }
     } else if(skill==='vocabulary'){
       if(target?.type!=='vocabulary')throw new Error('Replace this old vocabulary task to bind a learning batch.');
+      const vocab = await import('./fieldbookVocabulary');
       if(target.mode==='learning-batch'){
         if(!target.unitId){
           await loadVocabularyCatalog();
-          const groups=VOCABULARY_CATALOG.units.filter(unit=>unit.bookId===target.bookId&&unit.kind!=='chapter').slice().sort((a,b)=>(a.order||0)-(b.order||0)||String(a.id).localeCompare(String(b.id)));
+          const groups=vocab.VOCABULARY_CATALOG.units.filter(unit=>unit.bookId===target.bookId&&unit.kind!=='chapter').slice().sort((a,b)=>(a.order||0)-(b.order||0)||String(a.id).localeCompare(String(b.id)));
           let localIndex=target.batchOrdinal ?? target.batchIndex ?? 0;let group;
           for(const candidate of groups){
             await loadVocabularyCatalog(target.bookId,{unitId:candidate.id});
-            const source=vocabularyLearningSource(stateRef.current,target.bookId,candidate.id);
+            const source=vocab.vocabularyLearningSource(stateRef.current,target.bookId,candidate.id);
             if(!source.complete)throw new Error('The wordbook group is unavailable. Retry loading it.');
             const total=Math.ceil(source.count/(target.batchSize||10));
             if(localIndex<total){group=candidate;break;}localIndex-=total;
@@ -1796,7 +1907,7 @@ function useFieldbookValue() {
         await loadVocabularyCatalog(target.bookId,{unitId:target.unitId});
         let exact=target.cards?.length?target.cards:undefined;
         if(!exact&&target.selectionPolicy==='exact'){
-          const source=vocabularyLearningSource(stateRef.current,target.bookId,target.unitId);
+          const source=vocab.vocabularyLearningSource(stateRef.current,target.bookId,target.unitId);
           if(!target.entryIds?.length||!source.complete)throw new Error('The selected words are unavailable. Retry loading this group.');
           exact=target.entryIds.map(entryId=>{
             const entry=source.entries.find(row=>row.id===entryId);
@@ -1804,16 +1915,16 @@ function useFieldbookValue() {
             return {entryId,senseId:entry.senses[0].id};
           });
         }
-        let batch: ReturnType<typeof buildLearningBatch> | undefined;
+        let batch: ReturnType<typeof vocab.buildLearningBatch> | undefined;
         try {
-          const candidate = buildLearningBatch(stateRef.current, target.bookId, target.unitId, target.batchIndex || 0, target.batchSize || 10, target.assessmentMode, exact);
+          const candidate = vocab.buildLearningBatch(stateRef.current, target.bookId, target.unitId, target.batchIndex || 0, target.batchSize || 10, target.assessmentMode, exact);
           if (target.cards?.length && target.assessmentMode && candidate.mode !== target.assessmentMode) {
             throw new Error('The saved assessment mode is unavailable for this batch. Retry loading the group or replace the task.');
           }
           batch = candidate;
         } catch (error) {
           // The learning page can preview a verified replacement while the saved task still owns the original targets.
-          if (!previewLearningPlanMeaningUpdate(stateRef.current, { ...plan, target })) throw error;
+          if (!vocab.previewLearningPlanMeaningUpdate(stateRef.current, { ...plan, target })) throw error;
         }
         if (batch) {
           if (!batch.cards.length) throw new Error('The selected word batch is unavailable. Replace the task or retry.');
@@ -1824,7 +1935,7 @@ function useFieldbookValue() {
         }
       } else {
         if (target.binding === 'dynamic' || !target.binding && !target.cards?.length) {
-          if(!isAssessedReviewMode(target.assessmentMode))throw new Error('Choose an assessed recall mode.');
+          if(!vocab.isAssessedReviewMode(target.assessmentMode))throw new Error('Choose an assessed recall mode.');
           const ids=stateRef.current.vocabulary.filter(entry=>!entry.tags.includes('archived')).map(entry=>entry.id);
           await loadVocabularyCatalog(undefined,{entryIds:ids,force:Boolean(options.force)});
           const capacity=Math.floor(Number(target.batchSize ?? plan.quantity ?? plan.estimatedMinutes ?? 10));
@@ -1836,8 +1947,8 @@ function useFieldbookValue() {
         }
         if (dynamicReviewCapacity===undefined) {
           if (!isVocabularySessionSelection({kind:'planned-review',planId,cards:target.cards})) throw new Error('The planned review target is invalid. Return to Planning and retry.');
-          const vocabulary=[...new Map([...VOCABULARY_CATALOG.entries,...stateRef.current.vocabulary].map(entry=>[entry.id,entry])).values()];
-          const cards=getVocabularyReviewQueue({...stateRef.current,vocabulary},{mode:target.assessmentMode,dueOnly:false});
+          const vocabulary=[...new Map([...vocab.VOCABULARY_CATALOG.entries,...stateRef.current.vocabulary].map(entry=>[entry.id,entry])).values()];
+          const cards=vocab.getVocabularyReviewQueue({...stateRef.current,vocabulary},{mode:target.assessmentMode,dueOnly:false});
           if(target.cards.some(ref=>!cards.some(card=>card.entryId===ref.entryId&&card.senseId===ref.senseId)))throw new Error('Some selected review words are unavailable. Retry loading them.');
         }
       }
@@ -1876,12 +1987,13 @@ function useFieldbookValue() {
       }
     }
     if(!alive.current||owner!==accountId()||epoch!==loadEpoch.current)return false;
-    const saved=await mutatePlans(draft=>{
+    const saved=await mutatePlans(async draft=>{
       const current=draft.plans.find(row=>row.id===planId);
       if(!current||JSON.stringify(current)!==initial)throw new Error('This task changed while loading. Retry to open the current task.');
       if(dynamicReviewCapacity!==undefined){
         const now = new Date();
         const reserved=new Set(draft.plans.filter(row=>row.id!==planId && ['pending','in_progress'].includes(row.status) && row.target?.type==='vocabulary' && row.target.binding!=='dynamic' && row.target.assessmentMode===target.assessmentMode).flatMap(row=>(row.target.cards||[]).map(ref=>JSON.stringify([ref.entryId,ref.senseId]))));
+        const { selectScheduledVocabularyReview } = await import('./fieldbookVocabulary');
         const cards=selectScheduledVocabularyReview(draft,target,now,dynamicReviewCapacity,current.origin==='manual'?new Set():reserved).map(({entryId,senseId})=>({entryId,senseId}));
         noLongerDue=cards.length===0;
         if(noLongerDue && Date.parse(target.reviewAvailableAt) > now.getTime()){
@@ -1922,10 +2034,11 @@ function useFieldbookValue() {
 
   const saveAttempt = useCallback(
     async (exportForReview: boolean, saveFields: { focus: string; next: string; errors: string }, options?) => {
-      if (!pendingAttempt || completingAttempt.current) return;
+      const currentPending = pendingAttemptRef.current;
+      if (!currentPending || completingAttempt.current) return;
       const completionOwner = accountId();
       const completionEpoch = loadEpoch.current;
-      if (pendingAttempt.owner && pendingAttempt.owner !== completionOwner) return false;
+      if (currentPending.owner && currentPending.owner !== completionOwner) return false;
       completingAttempt.current = true;
       try { await ensureAccountModule('productive'); await ensureAccountModule('vocabulary'); } catch {
         completingAttempt.current = false; saveFeedback(options)('Could not load your study data. Your response is still here.'); return false;
@@ -1933,34 +2046,34 @@ function useFieldbookValue() {
       if (!alive.current || completionOwner !== accountId()) { completingAttempt.current = false; return; }
       if (draftTimer.current) { window.clearTimeout(draftTimer.current); draftTimer.current = null; }
       const draft = structuredClone(stateRef.current);
-      const speaking = pendingAttempt.skill === 'speaking';
+      const speaking = currentPending.skill === 'speaking';
       const completionDrafts = structuredClone(draft.drafts);
-      const question = pendingAttempt.question;
+      const question = currentPending.question;
       // A retry after a lost response must send the identical payload, so the
       // same batch is replayed instead of being treated as new work.
-      if (attemptSubmittedAt.current?.id !== pendingAttempt.id) attemptSubmittedAt.current = { id: pendingAttempt.id, at: new Date().toISOString() };
+      if (attemptSubmittedAt.current?.id !== currentPending.id) attemptSubmittedAt.current = { id: currentPending.id, at: new Date().toISOString() };
       const submittedAt = attemptSubmittedAt.current.at;
       const attempt = createAttempt(
         draft,
         {
           questionId: question.id,
           name: question.name || question.title,
-          type: speaking ? String(pendingAttempt.part) : question.type,
-          essay: pendingAttempt.essay,
-          sections: speaking ? undefined : pendingAttempt.sections,
+          type: speaking ? String(currentPending.part) : question.type,
+          essay: currentPending.essay,
+          sections: speaking ? undefined : currentPending.sections,
           focus: saveFields.focus,
           next: saveFields.next,
-          parentSessionId: pendingAttempt.parentSessionId,
-          planId: pendingAttempt.planId,
+          parentSessionId: currentPending.parentSessionId,
+          planId: currentPending.planId,
           skill: speaking ? 'speaking' : 'writing',
-          part: speaking ? pendingAttempt.part : '',
-          notes: speaking ? pendingAttempt.notes : '',
-          audioId: speaking ? pendingAttempt.audioId || null : null,
-          ...(speaking && pendingAttempt.promptKey ? { promptKey: pendingAttempt.promptKey, promptText: pendingAttempt.promptText, promptIndex: pendingAttempt.promptIndex } : {}),
-          practiceMode: pendingAttempt.practiceMode || currentDeskMode(),
-          targetErrorIds: pendingAttempt.targetErrorIds || [],
+          part: speaking ? currentPending.part : '',
+          notes: speaking ? currentPending.notes : '',
+          audioId: speaking ? currentPending.audioId || null : null,
+          ...(speaking && currentPending.promptKey ? { promptKey: currentPending.promptKey, promptText: currentPending.promptText, promptIndex: currentPending.promptIndex } : {}),
+          practiceMode: currentPending.practiceMode || currentDeskMode(),
+          targetErrorIds: currentPending.targetErrorIds || [],
         },
-        { id: () => pendingAttempt.id, now: () => submittedAt },
+        { id: () => currentPending.id, now: () => submittedAt },
       );
       saveFields.errors
         .split(/[;；]/)
@@ -1981,20 +2094,20 @@ function useFieldbookValue() {
             resolved: false,
           });
         });
-      const matchedPlan = pendingAttempt.planId ? completePlanIfMatched(draft, pendingAttempt.planId, attempt) : null;
-      if (!speaking && pendingAttempt.reviewErrorId) reviewError(draft, pendingAttempt.reviewErrorId);
+      const matchedPlan = currentPending.planId ? completePlanIfMatched(draft, currentPending.planId, attempt) : null;
+      if (!speaking && currentPending.reviewErrorId) reviewError(draft, currentPending.reviewErrorId);
       // Reviewing the exact mistakes a bound task targets finishes that task, even from a rewrite.
       const finishReviewTasks = (target) => (target.plans || []).filter(plan => plan.kind === 'review' && plan.status === 'in_progress' && plan.target?.type === 'error-review' && errorReviewSatisfied(target, plan))
         .forEach(plan => completePlan(target, plan.id, { planId: plan.id, completedAt: submittedAt }));
       if (!speaking) finishReviewTasks(draft);
       if (speaking) {
-        if (pendingAttempt.promptKey) draft.drafts[question.id] = updateSpeakingResponse(draft.drafts[question.id], { ...pendingAttempt, transcript: '', notes: '', parentSessionId: null });
+        if (currentPending.promptKey) draft.drafts[question.id] = updateSpeakingResponse(draft.drafts[question.id], { ...currentPending, transcript: '', notes: '', parentSessionId: null });
         else draft.drafts[question.id] = normalizeDraft({ ...normalizeDraft(draft.drafts[question.id]), transcript: '', notes: '', parentSessionId: null });
       }
       else {
         const current = normalizeDraft(draft.drafts[question.id]);
         draft.drafts[question.id] = { ...current, text: '', parentSessionId: null,
-          sections: pendingAttempt.keepPracticeNotes ? current.sections : undefined };
+          sections: currentPending.keepPracticeNotes ? current.sections : undefined };
       }
       let committed = draft;
       let liveBaseline = completionDrafts;
@@ -2015,7 +2128,7 @@ function useFieldbookValue() {
               if (!alive.current || accountId() !== completionOwner || loadEpoch.current !== completionEpoch) { completingAttempt.current = false; return false; }
               const latest = stateRef.current;
               const rebuilt = { ...committed, plans: structuredClone(latest.plans), activePlanId: latest.activePlanId, settings: structuredClone(latest.settings) };
-              if (pendingAttempt.planId) completePlanIfMatched(rebuilt, pendingAttempt.planId, attempt);
+              if (currentPending.planId) completePlanIfMatched(rebuilt, currentPending.planId, attempt);
               if (!speaking) finishReviewTasks(rebuilt);
               committed = rebuilt;
               continue;
@@ -2056,7 +2169,7 @@ function useFieldbookValue() {
       completingAttempt.current = false;
       stateRef.current = committed;
       setState(committed);
-      if (speaking && pendingAttempt.audioId) void deletePendingAudio(completionOwner, question.id, pendingAttempt.part, pendingAttempt.promptKey);
+      if (speaking && currentPending.audioId) void deletePendingAudio(completionOwner, question.id, currentPending.part, currentPending.promptKey);
       attemptSubmittedAt.current = null;
       setPendingAttempt(null);
       closeModal();
@@ -2085,14 +2198,14 @@ function useFieldbookValue() {
         }
       }
 
-      const activePlan = matchedPlan && pendingAttempt.planId
-        ? draft.plans.find((item) => item.id === pendingAttempt.planId)
+      const activePlan = matchedPlan && currentPending.planId
+        ? draft.plans.find((item) => item.id === currentPending.planId)
         : null;
-      if (speaking && pendingAttempt.promptKey) {
+      if (speaking && currentPending.promptKey) {
         const target = normalizeDraft(committed.drafts[question.id]).targetPrompt;
-        const sameGroup = activePlan?.status === 'in_progress' && String(activePlan.target?.part) === String(pendingAttempt.part) && String(activePlan.target?.questionId) === String(question.id);
-        const prompts = sameGroup ? activePlan.target.prompts : target?.promptKey ? [target] : speakingPrompts(question, pendingAttempt.part);
-        const completed = sameGroup ? new Set(activePlan.completedPromptKeys || []) : new Set(committed.sessions.filter(session => session.skill === 'speaking' && String(session.questionId) === String(question.id) && String(session.part) === String(pendingAttempt.part) && (session.planId || null) === (pendingAttempt.planId || null)).map(session => session.promptKey));
+        const sameGroup = activePlan?.status === 'in_progress' && String(activePlan.target?.part) === String(currentPending.part) && String(activePlan.target?.questionId) === String(question.id);
+        const prompts = sameGroup ? activePlan.target.prompts : target?.promptKey ? [target] : speakingPrompts(question, currentPending.part);
+        const completed = sameGroup ? new Set(activePlan.completedPromptKeys || []) : new Set(committed.sessions.filter(session => session.skill === 'speaking' && String(session.questionId) === String(question.id) && String(session.part) === String(currentPending.part) && (session.planId || null) === (currentPending.planId || null)).map(session => session.promptKey));
         const next = prompts.findIndex(prompt => !completed.has(prompt.promptKey));
         if (next >= 0 && (!activePlan || sameGroup)) { setQuestionIndex(next); setDraftRevision(value => value + 1); toast('Response saved. Next question.'); return true; }
       }
@@ -2135,7 +2248,6 @@ function useFieldbookValue() {
       chooseQuestion,
       closeModal,
       navigate,
-      pendingAttempt,
       ensureAccountModule,
       persistNow,
       selectedQuestion,
@@ -2239,12 +2351,40 @@ function useFieldbookValue() {
     setRecoveryDrafts(Object.keys(newer).length ? newer : null);
   }, [recoveryDrafts, persist]);
 
-  const value = useMemo(
+  const openFeedbackImport = useCallback(() => openModal('assessment'), [openModal]);
+  const retryLoad = useCallback(() => setLoadGeneration((value) => value + 1), []);
+  const getStudySettingsError = useCallback(() => studySettingsErrorRef.current, []);
+  const retryPendingSave = useCallback(() => persistNow(), [persistNow]);
+  const draftSaveStatus = useCallback((id: string, promptKey?: string) => {
+    const current = promptKey ? speakingResponseDraft(state.drafts[id], promptKey) : normalizeDraft(state.drafts[id]);
+    const baseline = promptKey ? speakingResponseDraft(lastSaved.current?.drafts?.[id], promptKey) : normalizeDraft(lastSaved.current?.drafts?.[id]);
+    const scoped = draftStatuses[JSON.stringify([accountId(), id, promptKey || ''])];
+    if (scoped?.stamp === JSON.stringify(current) && scoped.status !== 'saved') return scoped.status;
+    return JSON.stringify(current) === JSON.stringify(baseline) ? 'saved' : 'unsaved';
+  }, [state.drafts, draftStatuses]);
+  const writingDraft = useCallback((id: string) => draftText(state.drafts[id], 'writing'), [state.drafts]);
+  const speakingDraft = useCallback((id: string, promptKey?: string) => speakingResponseDraft(state.drafts[id], promptKey), [state.drafts]);
+  const ensurePlansForSkill = useCallback(() => {
+    const draft = stateRef.current;
+    const statuses = getCollectionStatuses();
+    if (statuses && Object.values(ACCOUNT_MODULES).flat().some(key => statuses[key] !== 'ready')) return draft.plans.filter(plan => planMatchesSkill(plan, activeSkill));
+    if (['writing', 'speaking'].includes(activeSkill) && bankStatus[activeSkill] !== 'ready') return draft.plans.filter(plan => planMatchesSkill(plan, activeSkill));
+    let changed = false;
+    const plans = ensurePlans(draft, activeSkill, () => {
+      changed = true;
+    });
+    if (changed) persistNow(draft);
+    return plans;
+  }, [activeSkill, bankStatus, persistNow]);
+  const completeReviewAction = useCallback((draft, details) => completeReview(draft, details), []);
+
+  const coreValue = useMemo(
     () => ({
       state,
       setState,
       stateRef,
       booted,
+      plansRevision,
       moduleStatus,
       bankStatus,
       bankErrors,
@@ -2253,28 +2393,23 @@ function useFieldbookValue() {
       ensureQuestionBank,
       ensureSpeakingSample,
       ensureVocabularySession,
+      hasPreparedVocabularyScope,
       loadVocabularyHistoryPage,
       loadPlanningHistoryPage,
       ensurePlanningRows,
       refreshPlanningState,
-      saveFailed,
-      saveFailureMessage,
       studySettingsError,
-      getStudySettingsError: () => studySettingsErrorRef.current,
-      saveStatus,
+      getStudySettingsError,
       loadError,
       recoveryDrafts,
-      draftRevision,
-      retryLoad: () => setLoadGeneration((value) => value + 1),
+      retryLoad,
       resolveDraftRecovery,
       importFeedback,
-      openFeedbackImport: () => openModal('assessment'),
+      openFeedbackImport,
       toggleFavorite,
       startTargetedPractice,
       toast,
-      toastMessage,
-      toastVisible,
-      toastRevision,
+      clearToast,
       persist,
       persistNow,
       commitExamSectionExpansion,
@@ -2297,22 +2432,14 @@ function useFieldbookValue() {
       setActiveDeskMode,
       currentDeskMode,
       standaloneWriting,
-      modal,
       openModal,
       closeModal,
-      pendingAttempt,
       setPendingAttempt,
-      pendingBackup,
       setPendingBackup,
-      viewedSession,
       setViewedSession,
-      editingVocabularyId,
       setEditingVocabularyId,
-      vocabularySeed,
       setVocabularySeed,
-      editingStoryId,
       setEditingStoryId,
-      storyPresetTopicIds,
       setStoryPresetTopicIds,
       vocabularyDueOnly,
       setVocabularyDueOnly,
@@ -2331,35 +2458,15 @@ function useFieldbookValue() {
       ensureUnifiedPlans: refreshUnifiedPlans,
       startSpeakingPractice,
       saveAttempt,
-      ensurePlansForSkill: () => {
-        const draft = stateRef.current;
-        const statuses = getCollectionStatuses();
-        if (statuses && Object.values(ACCOUNT_MODULES).flat().some(key => statuses[key] !== 'ready')) return draft.plans.filter(plan => planMatchesSkill(plan, activeSkill));
-        if (['writing','speaking'].includes(activeSkill) && bankStatus[activeSkill] !== 'ready') return draft.plans.filter(plan => planMatchesSkill(plan, activeSkill));
-        let changed = false;
-        const plans = ensurePlans(draft, activeSkill, () => {
-          changed = true;
-        });
-        if (changed) persistNow(draft);
-        return plans;
-      },
-      writingDraft: (id: string) => draftText(state.drafts[id], 'writing'),
-      confirmationDialog,
-      draftSaveStatus: (id: string, promptKey?: string) => {
-        const current = promptKey ? speakingResponseDraft(state.drafts[id], promptKey) : normalizeDraft(state.drafts[id]);
-        const baseline = promptKey ? speakingResponseDraft(lastSaved.current?.drafts?.[id], promptKey) : normalizeDraft(lastSaved.current?.drafts?.[id]);
-        const scoped = draftStatuses[JSON.stringify([accountId(), id, promptKey || ''])];
-        if (scoped?.stamp === JSON.stringify(current) && scoped.status !== 'saved') return scoped.status;
-        return JSON.stringify(current) === JSON.stringify(baseline) ? 'saved' : 'unsaved';
-      },
-      speakingDraft: (id: string, promptKey?: string) => speakingResponseDraft(state.drafts[id], promptKey),
+      ensurePlansForSkill,
+      writingDraft,
+      speakingDraft,
       wordCount,
       FALLBACK_QUESTIONS,
       navigate,
       downloadFile,
       persistShape,
       dateKey,
-      // domain passthroughs used by features
       addVocabularyItem,
       updateVocabularyItem,
       removeVocabularyItem,
@@ -2380,7 +2487,7 @@ function useFieldbookValue() {
       removeStory,
       completeStoriesPlan,
       completeVocabularyPlan,
-      completeReview: (draft, details) => completeReview(draft, details),
+      completeReview: completeReviewAction,
       reviewError,
       resolveError,
       importAssessmentText,
@@ -2395,57 +2502,59 @@ function useFieldbookValue() {
     }),
     [
       activeDeskMode,
-      collectVocabularyEntry,
-      moduleStatus,
-      bankStatus,
+      activeSkill,
       bankErrors,
+      bankStatus,
+      booted,
+      changePlan,
+      checklistToastNeeded,
+      chooseQuestion,
+      clearToast,
+      closeModal,
+      collectVocabularyEntry,
+      commitExamSectionExpansion,
+      completeReviewAction,
+      currentDeskMode,
+      deskPart,
       ensureAccountModule,
       ensureCompleteAccount,
+      ensurePlansForSkill,
+      ensurePlanningRows,
       ensureQuestionBank,
       ensureSpeakingSample,
       ensureVocabularySession,
-      refreshPlanningState,
-      loadPlanningHistoryPage,
-      ensurePlanningRows,
-      activeSkill,
-      vocabularyCatalogRevision,
-      booted,
-      checklistToastNeeded,
-      chooseQuestion,
-      saveFailed,
-      saveFailureMessage,
-      studySettingsError,
-      saveStatus,
-      draftStatuses,
-      confirmationDialog,
-      loadError,
-      recoveryDrafts,
-      draftRevision,
-      resolveDraftRecovery,
-      importFeedback,
-      toggleFavorite,
-      startTargetedPractice,
-      closeModal,
-      currentDeskMode,
-      standaloneWriting,
-      deskPart,
-      editingVocabularyId,
-      editingStoryId,
       flushDraftPersist,
-      vocabularyDueAtVisit,
-      vocabularyDueOnly,
-      vocabularySeed,
-      modal,
+      getStudySettingsError,
+      hasPreparedVocabularyScope,
+      importFeedback,
+      loadError,
+      loadPlanningHistoryPage,
+      loadVocabularyCatalog,
+      moduleStatus,
+      mutatePlans,
       navigate,
+      openFeedbackImport,
       openModal,
-      pendingAttempt,
-      pendingBackup,
       persist,
       persistNow,
-      commitExamSectionExpansion,
+      persistVocabularyImport,
+      persistVocabularySession,
+      plansRevision,
       questionIndex,
+      recoveryDrafts,
+      refreshPlanningState,
+      refreshUnifiedPlans,
+      resolveDraftRecovery,
+      retryLoad,
       revealedVocabulary,
       saveAttempt,
+      saveBacklogPreview,
+      saveStudySettings,
+      saveVocabularyEntry,
+      saveVocabularyLearning,
+      saveVocabularyPreferences,
+      saveVocabularyStatus,
+      saveVocabularyStatuses,
       scheduleDraftPersist,
       selectedQuestion,
       selectedQuestionId,
@@ -2454,28 +2563,112 @@ function useFieldbookValue() {
       setSkill,
       setSpeakingDraft,
       setWritingDraft,
+      speakingDraft,
+      standaloneWriting,
       startPlan,
-      mutatePlans,
-      saveBacklogPreview,
-      changePlan,
-      refreshUnifiedPlans,
       startSpeakingPractice,
+      startTargetedPractice,
       state,
-      storyPresetTopicIds,
+      studySettingsError,
       toast,
-      toastMessage,
-      toastVisible,
-      toastRevision,
-      viewedSession,
+      toggleFavorite,
+      vocabularyCatalogRevision,
+      vocabularyDueAtVisit,
+      vocabularyDueOnly,
+      writingDraft,
     ],
   );
 
-  return value;
+  const toastValue = useMemo(
+    () => ({ toastMessage, toastVisible, toastRevision, toast, clearToast }),
+    [toastMessage, toastVisible, toastRevision, toast, clearToast],
+  );
+
+  const modalValue = useMemo(
+    () => ({
+      modal,
+      openModal,
+      closeModal,
+      pendingAttempt,
+      setPendingAttempt,
+      pendingBackup,
+      setPendingBackup,
+      viewedSession,
+      setViewedSession,
+      editingVocabularyId,
+      setEditingVocabularyId,
+      vocabularySeed,
+      setVocabularySeed,
+      editingStoryId,
+      setEditingStoryId,
+      storyPresetTopicIds,
+      setStoryPresetTopicIds,
+    }),
+    [
+      modal,
+      openModal,
+      closeModal,
+      pendingAttempt,
+      pendingBackup,
+      viewedSession,
+      editingVocabularyId,
+      vocabularySeed,
+      editingStoryId,
+      storyPresetTopicIds,
+    ],
+  );
+
+  const draftStatusValue = useMemo(
+    () => ({ draftStatuses, draftRevision, draftSaveStatus }),
+    [draftStatuses, draftRevision, draftSaveStatus],
+  );
+
+  const syncStatusValue = useMemo(
+    () => ({ saveStatus, saveFailed, saveFailureMessage, retryPendingSave }),
+    [saveStatus, saveFailed, saveFailureMessage, retryPendingSave],
+  );
+
+  const combinedValue = useMemo(
+    () => ({
+      ...coreValue,
+      ...toastValue,
+      ...modalValue,
+      ...draftStatusValue,
+      ...syncStatusValue,
+      confirmationDialog,
+    }),
+    [coreValue, toastValue, modalValue, draftStatusValue, syncStatusValue, confirmationDialog],
+  );
+
+  return { coreValue, toastValue, modalValue, draftStatusValue, syncStatusValue, combinedValue, confirmationDialog };
 }
 
 export function FieldbookProvider({ children }: { children: ReactNode }) {
-  const value = useFieldbookValue();
-  return <FieldbookContext.Provider value={value}>{children}{value.confirmationDialog}</FieldbookContext.Provider>;
+  const { coreValue, toastValue, modalValue, draftStatusValue, syncStatusValue, combinedValue, confirmationDialog } = useFieldbookValue();
+  return (
+    <FieldbookCoreContext.Provider value={coreValue}>
+      <ToastContext.Provider value={toastValue}>
+        <ModalContext.Provider value={modalValue}>
+          <DraftStatusContext.Provider value={draftStatusValue}>
+            <SyncStatusContext.Provider value={syncStatusValue}>
+              <FieldbookContext.Provider value={combinedValue}>
+                {children}
+                {confirmationDialog}
+              </FieldbookContext.Provider>
+            </SyncStatusContext.Provider>
+          </DraftStatusContext.Provider>
+        </ModalContext.Provider>
+      </ToastContext.Provider>
+    </FieldbookCoreContext.Provider>
+  );
+}
+
+export function useFieldbookCore() {
+  const core = useContext(FieldbookCoreContext);
+  if (core) return core;
+  const fallback = useContext(FieldbookContext);
+  if (!fallback) throw new Error('useFieldbookCore requires FieldbookProvider');
+  return fallback;
 }
 
 export function useFieldbook() {

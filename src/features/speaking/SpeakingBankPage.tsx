@@ -2,7 +2,9 @@
 import { useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Star, List, LayoutGrid, ArrowRight } from 'lucide-react';
-import { speakingCoverage } from '../../domain';
+import { normalizeDraft } from '../../domain';
+import { draftIsPrepared } from '../../domain/speaking';
+import { splitList } from '../../domain/utils';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { coverageClass, coverageLabel, formatCount, plural } from '../../lib/format';
 import { Empty, FilterMenu } from '../../components/ui';
@@ -23,7 +25,10 @@ export function SpeakingBankPage() {
   const filter = params.get('progress') || 'all';
   const sort = params.get('sort') || 'catalog';
   const view = params.get('view') === 'list' ? 'list' : 'grid';
-  const favorites = new Set(fb.state.settings.favoriteQuestions || []);
+  const favorites = useMemo(
+    () => new Set(fb.state.settings?.favoriteQuestions || []),
+    [fb.state.settings?.favoriteQuestions],
+  );
   const update = (key, value) => setParams((current) => {
     const next = new URLSearchParams(current);
     if (value && value !== 'all' && value !== 'catalog' && value !== 'grid') next.set(key, value);
@@ -33,24 +38,55 @@ export function SpeakingBankPage() {
   }, { replace: true });
   const topics = fb.state.speakingTopics || [];
 
+  const { coverageByTopic, counts } = useMemo(() => {
+    const storyTopicIds = new Set();
+    for (const story of fb.state.stories || []) {
+      for (const id of splitList(story && story.topicIds)) {
+        storyTopicIds.add(id);
+      }
+    }
+    const sessionStatusByTopic = new Map();
+    for (const session of fb.state.sessions || []) {
+      if (!session || session.skill !== 'speaking') continue;
+      const id = String(session.questionId);
+      if (session.assessmentId) {
+        sessionStatusByTopic.set(id, 'assessed');
+      } else if (sessionStatusByTopic.get(id) !== 'assessed') {
+        sessionStatusByTopic.set(id, 'practiced');
+      }
+    }
+    const drafts = fb.state.drafts || {};
+    const coverageMap = new Map();
+    const summary = { unseen: 0, prepared: 0, practiced: 0, assessed: 0 };
+    for (const topic of topics) {
+      const id = String(topic.id ?? '');
+      let statusValue = sessionStatusByTopic.get(id);
+      if (!statusValue) {
+        if (storyTopicIds.has(id) || draftIsPrepared(normalizeDraft(drafts[id]))) {
+          statusValue = 'prepared';
+        } else {
+          statusValue = 'unseen';
+        }
+      }
+      coverageMap.set(id, statusValue);
+      summary[statusValue] += 1;
+    }
+    return { coverageByTopic: coverageMap, counts: summary };
+  }, [topics, fb.state.stories, fb.state.sessions, fb.state.drafts]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return topics.filter((topic) => {
       const haystack =
         `${topic.title} ${topic.cueCard || ''} ${(topic.questions || []).join(' ')} ${(topic.part3 || []).join(' ')}`.toLowerCase();
-      const statusValue = speakingCoverage(fb.state, topic.id);
+      const statusValue = coverageByTopic.get(String(topic.id ?? '')) || 'unseen';
       return (
         (part === 'all' || String(topic.part) === part) &&
         (filter === 'all' || statusValue === filter || (filter === 'favorites' && favorites.has(`speaking:${topic.id}`))) &&
         (!q || haystack.includes(q))
       );
     }).slice().sort((a, b) => sort === 'title' ? String(a.title).localeCompare(String(b.title)) : 0);
-  }, [topics, search, part, filter, fb.state, sort]);
-
-  const counts = { unseen: 0, prepared: 0, practiced: 0, assessed: 0 };
-  topics.forEach((topic) => {
-    counts[speakingCoverage(fb.state, topic.id)] += 1;
-  });
+  }, [topics, search, part, filter, coverageByTopic, favorites, sort]);
 
   const ordered = [1, 2].flatMap(part => filtered.filter(topic => Number(topic.part) === part));
   const page = bankPage(params.get('page'), ordered.length);
@@ -124,7 +160,7 @@ export function SpeakingBankPage() {
               <div className={`questions${view === 'list' ? ' questions-list' : ''}`}>
                 {group.items.length ? (
                   group.items.map((topic) => {
-                    const statusValue = speakingCoverage(fb.state, topic.id);
+                    const statusValue = coverageByTopic.get(String(topic.id ?? '')) || 'unseen';
                     return (
                       <article className="q-card speak" key={topic.id}>
                         <div className="q-top">

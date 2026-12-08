@@ -3,7 +3,7 @@ import { SelectField } from '../../components/SelectField';
 import { SaveFailure } from '../../components/SaveFailure';
 import { ReadingPassage, readingQuestionPrompt, HeadingList, HeadingReference, QuestionReference } from './ReadingPassage';
 import { useWorkspacePageState } from '../../lib/workspacePageState';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type KeyboardEvent } from 'react';
 import { InlineLoadingState, PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { useParams, useSearchParams } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
@@ -14,11 +14,12 @@ import { exceedsWordLimit, permitsAnswerNumber } from '../../domain/exam/scoring
 import { isQuestionAnswered, questionAnsweredSlots, questionEndNumber, questionLabel, questionNumberLabel, questionSlotCount, selectedExamChoices } from '../../domain/exam/questionSlots';
 import { examVocabularySeed } from './vocabularyCapture';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
+import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { ExamSessionHistory } from './ExamSessionHistory';
 import { InlineQuestionNotes, QuestionNotes } from './QuestionNotes';
 import { recoveredExamSessions } from './sessionRecovery';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { MethodGuide } from './MethodGuide';
 import { EMPTY_EXAM_CATALOG, examClock, genericSectionTitle, QUESTION_TYPE_NAMES, useExamAsset, useExamCatalog } from './useExamCatalog';
 import { mockTimeLimitSeconds, useExamAttempt } from './useExamAttempt';
@@ -34,6 +35,156 @@ import '../../styles/listening-practice.css';
 type PracticePanel = 'source' | 'questions' | 'answers';
 const compactToolsQuery = '(max-width: 560px)';
 const singlePanelQuery = '(max-width: 900px)';
+
+let sharedHtmlParser: DOMParser | null = null;
+const htmlHasTextCache = new Map<string, boolean>();
+const MAX_HTML_CACHE = 256;
+
+function parseHtmlDocument(html: string): Document {
+  if (!sharedHtmlParser) sharedHtmlParser = new DOMParser();
+  return sharedHtmlParser.parseFromString(html, 'text/html');
+}
+
+function hasHtmlTextContent(html: string): boolean {
+  if (!html) return false;
+  const cached = htmlHasTextCache.get(html);
+  if (cached !== undefined) return cached;
+  const result = Boolean(parseHtmlDocument(html).body.textContent?.trim());
+  if (htmlHasTextCache.size >= MAX_HTML_CACHE) {
+    const oldest = htmlHasTextCache.keys().next().value;
+    if (oldest !== undefined) htmlHasTextCache.delete(oldest);
+  }
+  htmlHasTextCache.set(html, result);
+  return result;
+}
+
+const htmlGapCountsCache = new Map<string, Map<number, number>>();
+
+function getHtmlGapCounts(html: string): Map<number, number> {
+  if (!html) return new Map();
+  const cached = htmlGapCountsCache.get(html);
+  if (cached) return cached;
+  const counts = new Map<number, number>();
+  const parsed = parseHtmlDocument(html);
+  const walker = parsed.createTreeWalker(parsed.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    for (const match of examGapMatches(walker.currentNode.textContent || '')) {
+      const number = examGapNumber(match);
+      counts.set(number, (counts.get(number) || 0) + 1);
+    }
+  }
+  if (htmlGapCountsCache.size >= MAX_HTML_CACHE) {
+    const oldest = htmlGapCountsCache.keys().next().value;
+    if (oldest !== undefined) htmlGapCountsCache.delete(oldest);
+  }
+  htmlGapCountsCache.set(html, counts);
+  return counts;
+}
+
+function sameStringArray(left?: string[], right?: string[]): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function cloneProfileScope<T extends Record<string, any>>(state: T): T {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  if (remoteClone) return remoteClone(state, ['settings']);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  if (Object.prototype.hasOwnProperty.call(state, 'settings')) {
+    Object.defineProperty(next, 'settings', {
+      value: structuredClone(state.settings),
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  return next;
+}
+
+const GapRendererContext = createContext<((number: number) => ReactNode) | undefined>(undefined);
+
+function InlineGapSlot({ number, fallback }: { number: number; fallback: string }) {
+  const renderGap = useContext(GapRendererContext);
+  const rendered = renderGap?.(number);
+  return (
+    <span className="exam-inline-gap" data-exam-gap={number} tabIndex={renderGap ? undefined : -1}>
+      {renderGap && <wbr />}
+      {rendered || fallback}
+      {renderGap && <wbr />}
+    </span>
+  );
+}
+
+function ExamTimer({
+  subscribeClock,
+  getClockSeconds,
+  mode,
+  timeLimit,
+  hasAttempt,
+}: {
+  subscribeClock: (listener: () => void) => () => void;
+  getClockSeconds: () => number;
+  mode: 'practice' | 'mock';
+  timeLimit: number;
+  hasAttempt: boolean;
+}) {
+  const elapsed = useSyncExternalStore(subscribeClock, getClockSeconds, getClockSeconds);
+  return (
+    <div className="exam-timer">
+      <span>{mode === 'mock' ? 'Time remaining' : 'Practice time'}</span>
+      <strong role="timer">{mode === 'mock' ? timeLimit ? examClock(timeLimit - (hasAttempt ? elapsed : 0)) : '—' : examClock(elapsed)}</strong>
+    </div>
+  );
+}
+
+function ExamMockAudioTrack({
+  subscribeClock,
+  getClockSeconds,
+  assets,
+  startPosition,
+  completed,
+  onPosition,
+}: {
+  subscribeClock: (listener: () => void) => () => void;
+  getClockSeconds: () => number;
+  assets: ExamAsset[];
+  startPosition: number;
+  completed: boolean;
+  onPosition: (position: number) => void;
+}) {
+  const elapsed = useSyncExternalStore(subscribeClock, getClockSeconds, getClockSeconds);
+  return (
+    <ExamMockAudio
+      assets={assets}
+      elapsedSeconds={elapsed}
+      startPosition={startPosition}
+      completed={completed}
+      onPosition={onPosition}
+    />
+  );
+}
 
 /** Map labelling and diagram questions need their picture next to the answers. */
 export function hasVisualStimulus(question: Pick<ExamQuestion, 'type' | 'stimulusHtml'>) {
@@ -107,6 +258,7 @@ export function examStimulusBlockIds(html: string, blockPrefix: string): string[
 export function ExamStimulus({ html, assets = [], renderGap, blockPrefix = 'stimulus', version = '', status }: { html: string; assets?: ExamAsset[]; renderGap?: (number: number) => ReactNode; blockPrefix?: string; version?: string; status?: ExamCatalogStatus }) {
   const retryRef = useRef(status?.onRetry); retryRef.current = status?.onRetry;
   const hasStatus = Boolean(status); const statusLoading = Boolean(status?.loading); const statusError = status?.error || '';
+  const hasGapRenderer = Boolean(renderGap);
   const nodes = useMemo(() => {
     const document = stimulusDocument(html);
     const noteParagraph = (node: Element) => node.tagName.toLowerCase() === 'p' && !node.closest('td,th') && /(?:^|[\n\r])\s*[·•●]/.test((node.innerHTML || '').replace(/<br\s*\/?\s*>/gi, '\n').replace(/<[^>]+>/g, ''));
@@ -119,7 +271,13 @@ export function ExamStimulus({ html, assets = [], renderGap, blockPrefix = 'stim
         const text = node.textContent || ''; const result: ReactNode[] = []; let offset = 0;
         for (const match of examGapMatches(text)) {
           if (match.index! > offset) result.push(<AnnotatedText key={`${key}:${offset}`} blockId={`${blockPrefix}:${key}:${offset}`} text={text.slice(offset, match.index)} version={version} hiddenPrefixLength={Math.max(0,hiddenPrefixLength-offset)} />);
-          result.push(<span key={`${key}:gap:${match.index}`} className="exam-inline-gap" data-exam-gap={examGapNumber(match)} tabIndex={renderGap ? undefined : -1}>{renderGap && <wbr />}{renderGap?.(examGapNumber(match)) || (match[2] ? match[0] : `[${examGapNumber(match)}]`)}{renderGap && <wbr />}</span>);
+          const gapNum = examGapNumber(match);
+          const fallback = match[2] ? match[0] : `[${gapNum}]`;
+          result.push(
+            hasGapRenderer
+              ? <InlineGapSlot key={`${key}:gap:${match.index}`} number={gapNum} fallback={fallback} />
+              : <span key={`${key}:gap:${match.index}`} className="exam-inline-gap" data-exam-gap={gapNum} tabIndex={-1}>{fallback}</span>,
+          );
           offset = match.index! + match[0].length;
         }
         if (offset < text.length) result.push(<AnnotatedText key={`${key}:${offset}`} blockId={`${blockPrefix}:${key}:${offset}`} text={text.slice(offset)} version={version} hiddenPrefixLength={Math.max(0,hiddenPrefixLength-offset)} />);
@@ -182,8 +340,12 @@ export function ExamStimulus({ html, assets = [], renderGap, blockPrefix = 'stim
       return <SourceTag key={key} tag={tag} props={props}>{children}</SourceTag>;
     };
     return Array.from(document.body.childNodes).map((node, index) => convert(node, String(index)));
-  }, [html, assets, renderGap, blockPrefix, version, hasStatus, statusLoading, statusError]);
-  return <div className="exam-stimulus">{nodes}</div>;
+  }, [html, assets, hasGapRenderer, blockPrefix, version, hasStatus, statusLoading, statusError]);
+  return (
+    <GapRendererContext.Provider value={renderGap}>
+      <div className="exam-stimulus">{nodes}</div>
+    </GapRendererContext.Provider>
+  );
 }
 function SourceTag({ tag, props, children }: { tag: string; props: Record<string, unknown>; children: ReactNode }) { if (tag === 'br') return <br />; if (tag === 'table') return <ExamTable props={props}>{children}</ExamTable>; const Tag = tag as 'div'; return <Tag {...props}>{children}</Tag>; }
 function ExamTable({ props, children }: { props: Record<string, unknown>; children: ReactNode }) {
@@ -214,7 +376,7 @@ function ExamChoiceInstructions({ question, questions }: { question: ExamQuestio
   const parts = text.match(/^(Questions?\s+\d+(?:\s*[-–—]\s*\d+)?)\s+(.+)$/i);
   const start = questions[0].number; const end = questionEndNumber(questions.at(-1)!);
   const title = start === end ? `Question ${start}` : `Questions ${start}–${end}`;
-  const sourceHasText = Boolean(new DOMParser().parseFromString(question.stimulusHtml || '', 'text/html').body.textContent?.trim());
+  const sourceHasText = hasHtmlTextContent(question.stimulusHtml || '');
   const fallback = question.type === 'true-false' ? 'TRUE: agrees with the passage. FALSE: contradicts the passage. NOT GIVEN: there is not enough information.' : question.type === 'yes-no' ? "YES: agrees with the writer. NO: contradicts the writer. NOT GIVEN: the writer’s view is not stated." : '';
   return <div className="exam-choice-instructions"><strong>{title}</strong>{['true-false','yes-no'].includes(question.type) && sourceHasText ? <ExamStimulus html={question.stimulusHtml!} blockPrefix={`stimulus:${question.groupId || question.id}`} version={question.provenance.contentHash || question.provenance.sourceVersion} /> : <p>{parts?.[2] || text || fallback}</p>}</div>;
 }
@@ -250,7 +412,7 @@ function SourceAudio({ asset, mock, started, paused, startPosition, onPosition }
 export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
   const [mapPreview, setMapPreview] = useState<ExamQuestion | null>(null);
   const mapTrigger = useRef<HTMLButtonElement | null>(null);
-  const fb = useFieldbook(); const { sectionId, paperId } = useParams(); const [params, setParams] = useSearchParams(); const mode = paperId ? 'mock' : 'practice'; const sourceId = paperId || sectionId || ''; const retryId = params.get('retry');
+  const fb = useCoreFieldbook(); const { sectionId, paperId } = useParams(); const [params, setParams] = useSearchParams(); const mode = paperId ? 'mock' : 'practice'; const sourceId = paperId || sectionId || ''; const retryId = params.get('retry');
   const owner = accountId();
   const sessionRows = useMemo(() => recoveredExamSessions(owner, skill, fb.state.examAttempts || []), [owner, skill, fb.state.examAttempts, params.get('attempt'), retryId, params.get('new')]);
   const retryAttempt = sessionRows.find(attempt => attempt.id === retryId);
@@ -301,6 +463,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [openNotes, setOpenNotes] = useState<string[]>([]);
   const [inlineNotesId, setInlineNotesId] = useState('');
+  const singlePanelMedia = useMemo(() => window.matchMedia?.(singlePanelQuery) ?? null, []);
   const [compactTools, setCompactTools] = useState(() => window.matchMedia?.(compactToolsQuery).matches ?? false);
   useEffect(() => {
     const media = window.matchMedia?.(compactToolsQuery);
@@ -320,9 +483,57 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
   const answered = questions.reduce((sum, question) => sum + questionAnsweredSlots(question, attempt?.responses[question.id]), 0);
   const sourcePanel = useRef<HTMLDivElement>(null);
   const [sourceScroll, setSourceScroll] = useWorkspacePageState(`exam:${skill}:${mode}:${sourceId}:${retryId || ''}:${activeSection?.id || ''}:source-scroll`, 0, (value): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0);
+  const pendingScrollTop = useRef<number | null>(null);
+  const flushSourceScrollRef = useRef<() => void>(() => {});
+  flushSourceScrollRef.current = () => {
+    if (pendingScrollTop.current === null) return;
+    const next = pendingScrollTop.current;
+    pendingScrollTop.current = null;
+    setSourceScroll(next);
+  };
   useEffect(() => {
-    if (sourcePanel.current && !window.matchMedia?.(singlePanelQuery).matches) sourcePanel.current.scrollTop = sourceScroll;
-  }, [activeSection?.id, mobileTab, source.loading, metadata.loading, attempt?.id]);
+    if (sourcePanel.current && !singlePanelMedia?.matches) sourcePanel.current.scrollTop = sourceScroll;
+  }, [activeSection?.id, mobileTab, source.loading, metadata.loading, attempt?.id, singlePanelMedia]);
+  useEffect(() => {
+    const element = sourcePanel.current;
+    if (!element) return;
+    let rafId: number | null = null;
+    let debounceTimer: number | null = null;
+    const flush = () => {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      if (debounceTimer !== null) { window.clearTimeout(debounceTimer); debounceTimer = null; }
+      flushSourceScrollRef.current();
+    };
+    const handleScroll = () => {
+      if (singlePanelMedia?.matches || !sourcePanel.current) return;
+      pendingScrollTop.current = sourcePanel.current.scrollTop;
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        if (!sourcePanel.current || singlePanelMedia?.matches) return;
+        pendingScrollTop.current = sourcePanel.current.scrollTop;
+        if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+        debounceTimer = window.setTimeout(() => {
+          debounceTimer = null;
+          flushSourceScrollRef.current();
+        }, 250);
+      });
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    element.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      element.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      flush();
+    };
+  }, [activeSection?.id, singlePanelMedia, skill, metadata.loading, source.loading, attempt?.id]);
   const questionWorkspace = useRef<HTMLElement>(null);
   const workspaceRoot = useRef<HTMLElement>(null);
   // The sticky recording sets how far the question navigation must sit from the top; measure it instead of guessing.
@@ -405,7 +616,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     setLayout(next); setLayoutError('');
     if (next === 'integrated' && mobileTab === 'answers') setMobileTab('questions');
     if (mode === 'practice') {
-      const draft = structuredClone(fb.stateRef.current);
+      const draft = cloneProfileScope(fb.stateRef.current);
       const prior = draft.settings.examPractice || {};
       draft.settings.examPractice = { ...prior, layoutBySkill: { ...prior.layoutBySkill, [skill]: next } };
       let message = '';
@@ -420,14 +631,16 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
   const gapCounts = useMemo(() => {
     const counts = new Map<number, number>();
     materialGroups.forEach(question => {
-      const parsed = new DOMParser().parseFromString(question.stimulusHtml || '', 'text/html');
-      const walker = parsed.createTreeWalker(parsed.body, NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) for (const match of examGapMatches(walker.currentNode.textContent || '')) { const number = examGapNumber(match); counts.set(number, (counts.get(number) || 0) + 1); }
+      const html = question.stimulusHtml || '';
+      if (!html) return;
+      getHtmlGapCounts(html).forEach((count, number) => counts.set(number, (counts.get(number) || 0) + count));
     });
     return counts;
   }, [presentation]);
   const embeddedAssetIds = useMemo(() => new Set(materialGroups.flatMap(question => {
-    const parsed = new DOMParser().parseFromString(question.stimulusHtml || '', 'text/html');
+    const html = question.stimulusHtml || '';
+    if (!html || !html.includes('exam-asset:')) return [];
+    const parsed = parseHtmlDocument(html);
     return [...parsed.querySelectorAll('img')].map(image => image.getAttribute('src') || '').filter(src => src.startsWith('exam-asset:')).map(src => src.slice('exam-asset:'.length));
   })), [presentation]);
   const inlineQuestions = new Set(layout === 'integrated' ? currentQuestions.filter(question => gapCounts.get(question.number) === 1 && (!question.options?.length || question.type === 'summary') && ['gap', 'summary', 'map', 'flow'].includes(question.type)).map(question => question.id) : []);
@@ -503,7 +716,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
         {mode === 'practice' && attempt && <InlineQuestionNotes questions={inlineRows} selectedId={inlineNotesId} onSelect={id => selectInlineNotes(id)} onClose={closeInlineNotes} onReturn={focusAnswer} skill={skill} disabled={disabled} evidence={attempt.evidence} keywords={attempt.keywords} onEvidence={(id, value) => update({ evidence: { ...attempt.evidence, [id]: value } })} onKeywords={(id, value) => update({ keywords: { ...attempt.keywords, [id]: value } })} />}
       </section>];
     }
-    const sharedChoices = question.options?.length && info.group.every(row => row.type === question.type && JSON.stringify(row.options) === JSON.stringify(question.options) && row.stimulusHtml === question.stimulusHtml && !catalog.assets.some(asset => asset.id === row.assetId && asset.kind === 'image'));
+    const sharedChoices = question.options?.length && info.group.every(row => row.type === question.type && sameStringArray(row.options, question.options) && row.stimulusHtml === question.stimulusHtml && !catalog.assets.some(asset => asset.id === row.assetId && asset.kind === 'image'));
     if (!['heading', 'matching', 'map'].includes(question.type) || !sharedChoices || (question.type === 'map' && !question.stimulusHtml)) return [renderAnswer(question, index)];
     if (!info.groupStart) return [];
     const range = info.group.length > 1 ? `Questions ${question.number}–${info.group.at(-1)!.number}` : `Question ${question.number}`;
@@ -544,7 +757,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     event.preventDefault();
     items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length].focus();
   };
-  return <section ref={workspaceRoot} className={`view active exam-workspace exam-workspace-${skill}`} onKeyDown={handleShortcut}><div className="exam-workspace-head"><ExamBackLink fallback={`/${skill}`} fallbackLabel="Bank" /><div className="exam-workspace-title"><span className="exam-eyebrow">{paper ? `Cambridge ${paper.book} · Test ${paper.test}` : skill} · {mode === 'mock' ? 'Full mock' : `${sectionLabel} practice`}</span><h2>{mode === 'mock' ? paper?.title || 'Full mock' : activeSection?.title}</h2>{sessionStatus && <p className="exam-session-status">{sessionStatus}</p>}</div><div className="exam-timer"><span>{mode === 'mock' ? 'Time remaining' : 'Practice time'}</span><strong role="timer">{mode === 'mock' ? timeLimit ? examClock(timeLimit - (attempt ? controller.elapsed : 0)) : '—' : examClock(controller.elapsed)}</strong></div></div>
+  return <section ref={workspaceRoot} className={`view active exam-workspace exam-workspace-${skill}`} onKeyDown={handleShortcut}><div className="exam-workspace-head"><ExamBackLink fallback={`/${skill}`} fallbackLabel="Bank" /><div className="exam-workspace-title"><span className="exam-eyebrow">{paper ? `Cambridge ${paper.book} · Test ${paper.test}` : skill} · {mode === 'mock' ? 'Full mock' : `${sectionLabel} practice`}</span><h2>{mode === 'mock' ? paper?.title || 'Full mock' : activeSection?.title}</h2>{sessionStatus && <p className="exam-session-status">{sessionStatus}</p>}</div><ExamTimer subscribeClock={controller.subscribeClock} getClockSeconds={controller.getClockSeconds} mode={mode} timeLimit={timeLimit} hasAttempt={Boolean(attempt)} /></div>
     <SaveFailure failed={Boolean(controller.error)} role="alert" message={controller.error} saving={controller.saving} onRetry={attempt?.status !== 'completed' ? () => void controller.retrySave() : () => void controller.submit()} />
     {mode === 'mock' && !attempt ? <div className="exam-start"><div className="exam-start-copy"><span className="exam-eyebrow">Exam conditions</span><h3>Settle in before you start.</h3><p>{skill === 'reading' ? 'You have 60 minutes for all three passages.' : 'The recording plays continuously, followed by two minutes to check your answers.'} The clock continues if you leave this page. Method notes and answer checks become available after submission.</p></div>
       <dl className="exam-start-summary"><div><dt>{sectionLabel}s</dt><dd>{sections.length}</dd></div><div><dt>Questions</dt><dd>{sections.reduce((sum, section) => sum + section.questionCount, 0)}</dd></div><div><dt>Time limit</dt><dd>{mockLimit ? examClock(mockLimit) : '—'}</dd></div></dl>
@@ -583,12 +796,12 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
       {mode === 'practice' && skill === 'listening' && audioAsset && <div className="exam-practice-recording"><span className="exam-eyebrow">Part {activeSection?.part} · recording</span><SourceAudio key={`${attempt?.id}:${audioAsset.id}`} asset={audioAsset} mock={false} started={!!attempt} paused={attempt?.status === 'paused'} startPosition={sections.length > 1 ? partAudioPositions[audioAsset.id] ?? 0 : attempt?.audioPosition || 0} onPosition={value => { if (Math.abs(value - (partAudioPositions[audioAsset.id] ?? 0)) >= 3) setPartAudioPositions(positions => ({ ...positions, [audioAsset.id]: value })); if (Math.abs(value - (attempt?.audioPosition || 0)) >= 3) update({ audioPosition: value }); }} /></div>}
       {mode === 'practice' && attempt?.hintsEnabled && <MethodGuide skill={skill} types={activeSection?.questionTypes} onClose={() => update({ hintsEnabled: false })} />}
       {attempt?.status === 'paused' && <p className="exam-notice" role="status">Practice paused. Switching to the background pauses the timer and recording. Resume when you are ready.</p>}
-      {mode === 'mock' && skill === 'listening' && attempt && <ExamMockAudio key={attempt.id} assets={mockAssets} elapsedSeconds={controller.elapsed} startPosition={attempt.audioPosition || 0} completed={attempt.status === 'completed'} onPosition={value => { if (Math.abs(value - (attempt.audioPosition || 0)) >= 3) update({ audioPosition: value }); }} />}
+      {mode === 'mock' && skill === 'listening' && attempt && <ExamMockAudioTrack key={attempt.id} subscribeClock={controller.subscribeClock} getClockSeconds={controller.getClockSeconds} assets={mockAssets} startPosition={attempt.audioPosition || 0} completed={attempt.status === 'completed'} onPosition={value => { if (Math.abs(value - (attempt.audioPosition || 0)) >= 3) update({ audioPosition: value }); }} />}
       <section className="exam-question-workspace" aria-label="Questions and answers" ref={questionWorkspace}>
       {panels.length > 1 && <div className="exam-mobile-tabs" role="group" aria-label="Practice panels">{panels.map(tab => <button key={tab} type="button" aria-pressed={activePanel === tab} aria-controls={`exam-panel-${tab}`} onClick={() => selectPanel(tab, true)}>{tab === 'source' ? 'Passage' : tab === 'answers' ? 'Answers' : layout === 'integrated' ? 'Questions & answers' : 'Questions'}</button>)}</div>}
       <SourceAnnotations key={`${skill}:${activeSection?.id}`} sourceId={activeSection?.id || ''} skill={skill} mock={mode === 'mock'} disabled={disabled} questions={currentQuestions} focusedQuestion={focusedQuestion} onQuestionChange={setFocusedQuestion} onVocabulary={captureVocabulary} onRevealBlock={blockId => selectPanel(blockId.startsWith('passage:') ? 'source' : 'questions')} onEvidence={(id, quote) => { if (attempt) update({ evidence: { ...attempt.evidence, [id]: quote } }); }}>
         <div className={`exam-split exam-layout-${layout}${skill === 'listening' && layout === 'integrated' ? ' exam-single-panel' : ''}${skill === 'reading' && layout === 'split' ? ' exam-three-panels' : ''}`}>
-          {skill === 'reading' && <div id="exam-panel-source" ref={sourcePanel} onScroll={event => { if (!window.matchMedia?.(singlePanelQuery).matches) setSourceScroll(event.currentTarget.scrollTop); }} className={`exam-source-panel ${activePanel === 'source' ? 'mobile-active' : ''}`}>{activeSection && !genericSectionTitle(activeSection.title, sectionLabel, activeSection.part) && <span className="exam-eyebrow">Passage {activeSection.part}</span>}<h3>{activeSection?.title}</h3>{passages.map(passage => <ReadingPassage key={passage.id} passage={passage} />)}</div>}
+          {skill === 'reading' && <div id="exam-panel-source" ref={sourcePanel} className={`exam-source-panel exam-practice-source ${activePanel === 'source' ? 'mobile-active' : ''}`}>{activeSection && !genericSectionTitle(activeSection.title, sectionLabel, activeSection.part) && <span className="exam-eyebrow">Passage {activeSection.part}</span>}<h3>{activeSection?.title}</h3>{passages.map(passage => <ReadingPassage key={passage.id} passage={passage} />)}</div>}
           <div id="exam-panel-questions" className={`exam-question-panel ${activePanel === 'questions' ? 'mobile-active' : ''}`}>
             {layout === 'integrated' ? <>{questionNavigation}{renderIntegratedQuestions()}</> : <><h3 className="exam-panel-title">Questions</h3>{currentQuestions.map(renderQuestionMaterial)}</>}
             {catalog.assets.filter(asset => asset.kind === 'image' && asset.sectionId === activeSection?.id && !embeddedAssetIds.has(asset.id) && !questions.some(question => question.assetId === asset.id)).map(asset => <ExamImage key={asset.id} asset={asset} label="Source illustration" />)}

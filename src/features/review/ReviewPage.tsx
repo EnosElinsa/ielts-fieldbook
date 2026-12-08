@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useWorkspacePageState } from '../../lib/workspacePageState';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Copy, Download, FileInput, ArrowRight, RotateCcw, MoreHorizontal, FileText, Check } from 'lucide-react';
@@ -35,20 +35,50 @@ export function ReviewPage() {
   if (reviewSkill === 'reading' || reviewSkill === 'listening') return <Navigate to={`/${reviewSkill}/review`} replace />;
   const speaking = reviewSkill === 'speaking';
   const query = search.trim().toLowerCase();
-  const allSessions = fb.state.sessions.filter((s) => sessionSkill(s) === reviewSkill);
-  const assessmentFor = (session) => (session.assessmentId && fb.state.assessments.find((item) => item.id === session.assessmentId))
-    || fb.state.assessments.filter((item) => item.sessionId === session.id).sort(byNewest)[0]
+  const { sessionById, assessmentById, latestAssessmentBySessionId, allSessions, assessments } = useMemo(() => {
+    const sById = new Map();
+    const skillSessions = [];
+    for (const item of fb.state.sessions || []) {
+      if (!item) continue;
+      sById.set(item.id, item);
+      if (sessionSkill(item) === reviewSkill) skillSessions.push(item);
+    }
+    const aById = new Map();
+    const latestBySession = new Map();
+    const skillAssessments = [];
+    for (const item of fb.state.assessments || []) {
+      if (!item) continue;
+      aById.set(item.id, item);
+      if (item.sessionId) {
+        const prev = latestBySession.get(item.sessionId);
+        if (!prev || (Date.parse(item.date) || 0) > (Date.parse(prev.date) || 0)) {
+          latestBySession.set(item.sessionId, item);
+        }
+      }
+      if (item.skill === 'speaking') {
+        if (speaking) skillAssessments.push(item);
+      } else {
+        const sess = item.sessionId ? sById.get(item.sessionId) : null;
+        if (sess ? sessionSkill(sess) === reviewSkill : !speaking) {
+          skillAssessments.push(item);
+        }
+      }
+    }
+    return {
+      sessionById: sById,
+      assessmentById: aById,
+      latestAssessmentBySessionId: latestBySession,
+      allSessions: skillSessions,
+      assessments: skillAssessments,
+    };
+  }, [fb.state.sessions, fb.state.assessments, reviewSkill, speaking]);
+  const assessmentFor = (session) => (session.assessmentId && assessmentById.get(session.assessmentId))
+    || latestAssessmentBySessionId.get(session.id)
     || (session.assessmentId ? { id: session.assessmentId } : null);
   const sessions = allSessions.filter((session) => (filter === 'all' || (filter === 'pending' && !assessmentFor(session)) || (filter === 'assessed' && assessmentFor(session)) || (filter === 'rewrite' && session.parentSessionId)) && `${session.name} ${displayName(session.name)} ${session.focus || ''}`.toLowerCase().includes(query)).sort(byNewest);
-  const assessments = fb.state.assessments.filter((assessment) => {
-    if (assessment && assessment.skill === 'speaking') return speaking;
-    const sess = assessment?.sessionId ? fb.state.sessions.find((item) => item.id === assessment.sessionId) : null;
-    if (sess) return sessionSkill(sess) === reviewSkill;
-    return !speaking;
-  });
   const shownIds = new Set(allSessions.map((session) => assessmentFor(session)?.id).filter(Boolean));
   const others = (filter === 'all' || filter === 'assessed')
-    ? assessments.filter((assessment) => !shownIds.has(assessment.id)).map((assessment) => ({ assessment, session: assessment.sessionId ? fb.state.sessions.find((item) => item.id === assessment.sessionId) : null }))
+    ? assessments.filter((assessment) => !shownIds.has(assessment.id)).map((assessment) => ({ assessment, session: assessment.sessionId ? sessionById.get(assessment.sessionId) || null : null }))
       .filter(({ assessment, session }) => `${session ? `${session.name} ${displayName(session.name)}` : ''} ${assessment.task || ''} ${assessment.nextExercise || ''}`.toLowerCase().includes(query))
       .sort((a, b) => byNewest(a.assessment, b.assessment))
     : [];
@@ -56,12 +86,12 @@ export function ReviewPage() {
 
   const exportRequest = (session, copy = false) => exportAttemptRequest(fb, session, copy);
   const errorSkill = (error) => {
-    const sess = error?.sourceSessionId ? fb.state.sessions.find((item) => item.id === error.sourceSessionId) : null;
+    const sess = error?.sourceSessionId ? sessionById.get(error.sourceSessionId) || null : null;
     if (sess) return sessionSkill(sess);
-    const assessment = error?.sourceAssessmentId ? fb.state.assessments.find((item) => item.id === error.sourceAssessmentId) : null;
+    const assessment = error?.sourceAssessmentId ? assessmentById.get(error.sourceAssessmentId) || null : null;
     if (assessment?.skill === 'speaking' || assessment?.skill === 'writing') return assessment.skill;
     if (assessment?.sessionId) {
-      const linked = fb.state.sessions.find((item) => item.id === assessment.sessionId);
+      const linked = sessionById.get(assessment.sessionId) || null;
       if (linked) return sessionSkill(linked);
     }
     const code = String(error?.code || '').trim().toUpperCase();
@@ -246,7 +276,7 @@ export function ReviewPage() {
             .slice()
             .sort(byNewest)
             .map((error) => {
-              const source = error.sourceSessionId ? fb.state.sessions.find((session) => session.id === error.sourceSessionId) : null;
+              const source = error.sourceSessionId ? sessionById.get(error.sourceSessionId) || null : null;
               const showNext = error.next && !String(error.text || '').includes(error.next);
               const validDate = Boolean(error.date && !Number.isNaN(Date.parse(error.date)));
               const metaTail = [validDate ? formatDate(error.date) : '', source ? displayName(source.name) : ''].filter(Boolean).join(' · ');

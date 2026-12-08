@@ -3,14 +3,15 @@ import { withExamReturn } from '../../lib/examNavigation';
 import { questionEndNumber, questionLabel, questionNumberLabel, questionSlotCount } from '../../domain/exam/questionSlots';
 import { SelectField } from '../../components/SelectField';
 import { InlineLoadingState, PageLoadingState, StateMessage } from '../../components/AsyncState';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { RotateCcw, Bookmark, Check, Headphones, Save, LocateFixed } from 'lucide-react';
 import type { ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
 import { gradeQuestion } from '../../domain/exam';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { useExamCatalog, QUESTION_TYPE_NAMES } from './useExamCatalog';
 import { ExamImage, ExamStimulus } from './ExamPracticePage';
+import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { clearExamRecovery, readExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
 import '../../styles/exam.css';
@@ -33,15 +34,56 @@ function ReviewNotes({ hasNotes, children }: { hasNotes: boolean; children: Reac
   return <details className="exam-review-notes" open={open} onToggle={event => setOpen(event.currentTarget.open)}><summary>{hasNotes ? 'Your review notes' : 'Add review notes'}</summary>{children}</details>;
 }
 
+let sharedReviewParser: DOMParser | null = null;
+function parseReviewHtml(html: string): Document {
+  if (!sharedReviewParser) sharedReviewParser = new DOMParser();
+  return sharedReviewParser.parseFromString(html, 'text/html');
+}
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function cloneReviewScope<T extends Record<string, any>>(state: T): T {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  if (remoteClone) return remoteClone(state, ['examAttempts', 'plans']);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  for (const key of ['examAttempts', 'plans']) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Object.defineProperty(next, key, {
+        value: structuredClone(state[key]),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return next;
+}
+
 function ReferenceChoices({ question }: { question: ExamQuestion }) {
   if (!['matching', 'heading'].includes(question.type) || !question.options?.some(option => option.trim().length > 2)) return null;
-  const source = new DOMParser().parseFromString(question.stimulusHtml || '', 'text/html').body.textContent!.replace(/\s+/g, ' ');
+  const source = question.stimulusHtml ? (parseReviewHtml(question.stimulusHtml).body.textContent || '').replace(/\s+/g, ' ') : '';
   const present = question.options.every(option => source.includes(option.replace(/^(?:[A-Z]|[IVXLCDM]+)[.)]?\s+/, '').replace(/\s+/g, ' ').trim()));
   return present ? null : <ul className="exam-heading-list" aria-label="Answer choices">{question.options.map(option => <li key={option}>{option}</li>)}</ul>;
 }
 
 export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
-  const { attemptId } = useParams(); const navigate = useNavigate(); const fb = useFieldbook(); const attempt = (fb.state.examAttempts || []).find((row: ExamAttempt) => row.id === attemptId && row.skill === skill) as ExamAttempt | undefined;
+  const { attemptId } = useParams(); const navigate = useNavigate(); const fb = useCoreFieldbook(); const attempt = (fb.state.examAttempts || []).find((row: ExamAttempt) => row.id === attemptId && row.skill === skill) as ExamAttempt | undefined;
   const owner = accountId();
   const sessions = useMemo(() => recoveredExamSessions(owner, skill, fb.state.examAttempts || []), [owner, skill, fb.state.examAttempts]);
   const [params] = useSearchParams();
@@ -55,15 +97,45 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const location = useLocation();
   const [evidenceId, setEvidenceId] = useState('');
   const [sourceDismissed, setSourceDismissed] = useState(false);
-  const [sourceOpen, setSourceOpen] = useState(() => !window.matchMedia?.('(max-width: 1049px)').matches);
+  const compactSourceMedia = useMemo(() => window.matchMedia?.('(max-width: 1049px)') ?? null, []);
+  const [sourceOpen, setSourceOpen] = useState(() => !compactSourceMedia?.matches);
   const evidenceTrigger = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { setEvidenceId(''); setSourceDismissed(false); setSourceOpen(!window.matchMedia?.('(max-width: 1049px)').matches); }, [owner, attemptId]);
+  useEffect(() => { setEvidenceId(''); setSourceDismissed(false); setSourceOpen(!compactSourceMedia?.matches); }, [owner, attemptId, compactSourceMedia]);
   const [selectedSection, setSelectedSection] = useWorkspacePageState(`exam-review:${skill}:${attemptId}:section`, '');
   const [filter, setFilter] = useWorkspacePageState<'all' | 'wrong'>(`exam-review:${skill}:${attemptId}:filter`, 'wrong', (value): value is 'all' | 'wrong' => value === 'all' || value === 'wrong');
 
   const [annotations, setAnnotations] = useState<Record<string, { evidence: string; keywords: string; reason: string }>>({}); const [saving, setSaving] = useState(false); const [saveError, setSaveError] = useState('');
   const [savedThisVisit, setSavedThisVisit] = useState(false);
-  useEffect(() => { generation.current += 1; setAnnotations(readExamRecovery<Record<string, { evidence: string; keywords: string; reason: string }>>(owner, recoveryKey) || {}); setSaving(false); setSaveError(''); setSavedThisVisit(false); }, [owner, attemptId, recoveryKey]);
+  const pendingRecoveryWrite = useRef<{ owner: string | null; key: string; value: Record<string, { evidence: string; keywords: string; reason: string }> } | null>(null);
+  const recoveryTimer = useRef<number | null>(null);
+  const flushRecoveryWrite = useCallback(() => {
+    if (recoveryTimer.current !== null) {
+      window.clearTimeout(recoveryTimer.current);
+      recoveryTimer.current = null;
+    }
+    const pending = pendingRecoveryWrite.current;
+    if (!pending) return;
+    pendingRecoveryWrite.current = null;
+    writeExamRecovery(pending.owner, pending.key, pending.value);
+  }, []);
+  useEffect(() => {
+    const handleVisibility = () => { if (document.visibilityState === 'hidden') flushRecoveryWrite(); };
+    window.addEventListener('beforeunload', flushRecoveryWrite);
+    window.addEventListener('pagehide', flushRecoveryWrite);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('beforeunload', flushRecoveryWrite);
+      window.removeEventListener('pagehide', flushRecoveryWrite);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      flushRecoveryWrite();
+    };
+  }, [flushRecoveryWrite]);
+  useEffect(() => {
+    flushRecoveryWrite();
+    generation.current += 1;
+    setAnnotations(readExamRecovery<Record<string, { evidence: string; keywords: string; reason: string }>>(owner, recoveryKey) || {});
+    setSaving(false); setSaveError(''); setSavedThisVisit(false);
+  }, [owner, attemptId, recoveryKey, flushRecoveryWrite]);
   const { catalog, loading, error, reload } = useExamCatalog(skill, undefined, attempt?.sectionIds || []);
   const questions = useMemo(() => {
     if (!attempt) return [];
@@ -123,13 +195,24 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const reviewPlan = ((fb.state.plans || []) as Record<string, any>[]).find(plan => plan.kind === `${skill}-review` && ['in_progress', 'completed'].includes(plan.status) && plan.id === reviewPlanId && (plan.target?.attemptId || plan.attemptId) === attempt.id);
   const completionDescription = reviewPlan?.status === 'completed' ? 'Review task complete.' : reviewPlan ? skill === 'reading' ? 'Save passage evidence and an error reason for each wrong answer.' : 'Save an error reason for each wrong answer.' : '';
   const notes = (questionId: string) => annotations[questionId] || { evidence: attempt.evidence?.[questionId] || '', keywords: attempt.keywords?.[questionId] || '', reason: attempt.errorReasons?.[questionId] || '' };
-  const setNote = (questionId: string, change: Partial<{ evidence: string; keywords: string; reason: string }>) => { if (accountId() !== owner) return; const next = { ...annotations, [questionId]: { ...notes(questionId), ...change } }; writeExamRecovery(owner, recoveryKey, next); setAnnotations(next); };
+  const setNote = (questionId: string, change: Partial<{ evidence: string; keywords: string; reason: string }>) => {
+    if (accountId() !== owner) return;
+    const next = { ...annotations, [questionId]: { ...notes(questionId), ...change } };
+    pendingRecoveryWrite.current = { owner, key: recoveryKey, value: next };
+    if (recoveryTimer.current !== null) window.clearTimeout(recoveryTimer.current);
+    recoveryTimer.current = window.setTimeout(() => {
+      recoveryTimer.current = null;
+      flushRecoveryWrite();
+    }, 250);
+    setAnnotations(next);
+  };
   const saveNotes = async () => {
     if (accountId() !== owner || saving || !dirty) return;
+    flushRecoveryWrite();
     const requestGeneration = generation.current;
     const snapshot = JSON.stringify(annotations);
     setSaving(true); setSaveError('');
-    const draft = structuredClone(fb.stateRef.current);
+    const draft = cloneReviewScope(fb.stateRef.current);
     const row = draft.examAttempts.find((current: ExamAttempt) => current.id === attempt.id);
     // Retrying the same edits must replay the same commit, not look like new work.
     if (pendingSave.current?.snapshot !== snapshot) pendingSave.current = { snapshot, at: new Date().toISOString() };

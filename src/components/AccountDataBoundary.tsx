@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useFieldbook } from '../context/FieldbookContext';
+import * as FieldbookModule from '../context/FieldbookContext';
 import { PageLoadingState, PanelLoadingState, StateMessage, type LoadingVariant } from './AsyncState';
 import { ModalFrame } from './ModalFrame';
 import type { AccountModule } from '../storage/accountModules';
@@ -7,8 +7,18 @@ import { accountId } from '../storage/remote';
 
 type Requirements = { modules?: AccountModule[]; banks?: ('writing' | 'speaking')[]; vocabularyEntryIds?: string[] };
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function useAccountRequirements({ modules = [], banks = [], vocabularyEntryIds }: Requirements) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const moduleKey = modules.join('|');
   const bankKey = banks.join('|');
   const vocabularyScope = vocabularyEntryIds === undefined ? 'all' : JSON.stringify([...new Set(vocabularyEntryIds)].sort());
@@ -17,15 +27,28 @@ export function useAccountRequirements({ modules = [], banks = [], vocabularyEnt
   const [revision, setRevision] = useState(0);
   const [prepared, setPrepared] = useState('');
   const booting = fb.booted === false;
-  const needsVocabulary = Boolean(fb.moduleStatus && modules.some(module=>module.startsWith('vocabulary')));
-  const ready = !booting && (!needsVocabulary || prepared === requirementKey) && modules.every(module => !fb.moduleStatus || fb.moduleStatus[module] === 'ready') && banks.every(bank => !fb.bankStatus || fb.bankStatus[bank] === 'ready');
+  const needsVocabulary = Boolean(fb.moduleStatus && modules.some(module => module === 'vocabulary'));
+  const scopeEmpty = vocabularyEntryIds !== undefined && vocabularyEntryIds.length === 0;
+  const modulesReady = modules.every(module => !fb.moduleStatus || fb.moduleStatus[module] === 'ready');
+  const banksReady = banks.every(bank => !fb.bankStatus || fb.bankStatus[bank] === 'ready');
+  const vocabularyReady = !needsVocabulary
+    || scopeEmpty
+    || prepared === requirementKey
+    || Boolean((fb as { hasPreparedVocabularyScope?: (ids?: string[]) => boolean }).hasPreparedVocabularyScope?.(vocabularyEntryIds));
+  const ready = !booting && vocabularyReady && modulesReady && banksReady;
   useEffect(() => {
     if (booting) { setPrepared(''); setFailure(null); return; }
     if (!fb.moduleStatus) return;
     let alive = true; setFailure(null);
     const requests = [
-      ...moduleKey.split('|').filter(Boolean).map(module => module.startsWith('vocabulary') && vocabularyScope !== 'all'
-        ? fb.ensureAccountModule(module,{entryIds:JSON.parse(vocabularyScope)}) : fb.ensureAccountModule(module)),
+      ...moduleKey.split('|').filter(Boolean).flatMap(module => {
+        if (module.startsWith('vocabulary') && scopeEmpty && fb.moduleStatus?.[module as AccountModule] === 'ready') return [];
+        return [
+          module.startsWith('vocabulary') && vocabularyScope !== 'all'
+            ? fb.ensureAccountModule(module as AccountModule, { entryIds: JSON.parse(vocabularyScope) })
+            : fb.ensureAccountModule(module as AccountModule),
+        ];
+      }),
       ...bankKey.split('|').filter(Boolean).map(bank => fb.ensureQuestionBank(bank, revision > 0)),
     ];
     Promise.all(requests).then(() => { if (alive) setPrepared(requirementKey); }, cause => { if (alive) setFailure({key:requirementKey,message:cause instanceof Error ? cause.message : 'Could not load study data.'}); });
@@ -38,7 +61,7 @@ const GENERIC_LOAD_ERROR = 'Could not load study data.';
 const GUIDANCE = 'Check your connection, then retry. Work you already saved is safe.';
 
 function useLoadFailure(banks: Requirements['banks'], error: string) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   return error || (banks || []).map(bank => fb.bankErrors?.[bank]).find(Boolean) || '';
 }
 

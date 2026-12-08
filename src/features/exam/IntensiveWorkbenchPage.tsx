@@ -1,11 +1,11 @@
 import { SelectField } from '../../components/SelectField';
 import { InlineLoadingState, PageLoadingState, StateMessage } from '../../components/AsyncState';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { audioFileExtension } from '../../lib/audioExtension';
 import { Check, Mic, Save, Square } from 'lucide-react';
 import { ExamBackLink, ExamStudyLink } from './ExamNavigation';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { RecordingPlayer, SessionAudioPlayer } from '../../components/SessionAudioPlayer';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { applyIntensiveStage, calculateDictationResult, createIntensiveSession, lcsDiff, recordIntensiveListeningReview, intensiveReviewEnabled, setIntensiveReviewEnabled } from '../../domain/exam/intensive';
@@ -17,6 +17,7 @@ import { hasActiveSourceMock } from '../../domain/exam/sourceAccess';
 import { loadExamSections } from '../../storage/examCatalog';
 import { useExamAsset } from './useExamCatalog';
 import { clearExamRecovery, readExamRecoveries, readExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
+import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { putAudio } from '../../storage/audio';
 import { deletePendingAudio, readPendingAudio, writePendingAudio } from '../../storage/pendingAudio';
@@ -58,7 +59,7 @@ function IntensiveStep({ id, number, state, open, onOpenChange, children }: { id
 const stamp = () => new Date().toISOString();
 type SessionMap = Record<string, IntensiveSession>;
 
-function ShadowingRecorder({ owner, sectionId, sentenceId, enabled, audioId, onSaved }: {
+const ShadowingRecorder = memo(function ShadowingRecorder({ owner, sectionId, sentenceId, enabled, audioId, onSaved }: {
   owner: string | null; sectionId: string; sentenceId: string; enabled: boolean; audioId?: string;
   onSaved: (id: string) => Promise<boolean>;
 }) {
@@ -239,17 +240,52 @@ function ShadowingRecorder({ owner, sectionId, sentenceId, enabled, audioId, onS
     {error ? <p role="alert">{error}</p> : null}
     {url ? <><RecordingPlayer src={url} label="Shadowing preview" /><div className="intensive-actions"><button className="btn" disabled={uploading || recording} onClick={() => void upload()}>{uploading ? 'Saving recording…' : 'Save shadowing recording'}</button><a className="btn line" href={url} download={`ielts-shadowing${audioFileExtension(blob?.type)}`}>Download recording</a></div></> : audioId ? <SessionAudioPlayer audioId={audioId} label="Saved shadowing" /> : null}
   </div>;
+});
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function cloneIntensiveScope<T extends Record<string, any>>(state: T): T {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  if (remoteClone) return remoteClone(state, ['intensiveSessions', 'plans']);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  for (const key of ['intensiveSessions', 'plans']) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Object.defineProperty(next, key, {
+        value: structuredClone(state[key]),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return next;
 }
 
 export function IntensiveWorkbenchPage({ sectionId: suppliedId }: { sectionId?: string }) {
   const params = useParams();
   const sectionId = suppliedId || params.sectionId || '';
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const owner = accountId();
   return <IntensiveWorkbench key={`${owner}:${sectionId}`} sectionId={sectionId} owner={owner} fb={fb} />;
 }
 
-function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner: string | null; fb: ReturnType<typeof useFieldbook> }) {
+function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner: string | null; fb: ReturnType<typeof useCoreFieldbook> }) {
   const location = useLocation();
   const [search, setSearch] = useSearchParams();
   const backLink = <ExamBackLink fallback={search.get('review')==='sentence'?'/listening/review':`/listening/${encodeURIComponent(sectionId)}`} fallbackLabel={search.get('review')==='sentence'?'Back to listening review':'Listening practice'} />;
@@ -329,7 +365,16 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
     const local = section?.paperId ? readExamRecoveries<ExamAttempt>(owner, `listening:mock:${section.paperId}`).filter(attempt => attempt.sourceId === section.paperId) : [];
     return hasActiveSourceMock(sectionId, 'listening', [...local, ...(fb.stateRef.current.examAttempts || [])]);
   }
-  const activeMock = sourceMockActive();
+  const [storageRevision, setStorageRevision] = useState(0);
+  useEffect(() => {
+    const onStorage = () => setStorageRevision(value => value + 1);
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  const activeMock = useMemo(
+    () => sourceMockActive(),
+    [owner, sectionId, section?.paperId, fb.state.examAttempts, storageRevision],
+  );
   useEffect(() => {
     if (!section?.sentences.length) return;
     const requested = requestedSentence;
@@ -360,18 +405,47 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
   useEffect(() => { setOpenSteps([activeStep]); }, [activeStep, sentence?.id]);
   useEffect(() => { if(blind&&blindReplayRequest>0)audioPlayer.current?.replay(); }, [blind,blindReplayRequest]);
 
+  const pendingRecovery = useRef<{ owner: string | null; key: string; sessions: SessionMap } | null>(null);
+  const recoveryQueued = useRef(false);
+  const flushRecovery = useCallback(() => {
+    const pending = pendingRecovery.current;
+    if (!pending) return;
+    pendingRecovery.current = null;
+    writeExamRecovery(pending.owner, pending.key, pending.sessions);
+  }, []);
+  useEffect(() => {
+    const handleVisibility = () => { if (document.visibilityState === 'hidden') flushRecovery(); };
+    window.addEventListener('beforeunload', flushRecovery);
+    window.addEventListener('pagehide', flushRecovery);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('beforeunload', flushRecovery);
+      window.removeEventListener('pagehide', flushRecovery);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      flushRecovery();
+    };
+  }, [flushRecovery, owner, recoveryKey]);
+
   function change(mutator: (value: IntensiveSession) => IntensiveSession) {
     if (!sentence || accountId() !== owner) return;
     const latest = sessionRef.current[sentence.id] || createIntensiveSession(sectionId, sentence.id);
     const changed = { ...mutator(latest), ...(search.get('planId') ? { planId: search.get('planId')! } : {}), updatedAt: stamp() };
     const next = { ...sessionRef.current, [sentence.id]: changed };
     sessionRef.current = next; setSessions(next);
-    writeExamRecovery(owner, recoveryKey, next);
+    pendingRecovery.current = { owner, key: recoveryKey, sessions: next };
+    if (!recoveryQueued.current) {
+      recoveryQueued.current = true;
+      queueMicrotask(() => {
+        recoveryQueued.current = false;
+        flushRecovery();
+      });
+    }
     setStatus('');
   }
 
   const save = useCallback(async (override?: SessionMap, onPrepared?: (draft: any) => void) => {
     if (accountId() !== owner || !mounted.current) return false;
+    pendingRecovery.current = null;
     const snapshot = structuredClone(override || sessionRef.current);
     const savingSessions = singleSentence ? Object.fromEntries(Object.entries(snapshot).filter(([id])=>id===requestedSentence)) : snapshot;
     writeExamRecovery(owner, recoveryKey, snapshot);
@@ -385,7 +459,7 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
     const generation = ++saveGeneration.current;
     const operation = saveQueue.current.catch(() => false).then(async () => {
       if (!mounted.current || accountId() !== owner) return false;
-      const draft = structuredClone(fb.stateRef.current);
+      const draft = cloneIntensiveScope(fb.stateRef.current);
       const ids = new Set(Object.values(savingSessions).map(row => row.id));
       draft.intensiveSessions = [...(draft.intensiveSessions || []).filter((row: IntensiveSession) => !ids.has(row.id)), ...Object.values(savingSessions)];
       retireInactiveSentenceReviews(draft);
@@ -433,6 +507,9 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
     change(value => applyIntensiveStage({ ...value, shadowingAudioId: id }, 'shadowed'));
     return save();
   }
+  const recordingSavedRef = useRef(recordingSaved);
+  recordingSavedRef.current = recordingSaved;
+  const handleRecordingSaved = useCallback((id: string) => recordingSavedRef.current(id), []);
 
   async function saveCompletedSession(row: IntensiveSession) {
     if (!sentence || accountId() !== owner || !mounted.current || listeningReviewSavingRef.current) return false;
@@ -552,7 +629,7 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
           {session.revealed && !blind && session.dictationResult !== 'pending' ? <div className="dictation-comparison"><p className="dictation-text">{lcsDiff(session.transcriptInput, sentence.text).map((token, tokenIndex) => <span key={tokenIndex} className={`dictation-${token.kind}`}>{token.text} </span>)}</p><p className="file-hint"><span className="dictation-missing">Missing words</span> · <span className="dictation-extra">Extra words</span> · Result: {session.dictationResult}</p><SourceAnnotations key={`${owner}:${sectionId}:${sentence.id}`} sourceId={sectionId} skill="listening" mock={activeMock} allowedBlockIds={[`sentence:${sentence.id}`]} onVocabulary={captureVocabulary}><div className="intensive-source-transcript"><h3>Original transcript</h3><p><AnnotatedText blockId={`sentence:${sentence.id}`} text={sentence.text} version={section.provenance.contentHash || section.provenance.sourceVersion} /></p></div></SourceAnnotations><IntensiveDiagnosis diagnosis={session} onToggleReason={reason => change(value => ({ ...value, errorReasons: value.errorReasons.includes(reason) ? value.errorReasons.filter(row => row !== reason) : [...value.errorReasons, reason] }))} onNoteChange={errorNote => change(value => ({ ...value, errorNote }))} /></div> : null}
           {session.stage === 2 && activeStep === 2 ? <div className="intensive-actions"><button className="btn primary" onClick={() => setAdvancedStep(3)}>Continue to shadowing</button></div> : null}
         </>}</IntensiveStep>
-        <IntensiveStep id="intensive-shadow" {...stepProps(3)}><ShadowingRecorder key={`${owner}:${sentence.id}`} owner={owner} sectionId={sectionId} sentenceId={sentence.id} enabled={session.stage >= 2} audioId={session.shadowingAudioId} onSaved={recordingSaved} />
+        <IntensiveStep id="intensive-shadow" {...stepProps(3)}><ShadowingRecorder key={`${owner}:${sentence.id}`} owner={owner} sectionId={sectionId} sentenceId={sentence.id} enabled={session.stage >= 2} audioId={session.shadowingAudioId} onSaved={handleRecordingSaved} />
           <div className="intensive-actions"><button className="btn primary" aria-describedby="intensive-blind-hint" disabled={session.stage < 3 || !audioUrl || !audioReady || !hasTiming} onClick={() => { audioPlayer.current?.stop(); change(value => ({ ...value, revealed: false, blindReplayDone: false })); blindReplayStarted.current=false; setBlind(true); setBlindReplayRequest(value=>value+1); }}>Play original blind</button><button className="btn line" aria-describedby="intensive-blind-hint" disabled={session.stage < 3 || !audioUrl || blind} aria-pressed={blind} onClick={() => { audioPlayer.current?.stop(); change(value => ({ ...value, revealed: false, blindReplayDone: false })); blindReplayStarted.current = false; setBlind(true); }}>Hide transcript for blind re-listening</button></div><p id="intensive-blind-hint" className="intensive-action-hint" role={blind ? 'status' : undefined}>{blind ? 'Transcript hidden. Play the whole sentence without pausing or seeking before finishing.' : session.stage < 3 ? 'Save your shadowing recording before blind re-listening.' : !audioUrl || !audioReady ? 'Wait for the source recording to load.' : !hasTiming ? 'Set valid sentence A/B timing before blind re-listening.' : 'Play original blind hides the transcript and plays this sentence from the beginning.'}</p>
         </IntensiveStep>
         <IntensiveStep id="intensive-review" {...stepProps(4)}><p>Rate your understanding and shadowing after the blind replay. Mistaken dictations enter review by default; you can change this below.</p><label htmlFor="intensive-rating">Self rating</label><SelectField id="intensive-rating" value={session.selfRating || ''} onChange={event => change(value => ({ ...value, selfRating: Number(event.target.value) as IntensiveSession['selfRating'] }))}><option value="">Choose a rating</option>{[1, 2, 3, 4, 5].map(rating => <option key={rating} value={rating}>{rating} · {['Need help', 'Difficult', 'Some gaps', 'Mostly clear', 'Clear and fluent'][rating - 1]}</option>)}</SelectField><label className="intensive-review-choice"><input type="checkbox" checked={intensiveReviewEnabled(session)} disabled={saving || Boolean(session.completedAt)} onChange={event => change(value => ({ ...value, reviewEnabled: event.target.checked }))} /><span>Add this sentence to listening review</span></label><p className="intensive-action-hint">Wrong and partially correct dictations are selected by default. You can include a correct sentence or skip a mistaken one.</p><ul className="intensive-checklist" aria-label="Sentence completion checklist">{checklist.map(item => <li key={item.label} className={item.done ? 'is-done' : ''}><span aria-hidden="true">{item.done ? <Check size={13} /> : '○'}</span>{item.label}<span className="sr-only">{item.done ? ' · Complete' : ' · Pending'}</span></li>)}</ul><div className="intensive-actions"><button className="btn primary" disabled={saving || completionSaved || !session.blindReplayDone || !session.shadowingAudioId || !session.selfRating || session.dictationResult === 'pending'} onClick={() => { if (!session.completedAt) change(value => applyIntensiveStage(value, 'complete')); void save(); }}>{saving && session.completedAt ? 'Saving practice…' : session.completedAt ? 'Retry saving practice' : 'Finish practice'}</button></div>

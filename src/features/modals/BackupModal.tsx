@@ -6,6 +6,7 @@ import { ModalFrame } from '../../components/ModalFrame';
 import { SaveFailure } from '../../components/SaveFailure';
 import { formatCount } from '../../lib/format';
 import { accountId } from '../../storage/remote';
+import { ensureLegacyVocabularyIdentities } from '../../domain/vocabulary/identities';
 
 const COUNT_LABELS = [
   ['sessions', 'Attempts'],
@@ -35,6 +36,16 @@ export function BackupModal() {
     return () => { mounted.current = false; };
   }, []);
 
+  const [legacyReady, setLegacyReady] = useState(0);
+  useEffect(() => {
+    if (!open || !fb.pendingBackup) return;
+    let active = true;
+    void ensureLegacyVocabularyIdentities(fb.pendingBackup).then(() => {
+      if (active) setLegacyReady(value => value + 1);
+    });
+    return () => { active = false; };
+  }, [open, fb.pendingBackup]);
+
   useEffect(() => {
     setError('');
     rollbackDownloadedFor.current = null;
@@ -48,7 +59,7 @@ export function BackupModal() {
       counts: validation.counts,
       origin: fb.pendingBackup.backupMeta && fb.pendingBackup.backupMeta.origin,
     };
-  }, [fb.pendingBackup, fb]);
+  }, [fb.pendingBackup, fb, legacyReady]);
 
   const close = () => {
     if (saving || lock.current) return;
@@ -65,6 +76,7 @@ export function BackupModal() {
     setError('');
     try {
       if (fb.ensureCompleteAccount) await fb.ensureCompleteAccount();
+      await ensureLegacyVocabularyIdentities(pending);
       if (!mounted.current || accountId() !== importOwner) return;
       if (rollbackDownloadedFor.current !== pending) {
         fb.downloadFile(

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { AuthGate } from './auth/AuthGate';
 import { ThemeProvider, applyTheme, initialTheme } from './context/ThemeContext';
-import './styles/index.css';
+import './styles/login.css';
 import { startPerformanceTelemetry } from './lib/performanceTelemetry';
 import { StandaloneErrorBoundary } from './components/StandaloneErrorBoundary';
 import { installPageLoadRecovery } from './lib/pageLoadRecovery';

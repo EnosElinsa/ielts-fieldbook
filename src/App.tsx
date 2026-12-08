@@ -1,8 +1,8 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { lazy, useEffect } from 'react';
+import { lazy } from 'react';
+import './styles/workspace.css';
 import { FieldbookProvider } from './context/FieldbookContext';
 import { Shell } from './components/Shell';
-import { preloadRoute } from './routePreload';
 import { normalizeVocabularyRoute } from './domain/vocabulary/identities';
 const TodayPage = lazy(() => import('./features/today/TodayPage').then(module => ({ default: module.TodayPage })));
 const PlanningPage = lazy(() => import('./features/planning/PlanningPage').then(module => ({ default: module.PlanningPage })));
@@ -42,7 +42,6 @@ function LegacyWrongWordsRedirect() {
 
 export function AppRoutes() {
   const {pathname,search,hash} = useLocation();
-  useEffect(() => { void preloadRoute(pathname).catch(() => {}); }, [pathname]);
   const current = pathname + search + hash;
   const normalized = normalizeVocabularyRoute(current);
   if (normalized !== current) return <Navigate to={normalized} replace />;

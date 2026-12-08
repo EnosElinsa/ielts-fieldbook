@@ -21,7 +21,7 @@ import { hasVocabularyReadinessNotes, isVocabularyReadingNote } from '../../doma
 import conciseLearningExamples from '../../domain/vocabulary/conciseLearningExamples.json';
 import { VocabularyExampleText } from './VocabularyExampleText';
 import { regionalSpellingNote } from '../../domain/vocabulary/spelling';
-import { getVocabularyMastery } from '../../domain/vocabulary/mastery';
+import { createVocabularyMasteryIndex } from '../../domain/vocabulary/mastery';
 import { getLearnedVocabularyIds, vocabularyGroupProgress } from '../../domain/vocabulary/progress';
 import { normalizeVocabularyPreferences } from '../../domain/vocabulary/preferences';
 import { availableUnitPracticeModes } from '../../domain/vocabulary/selection';
@@ -169,8 +169,14 @@ export function VocabularyGroupLearnPage() {
   originParams.set('word', word?.entry.id || '');
   const origin = `${location.pathname}?${originParams}`;
   useVocabularyPosition(origin, status === 'ready' && Boolean(word));
-  const assessedIds = getLearnedVocabularyIds({ ...state, vocabularyStates: [] });
-  const progress = unit ? vocabularyGroupProgress(state, { ...unit, studyEntryIds: sourceWords.map(row=>row.entry.id) }, assessedIds) : 'Not started';
+  const assessedIds = useMemo(
+    () => getLearnedVocabularyIds(state, { ignoreVocabularyStates: true }),
+    [state.vocabulary, state.vocabularyEvidence, state.vocabularyReviews, state.vocabularySessions, state.wordbookProgress, fb.vocabularyCatalogRevision],
+  );
+  const progress = useMemo(
+    () => (unit ? vocabularyGroupProgress(state, { ...unit, studyEntryIds: sourceWords.map(row => row.entry.id) }, assessedIds) : 'Not started'),
+    [state.vocabulary, state.vocabularyReviews, state.vocabularySessions, state.vocabularyGroupAttempts, state.wordbookProgress, unit, sourceWords, assessedIds],
+  );
   const assessedAt = useMemo(() => (state.vocabularySessions || [])
     .filter(session => session.status === 'submitted' && session.mode !== 'audio' && session.submittedAt
       && ((session.selection && 'bookId' in session.selection ? session.selection.bookId === bookId && session.selection.unitId === unitId : session.filter?.bookId === bookId && session.filter?.unitId === unitId)))
@@ -178,7 +184,14 @@ export function VocabularyGroupLearnPage() {
   const completedTask = exactCards && (fb.state.plans as {id:string;status:string}[] | undefined)?.some(plan => plan.id === planId && plan.status === 'completed');
   const assessmentStatus = completedTask ? 'Task assessment complete' : progress === 'Studied' ? assessedAt ? `Assessed ${formatDate(assessedAt, false)}` : 'Assessed' : progress === 'In progress' ? 'Assessment in progress' : 'Not assessed yet';
   // Mastered counts the effective status, so a word you marked mastered counts here as it does on the word list.
-  const mastery = useMemo(() => words.map(row => getVocabularyMastery(state, row.entry.id, row.resolved.sense?.id)), [state, words]);
+  const masteryIndex = useMemo(
+    () => createVocabularyMasteryIndex(state),
+    [state.vocabulary, state.vocabularyStates, state.vocabularyEvidence, state.vocabularyReviews],
+  );
+  const mastery = useMemo(
+    () => words.map(row => masteryIndex.getMastery(row.entry.id, row.resolved.sense?.id)),
+    [masteryIndex, words],
+  );
   const mastered = mastery.filter(row => row.effective === 'mastered').length;
   const masteredByYou = mastery.filter(row => row.effective === 'mastered' && row.manual).length;
   const assessments = useMemo(() => {

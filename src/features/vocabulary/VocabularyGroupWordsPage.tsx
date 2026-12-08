@@ -3,15 +3,18 @@ import { normalizeVocabularyScope } from '../../domain/vocabulary/identities';
 import { PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { VocabularyLink as Link, VocabularyBackLink } from './VocabularyRouteLink';
 import {
+  useMemo,
+} from "react";
+import {
   useLocation,
   useParams,
-  } from "react-router-dom";
+} from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useFieldbook } from "../../context/FieldbookContext";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import { resolveVocabularyLearningContext } from "../../domain/vocabulary/context";
 import { getLearnedVocabularyIds } from "../../domain/vocabulary/progress";
-import { getVocabularyMastery } from "../../domain/vocabulary/mastery";
+import { createVocabularyMasteryIndex } from "../../domain/vocabulary/mastery";
 import type { VocabularyStore } from "../../domain/vocabulary/types";
 import { normalizeVocabularyPreferences } from "../../domain/vocabulary/preferences";
 import { VocabularyNavigation } from "./VocabularyPages";
@@ -55,26 +58,40 @@ export function VocabularyGroupWordsPage() {
     !VOCABULARY_CATALOG.units.some(
       (row) => row.bookId === bookId && row.parentId === unitId,
     );
-  const rows = groupWords(state, bookId, unitId);
-  const words = rows.flatMap((row) =>
-    row.entry
-      ? [
-          {
-            ...row,
-            entry: row.entry,
-            resolved: resolveVocabularyLearningContext(row.entry, {
-              bookId,
-              unitId,
-            }),
-          },
-        ]
-      : [],
+  const rows = useMemo(
+    () => groupWords(state, bookId, unitId),
+    [state.vocabulary, bookId, unitId, status, fb.vocabularyCatalogRevision],
+  );
+  const words = useMemo(
+    () => rows.flatMap((row) =>
+      row.entry
+        ? [
+            {
+              ...row,
+              entry: row.entry,
+              resolved: resolveVocabularyLearningContext(row.entry, {
+                bookId,
+                unitId,
+              }),
+            },
+          ]
+        : [],
+    ),
+    [rows, bookId, unitId],
   );
   const search = params.get("search") || "";
-  const filtered = words.filter((row) =>
-    `${row.entry.term} ${row.resolved.sense?.definition || ""}`
-      .toLowerCase()
-      .includes(search.trim().toLowerCase()),
+  const filtered = useMemo(
+    () => {
+      const q = search.trim().toLowerCase();
+      return q
+        ? words.filter((row) =>
+            `${row.entry.term} ${row.resolved.sense?.definition || ""}`
+              .toLowerCase()
+              .includes(q),
+          )
+        : words;
+    },
+    [words, search],
   );
   const maxPage = Math.max(0, Math.ceil(filtered.length / 50) - 1);
   const page = Math.min(
@@ -82,7 +99,14 @@ export function VocabularyGroupWordsPage() {
     Math.max(0, Math.floor(Number(params.get("page")) || 0)),
   );
   const shown = filtered.slice(page * 50, page * 50 + 50);
-  const learned = getLearnedVocabularyIds({ ...state, vocabularyStates: [] });
+  const learned = useMemo(
+    () => getLearnedVocabularyIds(state, { ignoreVocabularyStates: true }),
+    [state.vocabulary, state.vocabularyEvidence, state.vocabularyReviews, state.vocabularySessions, state.wordbookProgress, fb.vocabularyCatalogRevision],
+  );
+  const masteryIndex = useMemo(
+    () => createVocabularyMasteryIndex(state),
+    [state.vocabulary, state.vocabularyStates, state.vocabularyEvidence, state.vocabularyReviews],
+  );
   const preferences = normalizeVocabularyPreferences(
     state.settings?.vocabulary,
   );
@@ -152,7 +176,7 @@ export function VocabularyGroupWordsPage() {
               const focus = `group-word-${row.entry.id}`;
               const archived = row.entry.tags.includes("archived");
               const sense = row.resolved.sense || undefined;
-              const mastery = getVocabularyMastery(state, row.entry.id, sense?.id);
+              const mastery = masteryIndex.getMastery(row.entry.id, sense?.id);
               const ipa = pronunciationIpa(row.entry, sense, preferences.accent);
               const url = entryUrl(
                 row.entry.id,

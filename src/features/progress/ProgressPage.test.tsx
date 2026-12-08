@@ -3,13 +3,13 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ProgressPage } from './ProgressPage';
-const mock = vi.hoisted(() => ({ readPlans: vi.fn(), owner: 'account-one', state: { sessions: [] as any[], assessments: [] as any[], plans: [] as any[], settings: {} } }));
+const mock = vi.hoisted(() => ({ readPlans: vi.fn(), lineChartRender: vi.fn(), owner: 'account-one', state: { sessions: [] as any[], assessments: [] as any[], plans: [] as any[], settings: {} } }));
 vi.mock('../../storage/progressPlans', () => ({ loadProgressPlans: (...args: unknown[]) => mock.readPlans(...args) }));
 vi.mock('../../storage/accountIdentity', () => ({ accountId: () => mock.owner, accountGeneration: () => 1 }));
 vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({activeSkill:'writing',state:mock.state})}));
-vi.mock('recharts', () => ({ ResponsiveContainer: ({ children }: any) => children, LineChart: ({ children, data }: any) => <div><output aria-label="Chart points">{(data || []).map((point: any) => point.label).join(' | ')}</output>{children}</div>, CartesianGrid: () => null, Line: () => null, ReferenceLine: () => null, Tooltip: ({ labelFormatter }: any) => <output aria-label="Tooltip label">{labelFormatter?.('ignored', [{ payload: { attempt: 1, label: '13 Oct, 11:00' } }])}</output>, XAxis: ({ dataKey, tickFormatter }: any) => <output aria-label="X axis">{dataKey}: {tickFormatter?.('13 Oct, 11:00')}</output>, YAxis: ({ ticks }: any) => <output aria-label="Y axis">{(ticks || []).join(',')}</output> }));
+vi.mock('recharts', () => ({ ResponsiveContainer: ({ children }: any) => children, LineChart: ({ children, data }: any) => { mock.lineChartRender(data); return <div><output aria-label="Chart points">{(data || []).map((point: any) => point.label).join(' | ')}</output>{children}</div>; }, CartesianGrid: () => null, Line: () => null, ReferenceLine: () => null, Tooltip: ({ labelFormatter }: any) => <output aria-label="Tooltip label">{labelFormatter?.('ignored', [{ payload: { attempt: 1, label: '13 Oct, 11:00' } }])}</output>, XAxis: ({ dataKey, tickFormatter }: any) => <output aria-label="X axis">{dataKey}: {tickFormatter?.('13 Oct, 11:00')}</output>, YAxis: ({ ticks }: any) => <output aria-label="Y axis">{(ticks || []).join(',')}</output> }));
 vi.mock('../vocabulary/VocabularyPages',()=>({VocabularyProgressPage:({since}: {since?: number})=> <div>Vocabulary evidence panel<output aria-label="Vocabulary range">{since}</output></div>}));
-beforeEach(() => { mock.owner = 'account-one'; mock.state.sessions = []; mock.state.assessments = []; mock.state.plans = []; mock.readPlans.mockReset().mockImplementation(async () => ({ plans: mock.state.plans, total: mock.state.plans.length, offset: 0, limit: 20 })); });
+beforeEach(() => { mock.owner = 'account-one'; mock.state.sessions = []; mock.state.assessments = []; mock.state.plans = []; mock.lineChartRender.mockClear(); mock.readPlans.mockReset().mockImplementation(async () => ({ plans: mock.state.plans, total: mock.state.plans.length, offset: 0, limit: 20 })); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 function Location(){return <output>{useLocation().search}</output>}
 test('legacy vocabulary category opens vocabulary and selector persists category',()=>{
@@ -43,16 +43,49 @@ test('feedback in the selected range retains the task and mode of an older sourc
   expect(document.querySelectorAll('.week-bar')).toHaveLength(7);
 });
 
-test('the band trend is dated on the x-axis with whole-band ticks from 0 to 9', () => {
-  vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 14, 12));
+test('the band trend is dated on the x-axis with whole-band ticks from 0 to 9', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 9, 14, 12));
   mock.state.sessions = [{ id: 'old', skill: 'writing', type: '2', date: '2026-10-01', practiceMode: 'timed' }];
   mock.state.assessments = [{ id: 'score', sessionId: 'old', date: new Date(2026, 9, 13, 11).toISOString(), overall: '6.5' }];
   render(<MemoryRouter initialEntries={['/progress?category=writing&range=30&task=2']}><ProgressPage /></MemoryRouter>);
-  expect(screen.getByLabelText('X axis')).toHaveTextContent('label: 13 Oct');
+  expect(await screen.findByLabelText('X axis')).toHaveTextContent('label: 13 Oct');
   expect(screen.getByLabelText('X axis')).not.toHaveTextContent('11:00');
   expect(screen.getByLabelText('Chart points')).toHaveTextContent('13 Oct, 11:00');
   expect(screen.getByLabelText('Y axis')).toHaveTextContent('0,1,2,3,4,5,6,7,8,9');
   expect(screen.getByLabelText('Tooltip label')).toHaveTextContent('Attempt 1 · 13 Oct, 11:00');
+  expect(mock.lineChartRender).toHaveBeenCalledTimes(1);
+});
+
+test('speaking progress renders the lazy band trend chart while reading, listening, and vocabulary do not mount it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 9, 14, 12));
+  mock.state.sessions = [
+    { id: 'sp-1', skill: 'speaking', type: '2', date: '2026-10-13', practiceMode: 'timed' },
+    { id: 'rd-1', skill: 'reading', type: 'passage', date: '2026-10-13', practiceMode: 'timed' },
+    { id: 'ls-1', skill: 'listening', type: 'section', date: '2026-10-13', practiceMode: 'timed' },
+  ];
+  mock.state.assessments = [
+    { id: 'a-sp', sessionId: 'sp-1', date: new Date(2026, 9, 13, 11).toISOString(), overall: '7.0' },
+    { id: 'a-rd', sessionId: 'rd-1', date: new Date(2026, 9, 13, 11).toISOString(), overall: '8.0' },
+    { id: 'a-ls', sessionId: 'ls-1', date: new Date(2026, 9, 13, 11).toISOString(), overall: '8.5' },
+  ];
+
+  const speaking = render(<MemoryRouter initialEntries={['/progress?category=speaking&range=30']}><ProgressPage /></MemoryRouter>);
+  expect(await screen.findByLabelText('Chart points')).toHaveTextContent('13 Oct, 11:00');
+  expect(mock.lineChartRender).toHaveBeenCalled();
+  speaking.unmount();
+
+  for (const category of ['reading', 'listening', 'vocabulary'] as const) {
+    mock.lineChartRender.mockClear();
+    const view = render(<MemoryRouter initialEntries={[`/progress?category=${category}&range=30`]}><ProgressPage /></MemoryRouter>);
+    if (category === 'vocabulary') {
+      await screen.findByText('Vocabulary evidence panel');
+    } else {
+      await waitFor(() => expect(mock.readPlans).toHaveBeenCalled());
+    }
+    expect(mock.lineChartRender).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Chart points')).not.toBeInTheDocument();
+    view.unmount();
+  }
 });
 
 test('skipped study tasks have a visible status and can be selected in the status filter', async () => {

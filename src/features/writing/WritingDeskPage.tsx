@@ -6,7 +6,10 @@ import * as Tooltip from '@radix-ui/react-tooltip';
 import { Expand, Minimize2, Undo2, Redo2, X, ZoomIn, Pause, Play, RotateCcw, Save, ArrowRight, Shuffle } from 'lucide-react';
 import { useDraftHistory } from './useDraftHistory';
 import { todaySession, composeEssay, writingSaveBlockers, writingWordSoftConfirm, normalizeSections, emptySections } from '../../domain';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useDraftStatus } from '../../context/DraftStatusContext';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
 import { attemptLabel, displayName, formatClock, formatDate, plural, safeImage, typeName } from '../../lib/format';
 import { useWorkspaceDeskContext, useWorkspacePageState } from '../../lib/workspacePageState';
 import { accountId } from '../../storage/remote';
@@ -26,8 +29,21 @@ const DRAFT_STATUS_LABELS = {
   failed: 'Draft could not be saved',
 };
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function WritingDeskPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { toast } = useToast();
+  const { openModal, setPendingAttempt, setViewedSession } = useModal();
+  const { draftRevision, draftSaveStatus } = useDraftStatus();
   const selected = fb.selectedQuestion;
   const owner = accountId();
   const mode = fb.currentDeskMode();
@@ -79,12 +95,12 @@ export function WritingDeskPage() {
     setSections(normalizeSections(draft && draft.sections));
     setRunning(false);
     history.reset({ essay: fb.writingDraft(selected.id), sections: normalizeSections(draft && draft.sections) });
-  }, [selected.id, mode, fb.draftRevision, owner]);
+  }, [selected.id, mode, draftRevision, owner]);
 
   useElapsedCountdown({
     seconds: timerSeconds, running, scope: JSON.stringify([owner, uiKey]), setSeconds: setTimerSeconds,
-    onBackground: () => { setRunning(false); fb.toast('Timer paused while this page is in the background.'); },
-    onComplete: () => { setRunning(false); fb.toast('Time is up. Check the answer.'); },
+    onBackground: () => { setRunning(false); toast('Timer paused while this page is in the background.'); },
+    onComplete: () => { setRunning(false); toast('Time is up. Check the answer.'); },
   });
 
   const tips = {
@@ -98,7 +114,20 @@ export function WritingDeskPage() {
         ? 'Task 1: check the series, units, time, and the overall trend before you write.'
         : 'Task 2: answer every part, state your position, and develop two points with examples.',
   };
-  const dueCorrection = todaySession(fb.state, null, 'writing').steps.find((step) => step.id === 'correction');
+  const writingSessionPlan = useMemo(
+    () => todaySession(fb.state, null, 'writing'),
+    [
+      fb.state.plans,
+      fb.state.activePlanId,
+      fb.state.settings.planning,
+      fb.state.sessions,
+      fb.state.errors,
+      fb.state.assessments,
+      fb.state.vocabulary,
+      fb.state.vocabularyStates,
+    ],
+  );
+  const dueCorrection = writingSessionPlan.steps.find((step) => step.id === 'correction');
   const correctionSource = dueCorrection ? fb.state.sessions.find((session) => session.id === fb.state.errors?.find((error) => error.id === dueCorrection.errorId)?.sourceSessionId) : null;
   const correction = correctionSource && String(correctionSource.type) === String(selected.type) ? dueCorrection : null;
   const targetErrorIds = [...new Set([...(fb.state.drafts[selected.id]?.targetErrorIds || []), ...(correction?.errorId ? [correction.errorId] : [])])];
@@ -112,7 +141,7 @@ export function WritingDeskPage() {
   const image = safeImage(selected.image);
   const composed = fragment ? composeEssay(mode, sections, essay) : essay;
   const words = fb.wordCount(composed);
-  const draftStatus = fb.draftSaveStatus(selected.id);
+  const draftStatus = draftSaveStatus(selected.id);
   const draftStatusLabel = DRAFT_STATUS_LABELS[draftStatus] || (words ? 'Draft saved' : 'Autosave enabled');
   const wordGoal = String(selected.type) === '1' ? 150 : 250;
   const wordPct = Math.min(100, Math.round((words / wordGoal) * 100));
@@ -169,11 +198,11 @@ export function WritingDeskPage() {
     const text = String(composed || '').trim();
     const blockers = writingSaveBlockers(mode, selected.type, text, checks, sections);
     if (blockers.length) {
-      fb.toast(blockers[0]);
+      toast(blockers[0]);
       return;
     }
     if (!text) {
-      fb.toast('Write something first.');
+      toast('Write something first.');
       return;
     }
     const soft = writingWordSoftConfirm(mode, selected.type, text);
@@ -181,7 +210,7 @@ export function WritingDeskPage() {
     fb.setChecklistToastNeeded(false);
     fb.setWritingDraft(selected.id, text, { sections: fragment || fb.standaloneWriting ? sections : emptySections(), practiceMode: mode, targetErrorIds });
     if (!fb.flushDraftPersist()) fb.persistNow(undefined, { collections: ['drafts'] });
-    fb.setPendingAttempt({
+    setPendingAttempt({
       id: crypto.randomUUID(),
       essay: text,
       sections: fragment ? structuredClone(sections) : undefined,
@@ -194,7 +223,7 @@ export function WritingDeskPage() {
       practiceMode: mode,
       targetErrorIds,
     });
-    fb.openModal('save');
+    openModal('save');
   };
 
   const sectionField = (key, label, help, minHeight = 120) => (
@@ -286,8 +315,8 @@ export function WritingDeskPage() {
                         className="btn line"
                         type="button"
                         onClick={() => {
-                          fb.setViewedSession(session);
-                          fb.openModal('history');
+                          setViewedSession(session);
+                          openModal('history');
                         }}
                       >
                         View
@@ -437,7 +466,7 @@ export function WritingDeskPage() {
                   fb.setWritingDraft(selected.id, composed, { sections, practiceMode: mode, targetErrorIds });
                   const pending = fb.flushDraftPersist();
                   const saved = await (pending ?? fb.persistNow(undefined, { collections: ['drafts'] }));
-                  if (saved) fb.toast('Draft saved.');
+                  if (saved) toast('Draft saved.');
                 }}
               >
                 <Save size={16} /> {draftStatus === 'failed' ? 'Retry save' : 'Save draft'}

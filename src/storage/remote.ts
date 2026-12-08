@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { emptyState, migrateState, persistShape, STATE_VERSION, dateKey } from '../domain';
 import { migrateStateAsync } from '../domain/state';
-import { normalizeVocabularyIdentities, normalizeVocabularyScope } from '../domain/vocabulary/identities';
+import { ensureLegacyVocabularyIdentities, normalizeVocabularyIdentities, normalizeVocabularyScope } from '../domain/vocabulary/identities';
 import { normalizeWritingQuestion } from '../domain/writingQuestions';
 import { getSupabase, supabaseConfigured } from '../lib/supabase';
 import { requestTimeout } from '../lib/requestTimeout';
@@ -15,8 +15,26 @@ export type { AccountCollection, AccountModule, CollectionStatus, CollectionStat
 import { USER_LISTS, USER_TABLES, VOCABULARY_LISTS, diffDrafts, diffList, profileStamp, rowsToDrafts, rowsToList, type UserListKey } from './sync';
 
 const PAGE = 1000;
-const VOCABULARY_IMPORT_LISTS = VOCABULARY_LISTS.filter(key => key !== 'vocabularySessions');
-const VOCABULARY_SESSION_LISTS = VOCABULARY_LISTS.filter(key => key !== 'vocabularyImportBatches');
+export const VOCABULARY_IMPORT_LISTS = VOCABULARY_LISTS.filter(key => key !== 'vocabularySessions');
+export const VOCABULARY_SESSION_LISTS = VOCABULARY_LISTS.filter(key => key !== 'vocabularyImportBatches');
+
+export function cloneCollections<T extends Record<string, any>, K extends keyof T>(state: T, collections: readonly K[]): T {
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  for (const key of collections) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Object.defineProperty(next, key, {
+        value: structuredClone(state[key]),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return next;
+}
 
 type Snapshot = {
   lists: Record<UserListKey, unknown[]>;
@@ -81,18 +99,39 @@ function emptySnapshot(): Snapshot {
   };
 }
 
-function takeSnapshot(state, collections?: Set<string>): Snapshot {
-  const scoped = collections ? Object.fromEntries([
-    ...USER_LISTS.filter(key => collections.has(key)).map(key => [key, state[key]]),
-    ...(collections.has('drafts') ? [['drafts', state.drafts]] : []),
-    ...(collections.has('profile') ? ['settings', 'activePlanId', 'reviewedAt'].map(key => [key, state[key]]) : []),
-  ]) : state;
-  const shaped = structuredClone(persistShape(scoped));
-  return {
-    lists: Object.fromEntries(USER_LISTS.map(key => [key, shaped[key] || []])),
-    drafts: shaped.drafts || {},
-    profile: profileStamp(shaped),
-  };
+function takeSnapshot(state, collections?: Set<string> | readonly string[]): Snapshot {
+  if (!collections) {
+    const shaped = structuredClone(persistShape(state));
+    return {
+      lists: Object.fromEntries(USER_LISTS.map(key => [key, shaped[key] || []])),
+      drafts: shaped.drafts || {},
+      profile: profileStamp(shaped),
+    };
+  }
+  const selected = collections instanceof Set ? collections : new Set(collections);
+  const base = snapshot || emptySnapshot();
+  const lists = {} as Record<UserListKey, unknown[]>;
+  for (const key of USER_LISTS) {
+    if (selected.has(key)) {
+      const scoped = key === 'assessments'
+        ? persistShape({ assessments: structuredClone(state.assessments || []) }).assessments
+        : normalizeVocabularyIdentities({ [key]: structuredClone(state[key] || []) })[key];
+      lists[key] = scoped || [];
+    } else {
+      lists[key] = base.lists[key];
+    }
+  }
+  const drafts = selected.has('drafts')
+    ? (normalizeVocabularyIdentities({ drafts: structuredClone(state.drafts || {}) }).drafts || {})
+    : base.drafts;
+  const profile = selected.has('profile')
+    ? profileStamp(normalizeVocabularyIdentities({
+      settings: structuredClone(state.settings || {}),
+      activePlanId: state.activePlanId ?? null,
+      reviewedAt: state.reviewedAt ?? null,
+    }))
+    : base.profile;
+  return { lists, drafts, profile };
 }
 
 async function selectAll(table: string) {
@@ -130,7 +169,9 @@ export async function loadVocabularyCatalog(options: { bookId?: string; unitId?:
     if (filter) query = filter(query);
     const { data, error } = await requestTimeout(Promise.resolve(query.range(offset, offset + limit - 1)), 15_000);
     if (error) throw new Error(`Could not load vocabulary catalog (${table}): ${error.message || 'request failed'}`);
-    return (data || []).map(row => normalizeVocabularyIdentities(Object.assign({}, row.payload, { id: String(row.id) })));
+    const rows = (data || []).map(row => Object.assign({}, row.payload, { id: String(row.id) }));
+    await ensureLegacyVocabularyIdentities(rows);
+    return rows.map(row => normalizeVocabularyIdentities(row));
   }
   if (options.term?.trim()) {
     const term = options.term.normalize('NFKC').trim().toLocaleLowerCase('en').replace(/\s+/g, ' ');
@@ -272,6 +313,8 @@ async function readPlanningVocabularyEvidence(plans, generation: number, owner: 
       if (!data || data.length < PAGE) break;
     }
   }
+  await ensureLegacyVocabularyIdentities(rows);
+  assertAccount(generation, owner);
   return [{id:'vocabularySessions', rows:normalizeVocabularyIdentities({vocabularySessions:rows}).vocabularySessions}];
 }
 
@@ -335,7 +378,10 @@ export async function ensureAccountModule(module: AccountModule) {
           // Reviews already loaded by vocabularyCore supply the answered IDs.
           const {data,error}=await requestTimeout(Promise.resolve(getSupabase().from('vocabulary_sessions').select('id,mode:payload->>mode,status:payload->>status,selection:payload->selection,filter:payload->filter').eq('payload->>status','submitted').order('id',{ascending:true}).range(offset,offset+PAGE-1)),15_000);
           assertAccount(generation,id);if(error)throw error;
-          attempts.push(...normalizeVocabularyIdentities(data||[]));
+          const pageRows = data || [];
+          await ensureLegacyVocabularyIdentities(pageRows);
+          assertAccount(generation, id);
+          attempts.push(...normalizeVocabularyIdentities(pageRows));
           if((data||[]).length<PAGE)break;
         }
         accountState.vocabularyGroupAttempts=attempts;
@@ -560,7 +606,11 @@ export async function saveState(state, onQuotaToast?: (message: string) => void,
       if (diff.upserts.length || diff.deletes.length) changes.drafts = diff;
     }
     if (collections.has('profile') && statuses.profile === 'ready' && previous.profile !== next.profile) {
-      const shaped = persistShape({settings:state.settings,activePlanId:state.activePlanId,reviewedAt:state.reviewedAt});
+      const shaped = normalizeVocabularyIdentities({
+        settings: structuredClone(state.settings || {}),
+        activePlanId: state.activePlanId ?? null,
+        reviewedAt: state.reviewedAt ?? null,
+      });
       changes.profile = { settings: shaped.settings || {}, activePlanId: shaped.activePlanId || null, reviewedAt: shaped.reviewedAt || null };
     }
     if (!Object.keys(changes.lists).length && !changes.drafts && !changes.profile) return true;
@@ -623,7 +673,7 @@ export async function saveVocabularyImport(state, batchId: string, onError?: (me
     if (sessionError) throw sessionError;
     if (!data.session || data.session.user.id !== expectedAccount || accountId() !== expectedAccount || generation !== accountGeneration()) return false;
     if (!VOCABULARY_LISTS.every(key => statuses[key] === 'ready')) throw new Error('Vocabulary is not loaded');
-    const next = takeSnapshot(state);
+    const next = takeSnapshot(state, VOCABULARY_IMPORT_LISTS);
     const previous = snapshot || emptySnapshot();
     const importBatch = next.lists.vocabularyImportBatches.find(row => row.id === batchId);
     if (!batchId || !importBatch) throw new Error('Missing import batch');
@@ -665,7 +715,7 @@ export async function saveVocabularySession(state, sessionId: string, onError?: 
     if (sessionError) throw sessionError;
     if (!data.session || data.session.user.id !== expectedAccount || accountId() !== expectedAccount || generation !== accountGeneration()) return false;
     if (!ACCOUNT_MODULES.vocabularyCore.every(key => statuses[key] === 'ready')) throw new Error('Vocabulary is not loaded');
-    const next = takeSnapshot(state);
+    const next = takeSnapshot(state, VOCABULARY_SESSION_LISTS);
     const previous = snapshot || emptySnapshot();
     const completedSession = next.lists.vocabularySessions.find(row => row.id === sessionId);
     if (!sessionId || !completedSession || completedSession.status !== 'submitted' || !completedSession.summary || typeof completedSession.summary !== 'object' || Array.isArray(completedSession.summary)) {

@@ -34,9 +34,14 @@ async function main() {
       const ts=require('typescript');
       const identityDirectory=path.resolve(__dirname,'../../src/domain/vocabulary');
       const mapping=JSON.parse(fs.readFileSync(path.join(identityDirectory,'identityMapping.json'),'utf8'));
-      const source=fs.readFileSync(path.join(identityDirectory,'identities.ts'),'utf8').replace(/^import mapping from .*;$/m,`const mapping = ${JSON.stringify(mapping)};`);
+      const scopeCompact=JSON.parse(fs.readFileSync(path.join(identityDirectory,'identityScopeRuntime.json'),'utf8'));
+      const source=fs.readFileSync(path.join(identityDirectory,'identities.ts'),'utf8')
+        .replace(/^import scopeCompact from .*;$/m,`const scopeCompact = ${JSON.stringify(scopeCompact)};`)
+        .replace(/^import type \{ VocabularyMembershipIdentity \} from .*;$/m,'')
+        .replace(/import\(['"]\.\/identityMemberships['"]\)/g,`Promise.resolve({ buildLegacyMemberships: () => ${JSON.stringify(mapping.memberships)} })`);
       const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-      const {normalizeVocabularyIdentities,normalizeVocabularyRowId}=await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+      const {normalizeVocabularyIdentities,normalizeVocabularyRowId,ensureLegacyVocabularyIdentities}=await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+      await ensureLegacyVocabularyIdentities();
       const tables=['profiles','plans','drafts','vocabulary','vocabulary_states','vocabulary_evidence','vocabulary_reviews','vocabulary_activities','wordbook_progress','wordbook_enrollments','vocabulary_import_batches','vocabulary_sessions','wordbooks','wordbook_units','wordbook_memberships'];
       const originals=new Map();
       for(const table of tables) {

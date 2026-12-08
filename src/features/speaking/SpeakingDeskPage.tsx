@@ -1,6 +1,9 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useDraftStatus } from '../../context/DraftStatusContext';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
 import { useSpeakingSample, SpeakingSampleStatus } from './useSpeakingSample';
 import { formatClock, formatDate } from '../../lib/format';
 import { Empty } from '../../components/ui';
@@ -60,8 +63,21 @@ function SampleInline({ topic, part }) {
   );
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function SpeakingDeskPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { toast } = useToast();
+  const { openModal, setPendingAttempt, setViewedSession } = useModal();
+  const { draftRevision, draftSaveStatus } = useDraftStatus();
   const topic = fb.selectedTopic;
   const sampleStatus = useSpeakingSample(topic?.id);
   const part = String(fb.deskPart);
@@ -86,7 +102,7 @@ export function SpeakingDeskPage() {
     fb.setActiveDeskMode(saved.mode);
   }, id => fb.state.speakingTopics.some(item => String(item.id) === id), fb.booted !== false);
   const draft = topic ? fb.speakingDraft(topic.id, promptKey) : { transcript: '', notes: '' };
-  const saveStatus = topic ? fb.draftSaveStatus?.(topic.id, promptKey) || 'saved' : 'saved';
+  const saveStatus = topic ? draftSaveStatus?.(topic.id, promptKey) || 'saved' : 'saved';
   const [transcript, setTranscript] = useState(draft.transcript || '');
   const [notes, setNotes] = useState(draft.notes || '');
   const [noteSeconds, setNoteSeconds] = useWorkspacePageState(`${uiKey}:noteSeconds`, 60, value => typeof value === 'number' && value >= 0 && value <= 60);
@@ -126,7 +142,7 @@ export function SpeakingDeskPage() {
           if (capture && chunks.length) {
             void writePendingAudio(capture.owner, capture.topicId, capture.part, new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), capture.promptKey).then((ok) => {
               if (ok === false && capture.owner === accountId()) {
-                fb.toast('Could not store your recording locally. Keep this page open or download it before leaving.');
+                toast('Could not store your recording locally. Keep this page open or download it before leaving.');
               }
             }).catch(() => {});
           }
@@ -197,14 +213,24 @@ export function SpeakingDeskPage() {
     const recovered = fb.speakingDraft(topic.id, promptKey);
     setTranscript(recovered.transcript || '');
     setNotes(recovered.notes || '');
-  }, [fb.draftRevision]);
+  }, [draftRevision]);
 
   useEffect(() => () => resetRecording(), []);
 
   useEffect(() => { setNoteRunning(false); setSpeakRunning(false); }, [uiKey, owner]);
 
+  const audioSavedRef = useRef(audioSaved);
+  audioSavedRef.current = audioSaved;
+  const recordingRef = useRef(recording);
+  recordingRef.current = recording;
+  const keepCurrentDraftRef = useRef(() => {});
   useEffect(() => {
-    if (!recording && !audioBlob) return undefined;
+    keepCurrentDraftRef.current = keepCurrentDraft;
+  });
+  const hasUnsavedAudio = Boolean(recording || audioBlob);
+
+  useEffect(() => {
+    if (!hasUnsavedAudio) return undefined;
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = 'Your recording has not been uploaded yet.';
@@ -220,40 +246,40 @@ export function SpeakingDeskPage() {
       event.preventDefault(); event.stopPropagation();
       void confirm({ title: 'Leave speaking practice?', description: 'Your recording will stay available for this question.', confirmLabel: 'Leave practice' }).then(accepted => {
         if (!accepted || scopeRef.current !== scope || owner !== accountId()) return;
-        keepCurrentDraft();
+        keepCurrentDraftRef.current();
         if (destination.origin === window.location.origin) fb.navigate(`${destination.pathname}${destination.search}${destination.hash}`);
         else window.location.assign(destination.href);
       });
     };
     document.addEventListener('click', guardLink, true);
     const guardRequest = event => {
-      if (event.defaultPrevented || audioSaved && !recording) return;
+      if (event.defaultPrevented || audioSavedRef.current && !recordingRef.current) return;
       event.preventDefault();
       void confirm({ title: 'Leave speaking practice?', description: 'Your recording will stay available for this question.', confirmLabel: 'Leave practice' }).then(accepted => {
-        if (accepted && scopeRef.current === scope && owner === accountId()) { keepCurrentDraft(); event.detail?.proceed(); }
+        if (accepted && scopeRef.current === scope && owner === accountId()) { keepCurrentDraftRef.current(); event.detail?.proceed(); }
       });
     };
     document.addEventListener('fieldbook:before-navigate', guardRequest);
     return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', guardLink, true); document.removeEventListener('fieldbook:before-navigate', guardRequest); };
-  }, [audioBlob, audioSaved, recording, scope, transcript, notes]);
+  }, [hasUnsavedAudio, scope]);
 
   useElapsedCountdown({
     seconds: noteSeconds, running: noteRunning, scope: JSON.stringify([owner, uiKey]), setSeconds: setNoteSeconds,
-    onBackground: () => { setNoteRunning(false); fb.toast('Preparation timer paused while this page is in the background.'); },
-    onComplete: () => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); fb.toast('Note time is up.'); },
+    onBackground: () => { setNoteRunning(false); toast('Preparation timer paused while this page is in the background.'); },
+    onComplete: () => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); toast('Note time is up.'); },
   });
   useElapsedCountdown({
     seconds: speakSeconds, running: speakRunning, scope: JSON.stringify([owner, uiKey]), setSeconds: setSpeakSeconds,
     onBackground: () => {
       setSpeakRunning(false);
       if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
-      fb.toast('Speaking timer paused. Your recording is kept.');
+      toast('Speaking timer paused. Your recording is kept.');
     },
     onComplete: () => {
       setSpeakRunning(false);
       setPhase(audioBlob ? 'playback' : 'answer');
       if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
-      fb.toast('Time is up. Write what you said.');
+      toast('Time is up. Write what you said.');
     },
   });
 
@@ -303,7 +329,7 @@ export function SpeakingDeskPage() {
   const finishAttempt = async (transcriptOnly = false) => {
     if (recording || uploading) return;
     const text = String(transcript || '').trim();
-    if (!text) { fb.toast('Nothing written yet.'); return; }
+    if (!text) { toast('Nothing written yet.'); return; }
     if (audioBlob && !transcriptOnly && !audioBlob.size) {
       clearRecording();
       setMicError('No audio was recorded. Check your microphone and try again.');
@@ -329,19 +355,19 @@ export function SpeakingDeskPage() {
       catch {
         if (!stillCurrent()) return;
         setUploadError(true);
-        fb.toast('Recording upload failed. Your recording is still available here.');
+        toast('Recording upload failed. Your recording is still available here.');
         return;
       } finally { if (stillCurrent()) setUploading(false); }
     }
     if (!stillCurrent()) return;
     const currentDraft = fb.speakingDraft(topic.id, promptKey);
-    fb.setPendingAttempt({
+    setPendingAttempt({
       id: attemptId, essay: text, notes, part, question: topic, owner, ...prompt,
       parentSessionId: currentDraft.parentSessionId || null,
       planId: fb.state.activePlanId, skill: 'speaking', audioId,
       practiceMode: mode, targetErrorIds: currentDraft.targetErrorIds || [],
     });
-    fb.openModal('save');
+    openModal('save');
   };
 
   if (!topic) {
@@ -384,7 +410,7 @@ export function SpeakingDeskPage() {
                     const wantedPart = p === '3' ? '2' : p;
                     if (String(topic.part) !== wantedPart) {
                       const next = fb.state.speakingTopics.find(item => String(item.part) === wantedPart && !item.incomplete) || fb.state.speakingTopics.find(item => String(item.part) === wantedPart);
-                      if (!next) { fb.toast(`Part ${p} topics are unavailable.`); return; }
+                      if (!next) { toast(`Part ${p} topics are unavailable.`); return; }
                       fb.setSelectedTopicId(String(next.id));
                     }
                     fb.setDeskPart(p);
@@ -495,8 +521,8 @@ export function SpeakingDeskPage() {
                         className="btn line"
                         type="button"
                         onClick={() => {
-                          fb.setViewedSession(session);
-                          fb.openModal('history');
+                          setViewedSession(session);
+                          openModal('history');
                         }}
                       >
                         View
@@ -573,12 +599,12 @@ export function SpeakingDeskPage() {
                         .filter(Boolean)
                         .join('\n\n');
                       if (!linked) {
-                        fb.toast('This topic has no story yet.');
+                        toast('This topic has no story yet.');
                         return;
                       }
                       setNotes(linked);
                       liveSave({ notes: linked });
-                      fb.toast('Story notes added.');
+                      toast('Story notes added.');
                     }}
                   >
                     Use story notes
@@ -781,7 +807,7 @@ export function SpeakingDeskPage() {
                   liveSave({ transcript, notes });
                   const pending = fb.flushDraftPersist();
                   const saved = await (pending ?? fb.persistNow(undefined, { collections: ['drafts'] }));
-                  if (saved) fb.toast('Draft saved.');
+                  if (saved) toast('Draft saved.');
                 }}
               >
                 <Save size={16} /> {saveStatus === 'failed' || saveStatus === 'error' ? 'Retry save' : 'Save draft'}

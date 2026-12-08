@@ -12,6 +12,12 @@ import { moduleFor, workspaceModules } from './workspaceNavigation';
 import { useAccountRequirements } from './AccountDataBoundary';
 import { InlineLoadingState } from './AsyncState';
 import { displayName, formatDate } from '../lib/format';
+import { preloadRoute } from '../routePreload';
+
+const COMMAND_SEARCH_MODULES = ['productive', 'vocabulary', 'receptive'] as const;
+const COMMAND_SEARCH_BANKS = ['writing', 'speaking'] as const;
+const EMPTY_MODULES: readonly ('productive' | 'vocabulary' | 'receptive')[] = [];
+const EMPTY_BANKS: readonly ('writing' | 'speaking')[] = [];
 
 type IconComponent = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 
@@ -20,6 +26,7 @@ type SearchItem = {
   path: string;
   title: string;
   kind: string;
+  searchText?: string;
   Icon: IconComponent;
   run: () => void;
 };
@@ -72,8 +79,26 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const searching = Boolean(query.trim());
-  const requirements = useAccountRequirements({ modules: searching ? ['productive', 'vocabulary', 'receptive'] : [], banks: searching ? ['writing', 'speaking'] : [] });
-  const items = useMemo<SearchItem[]>(() => {
+  const [debouncedSearching, setDebouncedSearching] = useState(false);
+  useEffect(() => {
+    if (!searching) {
+      setDebouncedSearching(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedSearching(true), 200);
+    return () => window.clearTimeout(timer);
+  }, [searching, query]);
+  const requirementModules = useMemo(
+    () => (debouncedSearching ? [...COMMAND_SEARCH_MODULES] : [...EMPTY_MODULES]),
+    [debouncedSearching],
+  );
+  const requirementBanks = useMemo(
+    () => (debouncedSearching ? [...COMMAND_SEARCH_BANKS] : [...EMPTY_BANKS]),
+    [debouncedSearching],
+  );
+  const requirements = useAccountRequirements({ modules: requirementModules, banks: requirementBanks });
+
+  const navigationItems = useMemo<SearchItem[]>(() => {
     const rawNavigation: [string, string, IconComponent][] = [
       ...workspaceModules.map(({ label, to, Icon }): [string, string, IconComponent] => [label, to, Icon]),
       ['Listening review', '/listening/review', Headphones],
@@ -82,11 +107,12 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       ['Stories', '/stories', NotebookTabs], ['Vocabulary words', '/vocabulary/words', Library], ['Vocabulary wordbooks', '/vocabulary/wordbooks', Library],
       ['Vocabulary history', '/vocabulary/history', BookOpen], ['Vocabulary review', '/vocabulary/review', BookOpen], ['Account', '/settings/account', UserRound],
     ];
-    const navigation: SearchItem[] = rawNavigation.map(([title, path, Icon]) => ({
+    return rawNavigation.map(([title, path, Icon]) => ({
       id: path,
       path,
       title,
       kind: 'Page',
+      searchText: `${title} Page`.toLowerCase(),
       Icon,
       run: () => {
         const module = moduleFor(path.split('?')[0], path.includes('?') ? path.slice(path.indexOf('?')) : '', fb.activeSkill);
@@ -94,18 +120,50 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
         else navigate(path);
       },
     }));
-    const search = query.trim().toLowerCase();
-    if (!search) return navigation;
-    const questions: SearchItem[] = (fb.state.questions as { id: string; name: string }[]).map((q) => ({ id: `w:${q.id}`, path: '/write', title: displayName(q.name), kind: 'Writing question', Icon: PencilLine, run: () => { fb.setSkill('writing', '/write'); fb.chooseQuestion(q.id); } }));
-    const topics: SearchItem[] = (fb.state.speakingTopics as { id: string; title: string }[]).map((q) => ({ id: `s:${q.id}`, path: `/speak/topics/${q.id}`, title: q.title, kind: 'Speaking topic', Icon: Library, run: () => { fb.setSelectedTopicId(q.id); fb.setSkill('speaking', `/speak/topics/${q.id}`); } }));
-    const attempts: SearchItem[] = (fb.state.sessions as { id: string; name: string }[]).map((s) => ({ id: `a:${s.id}`, path: '', title: displayName(s.name), kind: 'Your attempt', Icon: BookOpen, run: () => { fb.setViewedSession(s); fb.openModal('history'); } }));
-    const vocabularyEntries: SearchItem[] = (fb.state.vocabulary as { id: string; term: string; tags?: string[] }[]).filter(p => !p.tags?.includes('archived')).map((p) => ({ id: `v:${p.id}`, path: `/vocabulary/entry/${p.id}`, title: p.term, kind: 'Vocabulary entry', Icon: BookOpen, run: () => navigate(`/vocabulary/entry/${p.id}`) }));
+  }, [fb.activeSkill, fb.setSkill, navigate]);
+
+  const indexedEntities = useMemo<SearchItem[]>(() => {
+    const questions: SearchItem[] = ((fb.state.questions || []) as { id: string; name: string }[]).map((q) => {
+      const title = displayName(q.name);
+      return { id: `w:${q.id}`, path: '/write', title, kind: 'Writing question', searchText: `${title} Writing question`.toLowerCase(), Icon: PencilLine, run: () => { fb.setSkill('writing', '/write'); fb.chooseQuestion(q.id); } };
+    });
+    const topics: SearchItem[] = ((fb.state.speakingTopics || []) as { id: string; title: string }[]).map((q) => ({
+      id: `s:${q.id}`, path: `/speak/topics/${q.id}`, title: q.title, kind: 'Speaking topic', searchText: `${q.title} Speaking topic`.toLowerCase(), Icon: Library, run: () => { fb.setSelectedTopicId(q.id); fb.setSkill('speaking', `/speak/topics/${q.id}`); },
+    }));
+    const attempts: SearchItem[] = ((fb.state.sessions || []) as { id: string; name: string }[]).map((s) => {
+      const title = displayName(s.name);
+      return { id: `a:${s.id}`, path: '', title, kind: 'Your attempt', searchText: `${title} Your attempt`.toLowerCase(), Icon: BookOpen, run: () => { fb.setViewedSession(s); fb.openModal('history'); } };
+    });
+    const vocabularyEntries: SearchItem[] = ((fb.state.vocabulary || []) as { id: string; term: string; tags?: string[] }[]).filter(p => !p.tags?.includes('archived')).map((p) => ({
+      id: `v:${p.id}`, path: `/vocabulary/entry/${p.id}`, title: p.term, kind: 'Vocabulary entry', searchText: `${p.term} Vocabulary entry`.toLowerCase(), Icon: BookOpen, run: () => navigate(`/vocabulary/entry/${p.id}`),
+    }));
     const examAttempts: SearchItem[] = ((fb.state.examAttempts || []) as { id: string; skill?: string; status?: string; sourceId?: string; mode?: string; score?: number; total?: number; completedAt?: string; updatedAt?: string }[]).filter(row => row.status === 'completed').map(row => {
       const skill = row.skill === 'reading' ? 'reading' : 'listening';
-      return { id: `exam:${row.id}`, path: `/${skill}/review/${encodeURIComponent(row.id)}`, title: examAttemptTitle(row), kind: `${skill === 'reading' ? 'Reading' : 'Listening'} attempt`, Icon: skill === 'reading' ? BookOpen : Headphones, run: () => fb.setSkill(skill, `/${skill}/review/${encodeURIComponent(row.id)}`) };
+      const title = examAttemptTitle(row);
+      const kind = `${skill === 'reading' ? 'Reading' : 'Listening'} attempt`;
+      return { id: `exam:${row.id}`, path: `/${skill}/review/${encodeURIComponent(row.id)}`, title, kind, searchText: `${title} ${kind}`.toLowerCase(), Icon: skill === 'reading' ? BookOpen : Headphones, run: () => fb.setSkill(skill, `/${skill}/review/${encodeURIComponent(row.id)}`) };
     });
-    return [...navigation, ...questions, ...topics, ...attempts, ...examAttempts, ...vocabularyEntries].filter((item) => `${item.title} ${item.kind}`.toLowerCase().includes(search)).slice(0, 12);
-  }, [query, fb.state, navigate]);
+    return [...questions, ...topics, ...attempts, ...examAttempts, ...vocabularyEntries];
+  }, [fb.state.questions, fb.state.speakingTopics, fb.state.sessions, fb.state.vocabulary, fb.state.examAttempts, fb.setSkill, fb.chooseQuestion, fb.setSelectedTopicId, fb.setViewedSession, fb.openModal, navigate]);
+
+  const trimmedQuery = query.trim().toLowerCase();
+  const items = useMemo<SearchItem[]>(() => {
+    if (!trimmedQuery) return navigationItems;
+    const matches: SearchItem[] = [];
+    for (const item of navigationItems) {
+      if ((item.searchText || `${item.title} ${item.kind}`.toLowerCase()).includes(trimmedQuery)) {
+        matches.push(item);
+        if (matches.length >= 12) return matches;
+      }
+    }
+    for (const item of indexedEntities) {
+      if ((item.searchText || `${item.title} ${item.kind}`.toLowerCase()).includes(trimmedQuery)) {
+        matches.push(item);
+        if (matches.length >= 12) return matches;
+      }
+    }
+    return matches;
+  }, [navigationItems, indexedEntities, trimmedQuery]);
   const activeIndex = Math.min(selected, Math.max(0, items.length - 1));
   useEffect(() => { document.getElementById(`command-${activeIndex}`)?.scrollIntoView?.({ block: 'nearest' }); }, [activeIndex, query, items.length]);
   const choose = (item: SearchItem) => { onClose(); if (item.path) navigateWithPracticeGuard(item.path, item.run); else item.run(); };
@@ -148,7 +206,8 @@ export function MobileNavigation({ onMore, onSelectModule }: { onMore: () => voi
   }, [studyOpen, pendingStudy]);
   const mainLink = (id: string) => {
     const { to, label, Icon } = workspaceModules.find(link => link.id === id)!;
-    return <Link key={id} to={to} aria-current={activeModule === id ? 'page' : undefined} className={activeModule === id ? 'active' : undefined} aria-label={label} data-practice-navigation onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); select(id, to); }}><Icon size={20} aria-hidden="true"/><span>{MOBILE_LABELS[id] || label}</span></Link>;
+    const preload = () => { void Promise.resolve(preloadRoute(to)).catch(() => {}); };
+    return <Link key={id} to={to} aria-current={activeModule === id ? 'page' : undefined} className={activeModule === id ? 'active' : undefined} aria-label={label} data-practice-navigation onMouseEnter={preload} onFocus={preload} onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); select(id, to); }}><Icon size={20} aria-hidden="true"/><span>{MOBILE_LABELS[id] || label}</span></Link>;
   };
   return <nav className="mobile-navigation" aria-label="Main navigation">
     {mainLink('today')}{mainLink('planning')}

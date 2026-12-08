@@ -3,7 +3,7 @@ import { SelectField } from '../../components/SelectField';
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { ArrowRight, CheckCheck, Clock3, Target, RotateCcw } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { dueIntensive, examStats } from '../../domain/exam';
 import type { ExamAttempt, ExamSkill, IntensiveSession, QuestionType } from '../../domain/exam/types';
 import { QUESTION_TYPE_NAMES, useExamCatalog } from './useExamCatalog';
@@ -17,8 +17,18 @@ const percent = (earned: number, total: number) => total > 0 ? `${Math.round(ear
 const studyMinutes = (seconds?: number) => seconds && seconds > 0 ? `${Math.max(1, Math.round(seconds / 60))} min` : '—';
 const date = (value: string) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; since?: number }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [mode, setMode] = useState<'all' | 'practice' | 'mock'>('practice');
   const [support, setSupport] = useState<'all' | 'unassisted' | 'supported'>('unassisted');
   const now = new Date();
@@ -88,6 +98,6 @@ export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; sinc
         </> : <p className="empty">No sentence reviews are due right now.</p>}
       </div>
     </section>}
-    <ProgressPlansPanel skill={skill} since={since} revision={fb.saveStatus} headingLevel={3} />
+    <ProgressPlansPanel skill={skill} since={since} revision={fb.plansRevision} headingLevel={3} />
   </div>;
 }

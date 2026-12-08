@@ -4,7 +4,6 @@ import { useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Check, Clock3 } from 'lucide-react';
 import { useFieldbook } from '../../context/FieldbookContext';
-import { AccountDataBoundary } from '../../components/AccountDataBoundary';
 import { dateKey } from '../../domain';
 import { nextUnifiedPlan, selectedStudySkills, compareStudyPlans, studyBudget, planSkill, planMinutesLabel, upcomingReviewTime } from '../../lib/planTemplates';
 import { studyPlanTitle, studyTargetSummary } from '../../lib/planTargets';
@@ -23,7 +22,7 @@ import { formatDateKey, plural } from '../../lib/format';
 import { useExamCatalog } from '../exam/useExamCatalog';
 
 export function TodayPage() {
-  return <AccountDataBoundary modules={['planning','vocabularyCore']} vocabularyEntryIds={[]} variant="today" title="Today" area="study plan"><UnifiedToday /></AccountDataBoundary>;
+  return <UnifiedToday />;
 }
 
 const taskStatuses = { pending: 'Not started', in_progress: 'In progress', completed: 'Completed', skipped: 'Skipped' };

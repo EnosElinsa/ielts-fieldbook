@@ -7,7 +7,6 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { CalendarClock, Clock3, Replace, RotateCcw, SkipForward, Check, Plus, Copy, SlidersHorizontal, ArrowUp, ArrowDown, MoreHorizontal, ChevronLeft, ChevronRight, ChevronDown, BookOpen } from 'lucide-react';
 import { useFieldbook } from '../../context/FieldbookContext';
-import { AccountDataBoundary } from '../../components/AccountDataBoundary';
 
 import { dateKey, addLocalDays } from '../../domain/utils';
 import { calendarDays, studyBudget, compareStudyPlans, planSkill, planMinutesLabel, nextUnifiedPlan, previewScheduleReview } from '../../lib/planTemplates';
@@ -25,7 +24,7 @@ import { formatDateKey } from '../../lib/format';
 import { modeLabel } from '../vocabulary/practicePresentation';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 
-export function PlanningPage(){return <AccountDataBoundary modules={['planning','vocabularyCore']} vocabularyEntryIds={[]} variant="planning" title="Planning" area="study plan"><PlanningCalendar/></AccountDataBoundary>;}
+export function PlanningPage(){return <PlanningCalendar/>;}
 
 function PlanningCalendar(){
   const fb=useFieldbook();const schedule=useStudySchedule();const now=schedule.now || new Date();const today=dateKey(now);const [editor,setEditor]=useState(null);

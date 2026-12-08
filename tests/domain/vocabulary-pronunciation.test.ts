@@ -126,7 +126,7 @@ test('new dictation freezes its reading through draft, submit and retry despite 
   expect(record).toEqual(before);
 });
 
-test('a frozen missing match stays missing and malformed audio references are rejected',()=>{
+test('a frozen missing match stays missing and malformed audio references are rejected',async()=>{
   const {entry,sense}=fixture();const missing={version:1 as const,bindingId:null};
   expect(getVocabularyPronunciation(entry,sense,missing).recordings).toEqual([]);
   expect(isFrozenVocabularyPronunciation(missing,entry,sense)).toBe(true);
@@ -135,6 +135,9 @@ test('a frozen missing match stays missing and malformed audio references are re
   expect(isFrozenVocabularyPronunciation(other,entry,sense)).toBe(false);
   const {store}=fixture();const cards=getVocabularyReviewQueue(store,{mode:'dictation',dueOnly:false});
   const session=createVocabularySession(cards,'dictation',{});session.cardSnapshots![0].pronunciation={version:1,bindingId:'made-up'};
+  const {ensureVocabularyPronunciationRegistry,verifyVocabularyDraftPronunciations}=await import('../../src/storage/vocabularyDrafts');
+  expect(await verifyVocabularyDraftPronunciations(session)).toBe(false);
+  await ensureVocabularyPronunciationRegistry();
   expect(writeVocabularyDraft('invalid-audio',session)).toBe(false);
   expect(()=>buildVocabularySessionCommit(store,session,cards)).toThrow('Invalid frozen pronunciation.');
   expect(store.vocabularyReviews).toEqual([]);
@@ -158,4 +161,19 @@ test('a legacy record cannot inherit a matching current active card recording du
   expect(active[0].pronunciation).toHaveProperty('bindingId');
   const retry=resolveVocabularyRetry(committed.state,committed.sessionRecord,active);
   expect(retry.unavailable).toEqual([]);expect(retry.cards[0].pronunciation).toBe('legacy');
+});
+
+test('importing sensePronunciation succeeds when vocabularyDrafts is partially mocked without registerVocabularyPronunciationMatcher', async () => {
+  const { vi } = await import('vitest');
+  vi.resetModules();
+  vi.doMock('../../src/storage/vocabularyDrafts', () => ({ readVocabularyDraft: () => null }));
+  try {
+    const mod = await import('../../src/domain/vocabulary/sensePronunciation');
+    expect(typeof mod.isFrozenVocabularyPronunciation).toBe('function');
+    expect(typeof mod.getVocabularyPronunciation).toBe('function');
+    expect(typeof mod.freezeVocabularyPronunciation).toBe('function');
+  } finally {
+    vi.doUnmock('../../src/storage/vocabularyDrafts');
+    vi.resetModules();
+  }
 });

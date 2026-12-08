@@ -29,6 +29,7 @@ import {
   setVocabularyManualStatus,
 } from "../../domain/vocabulary";
 import { accountId } from '../../storage/remote';
+import * as RemoteModule from '../../storage/remote';
 import { useVocabularyLocalDrafts } from './useVocabularyLocalDrafts';
 import { nextHomeLearning } from '../../lib/planTemplates';
 import { TaskStartButton } from '../planning/StudySchedule';
@@ -39,7 +40,7 @@ import { oneQuestionPerWord } from '../../domain/vocabulary/reviewOrder';
 import { loadReleasedVocabularyTeaching } from '../../storage/vocabularyCatalog';
 import { VocabularyNextPractice } from './VocabularyNextPractice';
 import { Pronunciation } from './Pronunciation';
-import { vocabularyGroupProgress, getDueVocabularyReviewQueue, getVocabularyPracticeResults } from "../../domain/vocabulary/progress";
+import { vocabularyGroupProgress, getDueVocabularyReviewQueue, getLearnedVocabularyIds, getVocabularyPracticeResults } from "../../domain/vocabulary/progress";
 import { progressRangeStart } from '../progress/practiceActivity';
 import "../../styles/vocabulary.css";
 import "../../styles/vocabulary-workbench.css";
@@ -47,9 +48,20 @@ import '../../styles/vocabulary-home.css';
 import '../../styles/vocabulary-collection-list.css';
 import { isRegionalSpellingDifference } from '../../domain/vocabulary/spelling';
 import { formatCount, plural } from '../../lib/format';
-import { getVocabularyMastery } from '../../domain/vocabulary/mastery';
+import { createVocabularyMasteryIndex } from '../../domain/vocabulary/mastery';
 import { vocabularyPartOfSpeech } from '../../domain/vocabulary/dictionaryPresentation';
 import { groupPath, practiceUrl, rememberVocabularyPosition, useVocabularyPosition } from './vocabularyNavigation';
+
+function cloneStateCollections(state, collections) {
+  try {
+    if (typeof RemoteModule.cloneCollections === 'function') {
+      return RemoteModule.cloneCollections(state, collections);
+    }
+  } catch {
+    // Fallback for unit tests that partially mock storage/remote with only accountId.
+  }
+  return structuredClone(state);
+}
 
 const STATUS = [
   "new",
@@ -122,14 +134,14 @@ function bookHierarchy(state, bookId) {
   rows.forEach(visit);
   return ordered;
 }
-function groupStudied(state, unit) { return vocabularyGroupProgress(state, unit) === 'Studied'; }
-function bookStudy(state, bookId) {
+function groupStudied(state, unit, learnedIds) { return vocabularyGroupProgress(state, unit, learnedIds) === 'Studied'; }
+function bookStudy(state, bookId, learnedIds) {
   const hierarchy = bookHierarchy(state, bookId);
   const groups = hierarchy.filter(unit => !hierarchy.some(child => child.parentId === unit.id) && unit.kind !== 'chapter');
   const available = groups.filter(unit => unit.studyEntryIds.length);
-  const studied = available.filter(unit => groupStudied(state, unit));
+  const studied = available.filter(unit => groupStudied(state, unit, learnedIds));
   const studiedIds = new Set(studied.flatMap(unit => unit.studyEntryIds));
-  return { hierarchy, groups, available, studied, studiedIds, next: available.find(unit => !groupStudied(state, unit)) };
+  return { hierarchy, groups, available, studied, studiedIds, next: available.find(unit => !groupStudied(state, unit, learnedIds)) };
 }
 /** One word total for a wordbook: the unique entries across its study groups. */
 function wordbookEntryIds(study) { return new Set(study.groups.flatMap(unit => unit.entryIds)); }
@@ -158,14 +170,6 @@ const wordbookDescription = book => ({
 }[book.id] || book.description || 'Develop useful English vocabulary one group at a time.');
 const studyLink = unit => `/vocabulary/wordbooks/${encodeURIComponent(unit.bookId)}/groups/${encodeURIComponent(unit.id)}/learn`;
 const assessmentLink = unit => `/vocabulary/study?bookId=${encodeURIComponent(unit.bookId)}&unitId=${encodeURIComponent(unit.id)}&dueOnly=false`;
-const learning = (state, entryId) =>
-  (state.vocabularyStates || []).filter((item) => item.entryId === entryId);
-function statusOf(state, id) {
-  return getVocabularyMastery(state, id).effective;
-}
-function manualOf(state, id) {
-  return statusOf(state, id);
-}
 function editEntry(fb, entry = null) {
   fb.setEditingVocabularyId(entry?.id || null);
   fb.setVocabularySeed(entry || {});
@@ -398,8 +402,43 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
   const setSkill = value => updateFilter('skill', value);
   const setReadiness = value => updateFilter('readiness', value);
   const rememberReturn = entryId => rememberVocabularyPosition(location.pathname + location.search, `vocabulary-word-${entryId}`);
-  const entries = (fb.state.vocabulary || []).filter(
-    (entry) => !(entry.tags || []).includes("archived"),
+  const entries = useMemo(
+    () => (fb.state.vocabulary || []).filter((entry) => !(entry.tags || []).includes("archived")),
+    [fb.state.vocabulary, fb.state.vocabulary?.length],
+  );
+  const masteryIndex = useMemo(
+    () => createVocabularyMasteryIndex(fb.state),
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
+      fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+    ],
+  );
+  const dueCount = useMemo(
+    () => getDueVocabularyReviewQueue(fb.state).length,
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
+      fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+      fb.state.vocabularySessions, fb.state.vocabularySessions?.length,
+      fb.state.wordbookProgress, fb.state.wordbookProgress?.length,
+      fb.vocabularyCatalogRevision,
+    ],
+  );
+  const wrongCount = useMemo(
+    () => getActiveWrongWords(fb.state).length,
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
+      fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+    ],
+  );
+  const masteredCount = useMemo(
+    () => entries.filter((entry) => masteryIndex.getMastery(entry.id).effective === "mastered").length,
+    [entries, masteryIndex],
   );
   const filtered = useMemo(
     () =>
@@ -416,7 +455,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
         return (
           text.includes(search.toLowerCase().trim()) &&
           (readiness === 'all' || readiness === 'ready' && ready || readiness === 'pending' && !ready) &&
-          (status === "all" || manualOf(fb.state, entry.id) === status) &&
+          (status === "all" || masteryIndex.getMastery(entry.id).effective === status) &&
           (source === "all" ||
             (entry.sources || []).some((item) => item.type === source)) &&
           (skill === "all" ||
@@ -425,7 +464,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
             ))
         );
       }),
-    [entries, fb.state.vocabularyStates, search, status, source, skill, readiness],
+    [entries, masteryIndex, search, status, source, skill, readiness],
   );
   const filterKey = [search,status,source,skill,readiness].join('|');
   const maxPage = Math.max(0, Math.ceil(filtered.length / 100) - 1);
@@ -440,7 +479,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
     setPendingBulk(operation);
     bulkLock.current = true; setBulkSaving(true); setBulkError('');
     const owner = accountId();
-    const draft = structuredClone(fb.stateRef.current);
+    const draft = cloneStateCollections(fb.stateRef.current, ['vocabularyStates']);
     operation.ids.forEach((id) => {
       const entry = draft.vocabulary.find((entry) => entry.id === id);
       (entry?.senses || []).forEach((sense) =>
@@ -484,14 +523,9 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
       <VocabularyStats
         values={[
           ["Entries", entries.length],
-          ["Due cards", getDueVocabularyReviewQueue(fb.state).length],
-          ["Words to retry", getActiveWrongWords(fb.state).length],
-          [
-            "Mastered",
-            entries.filter(
-              (entry) => statusOf(fb.state, entry.id) === "mastered",
-            ).length,
-          ],
+          ["Due cards", dueCount],
+          ["Words to retry", wrongCount],
+          ["Mastered", masteredCount],
         ]}
       />
       <div className="toolbar">
@@ -595,8 +629,8 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
               const pendingDefinition = !definedSense;
               const resolvedSense = resolveVocabularyLearningContext(entry).sense;
               const sense = resolvedSense?.definition?.trim() ? resolvedSense : definedSense || resolvedSense;
-              const mastery = getVocabularyMastery(fb.state, entry.id);
-              const wrong = learning(fb.state, entry.id).some((item) => item.wrong?.active);
+              const mastery = masteryIndex.getMastery(entry.id);
+              const wrong = (masteryIndex.statesByEntryId.get(entry.id) || []).some((item) => item.wrong?.active);
               // Below 741 px the default "New · automatic" status is implied and not repeated on every row.
               const plain = mastery.effective === "new" && !mastery.manual && !wrong;
               return (
@@ -737,7 +771,11 @@ export function VocabularyWordbooksPage() {
       request.current++;
     };
   }, [selectedBook]);
-  const book = books(fb.state).find((item) => item.id === selectedBook);
+  const allBooks = useMemo(
+    () => books(fb.state),
+    [fb.state.vocabulary, fb.state.vocabulary?.length, fb.vocabularyCatalogRevision, catalogBusy],
+  );
+  const book = allBooks.find((item) => item.id === selectedBook);
   const enrolled = (id) =>
     (fb.state.wordbookEnrollments || []).some((item) => item.bookId === id);
   const join = async (id) => {
@@ -745,7 +783,7 @@ export function VocabularyWordbooksPage() {
     setJoining(id);
     try {
       await loadCatalog(id);
-      const draft = structuredClone(fb.stateRef.current);
+      const draft = cloneStateCollections(fb.stateRef.current, ['wordbookEnrollments', 'vocabulary', 'vocabularyStates']);
       enrollWordbook(draft, id);
       if (await fb.persistNow(draft)) fb.toast("Wordbook added.");
       else setCatalogError("Wordbook could not be saved. Retry adding it.");
@@ -755,13 +793,44 @@ export function VocabularyWordbooksPage() {
       setJoining("");
     }
   };
-  const study = book ? bookStudy(fb.state, book.id) : null;
+  const masteryIndex = useMemo(
+    () => createVocabularyMasteryIndex(fb.state),
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
+      fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+    ],
+  );
+  const learnedIds = useMemo(
+    () => getLearnedVocabularyIds(fb.state),
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+      fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length,
+      fb.state.vocabularySessions, fb.state.vocabularySessions?.length,
+      fb.state.wordbookProgress, fb.state.wordbookProgress?.length,
+      fb.vocabularyCatalogRevision, catalogBusy,
+    ],
+  );
+  const study = useMemo(
+    () => (book ? bookStudy(fb.state, book.id, learnedIds) : null),
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+      fb.state.vocabularySessions, fb.state.vocabularySessions?.length,
+      fb.state.vocabularyGroupAttempts, fb.state.vocabularyGroupAttempts?.length,
+      fb.state.wordbookProgress, fb.state.wordbookProgress?.length,
+      fb.vocabularyCatalogRevision, catalogBusy, book, learnedIds,
+    ],
+  );
   const groupRow = (unit) => {
-    const studied = groupStudied(fb.state, unit);
-    const mastered = unit.studyEntryIds.filter(id => statusOf(fb.state, id) === "mastered").length;
+    const groupStatus = vocabularyGroupProgress(fb.state, unit, learnedIds);
+    const mastered = unit.studyEntryIds.filter(id => masteryIndex.getMastery(id).effective === "mastered").length;
     return <article className="vocabulary-study-group" key={unit.id} id={`group-${unit.id}`}>
       <div><h3>{unit.title}</h3><p className="vocabulary-group-path">{unitPath(book, unit, study.hierarchy)}</p>
-        {unit.entryIds.length ? <><p>{plural(unit.entryIds.length, 'word')} · {unit.studyEntryIds.length ? `${vocabularyGroupProgress(fb.state, unit)} · ${formatCount(mastered)} mastered` : "Archived · Excluded from study"}</p>{unit.archivedCount && unit.studyEntryIds.length ? <p className="vocabulary-muted">{formatCount(unit.archivedCount)} archived {unit.archivedCount === 1 ? "word" : "words"} excluded from study</p> : null}</>
+        {unit.entryIds.length ? <><p>{plural(unit.entryIds.length, 'word')} · {unit.studyEntryIds.length ? `${groupStatus} · ${formatCount(mastered)} mastered` : "Archived · Excluded from study"}</p>{unit.archivedCount && unit.studyEntryIds.length ? <p className="vocabulary-muted">{formatCount(unit.archivedCount)} archived {unit.archivedCount === 1 ? "word" : "words"} excluded from study</p> : null}</>
           : <p className="vocabulary-muted">{unit.totalSourceWords ? `${plural(unit.totalSourceWords, 'source word')} | ` : ""}Content pending</p>}
       </div>
       <div className="actions"><Link className="btn text" to={`/vocabulary/wordbooks/${encodeURIComponent(book.id)}/groups/${encodeURIComponent(unit.id)}/words`}>View words</Link>{unit.studyEntryIds.length && enrolled(book.id) ? <Link className="btn text" to={assessmentLink(unit)}>Start assessment</Link> : null}{unit.studyEntryIds.length && enrolled(book.id) ? <Link className="btn primary" to={studyLink(unit)} aria-label={`Learn words: ${unitPath(book, unit, study.hierarchy)}`}>Learn words<ArrowRight size={15} /></Link> : null}</div>
@@ -773,9 +842,9 @@ export function VocabularyWordbooksPage() {
     const rows = descendants(unit, study.hierarchy);
     const ids = new Set(rows.flatMap(row => row.entryIds));
     const groups = study.groups.filter(group => group.studyEntryIds.length && rows.some(row => row.id === group.id));
-    const completed = groups.filter(group => groupStudied(fb.state, group)).length;
+    const completed = groups.filter(group => groupStudied(fb.state, group, learnedIds)).length;
     const nextInside = groups.some(group => group.id === study.next?.id);
-    const next = groups.find(group => !groupStudied(fb.state, group));
+    const next = groups.find(group => !groupStudied(fb.state, group, learnedIds));
     return <details className="vocabulary-study-chapter" id={`chapter-${encodeURIComponent(unit.id)}`} key={unit.id} open={nextInside || undefined}>
       <summary><span><strong>{unit.title}</strong><small>{ids.size ? `${plural(ids.size, 'word')} · ${formatCount(completed)}/${formatCount(groups.length)} groups studied` : `${unit.totalSourceWords ? `${plural(unit.totalSourceWords, 'source word')} | ` : ""}Content pending`}</small></span><ChevronDown className="vocabulary-chapter-chevron" size={20} aria-hidden="true" /></summary>
       <div className="vocabulary-chapter-body">
@@ -803,8 +872,8 @@ export function VocabularyWordbooksPage() {
       {!study.hierarchy.length && !catalogBusy && !catalogError ? <StateMessage message="No chapters available yet." /> : null}
 
     </> : <>
-      <div className="vocabulary-books">{books(fb.state).map(item => {
-        const progress = bookStudy(fb.state, item.id);
+      <div className="vocabulary-books">{allBooks.map(item => {
+        const progress = bookStudy(fb.state, item.id, learnedIds);
         return <article className="vocabulary-book" key={item.id}><header><BookOpen size={22} aria-hidden="true"/><h2>{item.title}</h2></header><div className="vocabulary-book-content"><p>{wordbookDescription(item)}</p>
           <div className="vocabulary-muted">{plural(wordbookWordCount(progress), 'word')} · {plural(progress.hierarchy.filter(unit => unit.kind === "chapter").length, 'chapter')} · {plural(progress.groups.length, 'group')}</div>
           {enrolled(item.id) ? <div className="vocabulary-muted">{formatCount(progress.studied.length)}/{formatCount(progress.available.length)} groups studied</div> : null}
@@ -813,7 +882,7 @@ export function VocabularyWordbooksPage() {
               : progress.next ? <Link className="btn primary" to={studyLink(progress.next)}>{progress.studied.length ? "Continue study" : "Start study"}<ArrowRight size={15} /></Link> : progress.studied.length ? <span className="pill green">All groups studied</span> : <span className="pill">{progress.groups.some(group => group.entryIds.length) ? "Words archived" : "Content pending"}</span>}
           </footer></article>;
       })}</div>
-      {!books(fb.state).length && !catalogBusy && !catalogError ? <StateMessage message="No wordbooks available yet." /> : null}
+      {!allBooks.length && !catalogBusy && !catalogError ? <StateMessage message="No wordbooks available yet." /> : null}
     </>}
   </VocabularyLayout>;
 }
@@ -837,7 +906,7 @@ export function VocabularyWrongPage() {
   });
   const clear = async (item) => {
     if (!reason.trim()) return;
-    const draft = structuredClone(fb.stateRef.current);
+    const draft = cloneStateCollections(fb.stateRef.current, ['vocabularyStates']);
     const state = item.learningState || item;
     resolveWrongWord(
       draft,
@@ -1001,47 +1070,118 @@ export function VocabularyProgressPage({ since: selectedSince, embedded = false 
   const states = fb.state.vocabularyStates || [];
   const entries = fb.state.vocabulary || [];
   const evidence = fb.state.vocabularyEvidence || [];
-  const results = getVocabularyPracticeResults(fb.state, since);
-  const assessed = results.filter(row => ['success', 'failure', 'partial'].includes(row.result));
-  const successRate = assessed.length ? Math.round(assessed.filter(row => row.result === 'success').length / assessed.length * 100) : 0;
+  const masteryIndex = useMemo(
+    () => createVocabularyMasteryIndex(fb.state),
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
+      fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+    ],
+  );
+  const learnedIds = useMemo(
+    () => getLearnedVocabularyIds(fb.state),
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+      fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length,
+      fb.state.vocabularySessions, fb.state.vocabularySessions?.length,
+      fb.state.wordbookProgress, fb.state.wordbookProgress?.length,
+      fb.vocabularyCatalogRevision,
+    ],
+  );
+  const results = useMemo(
+    () => getVocabularyPracticeResults(fb.state, since),
+    [fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length, fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length, since],
+  );
+  const { practisedCount, successRate } = useMemo(() => {
+    const practised = new Set();
+    let assessedCount = 0;
+    let successCount = 0;
+    for (const row of results) {
+      practised.add(row.entryId);
+      if (row.result === 'success' || row.result === 'failure' || row.result === 'partial') {
+        assessedCount += 1;
+        if (row.result === 'success') successCount += 1;
+      }
+    }
+    return {
+      practisedCount: practised.size,
+      successRate: assessedCount ? Math.round(successCount / assessedCount * 100) : 0,
+    };
+  }, [results]);
+  const dueCount = useMemo(
+    () => getDueVocabularyReviewQueue(fb.state).length,
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
+      fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+      fb.state.vocabularySessions, fb.state.vocabularySessions?.length,
+      fb.state.wordbookProgress, fb.state.wordbookProgress?.length,
+      fb.vocabularyCatalogRevision,
+    ],
+  );
+  const wrongCount = useMemo(
+    () => getActiveWrongWords(fb.state).length,
+    [
+      fb.state.vocabulary, fb.state.vocabulary?.length,
+      fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
+      fb.state.vocabularyEvidence, fb.state.vocabularyEvidence?.length,
+      fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
+    ],
+  );
+  const statusCounts = useMemo(() => {
+    const counts = Object.fromEntries(STATUS.map(status => [status, 0]));
+    for (const entry of entries) {
+      const effective = masteryIndex.getMastery(entry.id).effective;
+      if (effective in counts) counts[effective] += 1;
+    }
+    return counts;
+  }, [entries, masteryIndex]);
+  const pendingEvidenceCount = useMemo(
+    () => evidence.filter((item) => item.verification === "pending" || item.result === "pending").length,
+    [evidence],
+  );
+  const enrolledBookProgress = useMemo(() => {
+    const enrolledIds = new Set((fb.state.wordbookEnrollments || []).map(item => item.bookId));
+    return books(fb.state)
+      .filter((book) => enrolledIds.has(book.id))
+      .map((book) => {
+        const progress = bookStudy(fb.state, book.id, learnedIds);
+        const words = wordbookEntryIds(progress);
+        let mastered = 0;
+        for (const id of words) {
+          if (masteryIndex.getMastery(id).effective === "mastered") mastered += 1;
+        }
+        return { book, progress, completed: progress.studiedIds.size, totalWords: words.size, mastered };
+      });
+  }, [fb.state.vocabulary, fb.state.wordbookEnrollments, fb.state.vocabularyReviews, fb.state.vocabularySessions, fb.state.vocabularyGroupAttempts, fb.state.wordbookProgress, fb.vocabularyCatalogRevision, learnedIds, masteryIndex]);
   return (
     <VocabularyLayout embedded={embedded}>
       <div className="page-tools">
         <Heading>{embedded ? 'Vocabulary activity' : 'Vocabulary progress'}</Heading>
         {!embedded ? <FilterMenu label="Time range" value={range} onChange={value => setParams(current => { const next = new URLSearchParams(current); next.set('range', value); return next; }, { replace: true })} options={[{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'all', label: 'All time' }]} /> : null}
       </div>
-      <VocabularyStats values={[["Practice results", results.length], ["Words practised", new Set(results.map(row => row.entryId)).size], ["Success rate", `${successRate}%`], ["Due cards", getDueVocabularyReviewQueue(fb.state).length]]} />
+      <VocabularyStats values={[["Practice results", results.length], ["Words practised", practisedCount], ["Success rate", `${successRate}%`], ["Due cards", dueCount]]} />
       <SectionHeading className="vocabulary-section-title">Wordbook progress · All time</SectionHeading>
       <p className="vocabulary-muted">Studied counts submitted answers, including mistakes. Mastered tracks spaced meaning, listening and spelling successes; usage is separate.</p>
       <div className="vocabulary-table">
-        {books(fb.state)
-          .filter((book) =>
-            (fb.state.wordbookEnrollments || []).some(
-              (item) => item.bookId === book.id,
-            ),
-          )
-          .map((book) => {
-            const progress = bookStudy(fb.state, book.id);
-            const completed = progress.studiedIds.size;
-            const words = wordbookEntryIds(progress);
-            const mastered = [...words].filter(
-              (id) => statusOf(fb.state, id) === "mastered",
-            ).length;
-            return (
+        {enrolledBookProgress.map(({ book, progress, completed, totalWords, mastered }) => (
               <div className="vocabulary-unit vocabulary-book-progress" key={book.id}>
                 <Link to={`/vocabulary/wordbooks?bookId=${book.id}`}>
                   {book.title}
                 </Link>
                 <span>
-                  Studied {formatCount(completed)}/{formatCount(words.size)} words · {formatCount(progress.studied.length)}/{formatCount(progress.available.length)} groups
+                  Studied {formatCount(completed)}/{formatCount(totalWords)} words · {formatCount(progress.studied.length)}/{formatCount(progress.available.length)} groups
                 </span>
                 <span>
-                  Mastered {formatCount(mastered)}/{formatCount(words.size)} words
+                  Mastered {formatCount(mastered)}/{formatCount(totalWords)} words
                 </span>
-                <progress aria-label={`${book.title} studied words`} max={Math.max(1, words.size)} value={Math.min(completed, words.size)} />
+                <progress aria-label={`${book.title} studied words`} max={Math.max(1, totalWords)} value={Math.min(completed, totalWords)} />
               </div>
-            );
-          })}
+        ))}
       </div>
       <details className="vocabulary-progress-detail">
         <summary><SectionHeading>Familiarity</SectionHeading></summary>
@@ -1049,15 +1189,9 @@ export function VocabularyProgressPage({ since: selectedSince, embedded = false 
       <VocabularyStats
         values={[
           ["Entries", entries.length],
-          ["Mastered words", entries.filter(entry => statusOf(fb.state, entry.id) === "mastered").length],
-          ["Words to retry", getActiveWrongWords(fb.state).length],
-          [
-            "Awaiting verification",
-            evidence.filter(
-              (item) =>
-                item.verification === "pending" || item.result === "pending",
-            ).length,
-          ],
+          ["Mastered words", statusCounts.mastered],
+          ["Words to retry", wrongCount],
+          ["Awaiting verification", pendingEvidenceCount],
         ]}
       />
       <p className="vocabulary-muted">Current totals across all time. Due cards include review modes for words you have already studied.</p>
@@ -1066,11 +1200,7 @@ export function VocabularyProgressPage({ since: selectedSince, embedded = false 
           <div key={status}>
             <span>{label(status)}</span>
             <strong>
-              {formatCount(
-                entries.filter(
-                  (entry) => statusOf(fb.state, entry.id) === status,
-                ).length,
-              )}
+              {formatCount(statusCounts[status])}
             </strong>
           </div>
         ))}
@@ -1121,7 +1251,7 @@ export function VocabularyProgressPage({ since: selectedSince, embedded = false 
             .map((item, index) => (
               <div key={item.id || index}>
                 <Link to={`/vocabulary/entry/${item.entryId}`}>
-                  {entries.find((entry) => entry.id === item.entryId)?.term ||
+                  {masteryIndex.entriesById.get(item.entryId)?.term ||
                     "Vocabulary entry"}
                 </Link>
                 <span>{label(item.mode || item.dimension)}</span>

@@ -1,24 +1,3 @@
 /* Fieldbook styles — import order preserves original cascade */
-@import './tokens.css';
-@import './shell.css';
-@import './today.css';
-@import './bank.css';
-@import './desk.css';
-@import './review.css';
-@import './progress.css';
-@import './modals.css';
-@import './vocabulary.css';
-@import './stories.css';
-@import './assessment.css';
-@import './speaking.css';
-@import './controls.css';
-@import './auth.css';
-@import './account.css';
-@import './responsive.css';
-@import './workbench.css';
-@import './rail-details.css';
-@import './component-polish.css';
-@import './async-state.css';
-@import './layout-polish.css';
-@import './navigation-motion.css';
-@import './a11y-polish.css';
+@import './login.css';
+@import './workspace.css';
