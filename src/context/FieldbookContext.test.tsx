@@ -2319,3 +2319,199 @@ test('Phase 1D: fallback question uses English format, drafts clone immutably, t
   expect(fieldbook.speakingDraft('p2', p2PromptKey).notes).toContain('Title: Train ride');
   expect(mocks.saveState.mock.calls.at(-1)[2].collections).toEqual(['stories', 'drafts']);
 });
+
+test('Phase 4: tracks reactive online state and auto-flushes queued failed saves on reconnect', async () => {
+  await mount();
+  act(() => { window.dispatchEvent(new Event('offline')); });
+  expect(fieldbook.online).toBe(false);
+
+  mocks.saveState.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await act(async () => {
+    expect(await fieldbook.persistNow()).toBe(false);
+  });
+  expect(fieldbook.saveFailed).toBe(true);
+  expect(mocks.saveState).toHaveBeenCalledTimes(1);
+
+  act(() => { window.dispatchEvent(new Event('online')); });
+  expect(fieldbook.online).toBe(true);
+  await waitFor(() => expect(mocks.saveState).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(fieldbook.saveFailed).toBe(false));
+});
+
+test('Phase 4: per-draft and per-promptKey resolveDraftRecovery waits for confirmed persistence before clearing recovery', async () => {
+  const topic = { id: 'sp2', part: '1', title: 'Home', questions: ['Where?', 'Why?'] };
+  mocks.initial.speakingTopics = [topic];
+  const prompts = speakingPrompts(topic, '1');
+  mocks.initial.drafts.sp2 = normalizeDraft({
+    responses: {
+      [prompts[0].promptKey]: { ...prompts[0], transcript: 'Cloud prompt 1' },
+      [prompts[1].promptKey]: { ...prompts[1], transcript: 'Cloud prompt 2' },
+    },
+  });
+  writeRecovery('account-1', {
+    q1: normalizeDraft({ text: 'Local essay' }),
+    sp2: normalizeDraft({
+      responses: {
+        [prompts[0].promptKey]: { ...prompts[0], transcript: 'Local prompt 1' },
+        [prompts[1].promptKey]: { ...prompts[1], transcript: 'Local prompt 2' },
+      },
+    }),
+  });
+
+  await mount();
+  const beforeRev = fieldbook.draftRevision;
+  mocks.saveState.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+  let ok = true;
+  await act(async () => {
+    ok = await fieldbook.resolveDraftRecovery({
+      q1: 'local',
+      [`sp2::${prompts[0].promptKey}`]: 'local',
+      [`sp2::${prompts[1].promptKey}`]: 'cloud',
+    });
+  });
+
+  // Synchronous state apply & revision bump, while failed persist keeps recovery intact
+  expect(ok).toBe(false);
+  expect(fieldbook.draftRevision).toBe(beforeRev + 1);
+  expect(fieldbook.state.drafts.q1.text).toBe('Local essay');
+  expect(fieldbook.speakingDraft('sp2', prompts[0].promptKey).transcript).toBe('Local prompt 1');
+  expect(fieldbook.speakingDraft('sp2', prompts[1].promptKey).transcript).toBe('Cloud prompt 2');
+  expect(fieldbook.recoveryDrafts).not.toBeNull();
+  expect(readDraftRecovery('account-1')).not.toBeNull();
+
+  // Retrying with confirmed persistence clears resolved recovery entries
+  await act(async () => {
+    ok = await fieldbook.resolveDraftRecovery({
+      q1: 'local',
+      [`sp2::${prompts[0].promptKey}`]: 'local',
+      [`sp2::${prompts[1].promptKey}`]: 'cloud',
+    });
+  });
+  expect(ok).toBe(true);
+  expect(fieldbook.recoveryDrafts).toBeNull();
+  expect(readDraftRecovery('account-1')).toBeNull();
+});
+
+test('Phase 4: exposes typed SaveErrorCode for settings and planning conflicts without breaking saveState boolean return', async () => {
+  await mount();
+  mocks.saveState.mockImplementationOnce(async (_state, _feedback, options) => {
+    options?.onErrorDetail?.({ code: 'PLANNING_CONFLICT', message: 'Schedule changed on another device.' });
+    return false;
+  });
+  await act(async () => {
+    expect(await fieldbook.saveStudySettings({ dailyMinutes: 45 })).toBe(false);
+  });
+  expect(fieldbook.getStudySettingsErrorCode()).toBe('SETTINGS_CONFLICT');
+
+  mocks.saveState.mockImplementationOnce(async (_state, _feedback, options) => {
+    options?.onErrorDetail?.({ code: 'OFFLINE', message: 'Offline.' });
+    return false;
+  });
+  await act(async () => {
+    expect(await fieldbook.saveStudySettings({ dailyMinutes: 50 })).toBe(false);
+  });
+  expect(fieldbook.getStudySettingsErrorCode()).toBe('OFFLINE');
+});
+
+test('Phase 4: Task 1 saveAttempt downloads only the Markdown request without auto-downloading chart image', async () => {
+  mocks.initial.questions[0].image = 'question-assets/sample.png';
+  await mount();
+  await prepareCompletion();
+  mocks.downloadFile.mockClear();
+  await act(async () => {
+    expect(await fieldbook.saveAttempt(true, { focus: '', next: '', errors: '' })).toBe(true);
+  });
+  expect(mocks.downloadFile).toHaveBeenCalledTimes(1);
+  expect(mocks.downloadFile.mock.calls[0][0]).toMatch(/\.md$/);
+});
+
+test('Phase 4 boundary: resolveDraftRecovery preserves per-promptKey local choice when whole-draft key is cloud', async () => {
+  const topic = { id: 'sp2', part: '2', title: 'Journey', cueCard: 'Describe a trip' };
+  mocks.initial.speakingTopics = [topic];
+  const prompts = speakingPrompts(topic, '2');
+  mocks.initial.drafts.sp2 = normalizeDraft({
+    notes: 'Cloud general note',
+    responses: {
+      [prompts[0].promptKey]: { ...prompts[0], transcript: 'Cloud prompt 1' },
+    },
+  });
+  writeRecovery('account-1', {
+    sp2: normalizeDraft({
+      notes: 'Local general note',
+      responses: {
+        [prompts[0].promptKey]: { ...prompts[0], transcript: 'Local prompt 1' },
+      },
+    }),
+  });
+
+  await mount();
+  let ok = false;
+  await act(async () => {
+    ok = await fieldbook.resolveDraftRecovery({
+      [`sp2::${prompts[0].promptKey}`]: 'local',
+      sp2: 'cloud',
+    });
+  });
+
+  expect(ok).toBe(true);
+  expect(fieldbook.speakingDraft('sp2', prompts[0].promptKey).transcript).toBe('Local prompt 1');
+  expect(fieldbook.speakingDraft('sp2').notes).toBe('Cloud general note');
+});
+
+test('Phase 4 boundary: failed resolveDraftRecovery with mixed cloud/local choices keeps localStorage recovery intact for retry and clears cleanly on retry', async () => {
+  const topic = { id: 'sp2', part: '1', title: 'Home', questions: ['Where?', 'Why?'] };
+  mocks.initial.speakingTopics = [topic];
+  const prompts = speakingPrompts(topic, '1');
+  mocks.initial.drafts.q1 = normalizeDraft({ text: 'Cloud q1' });
+  mocks.initial.drafts.sp2 = normalizeDraft({
+    notes: 'Cloud note',
+    responses: {
+      [prompts[0].promptKey]: { ...prompts[0], transcript: 'Cloud p1' },
+      [prompts[1].promptKey]: { ...prompts[1], transcript: 'Cloud p2' },
+    },
+  });
+  writeRecovery('account-1', {
+    q1: normalizeDraft({ text: 'Local q1' }),
+    sp2: normalizeDraft({
+      notes: 'Local note',
+      responses: {
+        [prompts[0].promptKey]: { ...prompts[0], transcript: 'Local p1' },
+        [prompts[1].promptKey]: { ...prompts[1], transcript: 'Local p2' },
+      },
+    }),
+  });
+
+  await mount();
+  mocks.saveState.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const choices = {
+    q1: 'cloud' as const,
+    [`sp2::${prompts[0].promptKey}`]: 'local' as const,
+    [`sp2::${prompts[1].promptKey}`]: 'cloud' as const,
+    sp2: 'cloud' as const,
+  };
+
+  let ok = true;
+  await act(async () => {
+    ok = await fieldbook.resolveDraftRecovery(choices);
+  });
+
+  expect(ok).toBe(false);
+  expect(fieldbook.recoveryDrafts?.q1).toBeDefined();
+  expect(fieldbook.recoveryDrafts?.sp2).toBeDefined();
+  expect(readDraftRecovery('account-1')?.drafts.q1).toBeDefined();
+  expect(readDraftRecovery('account-1')?.drafts.sp2).toBeDefined();
+
+  // Retry succeeds and cleans both q1 (cloud) and sp2 (mixed local/cloud) atomically
+  await act(async () => {
+    ok = await fieldbook.resolveDraftRecovery(choices);
+  });
+
+  expect(ok).toBe(true);
+  expect(fieldbook.recoveryDrafts).toBeNull();
+  expect(readDraftRecovery('account-1')).toBeNull();
+  expect(fieldbook.state.drafts.q1.text).toBe('Cloud q1');
+  expect(fieldbook.speakingDraft('sp2', prompts[0].promptKey).transcript).toBe('Local p1');
+  expect(fieldbook.speakingDraft('sp2', prompts[1].promptKey).transcript).toBe('Cloud p2');
+  expect(fieldbook.speakingDraft('sp2').notes).toBe('Cloud note');
+});

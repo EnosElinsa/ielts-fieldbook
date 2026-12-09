@@ -11,14 +11,15 @@ const { fb, owner, preloadRoute } = vi.hoisted(() => ({
   preloadRoute: vi.fn(),
   fb: {
     booted: true,
+    online: true,
     loadError: '',
     retryLoad: vi.fn(),
     saveFailed: false,
     saveFailureMessage: '',
     saveStatus: 'saved',
     persistNow: vi.fn(async () => true),
-    recoveryDrafts: null,
-    resolveDraftRecovery: vi.fn(),
+    recoveryDrafts: null as Record<string, any> | null,
+    resolveDraftRecovery: vi.fn(async () => true),
     activeSkill: 'writing',
     setSkill: vi.fn(),
     selectedQuestion: null,
@@ -26,12 +27,15 @@ const { fb, owner, preloadRoute } = vi.hoisted(() => ({
     state: {
       questions: [],
       speakingTopics: [],
-      sessions: [],
+      sessions: [] as any[],
+      assessments: [] as any[],
+      drafts: {} as Record<string, any>,
       vocabulary: [],
       examAttempts: [],
       plans: [],
       settings: { days: [1, 2, 3, 4, 5, 6, 7] },
       studyActivityDates: undefined as string[] | undefined,
+      planningEvidence: undefined as any[] | undefined,
     },
     modal: null,
     openModal: vi.fn(),
@@ -66,6 +70,12 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
   owner.current = 'user-1';
+  fb.online = true;
+  fb.recoveryDrafts = null;
+  fb.state.sessions = [];
+  fb.state.assessments = [];
+  fb.state.drafts = {};
+  fb.state.planningEvidence = undefined;
   fb.state.studyActivityDates = undefined;
   fb.moduleStatus = { productive: 'ready', receptive: 'ready', vocabulary: 'ready', vocabularyCore: 'ready', planning: 'ready' };
   fb.ensureCompleteAccount.mockImplementation(async () => fb.state);
@@ -255,5 +265,79 @@ describe('Shell route preloading, split-context fallback, and workspace module r
       expect(fb.ensureAccountModule).toHaveBeenCalledWith('planning');
       expect(fb.ensureAccountModule).toHaveBeenCalledWith('vocabularyCore', { entryIds: [] });
     });
+  });
+});
+
+describe('Phase 4 Shell offline banner, Ctrl+K hint, draft diff dialog, and conditional Import score', () => {
+  test('renders non-blocking offline status banner when offline and hides when online', () => {
+    fb.online = false;
+    const view = renderShell();
+    const banner = screen.getByText(/offline/i).closest('[role="status"]');
+    expect(banner).not.toBeNull();
+    expect(banner).toHaveTextContent(/offline/i);
+
+    fb.online = true;
+    view.rerender(
+      <MemoryRouter initialEntries={['/today']}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route path="/today" element={<div>Today content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/You are offline/i)).not.toBeInTheDocument();
+  });
+
+  test('renders Ctrl+K / Cmd+K visual shortcut hint on desktop search button', () => {
+    renderShell();
+    const searchBtn = screen.getByRole('button', { name: 'Search workspace' });
+    const kbd = searchBtn.querySelector('kbd');
+    expect(kbd).not.toBeNull();
+    expect(kbd?.textContent).toMatch(/Ctrl\+K|⌘K/);
+  });
+
+  test('shows Import score on Today only when planningEvidence or sessions contain an unassessed productive attempt', () => {
+    // Zero attempts -> hidden
+    const view = renderShell();
+    expect(screen.queryByRole('button', { name: 'Import score' })).not.toBeInTheDocument();
+
+    // Unassessed attempt in planningEvidence (unhydrated module) -> visible
+    fb.state.planningEvidence = [
+      { id: 'sessions', rows: [{ id: 's-1', skill: 'writing', type: '2', date: '2026-10-14' }] },
+      { id: 'assessments', rows: [] },
+    ];
+    view.rerender(
+      <MemoryRouter initialEntries={['/today']}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route path="/today" element={<div>Today content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Import score' })).toBeInTheDocument();
+  });
+
+  test('Review drafts opens DraftRecoveryModal diff and passes per-key choices to resolveDraftRecovery', async () => {
+    fb.state.drafts = { q1: { text: 'Cloud essay', updatedAt: '2026-10-14T09:00:00Z' } };
+    fb.recoveryDrafts = { q1: { text: 'Local unsaved essay', updatedAt: '2026-10-14T10:00:00Z' } };
+    renderShell();
+
+    const reviewBtn = screen.getByRole('button', { name: /Review drafts/i });
+    fireEvent.click(reviewBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Cloud essay');
+    expect(dialog).toHaveTextContent('Local unsaved essay');
+
+    const keepLocalRadio = screen.queryByRole('radio', { name: /Keep local/i }) || screen.getByRole('button', { name: /Keep local/i });
+    fireEvent.click(keepLocalRadio);
+
+    const confirmBtn = screen.queryByRole('button', { name: /Apply|Save selection|Confirm/i });
+    if (confirmBtn) {
+      fireEvent.click(confirmBtn);
+    }
+    await waitFor(() => expect(fb.resolveDraftRecovery).toHaveBeenCalled());
   });
 });

@@ -5,7 +5,7 @@ import {getLearnedVocabularyIds} from './progress';
 import type {ReviewCard,VocabularyMode,VocabularyStore} from './types';
 import type {VocabularySessionRecord} from './session';
 
-export type VocabularyPlanningCandidate = {card:ReviewCard;reason:'error'|'recovery'|'due'|'missing'|'spaced';availableAt?:number};
+export type VocabularyPlanningCandidate = {card:ReviewCard;reason:'error'|'leech'|'recovery'|'due'|'missing'|'spaced';availableAt?:number};
 
 /** Explicit specialist choices retain their assessed due queue; automatic planning stays foundation-only. */
 export function selectVocabularyPlanReview(store: Partial<VocabularyStore>, now: Date, mode: VocabularyMode, capacity: number, reserved: ReadonlySet<string> = new Set()): ReviewCard[] {
@@ -111,7 +111,7 @@ function* candidateBatches(store:Partial<VocabularyStore>,now:string|Date,throug
 }
 
 function sortCandidates(candidates:VocabularyPlanningCandidate[],preferredMode?:VocabularyMode) {
-  const priority={error:0,recovery:1,due:2,missing:3,spaced:4};
+  const priority={error:0,leech:1,recovery:2,due:3,missing:4,spaced:5};
   return candidates.sort((a,b)=>priority[a.reason]-priority[b.reason]
     || ((a.reason==='due'||a.reason==='recovery') ? Date.parse(a.card.dueAt)-Date.parse(b.card.dueAt) : 0)
     || (preferredMode ? Number(b.card.mode===preferredMode)-Number(a.card.mode===preferredMode) : 0)

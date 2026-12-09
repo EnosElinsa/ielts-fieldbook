@@ -6,8 +6,8 @@ import '@testing-library/jest-dom/vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { emptyState, dateKey } from '../../domain';
 import { PlanningPage } from './PlanningPage';
-const mocks=vi.hoisted(()=>({state:null,generate:vi.fn(),change:vi.fn(),start:vi.fn(),bulk:vi.fn(),rows:vi.fn()}));
-vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({state:mocks.state,ensureUnifiedPlans:mocks.generate,changePlan:mocks.change,startPlan:mocks.start,saveBacklogPreview:mocks.bulk,ensurePlanningRows:mocks.rows})}));
+const mocks=vi.hoisted(()=>({state:null,generate:vi.fn(),change:vi.fn(),start:vi.fn(),bulk:vi.fn(),rows:vi.fn(),errorCode:vi.fn(()=>null),refresh:vi.fn()}));
+vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({state:mocks.state,ensureUnifiedPlans:mocks.generate,changePlan:mocks.change,startPlan:mocks.start,saveBacklogPreview:mocks.bulk,ensurePlanningRows:mocks.rows,getPlanningErrorCode:mocks.errorCode,refreshPlanningState:mocks.refresh})}));
 vi.mock('../../storage/examCatalog',()=>({loadExamCatalog:vi.fn().mockResolvedValue({sections:[],papers:[]}),loadExamSections:vi.fn().mockResolvedValue({sections:[]})}));
 beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(2026,9,17,12));mocks.state=emptyState();mocks.generate.mockReset().mockResolvedValue(true);mocks.change.mockReset().mockResolvedValue(true);mocks.start.mockReset().mockResolvedValue(true);mocks.bulk.mockReset().mockResolvedValue(true);mocks.state.plans=[{id:'task',dateKey:dateKey(new Date()),status:'pending',skill:'writing',title:'Chart',description:'Selected question',estimatedMinutes:20}];});
 afterEach(()=>{cleanup();vi.useRealTimers();});
@@ -487,4 +487,21 @@ test('foldable schedule days render no heading inside summary and avoid duplicat
   });
   const futureDay = container.querySelector('details.study-day')!;
   expect(futureDay.querySelectorAll('h3')).toHaveLength(1);
+});
+
+test('typed PLANNING_CONFLICT error triggers refresh recovery while OFFLINE hides conflict refresh', async () => {
+  mocks.errorCode.mockReset();
+  mocks.generate.mockResolvedValueOnce(false);
+  mocks.errorCode.mockReturnValueOnce('OFFLINE');
+  const view = mount();
+  await screen.findByRole('button', { name: 'Retry plan' });
+  expect(screen.queryByRole('button', { name: /Refresh/i })).not.toBeInTheDocument();
+  view.unmount();
+
+  mocks.generate.mockResolvedValueOnce(false);
+  mocks.errorCode.mockReturnValue('PLANNING_CONFLICT');
+  mocks.refresh.mockResolvedValue({ plans: mocks.state.plans, settings: mocks.state.settings });
+  render(<MemoryRouter><PlanningPage /></MemoryRouter>);
+  await screen.findByRole('button', { name: 'Retry plan' });
+  expect(screen.getByRole('alert')).toBeInTheDocument();
 });

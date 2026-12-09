@@ -8,6 +8,8 @@ import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'reac
 import { RotateCcw, Bookmark, Check, Headphones, Save, LocateFixed } from 'lucide-react';
 import type { ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
 import { gradeQuestion } from '../../domain/exam';
+import { rawScoreToBand } from '../../domain/exam/scoring';
+import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 import * as FieldbookModule from '../../context/FieldbookContext';
 import { useExamCatalog, QUESTION_TYPE_NAMES } from './useExamCatalog';
 import { ExamImage, ExamStimulus } from './ExamPracticePage';
@@ -26,6 +28,28 @@ import { readingQuestionPrompt } from './ReadingPassage';
 import { questionReviewContent } from './questionReview';
 import { ExamAcceptedAnswer } from './ExamAcceptedAnswer';
 import { restoredStimulusImages } from './stimulusDocument';
+
+const READING_ERROR_REASONS: readonly string[] = [
+  'Missed paraphrase',
+  'Wrong detail',
+  'Word limit or spelling',
+  'Lost concentration',
+  'Not Given confused with False',
+  'Distractor or correction',
+  'Other',
+];
+
+const LISTENING_ERROR_REASONS: readonly string[] = [
+  'Connected speech / linking',
+  'Accent / pronunciation',
+  'Singular / plural',
+  'Number / spelling',
+  'Self-correction distractor',
+  'Wrong detail',
+  'Missed paraphrase',
+  'Lost concentration',
+  'Other',
+];
 
 /** Note fields stay folded away until a learner adds notes; saved notes keep them open. */
 function ReviewNotes({ hasNotes, children }: { hasNotes: boolean; children: ReactNode }) {
@@ -106,6 +130,12 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 
   const [annotations, setAnnotations] = useState<Record<string, { evidence: string; keywords: string; reason: string }>>({}); const [saving, setSaving] = useState(false); const [saveError, setSaveError] = useState('');
   const [savedThisVisit, setSavedThisVisit] = useState(false);
+  const dirty = Boolean(attempt && attempt.status === 'completed' && Object.keys(annotations).length > 0);
+  usePracticeNavigationGuard({
+    active: dirty && !saving,
+    message: 'You have unsaved review notes. Leave without saving?',
+    isBlockedPath: (path) => !path.startsWith('/listening/intensive/'),
+  });
   const pendingRecoveryWrite = useRef<{ owner: string | null; key: string; value: Record<string, { evidence: string; keywords: string; reason: string }> } | null>(null);
   const recoveryTimer = useRef<number | null>(null);
   const flushRecoveryWrite = useCallback(() => {
@@ -188,9 +218,11 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const references = visibleRows.filter((question, index) => question.stimulusHtml && presentation[index].hasMaterial && presentation[index].groupStart);
   const sourceQuestion = skill === 'reading' && !sourceDismissed
     ? visibleRows.find(question => question.id === evidenceId) || visibleRows[0] : undefined;
-  const dirty = Object.keys(annotations).length > 0;
   const hasSavedNotes = savedThisVisit || [attempt.evidence, attempt.keywords, attempt.errorReasons].some(fields => Object.values(fields || {}).some(value => value.trim()));
   const showSaved = !dirty && !saving && hasSavedNotes;
+  const track = fb.state.settings?.examTrack || 'academic';
+  const bandInfo = total > 0 ? rawScoreToBand(score, skill, track, total) : null;
+  const baseReasons = attempt.skill === 'listening' ? LISTENING_ERROR_REASONS : READING_ERROR_REASONS;
   const reviewPlanId = params.get('planId') || attempt.planId;
   const reviewPlan = ((fb.state.plans || []) as Record<string, any>[]).find(plan => plan.kind === `${skill}-review` && ['in_progress', 'completed'].includes(plan.status) && plan.id === reviewPlanId && (plan.target?.attemptId || plan.attemptId) === attempt.id);
   const completionDescription = reviewPlan?.status === 'completed' ? 'Review task complete.' : reviewPlan ? skill === 'reading' ? 'Save passage evidence and an error reason for each wrong answer.' : 'Save an error reason for each wrong answer.' : '';
@@ -254,6 +286,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 <strong aria-label="Attempt score">{score} <small>/ {total}</small>
 </strong>
 <span>{total ? Math.round(score / total * 100) : 0}% correct</span>
+{bandInfo ? <span className="pill blue">Band {bandInfo.band.toFixed(1)}{bandInfo.estimated ? ' (estimated)' : ''}</span> : null}
 </div>
 </div>
 <div className="exam-review-actions">
@@ -318,7 +351,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 </label>
 </div>{!correct && <div className="exam-error-tag">
 <label>Error reason for {questionLabel(question).toLowerCase()}<SelectField disabled={saving} value={annotation.reason} onChange={event => setNote(question.id, { reason: event.target.value })}>
-<option value="">Choose a reason</option>{['Missed paraphrase', 'Wrong detail', 'Word limit or spelling', 'Lost concentration', 'Not Given confused with False', 'Distractor or correction', 'Other'].map(reason => <option key={reason} value={reason}>{reason}</option>)}</SelectField>
+<option value="">Choose a reason</option>{(annotation.reason && !baseReasons.includes(annotation.reason) ? [...baseReasons, annotation.reason] : baseReasons).map(reason => <option key={reason} value={reason}>{reason}</option>)}</SelectField>
 </label>
 </div>}</ReviewNotes>{skill === 'listening' && <ExamStudyLink className="btn line" to={`/listening/intensive/${question.sectionId}${sentenceId ? `?sentence=${encodeURIComponent(sentenceId)}` : ''}`} returnHash={`#exam-review-${question.id}`}>
 <Headphones size={15} aria-hidden="true" />{sentenceId ? 'Practise this sentence' : 'Practise this listening part'}</ExamStudyLink>}</article>; })}</div>

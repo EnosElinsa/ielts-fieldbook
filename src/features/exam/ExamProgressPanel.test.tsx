@@ -5,11 +5,11 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ExamProgressPanel } from './ExamProgressPanel';
 import { progressRangeStart } from '../progress/practiceActivity';
-const mock = vi.hoisted(() => ({ state: { examAttempts: [] as any[], intensiveSessions: [] as any[], plans: [] }, catalog: null as any, error: '', reload: vi.fn() }));
+const mock = vi.hoisted(() => ({ state: { examAttempts: [] as any[], intensiveSessions: [] as any[], plans: [] as any[], settings: undefined as any } as { examAttempts: any[]; intensiveSessions: any[]; plans: any[]; settings?: any }, catalog: null as any, error: '', reload: vi.fn() }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => ({ state: mock.state }) }));
 vi.mock('./useExamCatalog', async importOriginal => ({ ...await importOriginal<typeof import('./useExamCatalog')>(), useExamCatalog: () => ({ catalog: mock.catalog, loading: false, error: mock.error, reload: mock.reload }) }));
 beforeEach(() => {
-  mock.state = { examAttempts: [], intensiveSessions: [], plans: [] }; mock.error = ''; mock.reload.mockReset();
+  mock.state = { examAttempts: [], intensiveSessions: [], plans: [], settings: undefined }; mock.error = ''; mock.reload.mockReset();
   mock.catalog = { papers: [{ id: 'paper', book: 11, test: 4 }], sections: [{ id: 'source:1000', paperId: 'paper', title: 'Part 1', sentences: [{ id: 's1' }, { id: 's2' }] }] };
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -67,4 +67,29 @@ test('reading history labels passages and keeps unavailable grades distinct from
     table.querySelectorAll('th').forEach(th => expect(th).toHaveAttribute('scope', 'col'));
   });
   expect(screen.getByRole('link', { name: 'Review attempt' })).toHaveAccessibleDescription(/13 Oct/);
+});
+
+test('attempt history renders official IELTS Band equivalents using the active exam track', () => {
+  mock.state = {
+    ...mock.state,
+    settings: { examTrack: 'academic' },
+    examAttempts: [
+      { id: 'full-rd', skill: 'reading', mode: 'mock', status: 'completed', startedAt: '2026-10-13', completedAt: '2026-10-13', total: 40, score: 30, elapsedSeconds: 3000 },
+      { id: 'part-rd', skill: 'reading', mode: 'practice', status: 'completed', startedAt: '2026-10-14', completedAt: '2026-10-14', total: 13, score: 10, elapsedSeconds: 900 },
+    ],
+  };
+  const view = render(<MemoryRouter><ExamProgressPanel skill="reading" /></MemoryRouter>);
+  expect(screen.getAllByText(/Band 7\.0/).length).toBeGreaterThanOrEqual(2);
+  expect(screen.getByText(/Band 7\.0.*estimated/i)).toBeInTheDocument();
+  view.unmount();
+
+  mock.state = {
+    ...mock.state,
+    settings: { examTrack: 'general-training' },
+    examAttempts: [
+      { id: 'gt-rd', skill: 'reading', mode: 'mock', status: 'completed', startedAt: '2026-10-13', completedAt: '2026-10-13', total: 40, score: 30, elapsedSeconds: 3000 },
+    ],
+  };
+  render(<MemoryRouter><ExamProgressPanel skill="reading" /></MemoryRouter>);
+  expect(screen.getByText(/Band 6\.0/)).toBeInTheDocument();
 });

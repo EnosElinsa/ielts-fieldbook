@@ -1,6 +1,7 @@
 import {expect,test} from 'vitest';
-import {addVocabularyItem} from '../../src/domain/vocabulary';
+import {addVocabularyItem,getVocabularyReviewQueue} from '../../src/domain/vocabulary';
 import {getVocabularyNextPractice} from '../../src/domain/vocabulary/nextPractice';
+import {buildVocabularySessionCommit,createVocabularySession,updateVocabularySessionAnswer} from '../../src/domain/vocabulary/session';
 import type {VocabularyDimension,VocabularyEvidence,VocabularyMode,VocabularyStore} from '../../src/domain/vocabulary/types';
 const now='2026-10-17T10:00:00.000Z',past='2026-10-16T09:00:00.000Z',future='2026-10-18T10:00:00.000Z';
 function fixture(){
@@ -148,4 +149,34 @@ test('five spaced skill successes and two assessed production successes finish t
 test('future-dated evidence cannot hide a skill that needs its first verified retrieval now',()=>{
  const {store,recommend}=fixture();evidence(store,'meaning',future);
  expect(recommend()).toMatchObject({mode:'definition',reason:'missing'});
+});
+
+test('active confirmed error takes priority ahead of leech remediation when both coexist', () => {
+  const store = {} as VocabularyStore;
+  const entry = addVocabularyItem(store, {
+    id: 'error-leech-word',
+    term: 'practise',
+    senses: [{
+      id: 'error-sense',
+      pos: 'verb',
+      definition: 'To do an activity repeatedly to improve.',
+      example: 'We practise every week.',
+      source: 'Personal note',
+      distinctions: ['Practise is a verb in UK English; practice is a noun.'],
+      distinctionTask: { prompt: 'Choose the classroom activity.', options: ['practise', 'sleep'], answer: 'practise', explanation: 'Repeated activity helps learning.' },
+    }],
+  }).item!;
+  const card = getVocabularyReviewQueue(store, { entryId: entry.id, senseId: 'error-sense', mode: 'dictation', dueOnly: false, now })[0];
+  let session = createVocabularySession([card], 'dictation', {}, {});
+  session = updateVocabularySessionAnswer(session, card.id, 'practse');
+  session.submittedAt = past;
+  const commit = buildVocabularySessionCommit(store, session, [card]);
+  Object.assign(store, commit.state);
+  const learning = store.vocabularyStates.find(row => row.entryId === entry.id && row.senseId === 'error-sense')!;
+  learning.leech = { active: true, lapses: 5, detectedAt: past };
+
+  expect(getVocabularyNextPractice(store, store.vocabulary.find(row => row.id === entry.id)!, { senseId: 'error-sense', now })).toMatchObject({
+    status: 'ready',
+    reason: 'error',
+  });
 });

@@ -268,8 +268,31 @@ describe('Fieldbook UI', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('shows Import score on Today after a visit to Reading', async () => {
+  it('hides Import score when zero productive attempts await feedback, and shows it on Today (hidden on Reading) when unassessed attempts exist', async () => {
     const user = userEvent.setup();
+    // 1. With sessions: [] (no unassessed productive attempts), Import score stays hidden even on Today.
+    renderAt('/today');
+    await screen.findAllByRole('heading', { level: 2, name: 'Today' });
+    expect(screen.queryByRole('button', { name: 'Import score' })).toBeNull();
+    cleanup();
+
+    // 2. With an unassessed writing/speaking session, Import score is hidden on Reading and visible on Today.
+    const storageMod = await import('./storage');
+    vi.mocked(hydrateState).mockResolvedValueOnce({
+      ...storageMod.loadState(),
+      sessions: [
+        {
+          id: 'unassessed-w1',
+          skill: 'writing',
+          type: '1',
+          questionId: '1',
+          name: 'Sample Task 1',
+          date: '2026-09-25T10:00:00.000Z',
+          essay: 'The line graph shows trends.',
+          words: 155,
+        },
+      ],
+    } as any);
     renderAt('/reading');
     const rail = document.querySelector('.rail') as HTMLElement;
     expect(within(rail).getByRole('link', { name: 'Reading' }).getAttribute('aria-current')).toBe('page');

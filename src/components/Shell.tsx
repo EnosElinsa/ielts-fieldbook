@@ -1,16 +1,20 @@
 // @ts-nocheck
-import { PageLoadingState, StateMessage } from './AsyncState';
-import { cloneElement, isValidElement, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { PageLoadingState, PanelLoadingState, StateMessage } from './AsyncState';
+import { cloneElement, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { studyStreak } from '../domain';
+import { planningEvidenceView } from '../domain/planningEvidence';
 import * as FieldbookModule from '../context/FieldbookContext';
+import { useSyncStatus } from '../context/SyncStatusContext';
 import { displayName } from '../lib/format';
 import { NavIcons } from './ui';
 import { useAuthUser } from '../auth/useAuthUser';
 import { AccountMark } from '../features/account/AccountMark';
 import { ArrowRight, Search, PanelLeftClose, PanelLeftOpen, Upload, UserRound } from 'lucide-react';
 import { IconButton, TooltipProvider } from './IconButton';
-import { AccountMenu, CommandSearch, MobileNavigation } from './WorkbenchNavigation';
+import { AccountMenu, MobileNavigation } from './WorkbenchNavigation';
+
+const CommandSearch = lazy(() => import('./CommandSearch').then(m => ({ default: m.CommandSearch })));
 import { ModalFrame } from './ModalFrame';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { navigateWithPracticeGuard } from '../lib/practiceNavigation';
@@ -138,6 +142,7 @@ function useCoreFieldbook() {
 
 export function Shell() {
   const fb = useCoreFieldbook();
+  const { online } = useSyncStatus();
   const accountUser = useAuthUser();
   const location = useLocation();
   const navigate = useNavigate();
@@ -159,6 +164,29 @@ export function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [legalView, setLegalView] = useState<string | null>(null);
+  const [draftRecoveryOpen, setDraftRecoveryOpen] = useState(false);
+  useEffect(() => {
+    if (!fb.recoveryDrafts) setDraftRecoveryOpen(false);
+  }, [fb.recoveryDrafts]);
+  const hasPendingProductiveAttempts = (() => {
+    const evidence = planningEvidenceView(fb.state);
+    const sessions = Array.isArray(evidence.sessions) ? evidence.sessions : [];
+    if (!sessions.length) return false;
+    const assessedIds = new Set(
+      (Array.isArray(evidence.assessments) ? evidence.assessments : [])
+        .map((item: { sessionId?: string | null }) => item?.sessionId)
+        .filter(Boolean),
+    );
+    return sessions.some(
+      (session: { id?: string; assessmentId?: string | null; skill?: string }) =>
+        Boolean(session) &&
+        (!session.skill || session.skill === 'writing' || session.skill === 'speaking') &&
+        !session.assessmentId &&
+        !(session.id && assessedIds.has(session.id)),
+    );
+  })();
+  const isApplePlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+  const shortcutHint = isApplePlatform ? '⌘K' : 'Ctrl+K';
   const module = moduleFor(location.pathname, location.search, fb.activeSkill);
   const { selectModule: resumeModule, scrollRestoration } = useWorkspaceModuleMemory({ owner: accountId(), ready: fb.booted, activeSkill: fb.activeSkill, setSkill: fb.setSkill });
   const speaking = module === 'speaking';
@@ -354,9 +382,12 @@ export function Shell() {
               <h1 className={ownHeading ? 'sr-only' : 'title'}>{title}</h1>
             </div>}
             <div className="actions">
-              <IconButton label="Search workspace" onClick={() => setSearchOpen(true)}><Search size={18} aria-hidden="true" /></IconButton>
+              <IconButton label="Search workspace" className="search-trigger" onClick={() => setSearchOpen(true)}>
+                <Search size={18} aria-hidden="true" />
+                <kbd className="search-shortcut-hint" aria-hidden="true">{shortcutHint}</kbd>
+              </IconButton>
               <AccountMenu user={accountUser} onImportBackup={() => backupInput.current?.click()} onExportBackup={exportBackup} onLegal={setLegalView} />
-              {!['vocabulary', 'account', 'settings', 'planning', 'reading', 'listening'].includes(module) ? <button className="btn line import-score" type="button" aria-label="Import score" title="Import score" onClick={() => fb.openFeedbackImport()}>
+              {!['vocabulary', 'account', 'settings', 'planning', 'reading', 'listening', 'progress'].includes(module) && hasPendingProductiveAttempts ? <button className="btn line import-score" type="button" aria-label="Import score" title="Import score" onClick={() => fb.openFeedbackImport()}>
                 <Upload size={16} aria-hidden="true" />Import score
               </button> : null}
               <input
@@ -372,9 +403,10 @@ export function Shell() {
               />
             </div>
           </header>
+          {!online ? <div className="recovery-banner offline-banner" role="status" aria-live="polite"><span>You are offline. Changes stay saved on this device and will sync when you reconnect.</span></div> : null}
           <SaveFailureHost />
           {fb.loadError && fb.booted ? <div className="recovery-banner" role="alert"><span>{fb.loadError}</span><button type="button" className="btn line" onClick={fb.retryLoad}>Retry</button></div> : null}
-          {fb.recoveryDrafts ? <div className="recovery-banner" role="status"><span>Unsaved drafts from this browser are available.</span><button type="button" className="btn primary" onClick={() => fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => fb.resolveDraftRecovery(false)}>Keep cloud drafts</button></div> : null}
+          {fb.recoveryDrafts ? <div className="recovery-banner" role="status"><span>Unsaved drafts from this browser are available.</span><button type="button" className="btn line" onClick={() => setDraftRecoveryOpen(true)}>Review drafts</button><button type="button" className="btn primary" onClick={() => void fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => void fb.resolveDraftRecovery(false)}>Keep cloud drafts</button></div> : null}
           {fb.loadError && !fb.booted ? <StateMessage kind="error" title="Your workspace could not load" message={<>Check your connection, then retry. Work you already saved is safe.{fb.loadError !== WORKSPACE_LOAD_ERROR ? <small className="async-state-detail">{fb.loadError}</small> : null}</>} onRetry={fb.retryLoad} retryLabel="Retry" /> : null}
           {!fb.booted && !fb.loadError ? <PageLoadingState title={ownHeading ? title : undefined} message="Loading your workspace…" variant={loadingLayout(location.pathname)} onRetry={fb.retryLoad} /> : null}
           <PageTransition transitionKey={transitionKey} focusKey={location.pathname} skipHeadingFocus={Boolean(location.hash)} scrollRestoration={scrollRestoration} key={module === 'settings' ? 'settings' : location.pathname}>
@@ -401,8 +433,23 @@ export function Shell() {
           </div>
         </div>
       </ModalFrame>
-      {searchOpen && <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />}
-      <ShellModalHost legalView={legalView} onCloseLegal={() => setLegalView(null)} />
+      {searchOpen && (
+        <Suspense
+          fallback={
+            <ModalFrame open={searchOpen} onClose={() => setSearchOpen(false)} title="Search Fieldbook">
+              <PanelLoadingState variant="list" message="Loading search…" />
+            </ModalFrame>
+          }
+        >
+          <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+        </Suspense>
+      )}
+      <ShellModalHost
+        legalView={legalView}
+        onCloseLegal={() => setLegalView(null)}
+        draftRecoveryOpen={draftRecoveryOpen}
+        onCloseDraftRecovery={() => setDraftRecoveryOpen(false)}
+      />
       <ShellToastHost />
       </TooltipProvider>
     </>

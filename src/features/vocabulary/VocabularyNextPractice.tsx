@@ -30,6 +30,7 @@ export function VocabularyNextPractice({recommendation,to,onPractice,busy=false,
     {status==='waiting' ? <p>{reason==='due'?'Your next review is scheduled for ':'Your next spaced practice is available from '}<time dateTime={dueAt}>{dateLabel(dueAt!)}</time>.</p> : <>
       <p>{reason==='error' ? errorMessage : reason==='missing'
         ? dimensions.length===1 && dimensions[0]==='usage' ? 'No verified use in context for this meaning yet.' : `No verified ${dimensions.join(' or ')} retrieval for this meaning yet.`
+        : reason==='leech' ? 'This meaning has repeated lapses — try a confusion check.'
         : reason==='recovery' ? 'Review an active mistake in this exercise. Your saved recovery rules still apply.'
         : reason==='spaced' ? `Build ${dimensions.join(' and ')} with another spaced success towards ${target==='mastered'?'Mastered':'Familiar'}. Successes count at least 24 hours apart.`
         : reason==='production' ? 'Practise using this meaning in your own sentence. Usage is tracked separately from foundation mastery.'
@@ -43,7 +44,7 @@ export function VocabularyNextPractice({recommendation,to,onPractice,busy=false,
         <summary>Why this practice?</summary>
         {error && reason==='error' ? <>
           <p>Last error: “{short(error.response)}” → “{short(error.expectedAnswer)}”.</p>
-          <p>{mode!==error.failedMode ? `Supporting practice does not clear the original ${modeLabel(error.failedMode)} mistake. Return to that exercise when it is due. ` : ''}Recovery needs 3 correct retries in the failed mode, with at least 24 hours between the first and last.</p>
+          <p>{mode!==error.failedMode ? `Supporting practice does not clear the original ${modeLabel(error.failedMode)} mistake. Return to that exercise when it is due. ` : ''}Recovery needs 3 correct retries in the failed mode, each spaced at least 24 hours apart.</p>
         </> : null}
         {mode==='production' ? <p>Use in context needs assessed feedback to count as verified usage. It is optional for foundation mastery.</p> : null}
         {mode==='dictation' ? <p>Audio is word-level. Check that its pronunciation matches this meaning.</p> : null}

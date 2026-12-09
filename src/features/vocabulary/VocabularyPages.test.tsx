@@ -557,3 +557,45 @@ test('a failed filtered bulk operation stays retryable after optimistic rows dis
   expect(fb.current.persistNow).toHaveBeenCalledTimes(2);
   expect(fb.current.persistNow.mock.calls[1][0].vocabularyStates).toHaveLength(3);
 });
+
+test('words and entry pages render orthogonal Productive Use badge and Leech confusion check', () => {
+  fixture();
+  const entryOne = fb.current.state.vocabulary[0];
+  entryOne.senses[0].distinctions = ['Distinction note for one.'];
+  fb.current.state.vocabularyStates = [
+    {
+      id: 'one-state',
+      entryId: 'one',
+      senseId: 'sense',
+      manualStatus: 'new',
+      statusSource: 'automatic',
+      dimensions: {
+        meaning: { successes: 3, failures: 0, partials: 0, firstSuccessAt: '2026-10-01T00:00:00Z', lastSuccessAt: '2026-10-03T00:00:00Z' },
+        listening: { successes: 3, failures: 0, partials: 0, firstSuccessAt: '2026-10-01T00:00:00Z', lastSuccessAt: '2026-10-03T00:00:00Z' },
+        spelling: { successes: 3, failures: 0, partials: 0, firstSuccessAt: '2026-10-01T00:00:00Z', lastSuccessAt: '2026-10-03T00:00:00Z' },
+        usage: { successes: 2, failures: 0, partials: 0, firstSuccessAt: '2026-10-01T00:00:00Z', lastSuccessAt: '2026-10-03T00:00:00Z' },
+      },
+      cards: {},
+      wrong: { active: false, successesSinceFailure: 0, modes: {} },
+      verifiedProduction: { successes: 2 },
+      leech: { active: true, lapses: 5, detectedAt: '2026-10-10T00:00:00Z' },
+      reviewCount: 11,
+    },
+  ];
+  const view = render(<MemoryRouter initialEntries={['/vocabulary/words']}><VocabularyWordsPage /></MemoryRouter>);
+  const row = screen.getByRole('checkbox', { name: 'Select one' }).closest('[role="listitem"]') as HTMLElement;
+  expect(within(row).getByText(/Productive:\s*Verified/i)).toBeInTheDocument();
+  expect(within(row).getByText(/Leech/i)).toBeInTheDocument();
+  view.unmount();
+
+  render(
+    <MemoryRouter initialEntries={['/vocabulary/words/one']}>
+      <Routes>
+        <Route path="/vocabulary/words/:entryId" element={<VocabularyEntryPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(screen.getByText(/Productive:\s*Verified/i)).toBeInTheDocument();
+  expect(screen.getByText(/Leech · Confusion check/i)).toBeInTheDocument();
+  expect(screen.getByText('Distinction note for one.')).toBeInTheDocument();
+});

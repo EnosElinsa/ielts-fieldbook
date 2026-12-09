@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { normalizeDraft } from './state';
 import { hashText, splitList } from './utils';
+import { termOccurs } from './vocabulary';
 
 export function speakingPrompts(topic, part) {
   if (!topic) return [];
@@ -64,7 +65,7 @@ export function speakingTopicPrompt(topic, part) {
   return blocks.filter(Boolean).join('\n\n');
 }
 
-export function buildSpeakingAssessmentRequest(session, topic) {
+export function buildSpeakingAssessmentRequest(session, topic, options) {
   const source = session && typeof session === 'object' ? session : {};
   const card = topic && typeof topic === 'object' ? topic : {};
   const part = ['1', '2', '3'].includes(String(source.part ?? card.part ?? '')) ? String(source.part ?? card.part) : String(source.part || card.part || '');
@@ -72,9 +73,23 @@ export function buildSpeakingAssessmentRequest(session, topic) {
   const mode = source.practiceMode || 'full';
   const prompt = source.promptText || speakingTopicPrompt(card, part);
   const audioPresent = Boolean(source.audioId);
+  const audioAssessed = Boolean(options?.audioAssessed);
+  const contractVersion = audioAssessed ? 'speaking-3' : 'speaking-2';
+  const pronunciationRule = audioAssessed
+    ? '3. Score Pronunciation using the attached candidate audio recording alongside the transcript. If audio is missing or unreadable, mark Pronunciation as "unscored (transcript only)" instead of guessing.'
+    : '3. Pronunciation MUST be recorded as "unscored (transcript only)" because audio is not attached to this Markdown request. Do not invent a Pronunciation band.';
+  const overallRule = audioAssessed
+    ? '4. Compute overall across all four criteria (Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, and Pronunciation). Attach or upload the audio file together with this Markdown request.'
+    : '4. Estimate overall from Fluency and Coherence, Lexical Resource, and Grammatical Range and Accuracy only, and say explicitly that overall is estimated because Pronunciation is unscored (transcript only).';
+  const pronunciationRow = audioAssessed
+    ? '| Pronunciation | | |'
+    : '| Pronunciation | unscored (transcript only) | No audio attached to this request; transcript only. |';
+  const summaryInstruction = audioAssessed
+    ? 'Explain the main score-limiting issues across all four criteria and cite evidence from the Candidate response and audio.'
+    : 'Explain the main score-limiting issues, cite evidence from the Candidate response, and state that overall is estimated from the three scored criteria because Pronunciation is unscored (transcript only).';
   return `# IELTS Speaking assessment request
 
-review_contract_version: speaking-2
+review_contract_version: ${contractVersion}
 skill: speaking
 part: ${part}
 session_id: ${source.id}
@@ -82,7 +97,7 @@ question_id: ${questionId}
 ${source.promptKey ? `prompt_key: ${source.promptKey}\nprompt_index: ${source.promptIndex}\n` : ''}practice_mode: ${mode}
 target_error_ids: ${(source.targetErrorIds || []).join(', ')}
 audio_present: ${audioPresent ? 'true' : 'false'}
-
+${audioAssessed ? 'audio_assessed: true\n' : ''}
 ## Topic prompt
 
 ${prompt}
@@ -98,24 +113,24 @@ ${source.essay || ''}
 ## Review instructions
 
 Follow these steps in order:
-1. Preserve session_id, question_id, skill, part, practice_mode, target_error_ids, audio_present, and the Candidate response exactly.
+1. Preserve session_id, question_id, skill, part, practice_mode, target_error_ids, audio_present${audioAssessed ? ', audio_assessed' : ''}, and the Candidate response exactly.
 2. Score Fluency and Coherence, Lexical Resource, and Grammatical Range and Accuracy, and record Pronunciation, using the official IELTS Speaking Band Descriptors: https://ielts.org/cdn/ielts-guides/ielts-speaking-band-descriptors.pdf
-3. Pronunciation MUST be recorded as "unscored (transcript only)" because audio is not attached to this Markdown request. Do not invent a Pronunciation band.
-4. Estimate overall from Fluency and Coherence, Lexical Resource, and Grammatical Range and Accuracy only, and say explicitly that overall is estimated because Pronunciation is unscored (transcript only).
+${pronunciationRule}
+${overallRule}
 5. Quote or identify evidence from the Candidate response for important deductions. Check the targeted errors when target_error_ids are provided.
 6. Produce a complete spoken rewrite the candidate could say aloud. Do not return only an outline, a list of replacement sentences, or an unrelated model answer.
 7. Suggested error tags: FC-HES, FC-DEV, LR-COL, GRA-TENSE.
 
 Return only Markdown with the exact structure below.
 
-review_contract_version: speaking-2
+review_contract_version: ${contractVersion}
 session_id: <same session_id>
 question_id: <same question_id>
 skill: speaking
 part: <same part>
 practice_mode: <same practice_mode>
 target_error_ids: <same target_error_ids>
-overall: <estimated band from the three scored criteria; Pronunciation is unscored (transcript only)>
+${audioAssessed ? 'audio_assessed: true\n' : ''}overall: ${audioAssessed ? '<band across all four scored criteria>' : '<estimated band from the three scored criteria; Pronunciation is unscored (transcript only)>'}
 
 ## Candidate response
 
@@ -128,11 +143,11 @@ overall: <estimated band from the three scored criteria; Pronunciation is unscor
 | Fluency and Coherence | | |
 | Lexical Resource | | |
 | Grammatical Range and Accuracy | | |
-| Pronunciation | unscored (transcript only) | No audio attached to this request; transcript only. |
+${pronunciationRow}
 
 ## Summary
 
-Explain the main score-limiting issues, cite evidence from the Candidate response, and state that overall is estimated from the three scored criteria because Pronunciation is unscored (transcript only).
+${summaryInstruction}
 
 ## Priorities
 
@@ -165,6 +180,49 @@ Give one 30-minute speaking practice task for this part.
 Official criteria: https://ielts.org/cdn/ielts-guides/ielts-speaking-band-descriptors.pdf
 ${session.vocabularyTargets?.length ? `\n## Vocabulary practice targets\n\n${session.vocabularyTargets.map(target => `${target.term}: ${target.definition}`).join('\n')}\n\nReturn a Vocabulary evidence section for these tracked expressions. Quote an exact substring of the Candidate response containing each expression. Use success, partial or failure only when the use is supported by that evidence.\n\n| Expression | Result | Evidence |\n|---|---|---|\n` : ''}
 `;
+}
+
+const SPEAKING_FILLERS = [
+  'you know',
+  'sort of',
+  'kind of',
+  'i mean',
+  'actually',
+  'basically',
+  'um',
+  'uh',
+  'er',
+  'ah',
+  'like',
+];
+
+export function calculateSpeakingWpm(transcript, durationSec) {
+  if (!Number.isFinite(durationSec) || durationSec < 5) return null;
+  const words = String(transcript || '').trim().split(/\s+/).filter(Boolean).length;
+  if (words <= 0) return null;
+  return Math.round((words / durationSec) * 60);
+}
+
+export function analyzeSpeakingFillers(transcript) {
+  const text = String(transcript || '').toLowerCase();
+  const counts = {};
+  let total = 0;
+  if (!text.trim()) return { total, counts };
+  for (const filler of SPEAKING_FILLERS) {
+    const pattern = new RegExp(`\\b${filler.replace(/\s+/g, '\\s+')}\\b`, 'gi');
+    const matches = text.match(pattern);
+    if (matches && matches.length) {
+      counts[filler] = matches.length;
+      total += matches.length;
+    }
+  }
+  return { total, counts };
+}
+
+export function findSavedVocabularyInTranscript(transcript, entries) {
+  const text = String(transcript || '');
+  if (!text.trim() || !Array.isArray(entries) || !entries.length) return [];
+  return entries.filter(entry => entry && entry.term && !entry.tags?.includes('archived') && termOccurs(text, entry.term, entry.senses?.[0]?.pos));
 }
 
 export function draftIsPrepared(value) {

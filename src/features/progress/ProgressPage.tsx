@@ -3,6 +3,7 @@ import { ProgressPlansPanel } from './ProgressPlansPanel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-react';
 import { criterionBands, criterionLabel, criterionSeries, numericOveralls } from '../../domain';
+import { computeIeltsReadiness } from '../../domain/readiness';
 import type { StudySkill } from '../../domain/plans';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { formatDate, plural, sessionSkill } from '../../lib/format';
@@ -100,8 +101,9 @@ export function ProgressPage() {
   const completedLoops = new Set(rewrites.filter((session) => session.parentSessionId && allSessionsById.get(session.parentSessionId)?.assessmentId).map((session) => session.parentSessionId)).size;
   const target = Number(fb.state.settings.targetBand);
   const hasTarget = Number.isFinite(target) && target >= 1 && target <= 9;
-  const keys = speaking ? ['FC', 'LR', 'GRA'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
-  const colors: Record<string, string> = { TA: 'var(--blue)', TR: 'var(--blue)', CC: 'var(--teal)', FC: 'var(--teal)', LR: 'var(--gold)', GRA: 'var(--red)' };
+  const hasPronunciationScore = speaking && (bands.bands.PR != null || series.some((point) => point.scores?.PR != null));
+  const keys = speaking ? (hasPronunciationScore ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA']) : ['TA', 'TR', 'CC', 'LR', 'GRA'];
+  const colors: Record<string, string> = { TA: 'var(--blue)', TR: 'var(--blue)', CC: 'var(--teal)', FC: 'var(--teal)', LR: 'var(--gold)', GRA: 'var(--red)', PR: 'var(--success)' };
   const groupColors = ['var(--blue)', 'var(--teal)', 'var(--gold)', 'var(--red)', 'var(--success)'];
   const hasCriteria = keys.some((key) => bands.bands[key] != null);
   const chartData = scores.map((item, index) => {
@@ -119,11 +121,53 @@ export function ProgressPage() {
   const activity = activityBuckets(sessions.map(session => session.date), since, now);
   const weeks = activity.buckets;
   const max = Math.max(1, ...weeks.map((week) => week.count));
-
+  const readiness = computeIeltsReadiness(fb.state, now);
+  const readinessSkills = [
+    { key: 'listening', label: 'Listening', info: readiness.skills.listening },
+    { key: 'reading', label: 'Reading', info: readiness.skills.reading },
+    { key: 'writing', label: 'Writing', info: readiness.skills.writing },
+    { key: 'speaking', label: 'Speaking', info: readiness.skills.speaking },
+  ] as const;
 
   return (
     <section className="view active progress-view">
       <div className="page-tools"><p>Practice results and imported feedback.</p><Link to={skill === 'vocabulary' ? '/vocabulary/review' : receptive ? `/${skill}` : `/review?skill=${skill}`} className="btn line">{skill === 'vocabulary' ? 'Review vocabulary' : receptive ? 'Open practice bank' : 'Review attempts'} <ArrowRight size={16} /></Link></div>
+      <section className="panel readiness-card" aria-label="IELTS Readiness">
+        <div className="section-head">
+          <div>
+            <h2>IELTS Readiness</h2>
+            <p>
+              {readiness.track === 'general-training' ? 'General Training' : 'Academic'} track
+              {readiness.daysUntilExam !== null
+                ? ` · ${readiness.daysUntilExam === 0 ? 'Exam today' : readiness.daysUntilExam === 1 ? '1 day until exam' : readiness.daysUntilExam > 1 ? `${readiness.daysUntilExam} days until exam` : `${Math.abs(readiness.daysUntilExam)} days since exam`}`
+                : ''}
+            </p>
+          </div>
+          <div className="readiness-overall">
+            <strong>{readiness.overallBand !== null ? readiness.overallBand.toFixed(1) : '—'}</strong>
+            <span>
+              Overall{readiness.overallEstimated ? ' (estimated)' : ''}
+              {readiness.targetBand !== null ? ` · Target ${readiness.targetBand.toFixed(1)}` : ''}
+              {readiness.gap !== null
+                ? ` · ${readiness.gap === 0 ? 'On target' : readiness.gap > 0 ? `+${readiness.gap.toFixed(1)} above target` : `${readiness.gap.toFixed(1)} (${Math.abs(readiness.gap).toFixed(1)} below target)`}`
+                : ''}
+            </span>
+          </div>
+        </div>
+        <div className="progress-metrics">
+          {readinessSkills.map(({ key, label, info }) => (
+            <div className="progress-metric" key={key}>
+              <strong>{info.band !== null ? info.band.toFixed(1) : '—'}</strong>
+              <span>
+                {label} · {info.sourceLabel}
+                {key === 'writing' && (readiness.writingBreakdown.task1Band !== null || readiness.writingBreakdown.task2Band !== null)
+                  ? ` (Task 1 × 1/3: ${readiness.writingBreakdown.task1Band?.toFixed(1) ?? '—'}, Task 2 × 2/3: ${readiness.writingBreakdown.task2Band?.toFixed(1) ?? '—'})`
+                  : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
       <div className="toolbar">
         <FilterMenu label="Progress skill" value={skill} onChange={selectCategory} options={[{ value: 'listening', label: 'Listening' }, { value: 'reading', label: 'Reading' }, { value: 'writing', label: 'Writing' }, { value: 'speaking', label: 'Speaking' }, { value: 'vocabulary', label: 'Vocabulary' }]} />
         <FilterMenu label="Time range" value={range} onChange={value => update('range', value)} options={[{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'all', label: 'All time' }]} />

@@ -9,6 +9,7 @@ import { readExamRecoveries } from '../../storage/examRecovery';
 import { mergeExamSessions, unfinishedExamSession } from '../../domain/exam/sessions';
 import { checkpointExamSession, clearSessionCheckpoint } from './sessionRecovery';
 import { safeExamReturn, withExamReturn } from '../../lib/examNavigation';
+import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 
 const PERIODIC_CHECKPOINT_INTERVAL_MS = 12_000;
 
@@ -93,6 +94,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
   const lastCheckpointAt = useRef(0);
   const autoSubmittedId = useRef('');
   const submitRef = useRef<() => Promise<void>>(async () => {});
+  const bypassNavigationGuardRef = useRef(false);
   const flushPendingCheckpoint = useCallback(() => {
     const pending = pendingCheckpoint.current;
     if (!pending) return;
@@ -135,7 +137,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       checkpointExamSession(owner, key, { ...previous, status: 'paused', updatedAt: new Date().toISOString() });
       lastCheckpointAt.current = Date.now();
     }
-    boundOwner.current = owner; ref.current = null; autoSubmittedId.current = ''; setAttempt(null); setClockSeconds(0); setError(''); setSaving(false); lock.current = false;
+    boundOwner.current = owner; ref.current = null; autoSubmittedId.current = ''; bypassNavigationGuardRef.current = false; setAttempt(null); setClockSeconds(0); setError(''); setSaving(false); lock.current = false;
     if (!catalog.sections.length || !sourceId) return;
     const matches = (row: ExamAttempt) => {
       if (row.skill !== skill || row.mode !== mode || row.sourceId !== sourceId || row.retryOfAttemptId !== (retryId || undefined)) return false;
@@ -172,7 +174,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     if (retryId) next.retryOfAttemptId = retryId;
     if (planId) { next.planId = planId; next.questionSnapshot = structuredClone(catalog.questions); }
     if (mode === 'mock') { next.timeLimitSeconds = mockTimeLimitSeconds(skill, catalog.assets); next.hintsEnabled = false; }
-    ref.current = next; autoSubmittedId.current = ''; setAttempt(next); setClockSeconds(0); practiceTick.current = Date.now();
+    ref.current = next; autoSubmittedId.current = ''; bypassNavigationGuardRef.current = false; setAttempt(next); setClockSeconds(0); practiceTick.current = Date.now();
     pendingCheckpoint.current = null;
     checkpointExamSession(owner, key, next);
     lastCheckpointAt.current = Date.now();
@@ -262,7 +264,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     pendingCheckpoint.current = null;
     ref.current = completed; setAttempt(completed); checkpointExamSession(boundOwner.current, key, completed); lastCheckpointAt.current = Date.now();
     const saved = await save(completed);
-    if (alive.current && accountId() === submissionOwner && boundOwner.current === submissionOwner && ref.current?.id === completed.id) { setSaving(false); if (saved) { clearSessionCheckpoint(submissionOwner, key, completed.id); navigate(withExamReturn(`/${skill}/review/${completed.id}`, returnTo)); } else setError(`${saveFeedback.current || 'Could not save your completed attempt.'} Your answers are retained. Retry submission.`); lock.current = false; }
+    if (alive.current && accountId() === submissionOwner && boundOwner.current === submissionOwner && ref.current?.id === completed.id) { setSaving(false); if (saved) { clearSessionCheckpoint(submissionOwner, key, completed.id); bypassNavigationGuardRef.current = true; navigate(withExamReturn(`/${skill}/review/${completed.id}`, returnTo)); } else setError(`${saveFeedback.current || 'Could not save your completed attempt.'} Your answers are retained. Retry submission.`); lock.current = false; }
   }, [catalog.questions, key, save, navigate, skill, retryId, returnTo]);
   submitRef.current = submit;
   const pause = () => {
@@ -288,7 +290,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     if (!saved) setError(`${saveFeedback.current || 'Could not save this session.'} Your answers remain in this browser. Retry saving before leaving.`);
     return saved;
   };
-  const saveAndExit = async () => { if (await keepSession()) navigate(returnTo || `/${skill}`); };
+  const saveAndExit = async () => { if (await keepSession()) { bypassNavigationGuardRef.current = true; navigate(returnTo || `/${skill}`); } };
   useEffect(() => {
     const checkpoint = () => {
       flushPendingCheckpoint();
@@ -320,7 +322,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     const saved = await save(discarded);
     if (!alive.current || accountId() !== discardingOwner || boundOwner.current !== discardingOwner || ref.current?.id !== discarded.id) return;
     lock.current = false; setSaving(false);
-    if (saved) navigate(returnTo || `/${skill}`);
+    if (saved) { bypassNavigationGuardRef.current = true; navigate(returnTo || `/${skill}`); }
     else {
       const restored = { ...original, updatedAt: new Date(Math.max(Date.now(), Date.parse(discarded.updatedAt) + 1)).toISOString() };
       ref.current = restored; setAttempt(restored); checkpointExamSession(discardingOwner, key, restored); lastCheckpointAt.current = Date.now();
@@ -340,5 +342,23 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       setSaving(false); lock.current = false;
     }
   };
+  const hasUnsavedInputs = Boolean(
+    attempt &&
+    unfinishedExamSession(attempt) &&
+    (
+      Object.values(attempt.responses || {}).some(value => Array.isArray(value) ? value.length > 0 : String(value || '').trim() !== '') ||
+      Object.values(attempt.evidence || {}).some(value => String(value || '').trim() !== '') ||
+      Object.values(attempt.keywords || {}).some(value => String(value || '').trim() !== '') ||
+      Object.values(attempt.errorReasons || {}).some(value => String(value || '').trim() !== '')
+    )
+  );
+  usePracticeNavigationGuard({
+    active: hasUnsavedInputs && !saving,
+    bypassRef: bypassNavigationGuardRef,
+    message: mode === 'mock'
+      ? 'Leave this mock exam? Use Save & exit to keep your current timer and answers.'
+      : 'Leave this practice session? Use Save & exit to keep your answers synced to your account.',
+  });
+
   return { attempt, getClockSeconds, subscribeClock, update, start, pause, keepSession, saveAndExit, discard, submit, saving, error, retrySave, expandToFullSection };
 }

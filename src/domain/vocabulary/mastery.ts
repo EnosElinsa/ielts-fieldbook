@@ -608,3 +608,56 @@ export function getVocabularyMastery(store: Partial<VocabularyStore>, entryId: s
   const index = createVocabularyMasteryIndex(store);
   return computeMasteryFromIndex(index, entryId, senseId);
 }
+
+/** Canonical automatic status derived from a sense's dimension counters and active foundation mistakes. */
+export function deriveAutomaticStatusFromState(state?: Partial<VocabularyState>): VocabularyStatus {
+  if (!state) return 'new';
+  const dims = state.dimensions;
+  const spaced = (record?: { firstSuccessAt?: string; lastSuccessAt?: string }) =>
+    Boolean(record?.firstSuccessAt && record?.lastSuccessAt && Date.parse(record.lastSuccessAt) - Date.parse(record.firstSuccessAt) >= dayMs);
+  if (hasVocabularyFoundationMistake(state as VocabularyState)) return 'unstable';
+  const foundation = VOCABULARY_FOUNDATION_DIMENSIONS.map(key => dims?.[key]);
+  if (foundation.every(d => (d?.successes || 0) >= 5 && spaced(d))) return 'mastered';
+  if (foundation.every(d => (d?.successes || 0) >= 3 && spaced(d))) return 'familiar';
+  if ((dims?.usage?.successes || 0) >= 2) return 'active';
+  if (foundation.some(d => (d?.successes || 0) > 0)) return 'unstable';
+  if (foundation.some(d => (d?.failures || 0) > 0) || (dims?.usage?.failures || 0) > 0) return 'unfamiliar';
+  return 'new';
+}
+
+export type ProductiveUseStatus = 'none' | 'building' | 'verified';
+
+/** Orthogonal productive-use classification derived independently of foundation mastery. */
+export function deriveProductiveUseStatus(
+  state?: Partial<VocabularyState>,
+  mastery?: VocabularyMastery,
+): ProductiveUseStatus {
+  const verifiedProd = state?.verifiedProduction?.successes || 0;
+  const prodSpaced = mastery?.productionSuccesses || 0;
+  const usageDim = state?.dimensions?.usage;
+  const usageSpaced = mastery?.dimensions?.usage?.spacedSuccesses || 0;
+  const usageStateSpaced = Boolean(
+    usageDim?.firstSuccessAt
+    && usageDim?.lastSuccessAt
+    && Date.parse(usageDim.lastSuccessAt) - Date.parse(usageDim.firstSuccessAt) >= dayMs,
+  );
+
+  if (
+    prodSpaced >= 2
+    || verifiedProd >= 2
+    || usageSpaced >= 5
+    || ((usageDim?.successes || 0) >= 2 && usageStateSpaced)
+  ) {
+    return 'verified';
+  }
+  if (
+    prodSpaced === 1
+    || verifiedProd === 1
+    || usageSpaced >= 1
+    || (usageDim?.successes || 0) >= 1
+    || (usageDim?.partials || 0) > 0
+  ) {
+    return 'building';
+  }
+  return 'none';
+}

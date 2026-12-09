@@ -12,7 +12,7 @@ const { persistNow, flushDraftPersist, toast, navigate, chooseQuestion, startTar
   navigate: vi.fn(),
   chooseQuestion: vi.fn(),
   startTargetedPractice: vi.fn(),
-  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', extra: null as any },
+  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', image: '', extra: null as any },
 }));
 vi.mock('../../storage/remote', () => ({accountId: () => saveState.owner}));
 
@@ -23,7 +23,7 @@ vi.mock('../../context/FieldbookContext', () => ({
       type: saveState.type,
       name: 'Essay',
       prompt: 'Discuss.',
-      image: '',
+      image: saveState.image || '',
       format: 'Essay',
       source: '',
     };
@@ -79,6 +79,7 @@ afterEach(() => {
   saveState.owner = 'one';
   saveState.type = '2';
   saveState.mode = 'full';
+  saveState.image = '';
   saveState.extra = null;
 });
 
@@ -497,4 +498,25 @@ test('departure guard activates when timer is running or draft save failed, and 
   await userEvent.click(screen.getByRole('button', { name: /Leave/i }));
   expect(flushDraftPersist).toHaveBeenCalled();
   expect(navigate).toHaveBeenCalledWith('/review/a1');
+});
+
+test('Task 1 chart renders explicit Download chart button without any auto-download timer', async () => {
+  saveState.type = '1';
+  saveState.image = 'question-assets/line-chart.png';
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  render(<WritingDeskPage />);
+
+  const img = screen.getByAltText('Task chart');
+  fireEvent.load(img);
+  expect(clickSpy).not.toHaveBeenCalled();
+
+  const downloadControl =
+    screen.queryByRole('button', { name: /Download chart/i }) ||
+    (await screen.findByRole('link', { name: /Download chart/i }));
+  if (downloadControl.tagName === 'A') {
+    expect(downloadControl).toHaveAttribute('download');
+  } else {
+    await userEvent.setup().click(downloadControl);
+    expect(clickSpy).toHaveBeenCalledOnce();
+  }
 });

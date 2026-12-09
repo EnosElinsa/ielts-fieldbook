@@ -13,19 +13,28 @@ Automatic labels are calculated separately for each saved meaning from dated, ve
 | Familiar | At least three effective successes in each of meaning, listening and spelling |
 | Mastered | At least five effective successes in each of those three dimensions |
 
-Counted successes in the same dimension must be at least 24 hours apart. Repeating a question on the same day can be useful practice without adding another spaced success. An unresolved foundation mistake blocks promotion until recovery. Recovery requires three successful retries in the failed mode, with at least 24 hours between the first and last.
+Counted successes in the same dimension must be at least 24 hours apart. Repeating a question on the same day can be useful practice without adding another spaced success. An unresolved foundation mistake blocks promotion until recovery. Recovery requires three distinct spaced successful retries in the failed mode, each at least 24 hours after the previous counted recovery success (same-day repeats update FSRS scheduling without advancing the recovery count).
 
-Meaning recall develops meaning evidence. Dictation develops listening and spelling evidence. Usage and assessed sentence production are independent advanced evidence; neither is a prerequisite for foundation Mastered, and self-rated production cannot create verified foundation successes. Manual labels remain visibly marked and can be returned to automatic. A Mastered meaning keeps its FSRS review schedule.
+Meaning recall develops meaning evidence. Dictation develops listening and spelling evidence. Usage and assessed sentence production are independent advanced evidence (`Productive: Building` after a single usage partial/success or `Productive: Verified` after two spaced assessed productions or mastered usage); neither is a prerequisite for foundation Mastered, and self-rated production cannot create verified foundation successes. Manual labels remain visibly marked and can be returned to automatic. A Mastered meaning keeps its FSRS review schedule.
+
+## FSRS scheduling, fluency, retention, and leeches
+
+- **Seeded FSRS fuzz**: Review-state cards with `scheduled_days >= 3` receive a deterministic seeded interval fuzz (derived from entry, sense, mode, and previous repetitions) bounded within ±5% (and capped at 365 days) so due dates spread evenly without non-deterministic randomness. Short, Learning, and Relearning steps under 3 days stay exact.
+- **Fluency (`Rating.Easy`)**: Fast, unassisted (`!usedHint`) correct answers with no active error on the card (`<= 4,000 ms` in recognition modes such as meaning recall, cloze, synonym, and distinction; `<= 7,000 ms` in dictation and production; per-card timing bounded to `0–120,000 ms`) schedule with `Rating.Easy` instead of `Rating.Good`.
+- **Configurable target retention**: Learners can tune `targetRetention` in `0.75–0.97` (default `0.90`; recommended `0.94` within 14 days of an exam and `0.92` within 45 days).
+- **Early review (`?early=1`)**: When no cards are currently due, an explicit early review loads learned, non-archived cards that already have an FSRS schedule, ordered soonest-due first.
+- **Leech detection and remediation**: Meanings reaching 5 or more lapses or unresolved failures are flagged as leeches (`Leech · Confusion check`), surfacing distinction/confusion notes and prioritizing `distinction` or `cloze` remediation; completing a `distinction` or `cloze` success clears the active leech flag until another failure occurs.
 
 ## What the planner selects
 
 The planner evaluates saved, attempted meanings in this order:
 
 1. An eligible confirmed mistake.
-2. An active recovery opportunity.
-3. A review whose saved FSRS date has arrived.
-4. A missing foundation dimension.
-5. Another eligible spaced foundation practice.
+2. Leech confusion-check remediation (`distinction` or `cloze`, outside foundation-only planning).
+3. An active recovery opportunity.
+4. A review whose saved FSRS date has arrived.
+5. A missing foundation dimension.
+6. Another eligible spaced foundation practice.
 
 The automatic foundation modes are meaning recall and dictation. A preferred mode breaks equivalent ties; it cannot displace more urgent work. A never-practised mode is a learning opportunity, rather than an overdue review merely because the word was saved long ago. Specialist exercises remain available for deliberate practice.
 
@@ -86,7 +95,7 @@ After protected work, the planner shares vocabulary time between the review rese
 
 New words come from enrolled, unpaused books. Ordered mode follows user book order, then group/member order;rotation advances after each batch. Learned entries and protected learning reservations are excluded across books. Home uses the same selector and resumes today's existing task first. Exact tasks browse and assess their frozen words, including nonconsecutive source words.
 
-Review priority is confirmed error, active recovery, actual due, foundation evidence gap, then spaced consolidation. Tasks show their reason and assessed mode. A strict due item requires a valid FSRS schedule for that word, meaning and mode. Creation timestamps and legacy imported dates never invent mode schedules. Wrong-word retries need not be due; recovery requires at least three correct retries spanning 24 hours from first to last success in that mode.
+Review priority is confirmed error, leech remediation (for open practice), active recovery, actual due, foundation evidence gap, then spaced consolidation. Tasks show their reason and assessed mode. A strict due item requires a valid FSRS schedule for that word, meaning and mode. Creation timestamps and legacy imported dates never invent mode schedules. Wrong-word retries need not be due; recovery requires at least three correct retries in that mode, each spaced at least 24 hours after the previous counted recovery success.
 
 Dynamic reviews choose candidates when started and freeze them. Only unstarted automatic dynamic reviews merge or rebuild. Manual, fixed, started, held and archived tasks remain protected. An automatic task with no eligible review is system-handled as currently no review needed, separate from completion.
 

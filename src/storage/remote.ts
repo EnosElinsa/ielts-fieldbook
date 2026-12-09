@@ -578,12 +578,89 @@ export async function hydrateState(options?: { modules?: AccountModule[]; prefet
   return structuredClone(accountState);
 }
 
-export async function saveState(state, onQuotaToast?: (message: string) => void, options?: { collections?: AccountCollection[]; onDraftsCommitted?: (ids: string[]) => void }) {
+export type SaveErrorCode =
+  | 'PLANNING_CONFLICT'
+  | 'SETTINGS_CONFLICT'
+  | 'AUTH_EXPIRED'
+  | 'OFFLINE'
+  | 'NETWORK'
+  | 'VALIDATION'
+  | 'UNKNOWN';
+
+export type SaveErrorDetail = { code: SaveErrorCode; message: string };
+
+export function classifySaveError(error: unknown): SaveErrorDetail {
+  const source = (error && typeof error === 'object' ? error : {}) as Record<string, unknown>;
+  const code = String(source.code || '');
+  const status = Number(source.status || 0);
+  const message = error instanceof Error ? error.message : String(source.message ?? (typeof error === 'string' ? error : ''));
+
+  if (code === 'SETTINGS_CONFLICT') {
+    return {
+      code: 'SETTINGS_CONFLICT',
+      message: 'Settings or tasks changed on another device. Reload the latest account state and review the updated plan before saving again. Your local changes are retained.',
+    };
+  }
+  if (code === '40001' || code === 'PLANNING_CONFLICT' || /Planning baseline conflict|changed on another device|baseline conflict/i.test(message)) {
+    return {
+      code: 'PLANNING_CONFLICT',
+      message: 'Settings or tasks changed on another device. Reload the latest account state and review the updated plan before saving again. Your local changes are retained.',
+    };
+  }
+  if (code === '57014' || /statement timeout/i.test(message)) {
+    return {
+      code: 'NETWORK',
+      message: 'The account server took too long to save. Your changes are still here. Retry saving.',
+    };
+  }
+  if (/Sign in|not loaded|session.*expired|jwt/i.test(message) || ['PGRST301', 'PGRST302', 'PGRST303'].includes(code) || status === 401) {
+    return {
+      code: 'AUTH_EXPIRED',
+      message: 'Your sign-in session has expired. Sign in again to save.',
+    };
+  }
+  if (code === '42501' || status === 403) {
+    return {
+      code: 'AUTH_EXPIRED',
+      message: 'Your account could not authorize this save. Reload and try again.',
+    };
+  }
+  if (globalThis.navigator?.onLine === false || /\boffline\b/i.test(message)) {
+    return {
+      code: 'OFFLINE',
+      message: 'Could not reach your account. Check your connection and retry.',
+    };
+  }
+  if (/fetch|network|timeout|connection|abort/i.test(message)) {
+    return {
+      code: 'NETWORK',
+      message: 'Could not reach your account. Check your connection and retry.',
+    };
+  }
+  if (['22P02', '23502', '23503', '23505', '23514'].includes(code) || status === 400 || status === 422 || /invalid|validation|check constraint/i.test(message)) {
+    return {
+      code: 'VALIDATION',
+      message: message || 'Could not save invalid data. Review your changes and try again.',
+    };
+  }
+  return {
+    code: 'UNKNOWN',
+    message: 'Could not save to your account. Try again.',
+  };
+}
+
+export async function saveState(
+  state,
+  onQuotaToast?: (message: string) => void,
+  options?: { collections?: AccountCollection[]; onDraftsCommitted?: (ids: string[]) => void; onErrorDetail?: (detail: SaveErrorDetail) => void },
+) {
   const expectedAccount = accountId();
   const generation = accountGeneration();
   const collections = new Set(options?.collections || Object.keys(statuses).filter(key => statuses[key] === 'ready'));
   if (!supabaseConfigured()) {
-    if (onQuotaToast) onQuotaToast('Add Supabase keys before study records can be saved.');
+    const message = 'Add Supabase keys before study records can be saved.';
+    if (onQuotaToast) onQuotaToast(message);
+    options?.onErrorDetail?.({ code: 'VALIDATION', message });
     return false;
   }
   const supabase = getSupabase();
@@ -641,21 +718,9 @@ export async function saveState(state, onQuotaToast?: (message: string) => void,
     if (changes.drafts) options?.onDraftsCommitted?.(changes.drafts.upserts.map(row => row.id));
     return true;
   } catch (error) {
-    const code = String(error?.code || '');
-    const status = Number(error?.status || 0);
-    const message = String(error?.message || '');
-    const feedback = code === '40001' || /Planning baseline conflict/i.test(message)
-      ? 'Settings or tasks changed on another device. Reload the latest account state and review the updated plan before saving again. Your local changes are retained.'
-      : code === '57014' || /statement timeout/i.test(message)
-      ? 'The account server took too long to save. Your changes are still here. Retry saving.'
-      : /Sign in|not loaded/i.test(message) || ['PGRST301', 'PGRST302', 'PGRST303'].includes(code) || status === 401
-      ? 'Your sign-in session has expired. Sign in again to save.'
-      : /fetch|network|timeout|connection/i.test(message) || globalThis.navigator?.onLine === false
-        ? 'Could not reach your account. Check your connection and retry.'
-        : code === '42501' || status === 403
-          ? 'Your account could not authorize this save. Reload and try again.'
-          : 'Could not save to your account. Try again.';
-    if (onQuotaToast) onQuotaToast(feedback);
+    const detail = classifySaveError(error);
+    if (onQuotaToast) onQuotaToast(detail.message);
+    options?.onErrorDetail?.(detail);
     return false;
   }
 }

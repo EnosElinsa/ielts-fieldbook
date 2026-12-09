@@ -2,13 +2,13 @@ import { hashText, makeId, nowIso } from '../utils';
 import { normalizeVocabularySource, normalizeVocabularySources, vocabularySourceKey } from './sources';
 import { matchesDictationSpelling } from './spelling';
 import { regularWordForms } from './wordForms';
+import { applyWrongEvidence } from './wrongRecovery';
 import type {
   DimensionState,
   VocabularyDimension,
   VocabularyEntry,
   VocabularyEvidence,
   VocabularyMode,
-  VocabularyResult,
   VocabularySense,
   VocabularySource,
   VocabularyState,
@@ -382,29 +382,6 @@ export function migrateLegacyVocabulary(
   return data;
 }
 
-function refreshWrong(learning: VocabularyState) {
-  const all = Object.values(learning.wrong.modes);
-  learning.wrong.active = all.some(item => item?.active);
-  const active = all.filter(item => item?.active);
-  learning.wrong.successesSinceFailure = active.length ? Math.min(...active.map(item => item!.successesSinceFailure)) : 0;
-  learning.wrong.lastFailureAt = all.map(item => item?.lastFailureAt || '').sort().pop() || undefined;
-}
-
-function applyWrongEvidence(learning: VocabularyState, mode: VocabularyMode, result: VocabularyResult, at: string) {
-  const wrong = learning.wrong.modes[mode] || { active: false, successesSinceFailure: 0 };
-  learning.wrong.modes[mode] = wrong;
-  if (result === 'failure') {
-    Object.assign(wrong, { active: true, successesSinceFailure: 0, firstRecoveryAt: undefined, resolvedAt: undefined, lastFailureAt: at });
-  } else if (wrong.active && result === 'success') {
-    wrong.successesSinceFailure += 1;
-    if (!wrong.firstRecoveryAt) wrong.firstRecoveryAt = at;
-    if (wrong.successesSinceFailure >= 3 && new Date(at).getTime() - new Date(wrong.firstRecoveryAt).getTime() >= 86400000) {
-      wrong.active = false;
-      wrong.resolvedAt = at;
-    }
-  }
-  refreshWrong(learning);
-}
 
 function recordVocabularyEvidenceRuntime(state: Partial<VocabularyStore>, input: VocabularyEvidence) {
   ensureStore(state);

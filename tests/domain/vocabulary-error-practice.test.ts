@@ -98,9 +98,12 @@ test('a UK/US accepted spelling cannot become a diagnosed failure through an old
 });
 
 test('recovered mistakes do not regain an error recommendation from historical failures',()=>{
-  const {store,entry,senseId,recommend}=failed();
-  for(const at of ['2026-10-16T09:30:00Z','2026-10-16T10:30:00Z','2026-10-17T09:30:00Z'])recordVocabularyReview(store,{entryId:entry.id,senseId,mode:'dictation',result:'success',occurredAt:at,verification:'objective'});
-  expect(recommend()).not.toHaveProperty('error');
+  const {store,entry,senseId,learning}=failed();
+  for(const at of ['2026-10-16T09:30:00Z','2026-10-16T10:30:00Z'])recordVocabularyReview(store,{entryId:entry.id,senseId,mode:'dictation',result:'success',occurredAt:at,verification:'objective'});
+  expect(learning.wrong.active).toBe(true);
+  for(const at of ['2026-10-17T09:30:00Z','2026-10-18T09:30:00Z'])recordVocabularyReview(store,{entryId:entry.id,senseId,mode:'dictation',result:'success',occurredAt:at,verification:'objective'});
+  expect(learning.wrong.active).toBe(false);
+  expect(getVocabularyNextPractice(store,store.vocabulary.find(row=>row.id===entry.id)!,{senseId,now:future})).not.toHaveProperty('error');
 });
 
 test('a later unconfirmed failure supersedes an older confirmed error',()=>{

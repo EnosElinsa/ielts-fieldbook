@@ -114,7 +114,10 @@ export function parseAssessmentFile(text, filename) {
   const vocabularyEvidenceRows = headingSection(rawText, 'Vocabulary evidence').split(/\r?\n/).filter(line => line.trim().startsWith('|')).map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).filter(cells => cells.length >= 3 && ['success', 'partial', 'failure'].includes(cells[1])).map(cells => ({ term: cells[0], result: cells[1], evidence: cells[2] }));
   const criteria = parseCriteria(headingSection(rawText, 'Criteria') || headingSection(rawText, '四项评分') || rawText, focused);
   const editNotes = headingSection(rawText, 'Edits') || headingSection(rawText, '原文问题与修改说明') || headingSection(rawText, '修改说明');
-  const inventedPronunciation = criteria.some(item => /pronunciation/i.test(item.name) && isBandScore(item.score));
+  const reviewContractVersion = metadata(rawText, 'review_contract_version');
+  const audioAssessed = /^speaking-3$/i.test(reviewContractVersion) && /^true$/i.test(metadata(rawText, 'audio_assessed'));
+  const hasNumericPronunciation = criteria.some(item => /pronunciation/i.test(item.name) && isBandScore(item.score));
+  const inventedPronunciation = hasNumericPronunciation && !audioAssessed;
   return {
     filename: filename || 'score.md',
     rawText,
@@ -126,7 +129,8 @@ export function parseAssessmentFile(text, filename) {
     task,
     practiceMode,
     targetErrorIds,
-    reviewContractVersion: metadata(rawText, 'review_contract_version'),
+    reviewContractVersion,
+    audioAssessed,
     inventedPronunciation,
     overall: metadata(rawText, 'overall') || metadata(rawText, 'estimated_task_band'),
     candidateResponse,
@@ -417,18 +421,26 @@ export function numericOveralls(state, skill, limit) {
     .map(item => ({ overall: item.overall, estimated: overallIsEstimated(item), date: item.date, id: item.id }));
 }
 
-/** Per-assessment criterion scores for the progress chart. Skips non-numeric and pronunciation. */
+/** Per-assessment criterion scores for the progress chart. Skips non-numeric and transcript-only pronunciation. */
 export function criterionSeries(state, skill, limit) {
   const wanted = skill === 'speaking' ? 'speaking' : 'writing';
-  const order = wanted === 'speaking' ? ['FC', 'LR', 'GRA'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
-  return assessmentsForSkill(state, wanted, limit || 8, true).map((assessment) => {
+  const list = assessmentsForSkill(state, wanted, limit || 8, true);
+  const hasAudioPronunciation = wanted === 'speaking' && list.some(assessment =>
+    assessment.audioAssessed && !assessment.inventedPronunciation
+    && (assessment.criteria || []).some(c => /pronunciation/i.test(c.name) && isBandScore(c.score)),
+  );
+  const order = wanted === 'speaking'
+    ? (hasAudioPronunciation ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA'])
+    : ['TA', 'TR', 'CC', 'LR', 'GRA'];
+  return list.map((assessment) => {
     const scores = {};
     order.forEach((key) => {
       scores[key] = null;
     });
+    const allowPronunciation = Boolean(assessment.audioAssessed && !assessment.inventedPronunciation);
     (assessment.criteria || []).forEach((criterion) => {
       if (!isBandScore(criterion.score)) return;
-      const key = criterionBucket(criterion.name);
+      const key = criterionBucket(criterion.name, allowPronunciation);
       if (key && Object.prototype.hasOwnProperty.call(scores, key)) scores[key] = Number(criterion.score);
     });
     return {
@@ -457,15 +469,16 @@ const CRITERION_LABELS = {
   LR: 'Vocabulary',
   GRA: 'Grammar',
   FC: 'Fluency',
+  PR: 'Pronunciation',
 };
 
 export function criterionLabel(key) {
   return CRITERION_LABELS[key] || String(key || '');
 }
 
-export function criterionBucket(name) {
+export function criterionBucket(name, allowPronunciation = false) {
   const text = String(name || '');
-  if (/pronunciation/i.test(text)) return null;
+  if (/pronunciation/i.test(text) || /发音/.test(text)) return allowPronunciation ? 'PR' : null;
   if (/fluency/i.test(text) || /流利/.test(text)) return 'FC';
   if (/task achievement/i.test(text) || /任务完成/.test(text)) return 'TA';
   if (/task response/i.test(text) || /任务回应/.test(text)) return 'TR';
@@ -485,14 +498,21 @@ export function assessmentsForSkill(state, skill, limit, comparableOnly) {
 
 export function criterionBands(state, skill, limit) {
   const wanted = skill === 'speaking' ? 'speaking' : 'writing';
-  const order = wanted === 'speaking' ? ['FC', 'LR', 'GRA'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
+  const recent = assessmentsForSkill(state, wanted, limit || 5, true);
+  const hasAudioPronunciation = wanted === 'speaking' && recent.some(assessment =>
+    assessment.audioAssessed && !assessment.inventedPronunciation
+    && (assessment.criteria || []).some(c => /pronunciation/i.test(c.name) && isBandScore(c.score)),
+  );
+  const order = wanted === 'speaking'
+    ? (hasAudioPronunciation ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA'])
+    : ['TA', 'TR', 'CC', 'LR', 'GRA'];
   const buckets = {};
   order.forEach(key => { buckets[key] = []; });
-  const recent = assessmentsForSkill(state, wanted, limit || 5, true);
   recent.forEach(assessment => {
+    const allowPronunciation = Boolean(assessment.audioAssessed && !assessment.inventedPronunciation);
     (assessment.criteria || []).forEach(criterion => {
       if (!isBandScore(criterion.score)) return;
-      const key = criterionBucket(criterion.name);
+      const key = criterionBucket(criterion.name, allowPronunciation);
       if (key && buckets[key]) buckets[key].push(Number(criterion.score));
     });
   });
@@ -507,7 +527,7 @@ export function criterionBands(state, skill, limit) {
 
 export function weakestCriterion(state, skill) {
   const report = criterionBands(state, skill, 5);
-  const order = report.skill === 'speaking' ? ['FC', 'LR', 'GRA'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
+  const order = report.skill === 'speaking' ? ['FC', 'LR', 'GRA', 'PR'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
   const entries = Object.keys(report.bands).map(key => [key, report.bands[key]]);
   if (!entries.length) return null;
   entries.sort((left, right) => left[1] - right[1] || order.indexOf(left[0]) - order.indexOf(right[0]));

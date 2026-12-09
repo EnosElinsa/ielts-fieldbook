@@ -50,3 +50,14 @@ test('edit table exposes caption, column scopes, and row-associated Add and Save
   expect(screen.getByRole('button', { name: 'Add' })).toHaveAccessibleDescription('b');
   expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription('urban density');
 });
+
+test('speaking retake with audioAssessed=true forwards { audioAssessed: true } to buildSpeakingAssessmentRequest', async () => {
+  mock.fb.state.sessions[1] = { ...mock.fb.state.sessions[1], audioAssessed: true } as any;
+  render(<MemoryRouter initialEntries={['/review/a']}><Routes><Route path="/review/:id" element={<AssessmentDetailPage />} /></Routes></MemoryRouter>);
+  await userEvent.click(screen.getByRole('button', { name: 'Request feedback for retake' }));
+  expect(mock.fb.buildSpeakingAssessmentRequest).toHaveBeenCalledWith(
+    mock.fb.state.sessions[1],
+    mock.fb.state.speakingTopics[0],
+    { audioAssessed: true },
+  );
+});

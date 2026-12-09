@@ -37,20 +37,33 @@ export function normalizeExamStore(input: unknown): ExamStore {
       hintsEnabled: typeof row.hintsEnabled === 'boolean' ? row.hintsEnabled : row.mode !== 'mock', elapsedSeconds: Math.max(0, number(row.elapsedSeconds)),
     } as ExamAttempt;
   });
-  const intensiveSessions = intensive.filter(row => row && typeof row === 'object' && typeof row.id === 'string' && typeof row.sectionId === 'string' && typeof row.sentenceId === 'string').map(row => ({
-    ...row, stage: Math.max(0, Math.min(6, number(row.stage))), gist: String(row.gist || ''), transcriptInput: String(row.transcriptInput || ''),
-    replayCount: Math.max(0, number(row.replayCount)), listened: Boolean(row.listened), revealed: Boolean(row.revealed),
-    dictationResult: ['correct', 'partial', 'wrong', 'pending'].includes(row.dictationResult) ? row.dictationResult : 'pending',
-    reviewEnabled: typeof row.reviewEnabled === 'boolean' ? row.reviewEnabled : undefined,
-    errorReasons: strings(row.errorReasons), updatedAt: row.updatedAt || '', speed: Math.max(0.25, Math.min(2, number(row.speed, 1))), loop: Boolean(row.loop),
-    ...(row.listeningReviews !== undefined ? { listeningReviews: Array.isArray(row.listeningReviews) ? row.listeningReviews.filter((review: IntensiveListeningReview) => review && Number.isFinite(Date.parse(review.reviewedAt)) && (review.reviewEnabled === false && review.nextReviewAt == null || typeof review.nextReviewAt === 'string' && Number.isFinite(Date.parse(review.nextReviewAt))) && [1, 2, 3, 4, 5].includes(review.selfRating)) : [] } : {}),
-  } as IntensiveSession));
+  const intensiveSessions = intensive.filter(row => row && typeof row === 'object' && typeof row.id === 'string' && typeof row.sectionId === 'string' && typeof row.sentenceId === 'string').map(row => {
+    const { fsrsCard: rawCard, graduated: rawGraduated, graduatedAt: rawGraduatedAt, silentShadowing: rawSilent, ...rest } = row as Record<string, unknown>;
+    const validCard = rawCard && typeof rawCard === 'object' && !Array.isArray(rawCard) && (rawCard as { due?: unknown }).due !== undefined && Number.isFinite(Number((rawCard as { reps?: unknown }).reps))
+      ? rawCard
+      : undefined;
+    const graduated = typeof rawGraduated === 'boolean' ? rawGraduated : undefined;
+    const graduatedAt = typeof rawGraduatedAt === 'string' && Number.isFinite(Date.parse(rawGraduatedAt)) ? rawGraduatedAt : undefined;
+    const silentShadowing = typeof rawSilent === 'boolean' ? rawSilent : undefined;
+    return {
+      ...rest, stage: Math.max(0, Math.min(6, number(row.stage))), gist: String(row.gist || ''), transcriptInput: String(row.transcriptInput || ''),
+      replayCount: Math.max(0, number(row.replayCount)), listened: Boolean(row.listened), revealed: Boolean(row.revealed),
+      dictationResult: ['correct', 'partial', 'wrong', 'pending'].includes(row.dictationResult) ? row.dictationResult : 'pending',
+      reviewEnabled: typeof row.reviewEnabled === 'boolean' ? row.reviewEnabled : undefined,
+      errorReasons: strings(row.errorReasons), updatedAt: row.updatedAt || '', speed: Math.max(0.25, Math.min(2, number(row.speed, 1))), loop: Boolean(row.loop),
+      ...(silentShadowing !== undefined ? { silentShadowing } : {}),
+      ...(validCard ? { fsrsCard: validCard } : {}),
+      ...(graduated !== undefined ? { graduated } : {}),
+      ...(graduated && graduatedAt ? { graduatedAt } : {}),
+      ...(row.listeningReviews !== undefined ? { listeningReviews: Array.isArray(row.listeningReviews) ? row.listeningReviews.filter((review: IntensiveListeningReview) => review && Number.isFinite(Date.parse(review.reviewedAt)) && (review.reviewEnabled === false && review.nextReviewAt == null || typeof review.nextReviewAt === 'string' && Number.isFinite(Date.parse(review.nextReviewAt))) && [1, 2, 3, 4, 5].includes(review.selfRating)) : [] } : {}),
+    } as IntensiveSession;
+  });
   return { examAttempts, intensiveSessions, examAnnotations: normalizeExamAnnotations(source.examAnnotations) };
 }
 
 export function dueIntensive(sessions: IntensiveSession[], now: string | Date = new Date()): IntensiveSession[] {
   const timestamp = new Date(now).getTime();
-  return sessions.filter(session => session.completedAt && intensiveReviewEnabled(session) && session.nextReviewAt && Date.parse(session.nextReviewAt) <= timestamp)
+  return sessions.filter(session => !session.graduated && session.completedAt && intensiveReviewEnabled(session) && session.nextReviewAt && Date.parse(session.nextReviewAt) <= timestamp)
     .sort((left, right) => String(left.nextReviewAt).localeCompare(String(right.nextReviewAt)));
 }
 

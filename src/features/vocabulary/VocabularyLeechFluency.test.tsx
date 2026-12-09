@@ -1,0 +1,200 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { createEmptyCard } from 'ts-fsrs';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import '@testing-library/jest-dom/vitest';
+import { VocabularyPracticePage } from './VocabularyPracticePage';
+import * as releasedVocabulary from '../../storage/vocabularyCatalog';
+
+const { fb, player, owner } = vi.hoisted(() => ({
+  fb: { current: null as any },
+  player: { play: vi.fn(), stop: vi.fn() },
+  owner: { current: 'account-one' as string | null },
+}));
+
+vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => fb.current }));
+vi.mock('../../storage/remote', () => ({ accountId: () => owner.current }));
+vi.mock('./playback', () => ({ createVocabularyPlayback: () => player }));
+vi.mock('./VocabularyPages', () => ({ VocabularyNavigation: () => <nav aria-label="Vocabulary views" /> }));
+
+function makeState() {
+  const vocabulary = [
+    {
+      id: 'entry-0',
+      term: 'affect',
+      category: 'word',
+      tags: [],
+      sources: [{ type: 'personal', id: 'personal' }],
+      senses: [{
+        id: 'sense-0',
+        definition: 'To influence or change something.',
+        example: 'Noise can affect sleep.',
+        pos: 'verb',
+        distinctions: ['Affect is usually a verb; effect is usually a noun.'],
+      }],
+      meaning: 'To influence or change something.',
+      example: 'Noise can affect sleep.',
+      createdAt: '2020-01-01',
+      updatedAt: '2020-01-01',
+    },
+    {
+      id: 'entry-1',
+      term: 'coherent',
+      category: 'word',
+      tags: [],
+      sources: [{ type: 'personal', id: 'personal' }],
+      senses: [{
+        id: 'sense-1',
+        definition: 'Logical and consistent.',
+        example: 'A coherent argument.',
+        pos: 'adjective',
+      }],
+      meaning: 'Logical and consistent.',
+      example: 'A coherent argument.',
+      createdAt: '2020-01-01',
+      updatedAt: '2020-01-01',
+    },
+  ];
+  const vocabularyStates = vocabulary.map((entry, index) => ({
+    id: `state-${index}`,
+    entryId: entry.id,
+    senseId: entry.senses[0].id,
+    cards: Object.fromEntries(
+      ['dictation', 'definition', 'cloze', 'synonym', 'distinction', 'production'].map(mode => [
+        mode,
+        createEmptyCard(new Date(index === 0 ? '2099-01-02T00:00:00Z' : '2099-01-01T00:00:00Z')),
+      ]),
+    ),
+    dimensions: Object.fromEntries(['meaning', 'listening', 'spelling', 'usage'].map(d => [d, { successes: 1, failures: 0, partials: 0 }])),
+    reviewCount: 1,
+    wrong: { active: false, successesSinceFailure: 0, modes: {} },
+  }));
+  return {
+    vocabulary,
+    vocabularyStates,
+    vocabularyReviews: [],
+    vocabularyEvidence: [],
+    vocabularySessions: [],
+    vocabularyActivities: [],
+    wordbookProgress: [],
+    wordbookEnrollments: [],
+    settings: { vocabulary: { autoPlay: false, layout: 'cards' } },
+  };
+}
+
+beforeEach(() => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  localStorage.clear();
+  sessionStorage.clear();
+  owner.current = 'account-one';
+  player.play.mockReset().mockResolvedValue({ ok: true, source: 'speech', accent: 'uk', voice: 'Test UK voice' });
+  player.stop.mockReset();
+  const state = makeState();
+  fb.current = {
+    state,
+    stateRef: { current: state },
+    toast: vi.fn(),
+    loadVocabularyCatalog: vi.fn(async () => true),
+    persistNow: vi.fn(async () => true),
+    saveVocabularyPreferences: vi.fn(async () => true),
+    persistVocabularySession: vi.fn(async (nextState: any) => {
+      fb.current.state = nextState;
+      fb.current.stateRef.current = nextState;
+      return true;
+    }),
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+test('early=1 loads soonest-due learned cards even when nothing is currently due and labels Early review', async () => {
+  const teaching = vi.spyOn(releasedVocabulary, 'loadReleasedVocabularyTeaching').mockResolvedValue({ books: [], units: [], entries: [], memberships: [] });
+  try {
+    render(
+      <MemoryRouter initialEntries={['/vocabulary/review?mode=definition&early=1']}>
+        <Routes>
+          <Route path="/vocabulary/review" element={<VocabularyPracticePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Early review/i)).toBeInTheDocument();
+    const start = await screen.findByRole('button', { name: 'Start session' });
+    expect(start).toBeEnabled();
+    await userEvent.click(start);
+    // Soonest-due card (entry-1 due 2099-01-01) comes before entry-0 (due 2099-01-02)
+    expect(await screen.findByText('Logical and consistent.')).toBeInTheDocument();
+  } finally {
+    teaching.mockRestore();
+  }
+});
+
+test('controller captures bounded per-card durationMs on answer submission', async () => {
+  const nowSpy = vi.spyOn(Date, 'now');
+  let clock = Date.parse('2026-10-20T10:00:00Z');
+  nowSpy.mockImplementation(() => clock);
+
+  fb.current.state.vocabularyStates[0].cards.definition.due = new Date('2020-01-01T00:00:00Z');
+  fb.current.state.vocabularyStates[1].cards.definition.due = new Date('2020-01-01T00:00:00Z');
+  const teaching = vi.spyOn(releasedVocabulary, 'loadReleasedVocabularyTeaching').mockResolvedValue({ books: [], units: [], entries: [], memberships: [] });
+  try {
+    render(
+      <MemoryRouter initialEntries={['/vocabulary/review?mode=definition&dueOnly=true']}>
+        <Routes>
+          <Route path="/vocabulary/review" element={<VocabularyPracticePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const start = await screen.findByRole('button', { name: 'Start session' });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+
+    // Simulate 2.4s response time on card 1
+    clock += 2400;
+    const input1 = screen.getByRole('textbox', { name: 'Answer 1' });
+    fireEvent.change(input1, { target: { value: 'affect' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Next card' }));
+
+    clock += 8000;
+    const input2 = screen.getByRole('textbox', { name: 'Answer 2' });
+    fireEvent.change(input2, { target: { value: 'coherent' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Submit session' }));
+
+    await waitFor(() => expect(fb.current.persistVocabularySession).toHaveBeenCalled());
+    const submitted = fb.current.persistVocabularySession.mock.calls[0][0];
+    expect(submitted.vocabularyReviews[0].durationMs).toBeGreaterThanOrEqual(2000);
+    expect(submitted.vocabularyReviews[0].durationMs).toBeLessThanOrEqual(120_000);
+  } finally {
+    teaching.mockRestore();
+  }
+});
+
+test('leech card displays Leech Confusion check callout with confusion notes during practice', async () => {
+  fb.current.state.vocabularyStates[0].cards.definition.due = new Date('2020-01-01T00:00:00Z');
+  fb.current.state.vocabularyStates[0].leech = { active: true, lapses: 5, detectedAt: '2026-10-10T00:00:00Z' };
+  const teaching = vi.spyOn(releasedVocabulary, 'loadReleasedVocabularyTeaching').mockResolvedValue({ books: [], units: [], entries: [], memberships: [] });
+  try {
+    render(
+      <MemoryRouter initialEntries={['/vocabulary/review?mode=definition&dueOnly=true']}>
+        <Routes>
+          <Route path="/vocabulary/review" element={<VocabularyPracticePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const start = await screen.findByRole('button', { name: 'Start session' });
+    await waitFor(() => expect(start).toBeEnabled());
+    await act(async () => {
+      fireEvent.click(start);
+    });
+    expect(await screen.findByText(/Leech · Confusion check/i)).toBeInTheDocument();
+    expect(screen.getByText('Affect is usually a verb; effect is usually a noun.')).toBeInTheDocument();
+  } finally {
+    teaching.mockRestore();
+  }
+});

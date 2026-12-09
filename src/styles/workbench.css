@@ -1,1 +1,135 @@
-/* Legacy overrides consolidated into owning feature stylesheets. */
+/* Milestone 4C UI styles for CommandSearch hint, AssessmentImportModal preview/dropzone, VocabularyImportModal CSV guide, and WritingTaskChart export. */
+
+.search-trigger {
+  gap: 8px;
+}
+
+.search-shortcut-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+@media (max-width: 740px) {
+  .search-shortcut-hint {
+    display: none;
+  }
+}
+
+.feedback-import-modal.is-dragging {
+  outline: 2px dashed var(--blue);
+  outline-offset: -8px;
+  background: var(--soft-blue);
+}
+
+.feedback-drop-hint {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--input-border);
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.assessment-preview {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface-soft);
+  display: grid;
+  gap: 10px;
+}
+
+.assessment-preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.assessment-preview-criteria {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--rule);
+  padding-top: 8px;
+}
+
+.assessment-preview-criteria li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.assessment-preview-criteria strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.assessment-preview-warning {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--gold);
+}
+
+.vocabulary-csv-guide {
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  margin-bottom: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.vocabulary-csv-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.vocabulary-csv-columns {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.vocabulary-csv-columns code {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.task-chart-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.task-chart-download {
+  font-size: 12px;
+}

@@ -19,6 +19,7 @@ const StoryModal = lazy(() => import('../features/modals/StoryModal').then(m => 
 const BackupModal = lazy(() => import('../features/modals/BackupModal').then(m => ({ default: m.BackupModal })));
 const AssessmentImportModal = lazy(() => import('../features/modals/AssessmentImportModal').then(m => ({ default: m.AssessmentImportModal })));
 const LegalModal = lazy(() => import('../features/modals/LegalModal').then(m => ({ default: m.LegalModal })));
+const DraftRecoveryModal = lazy(() => import('../features/modals/DraftRecoveryModal').then(m => ({ default: m.DraftRecoveryModal })));
 
 export function SaveFailureHost() {
   const { saveFailed, saveFailureMessage, saveStatus, retryPendingSave } = useSyncStatus();
@@ -32,20 +33,32 @@ export function SaveFailureHost() {
   );
 }
 
-export function ShellModalHost({ legalView, onCloseLegal }: { legalView: string | null; onCloseLegal: () => void }) {
+export function ShellModalHost({
+  legalView,
+  onCloseLegal,
+  draftRecoveryOpen = false,
+  onCloseDraftRecovery,
+}: {
+  legalView: string | null;
+  onCloseLegal: () => void;
+  draftRecoveryOpen?: boolean;
+  onCloseDraftRecovery?: () => void;
+}) {
   const { modal, closeModal } = useModal();
+  const anyModalOpen = Boolean(modal || legalView);
   return (
     <PageErrorBoundary
-      resetKey={`${accountId()}:${modal}:${legalView}`}
+      resetKey={`${accountId()}:${modal}:${legalView}:${draftRecoveryOpen}`}
       onDismiss={() => {
         closeModal();
         onCloseLegal();
+        onCloseDraftRecovery?.();
       }}
     >
       <Suspense
         fallback={
           <ModalFrame
-            open={Boolean(modal || legalView)}
+            open={anyModalOpen}
             onClose={() => {
               closeModal();
               onCloseLegal();
@@ -86,6 +99,11 @@ export function ShellModalHost({ legalView, onCloseLegal }: { legalView: string 
         )}
         {modal === 'backup' && <BackupModal />}
       </Suspense>
+      {draftRecoveryOpen && onCloseDraftRecovery ? (
+        <Suspense fallback={null}>
+          <DraftRecoveryModal open={draftRecoveryOpen} onClose={onCloseDraftRecovery} />
+        </Suspense>
+      ) : null}
     </PageErrorBoundary>
   );
 }

@@ -16,7 +16,8 @@ test('explicit sentence choices override accuracy and survive account reload', (
   const included = setIntensiveReviewEnabled({ ...completed, dictationResult: 'correct' }, true, review.reviewedAt);
   const excluded = setIntensiveReviewEnabled(completed, false, review.reviewedAt);
   const reloaded = normalizeExamStore(JSON.parse(JSON.stringify({ intensiveSessions: [included, excluded] }))).intensiveSessions;
-  expect(reloaded[0]).toMatchObject({ reviewEnabled: true, nextReviewAt: '2026-11-12T20:00:00.000Z' });
+  expect(reloaded[0]).toMatchObject({ reviewEnabled: true });
+  expect(Date.parse(reloaded[0].nextReviewAt || '')).toBeGreaterThan(Date.parse(review.reviewedAt));
   expect(reloaded[1]).toMatchObject({ reviewEnabled: false, transcriptInput: completed.transcriptInput, shadowingAudioId: 'old-recording' });
   expect(reloaded[1].nextReviewAt).toBeUndefined();
   expect(dueIntensive(reloaded, '2026-12-01')).toEqual([reloaded[0]]);
@@ -46,23 +47,54 @@ test('ending review records recall without another date and retains original pra
   expect(normalizeExamStore(JSON.parse(JSON.stringify({ intensiveSessions: [next] }))).intensiveSessions[0].listeningReviews).toEqual(next.listeningReviews);
 });
 
-test('listening review keeps the full practice evidence and records independent recall and scheduling', () => {
+test('listening review keeps the full practice evidence and records independent recall and FSRS scheduling', () => {
   const next = recordIntensiveListeningReview(completed, review);
-  expect(next).toMatchObject({ completedAt: completed.completedAt, stage: 6, transcriptInput: completed.transcriptInput, shadowingAudioId: completed.shadowingAudioId, selfRating: 4, dictationResult: 'partial', nextReviewAt: '2026-11-15T20:00:00.000Z' });
+  expect(next).toMatchObject({ completedAt: completed.completedAt, stage: 6, transcriptInput: completed.transcriptInput, shadowingAudioId: completed.shadowingAudioId, selfRating: 4, dictationResult: 'partial' });
+  expect(Date.parse(next.nextReviewAt || '')).toBeGreaterThan(Date.parse(review.reviewedAt));
+  expect(next.fsrsCard?.reps).toBeGreaterThanOrEqual(1);
   expect(next.listeningReviews).toEqual([{ ...review, nextReviewAt: next.nextReviewAt }]);
   expect(completed).not.toHaveProperty('listeningReviews');
   expect(normalizeExamStore({ intensiveSessions: [next] }).intensiveSessions[0]).toEqual(next);
   expect(recordIntensiveListeningReview(next, review)).toEqual(next);
 });
 
-test('a weak listening recall returns soon without overwriting the original dictation result', () => {
-  expect(recordIntensiveListeningReview(completed, { ...review, selfRating: 1 })).toMatchObject({ dictationResult: 'partial', nextReviewAt: '2026-11-09T20:00:00.000Z' });
+test('a weak listening recall returns sooner than a strong recall without overwriting the original dictation result', () => {
+  const weak = recordIntensiveListeningReview(completed, { ...review, selfRating: 1 });
+  const strong = recordIntensiveListeningReview(completed, { ...review, selfRating: 5 });
+  expect(weak.dictationResult).toBe('partial');
+  expect(Date.parse(weak.nextReviewAt || '')).toBeGreaterThanOrEqual(Date.parse(review.reviewedAt));
+  expect(Date.parse(weak.nextReviewAt || '')).toBeLessThan(Date.parse(strong.nextReviewAt || ''));
   expect(recordIntensiveListeningReview(createIntensiveSession('part', 'new'), review)).not.toHaveProperty('listeningReviews');
 });
 
 test('an older completed record can receive a listening check without rewriting its practice stage', () => {
   const legacy = { ...completed, stage: 4 };
-  expect(recordIntensiveListeningReview(legacy, review)).toMatchObject({ stage: 4, completedAt: legacy.completedAt, listeningReviews: [{ ...review, nextReviewAt: '2026-11-15T20:00:00.000Z' }] });
+  const next = recordIntensiveListeningReview(legacy, review);
+  expect(next).toMatchObject({ stage: 4, completedAt: legacy.completedAt, listeningReviews: [{ ...review, nextReviewAt: next.nextReviewAt }] });
+  expect(Date.parse(next.nextReviewAt || '')).toBeGreaterThan(Date.parse(review.reviewedAt));
+});
+
+test('repeated strong reviews expand FSRS intervals, graduate mastered sentences, and exclude them from dueIntensive', () => {
+  let current = { ...completed, stage: 6, dictationResult: 'partial' as const };
+  let timestamp = Date.parse('2026-11-08T20:00:00Z');
+  const intervals: number[] = [];
+  for (let cycle = 0; cycle < 6 && !current.graduated; cycle++) {
+    const reviewedAt = new Date(timestamp).toISOString();
+    current = recordIntensiveListeningReview(current, { reviewedAt, selfRating: 5 });
+    if (current.nextReviewAt) {
+      const intervalMs = Date.parse(current.nextReviewAt) - timestamp;
+      intervals.push(intervalMs);
+      timestamp = Date.parse(current.nextReviewAt) + 60_000;
+    }
+  }
+  expect(intervals.length).toBeGreaterThanOrEqual(2);
+  expect(intervals[intervals.length - 1]).toBeGreaterThan(intervals[0]);
+  expect(current.graduated).toBe(true);
+  expect(current.graduatedAt).toBeTruthy();
+  expect(current.nextReviewAt).toBeUndefined();
+  const reloaded = normalizeExamStore(JSON.parse(JSON.stringify({ intensiveSessions: [current] }))).intensiveSessions;
+  expect(reloaded[0]).toMatchObject({ graduated: true, graduatedAt: current.graduatedAt });
+  expect(dueIntensive(reloaded, '2099-01-01T00:00:00Z')).toEqual([]);
 });
 
 test('malformed listening review history is filtered during account normalization', () => {

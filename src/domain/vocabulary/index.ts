@@ -1,15 +1,18 @@
 import { learningTask } from './content';
 import { isVocabularyPracticeReference } from './readiness';
 import { resolveVocabularyLearningContext } from './context';
-import { createVocabularyMasteryIndex, getVocabularySliceVersion, touchVocabularySlice, vocabularyStatusSource, hasVocabularyFoundationMistake, VOCABULARY_FOUNDATION_DIMENSIONS } from './mastery';
+import { createVocabularyMasteryIndex, deriveAutomaticStatusFromState, getVocabularySliceVersion, touchVocabularySlice, vocabularyStatusSource } from './mastery';
 import { matchesVocabularySource, vocabularySourceKey, normalizeVocabularySource, normalizeVocabularySources } from './sources';
 import { matchesDictationSpelling } from './spelling';
 import { regularWordForms } from './wordForms';
-export { createVocabularyMasteryIndex, getVocabularyMastery, vocabularyStatusSource } from './mastery';
-export type { VocabularyMastery, VocabularyMasteryIndex } from './mastery';
+import { applyWrongEvidence } from './wrongRecovery';
+export { createVocabularyMasteryIndex, deriveAutomaticStatusFromState, deriveProductiveUseStatus, getVocabularyMastery, vocabularyStatusSource } from './mastery';
+export type { ProductiveUseStatus, VocabularyMastery, VocabularyMasteryIndex } from './mastery';
+export { recommendedTargetRetention } from './preferences';
+export { applyWrongEvidence } from './wrongRecovery';
 export { resolveVocabularyLearningContext, VOCABULARY_CONTEXT_VERSION } from './context';
 export type { VocabularyLearningContext, VocabularyContextRequest, ResolvedVocabularyLearningContext } from './context';
-import { createEmptyCard, fsrs, Rating } from 'ts-fsrs';
+import { createEmptyCard, fsrs, Rating, State, type Card } from 'ts-fsrs';
 import { hashText, makeId, nowIso } from '../utils';
 import { VOCABULARY_CATALOG } from './catalog';
 import type { DimensionState, ReviewCard, ReviewQueueFilter, VocabularyDimension, VocabularyEntry, VocabularyEvidence, VocabularyMode, VocabularyResult, VocabularySense, VocabularySource, VocabularyState, VocabularyStatus, VocabularyStore } from './types';
@@ -19,11 +22,92 @@ export const vocabularyLists = ['vocabulary', 'vocabularyStates', 'vocabularyEvi
 export const VOCABULARY_MODES: VocabularyMode[] = ['dictation', 'definition', 'cloze', 'synonym', 'distinction', 'production'];
 export const VOCABULARY_DIMENSIONS: VocabularyDimension[] = ['meaning', 'listening', 'spelling', 'usage'];
 export const VOCABULARY_STATUSES: VocabularyStatus[] = ['new', 'unfamiliar', 'unstable', 'active', 'familiar', 'mastered'];
+export const LEECH_LAPSE_THRESHOLD = 5;
 const modeDimensions: Record<VocabularyMode, VocabularyDimension[]> = {
   dictation: ['listening', 'spelling'], definition: ['meaning'], cloze: ['meaning', 'usage'], synonym: ['meaning'], distinction: ['meaning', 'usage'], production: ['usage'],
 };
 export const VOCABULARY_MODE_DIMENSIONS = modeDimensions;
-const scheduler = fsrs({ request_retention: 0.9, maximum_interval: 365, enable_fuzz: false });
+const MIN_TARGET_RETENTION = 0.75;
+const MAX_TARGET_RETENTION = 0.97;
+const DEFAULT_TARGET_RETENTION = 0.9;
+const MAX_INTERVAL_DAYS = 365;
+const DAY_MS = 86_400_000;
+
+function clampTargetRetention(value?: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(MAX_TARGET_RETENTION, Math.max(MIN_TARGET_RETENTION, value))
+    : DEFAULT_TARGET_RETENTION;
+}
+
+export function createVocabularyScheduler(requestRetention?: number) {
+  return fsrs({ request_retention: clampTargetRetention(requestRetention), maximum_interval: MAX_INTERVAL_DAYS, enable_fuzz: false });
+}
+
+function fnv1a32(seed: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function applySeededFuzz(card: Card, entryId: string, senseId: string, mode: VocabularyMode, previousReps: number, at: string) {
+  const scheduledDays = Number(card.scheduled_days || 0);
+  if (card.state !== State.Review || scheduledDays < 3) return;
+  const u = mulberry32(fnv1a32(`${entryId}:${senseId}:${mode}:${previousReps}`))();
+  const maxDelta = Math.max(1, Math.round(scheduledDays * 0.05));
+  const minDays = Math.max(3, scheduledDays - maxDelta);
+  const maxDays = Math.min(MAX_INTERVAL_DAYS, scheduledDays + maxDelta);
+  const fuzzedDays = Math.min(maxDays, Math.max(minDays, Math.round(scheduledDays + (u * 2 - 1) * maxDelta)));
+  card.scheduled_days = fuzzedDays;
+  card.due = new Date(new Date(at).getTime() + fuzzedDays * DAY_MS);
+}
+
+export function isVocabularyLeech(state?: Partial<VocabularyState>, snapshot?: Partial<VocabularyStore>): boolean {
+  if (!state) return false;
+  const maxCardLapses = Object.values(state.cards || {}).reduce(
+    (max, card) => Math.max(max, Number(card?.lapses || 0)),
+    0,
+  );
+  if (state.leech) {
+    if (state.leech.active) return true;
+    return maxCardLapses >= (state.leech.lapses || 0) + 2;
+  }
+  if (maxCardLapses >= LEECH_LAPSE_THRESHOLD) return true;
+  const dimFailures = Object.values(state.dimensions || {}).reduce(
+    (sum, dim) => sum + Number(dim?.failures || 0),
+    0,
+  );
+  const evidenceFailures = snapshot?.vocabularyEvidence && state.entryId
+    ? snapshot.vocabularyEvidence.filter(
+        event =>
+          event.entryId === state.entryId
+          && (!event.senseId || !state.senseId || event.senseId === state.senseId)
+          && event.result === 'failure',
+      ).length
+    : 0;
+  const reviewFailures = snapshot?.vocabularyReviews && state.entryId
+    ? snapshot.vocabularyReviews.filter(
+        review =>
+          review.entryId === state.entryId
+          && (!state.senseId || review.senseId === state.senseId)
+          && review.result === 'failure',
+      ).length
+    : 0;
+  const totalFailures = Math.max(dimFailures, evidenceFailures, reviewFailures);
+  return Boolean(state.wrong?.active && totalFailures >= LEECH_LAPSE_THRESHOLD);
+}
 const han = /[\u3400-\u9fff\uf900-\ufaff]/u;
 const english = (value: unknown) => typeof value === 'string' && !han.test(value) ? value.trim() : '';
 const englishList = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.map(english).filter(Boolean))] : typeof value === 'string' ? value.split(/[;,]/).map(english).filter(Boolean) : [];
@@ -191,35 +275,8 @@ export function setVocabularyManualStatus(state: VocabularyStore, entryId: strin
   return learning;
 }
 
-export function deriveVocabularyStatus(state: VocabularyState): VocabularyStatus {
-  const dimensions = VOCABULARY_FOUNDATION_DIMENSIONS.map(key => state.dimensions[key]);
-  const spaced = (record: { firstSuccessAt?: string; lastSuccessAt?: string }) => Boolean(record.firstSuccessAt && record.lastSuccessAt && Date.parse(record.lastSuccessAt) - Date.parse(record.firstSuccessAt) >= 86400000);
-  if (hasVocabularyFoundationMistake(state)) return 'unstable';
-  if (dimensions.every(d => d.successes >= 5 && spaced(d))) return 'mastered';
-  if (dimensions.every(d => d.successes >= 3 && spaced(d))) return 'familiar';
-  if (state.dimensions.usage.successes >= 2) return 'active';
-  if (dimensions.some(d => d.successes > 0)) return 'unstable';
-  if (dimensions.some(d => d.failures > 0)) return 'unfamiliar';
-  return 'new';
-}
-
-function refreshWrong(learning: VocabularyState) {
-  const all = Object.values(learning.wrong.modes);
-  learning.wrong.active = all.some(item => item?.active);
-  const active = all.filter(item => item?.active);
-  learning.wrong.successesSinceFailure = active.length ? Math.min(...active.map(item => item!.successesSinceFailure)) : 0;
-  learning.wrong.lastFailureAt = all.map(item => item?.lastFailureAt || '').sort().pop() || undefined;
-}
-function applyWrongEvidence(learning: VocabularyState, mode: VocabularyMode, result: VocabularyResult, at: string) {
-  const wrong = learning.wrong.modes[mode] || { active: false, successesSinceFailure: 0 };
-  learning.wrong.modes[mode] = wrong;
-  if (result === 'failure') { Object.assign(wrong, { active: true, successesSinceFailure: 0, firstRecoveryAt: undefined, resolvedAt: undefined, lastFailureAt: at }); }
-  else if (wrong.active && result === 'success') {
-    wrong.successesSinceFailure += 1;
-    if (!wrong.firstRecoveryAt) wrong.firstRecoveryAt = at;
-    if (wrong.successesSinceFailure >= 3 && new Date(at).getTime() - new Date(wrong.firstRecoveryAt).getTime() >= 86400000) { wrong.active = false; wrong.resolvedAt = at; }
-  }
-  refreshWrong(learning);
+export function deriveVocabularyStatus(state: Partial<VocabularyState>): VocabularyStatus {
+  return deriveAutomaticStatusFromState(state);
 }
 
 export function recordVocabularyEvidence(state: Partial<VocabularyStore>, input: VocabularyEvidence) {
@@ -248,7 +305,17 @@ export function recordVocabularyEvidence(state: Partial<VocabularyStore>, input:
   return learning;
 }
 
-export function recordVocabularyReview(state: VocabularyStore, input: { entryId: string; senseId?: string; mode: VocabularyMode; result: VocabularyResult; response?: string; occurredAt?: string; durationMs?: number; skill?: VocabularySource['skill']; sourceType?: VocabularySource['type']; sourceId?: string; bookId?: string; unitId?: string; verification?: VocabularyEvidence['verification']; id?: string }) {
+export type RecordVocabularyReviewOptions = {
+  requestRetention?: number;
+  rating?: 'again' | 'hard' | 'good' | 'easy';
+  usedHint?: boolean;
+};
+
+export function recordVocabularyReview(
+  state: VocabularyStore,
+  input: { entryId: string; senseId?: string; mode: VocabularyMode; result: VocabularyResult; response?: string; occurredAt?: string; durationMs?: number; skill?: VocabularySource['skill']; sourceType?: VocabularySource['type']; sourceId?: string; bookId?: string; unitId?: string; verification?: VocabularyEvidence['verification']; id?: string } & RecordVocabularyReviewOptions,
+  options?: RecordVocabularyReviewOptions,
+) {
   ensureStore(state);
   if (!VOCABULARY_MODES.includes(input.mode)) throw new Error('Unknown review mode.');
   const entry = state.vocabulary.find(item => item.id === input.entryId); if (!entry) throw new Error('Vocabulary entry not found.');
@@ -263,8 +330,27 @@ export function recordVocabularyReview(state: VocabularyStore, input: { entryId:
   const result = input.result;
   if (result !== 'pending') {
     const card = learning.cards[input.mode] || createEmptyCard(new Date(at))!;
-    const grade = result === 'failure' ? Rating.Again : result === 'partial' ? Rating.Hard : Rating.Good;
-    const next = scheduler.next(card, new Date(at), grade).card;
+    const previousReps = Number(card.reps || 0);
+    const hasActiveWrong = Boolean(learning.wrong?.active || learning.wrong?.modes?.[input.mode]?.active);
+    const requestRetention = options?.requestRetention ?? input.requestRetention;
+    const ratingOverride = options?.rating ?? input.rating;
+    const usedHint = Boolean(options?.usedHint ?? input.usedHint);
+    const durationMs = typeof input.durationMs === 'number' && Number.isFinite(input.durationMs) ? input.durationMs : undefined;
+    const easyThresholdMs = input.mode === 'dictation' || input.mode === 'production' ? 7000 : 4000;
+    const isFluentEasy =
+      result === 'success'
+      && !usedHint
+      && !hasActiveWrong
+      && (ratingOverride === 'easy' || (ratingOverride === undefined && durationMs !== undefined && durationMs > 0 && durationMs <= easyThresholdMs));
+
+    let grade = result === 'failure' ? Rating.Again : result === 'partial' ? Rating.Hard : Rating.Good;
+    if (ratingOverride === 'again') grade = Rating.Again;
+    else if (ratingOverride === 'hard') grade = Rating.Hard;
+    else if (ratingOverride === 'good') grade = result === 'failure' ? Rating.Again : result === 'partial' ? Rating.Hard : Rating.Good;
+    else if (isFluentEasy) grade = Rating.Easy;
+
+    const next = createVocabularyScheduler(requestRetention).next(card, new Date(at), grade).card;
+    applySeededFuzz(next, entry.id, learning.senseId, input.mode, previousReps, at);
     learning.cards[input.mode] = JSON.parse(JSON.stringify(next));
     dimensions.forEach(dimension => {
       const earliestDue = VOCABULARY_MODES
@@ -279,6 +365,46 @@ export function recordVocabularyReview(state: VocabularyStore, input: { entryId:
       if (earliestDue !== undefined) learning.dimensions[dimension].nextReviewAt = new Date(earliestDue).toISOString();
     });
     applyWrongEvidence(learning, input.mode, result, at);
+    const maxCardLapses = Object.values(learning.cards || {}).reduce(
+      (max, item) => Math.max(max, Number(item?.lapses || 0)),
+      0,
+    );
+    const dimFailures = Object.values(learning.dimensions || {}).reduce(
+      (sum, dim) => sum + Number(dim?.failures || 0),
+      0,
+    );
+    const reviewFailures = state.vocabularyReviews.filter(
+      row => row.entryId === entry.id && row.senseId === learning.senseId && row.result === 'failure',
+    ).length + (result === 'failure' ? 1 : 0);
+    const totalFailures = Math.max(maxCardLapses, dimFailures, reviewFailures);
+    if ((input.mode === 'distinction' || input.mode === 'cloze') && result === 'success') {
+      if (learning.leech || isVocabularyLeech(learning, state)) {
+        learning.leech = {
+          active: false,
+          lapses: Math.max(learning.leech?.lapses || 0, totalFailures),
+          detectedAt: learning.leech?.detectedAt || at,
+          remediatedAt: at,
+        };
+      }
+    } else if (result === 'failure') {
+      const priorLapses = learning.leech?.lapses || 0;
+      if (learning.leech && !learning.leech.active) {
+        learning.leech = {
+          active: true,
+          lapses: Math.max(priorLapses + 1, totalFailures),
+          detectedAt: learning.leech.detectedAt || at,
+        };
+      } else if (
+        maxCardLapses >= LEECH_LAPSE_THRESHOLD
+        || (learning.wrong?.active && totalFailures >= LEECH_LAPSE_THRESHOLD)
+      ) {
+        learning.leech = {
+          active: true,
+          lapses: totalFailures,
+          detectedAt: learning.leech?.detectedAt || at,
+        };
+      }
+    }
     learning.reviewCount += 1; learning.lastReviewedAt = at;
     learning.nextReviewAt = Object.values(learning.cards).map(card => String(card?.due || '')).filter(Boolean).sort()[0];
     if (input.mode === 'production' && input.verification === 'assessed' && result === 'success') {
@@ -302,7 +428,7 @@ export function recordVocabularyReview(state: VocabularyStore, input: { entryId:
   return learning;
 }
 
-function supportsMode(entry: VocabularyEntry, sense: VocabularySense, mode: VocabularyMode) {
+export function supportsMode(entry: VocabularyEntry, sense: VocabularySense, mode: VocabularyMode) {
   if (!sense.definition.trim()) return false;
   if (isVocabularyPracticeReference(entry.id, sense)) return false;
   if (mode === 'definition') return Boolean(sense.definition);

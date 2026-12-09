@@ -35,9 +35,40 @@ export const DEFAULT_SETTINGS = {
   vocabulary: { ...DEFAULT_VOCABULARY_PREFERENCES },
 };
 
+export type ExamTrack = 'academic' | 'general-training';
+
 export type StudySettings = typeof DEFAULT_SETTINGS & {
+  examTrack?: ExamTrack;
   favoriteExamSectionIds?: string[];
   examPractice?: { layoutBySkill?: Partial<Record<'reading' | 'listening', 'integrated' | 'split'>> };
+};
+
+export type Attempt = {
+  id: string;
+  date: string;
+  planDate: string;
+  questionId: string;
+  name: string;
+  type: string;
+  words: number;
+  essay: string;
+  sections?: Record<string, string>;
+  focus: string;
+  next: string;
+  attemptKind: string;
+  parentSessionId: string | null;
+  assessmentId: string | null;
+  planId: string | null;
+  skill: 'writing' | 'speaking';
+  part: string;
+  notes: string;
+  audioId: string | null;
+  audioAssessed?: boolean;
+  promptKey?: string;
+  promptText?: string;
+  promptIndex?: number;
+  practiceMode: string;
+  targetErrorIds: string[];
 };
 
 export function normalizeDraft(raw) {
@@ -252,6 +283,7 @@ function migrateNormalizedState(source) {
       session.part = ['1', '2', '3'].includes(part) ? part : '';
       session.notes = String(session.notes ?? '');
       session.audioId = session.audioId || null;
+      if (session.audioAssessed !== undefined) session.audioAssessed = Boolean(session.audioAssessed);
     }
     return session;
   }) : [];
@@ -310,6 +342,9 @@ function migrateNormalizedState(source) {
   if (!['writing', 'speaking', 'reading', 'listening'].includes(state.settings.activeSkill)) state.settings.activeSkill = 'writing';
   if (!['writing', 'speaking', 'reading', 'listening', 'mixed'].includes(state.settings.skillMix)) state.settings.skillMix = 'mixed';
   if (!['balanced', 'part1', 'part2', 'part3'].includes(state.settings.speakingFocus)) state.settings.speakingFocus = 'balanced';
+  if (state.settings.examTrack !== undefined && !['academic', 'general-training'].includes(state.settings.examTrack)) {
+    state.settings.examTrack = 'academic';
+  }
   return state;
 }
 
@@ -335,6 +370,7 @@ export function createAttempt(state, input, deps) {
     part: ['1', '2', '3'].includes(String(input.part ?? '')) ? String(input.part) : '',
     notes: String(input.notes ?? ''),
     audioId: input.audioId || null,
+    ...(input.skill === 'speaking' && input.audioAssessed ? { audioAssessed: true } : {}),
     ...(input.promptKey ? { promptKey: String(input.promptKey), promptText: String(input.promptText || ''), promptIndex: Number.isInteger(input.promptIndex) ? input.promptIndex : 0 } : {}),
     practiceMode: PRACTICE_MODES.includes(input.practiceMode) ? input.practiceMode : 'full',
     targetErrorIds: Array.isArray(input.targetErrorIds)

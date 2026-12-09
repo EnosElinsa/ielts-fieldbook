@@ -1,9 +1,17 @@
 // @ts-nocheck
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileUp, ClipboardPaste } from 'lucide-react';
 import { ModalFrame } from '../../components/ModalFrame';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { accountId } from '../../storage/remote';
+import { isUnscoredPronunciation, parseAssessmentFile } from '../../domain/assessment';
+
+const isSupportedFeedbackFile = (file: File) => {
+  const name = String(file.name || '').toLowerCase();
+  const type = String(file.type || '').toLowerCase();
+  if (/\.(md|markdown|txt)$/i.test(name)) return true;
+  return type === 'text/markdown' || type === 'text/plain';
+};
 
 export function AssessmentImportModal() {
   const fb = useFieldbook();
@@ -11,11 +19,42 @@ export function AssessmentImportModal() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [dragging, setDragging] = useState(false);
   const [filename, setFilename] = useState('pasted-score.md');
   const busyRef = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const open = fb.modal === 'assessment';
+  useEffect(() => {
+    if (!open) setDragging(false);
+  }, [open]);
+
+  const preview = useMemo(() => {
+    if (!text.trim()) return null;
+    try {
+      const parsed = parseAssessmentFile(text, filename);
+      const looksLikeRequest = /^##\s+Review instructions\s*$/im.test(parsed.rawText || '');
+      const missingContent = !parsed.overall && !(parsed.criteria || []).length && !parsed.summary && !parsed.nextExercise;
+      const unscoredPronunciation = (parsed.criteria || []).some(item => isUnscoredPronunciation(item.name, item.score));
+      const diagnostics: string[] = [];
+      if (looksLikeRequest || missingContent) {
+        diagnostics.push('Missing overall score, criteria, or summary. Check that this is completed feedback rather than a request prompt.');
+      }
+      if (parsed.inventedPronunciation) {
+        diagnostics.push('Speaking review is transcript only (no audio attached), so that criterion will be excluded from scored criteria.');
+      } else if (unscoredPronunciation) {
+        diagnostics.push('Speaking review is unscored (transcript only).');
+      }
+      return { parsed, diagnostics, parseError: '' };
+    } catch (failure) {
+      return {
+        parsed: null,
+        diagnostics: [],
+        parseError: failure instanceof Error ? failure.message : 'Could not preview this Markdown feedback.',
+      };
+    }
+  }, [text, filename]);
+
   const submit = async (content: string, sourceName = filename) => {
     if (busyRef.current) return;
     if (!content.trim()) { setError('Paste feedback or choose a marked feedback file.'); return; }
@@ -34,26 +73,93 @@ export function AssessmentImportModal() {
     fb.navigate(result.assessment ? `/review/${result.assessment.id}` : '/review');
     fb.toast(result.duplicate ? 'This feedback is already saved.' : result.updatedPlan ? 'Feedback imported. Your next practice is ready.' : 'Feedback imported.');
   };
-  const readFile = (file: File) => {
+  const readFile = async (file: File) => {
     if (busyRef.current) return;
+    if (!isSupportedFeedbackFile(file)) {
+      setError('Choose or drop a Markdown (.md) or text (.txt) file.');
+      return;
+    }
     const owner = accountId();
-    const reader = new FileReader();
     busyRef.current = true; setBusy(true); setError('');
-    reader.onload = () => {
+    try {
+      const content = typeof file.text === 'function'
+        ? await file.text()
+        : await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result ?? ''));
+            reader.onerror = () => reject(new Error('Could not read file'));
+            reader.readAsText(file);
+          });
       busyRef.current = false;
-      if (!alive.current || owner !== accountId()) return;
-      const content = String(reader.result);
+      if (!alive.current || owner !== accountId()) {
+        if (alive.current) setBusy(false);
+        return;
+      }
       setText(content); setFilename(file.name); setBusy(false);
       void submit(content, file.name);
-    };
-    reader.onerror = () => { busyRef.current = false; if (alive.current && owner === accountId()) { setBusy(false); setError('Could not read that file. Choose it again.'); } };
-    reader.readAsText(file);
+    } catch {
+      busyRef.current = false;
+      if (alive.current && owner === accountId()) {
+        setBusy(false);
+        setError('Could not read that file. Choose it again.');
+      }
+    }
   };
-  return <ModalFrame open={open} busy={busy} onClose={() => fb.closeModal()} title="Import feedback"><div className="modal feedback-import-modal">
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    if (busyRef.current) return;
+    const file = event.dataTransfer?.files?.[0];
+    if (file) void readFile(file);
+  };
+  return <ModalFrame open={open} busy={busy} onClose={() => fb.closeModal()} title="Import feedback"><div
+    className={`modal feedback-import-modal${dragging ? ' is-dragging' : ''}`}
+    onDragEnter={(event) => { event.preventDefault(); if (!busy) setDragging(true); }}
+    onDragOver={(event) => { event.preventDefault(); if (!busy) setDragging(true); }}
+    onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
+    onDrop={handleDrop}
+  >
     <div className="modal-heading"><div><span className="eyebrow">Feedback</span><h3>Import feedback</h3></div><span className="modal-icon"><ClipboardPaste size={19} /></span></div>
-    <p>Paste the completed Markdown feedback from your marker, or upload the marked file.</p>
+    <p>Paste the completed Markdown feedback from your marker, or drop a .md or .txt file here.</p>
+    <p className="feedback-drop-hint">{dragging ? 'Drop your feedback file to import it.' : 'Drag and drop a .md or .txt file anywhere in this dialog, or choose a file below.'}</p>
     <textarea aria-label="Feedback text" className="feedback-paste" disabled={busy} value={text} onChange={(e) => { setText(e.target.value); setError(''); }} placeholder="Paste the completed feedback here…" />
+    {preview ? (
+      <section className="assessment-preview" aria-label="Feedback preview">
+        {preview.parseError ? (
+          <p className="assessment-preview-warning">{preview.parseError}</p>
+        ) : preview.parsed ? (
+          <>
+            <div className="assessment-preview-head">
+              <strong>
+                {preview.parsed.skill === 'speaking'
+                  ? `Speaking${preview.parsed.part ? ` · Part ${preview.parsed.part}` : ''}`
+                  : `Writing${preview.parsed.task ? ` · ${preview.parsed.task}` : ''}`}
+              </strong>
+              <span>Overall band: {preview.parsed.overall || 'Not specified'}</span>
+            </div>
+            {(preview.parsed.criteria || []).length > 0 ? (
+              <ul className="assessment-preview-criteria">
+                {preview.parsed.criteria.map((criterion, index) => (
+                  <li key={`${criterion.name}-${index}`}>
+                    <span>{criterion.name}</span>
+                    <strong>
+                      {criterion.score}
+                      {preview.parsed.inventedPronunciation && /pronunciation/i.test(criterion.name)
+                        ? ' (excluded)'
+                        : ''}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {preview.diagnostics.map((item, index) => (
+              <p key={index} className="assessment-preview-warning">{item}</p>
+            ))}
+          </>
+        ) : null}
+      </section>
+    ) : null}
     {error ? <p className="inline-error" role="alert">{error}</p> : null}
-    <div className="feedback-import-actions"><button className="btn line" type="button" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16} />Choose file</button><input ref={input} type="file" accept=".md,.txt,text/markdown,text/plain" hidden disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; if (file) readFile(file); e.target.value = ''; }} /><button className="btn primary" type="button" disabled={busy} onClick={() => void submit(text)}>{busy ? 'Importing...' : error ? 'Retry import' : 'Import feedback'}</button></div>
+    <div className="feedback-import-actions"><button className="btn line" type="button" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16} />Choose file</button><input ref={input} type="file" accept=".md,.txt,text/markdown,text/plain" hidden disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; if (file) void readFile(file); e.target.value = ''; }} /><button className="btn primary" type="button" disabled={busy} onClick={() => void submit(text)}>{busy ? 'Importing...' : error ? 'Retry import' : 'Import feedback'}</button></div>
   </div></ModalFrame>;
 }

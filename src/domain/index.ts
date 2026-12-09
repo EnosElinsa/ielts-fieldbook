@@ -46,6 +46,9 @@ export {
   speakingCoverage,
   speakingCoverageCounts,
   buildSpeakingAssessmentRequest,
+  calculateSpeakingWpm,
+  analyzeSpeakingFillers,
+  findSavedVocabularyInTranscript,
 } from './speaking';
 
 export {

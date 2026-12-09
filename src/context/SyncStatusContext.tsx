@@ -5,6 +5,7 @@ export type SyncStatusContextValue = {
   saveStatus: string;
   saveFailed: boolean;
   saveFailureMessage: string;
+  online: boolean;
   retryPendingSave: () => Promise<boolean>;
 };
 
@@ -17,6 +18,7 @@ export function useSyncStatus(): SyncStatusContextValue {
   const saveStatus = fb.saveStatus ?? 'saved';
   const saveFailed = Boolean(fb.saveFailed);
   const saveFailureMessage = fb.saveFailureMessage ?? '';
+  const online = fb.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
   const persistNow = fb.persistNow;
   const fallbackRetry = useCallback(() => persistNow(), [persistNow]);
   const retryPendingSave = fb.retryPendingSave ?? fallbackRetry;
@@ -25,8 +27,9 @@ export function useSyncStatus(): SyncStatusContextValue {
       saveStatus,
       saveFailed,
       saveFailureMessage,
+      online,
       retryPendingSave,
     }),
-    [saveStatus, saveFailed, saveFailureMessage, retryPendingSave],
+    [saveStatus, saveFailed, saveFailureMessage, online, retryPendingSave],
   );
 }

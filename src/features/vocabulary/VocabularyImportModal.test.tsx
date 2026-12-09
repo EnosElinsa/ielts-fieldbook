@@ -121,3 +121,24 @@ test("public import accepts CSV and does not offer the legacy exporter", async (
   await user.click(screen.getByRole('button', { name: 'Preview import' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Paste CSV vocabulary data.');
 });
+
+test("displays CSV column guide and triggers sample CSV download", async () => {
+  const downloadMock = vi.fn();
+  fb.current.downloadFile = downloadMock;
+  render(<VocabularyImportModal />);
+  expect(screen.getByText(/term/i)).toBeInTheDocument();
+  expect(screen.getByText(/meaning/i)).toBeInTheDocument();
+  expect(screen.getByText(/collocations/i)).toBeInTheDocument();
+
+  const createObjSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:sample-csv');
+  const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    await userEvent.setup().click(screen.getByRole('button', { name: /Download sample CSV/i }));
+    expect(downloadMock.mock.calls.length + clickSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+  } finally {
+    createObjSpy.mockRestore();
+    revokeSpy.mockRestore();
+    clickSpy.mockRestore();
+  }
+});

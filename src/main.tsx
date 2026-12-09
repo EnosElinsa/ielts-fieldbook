@@ -8,12 +8,14 @@ import './styles/login.css';
 import { startPerformanceTelemetry } from './lib/performanceTelemetry';
 import { StandaloneErrorBoundary } from './components/StandaloneErrorBoundary';
 import { installPageLoadRecovery } from './lib/pageLoadRecovery';
+import { installEarlyPopStateHost } from './lib/popstateGuard';
 import { startDiagnostics } from './lib/diagnostics';
 
 const AppRoutes = lazy(() => import('./App').then(module => ({ default: module.AppRoutes })));
 
 applyTheme(initialTheme());
 installPageLoadRecovery();
+installEarlyPopStateHost();
 startPerformanceTelemetry();
 startDiagnostics();
 createRoot(document.getElementById('root')!).render(

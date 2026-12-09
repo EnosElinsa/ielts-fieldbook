@@ -73,7 +73,7 @@ import { studySourceUrl } from '../lib/studyNavigation';
 import { captureReceptiveCompletion, completeReceptivePlanIfMatched, receptivePlanPath, isListeningCheckPlan } from '../lib/receptivePlans';
 import { bindStudyPlanTargets } from '../lib/planTargets';
 import { normalizeVocabularyIdentities } from '../domain/vocabulary/identities';
-import { safeImage, sessionSkill } from '../lib/format';
+import { sessionSkill } from '../lib/format';
 import { attemptSections } from '../domain/desk';
 import { captureDraftRecovery, differentDrafts, discardDraftRecovery, readDraftRecovery, writeDraftRecovery, writeDraftRecoveryEntry, type DraftRecoveryVersions } from '../storage/recovery';
 import { deletePendingAudio } from '../storage/pendingAudio';
@@ -112,6 +112,34 @@ const cloneScope = <T extends Record<string, any>>(state: T, collections: readon
     remoteClone = undefined;
   }
   return (remoteClone ?? fallbackCloneCollections)(state, collections);
+};
+
+const classifyError = (error: unknown): remoteModule.SaveErrorDetail => {
+  try {
+    if ('classifySaveError' in remoteModule && typeof remoteModule.classifySaveError === 'function') {
+      return remoteModule.classifySaveError(error);
+    }
+  } catch {
+    /* fallback below */
+  }
+  const source = (error && typeof error === 'object' ? error : {}) as Record<string, unknown>;
+  const code = String(source.code || '');
+  const status = Number(source.status || 0);
+  const message = error instanceof Error ? error.message : String(source.message ?? (typeof error === 'string' ? error : ''));
+  if (code === 'SETTINGS_CONFLICT') return { code: 'SETTINGS_CONFLICT', message };
+  if (code === '40001' || code === 'PLANNING_CONFLICT' || /Planning baseline conflict|changed on another device|baseline conflict/i.test(message)) {
+    return { code: 'PLANNING_CONFLICT', message };
+  }
+  if (/Sign in|not loaded|session.*expired|jwt/i.test(message) || ['PGRST301', 'PGRST302', 'PGRST303'].includes(code) || status === 401 || code === '42501' || status === 403) {
+    return { code: 'AUTH_EXPIRED', message };
+  }
+  if (globalThis.navigator?.onLine === false || /\boffline\b/i.test(message)) {
+    return { code: 'OFFLINE', message };
+  }
+  if (code === '57014' || /fetch|network|timeout|connection|abort/i.test(message)) {
+    return { code: 'NETWORK', message };
+  }
+  return { code: 'UNKNOWN', message };
 };
 
 const FALLBACK_QUESTIONS = [
@@ -168,11 +196,21 @@ function useFieldbookValue() {
   const [storyPresetTopicIds, setStoryPresetTopicIds] = useState<string[]>([]);
   const [checklistToastNeeded, setChecklistToastNeeded] = useState(false);
   const [booted, setBooted] = useState(false);
+  const bootedRef = useRef(false);
+  bootedRef.current = booted;
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
   const [saveFailed, setSaveFailed] = useState(false);
+  const saveFailedRef = useRef(false);
+  saveFailedRef.current = saveFailed;
   const [saveFailureMessage, setSaveFailureMessage] = useState('');
   const [studySettingsError, setStudySettingsError] = useState('');
   const studySettingsErrorRef = useRef('');
+  const studySettingsErrorCodeRef = useRef<remoteModule.SaveErrorCode | null>(null);
+  const planningErrorCodeRef = useRef<remoteModule.SaveErrorCode | null>(null);
   const [saveStatus, setSaveStatus] = useState('saved');
+  const saveStatusRef = useRef('saved');
+  saveStatusRef.current = saveStatus;
+  const reconnectFlushRef = useRef(false);
   const [draftStatuses, setDraftStatuses] = useState({});
   const draftStatusesRef = useRef({});
   const { confirm: confirmReplacement, dialog: confirmationDialog } = useConfirmationDialog(`${accountId()}:${accountRoute}`);
@@ -322,7 +360,7 @@ function useFieldbookValue() {
     };
   }
 
-  function queueSave(next, silent = false, completion = false, options?: { collections?: string[]; onError?: (message: string) => void; submittedDraftId?: string }) {
+  function queueSave(next, silent = false, completion = false, options?: { collections?: string[]; onError?: (message: string) => void; onErrorDetail?: (detail: remoteModule.SaveErrorDetail) => void; submittedDraftId?: string }) {
     if (completingAttempt.current && !completion) return Promise.resolve(false);
     let generation = ++saveGeneration.current;
     const owner = accountId();
@@ -413,15 +451,34 @@ function useFieldbookValue() {
       markDraftScopes(scopes, 'saving');
       let saved = false;
       let committedDraftIds: string[] = [];
+      let capturedMessage = '';
+      let capturedDetail: remoteModule.SaveErrorDetail | null = null;
       const finishSave = timeOperation('save');
+      const emitFeedback = saveFeedback(options);
+      const reportFeedback = (message: string) => {
+        capturedMessage = message;
+        emitFeedback(message);
+      };
       try {
-        saved = await saveState(frozen, saveFeedback(options), {
+        saved = await saveState(frozen, reportFeedback, {
           collections,
           onDraftsCommitted: ids => { committedDraftIds = ids; },
+          onErrorDetail: detail => {
+            capturedDetail = detail;
+            if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return;
+            options?.onErrorDetail?.(detail);
+          },
         });
-      } catch { saved = false; }
+      } catch (error) {
+        saved = false;
+        capturedDetail = classifyError(error);
+      }
       finally { finishSave(!saved); }
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
+      if (!saved && !capturedDetail) {
+        capturedDetail = classifyError({ message: capturedMessage });
+        options?.onErrorDetail?.(capturedDetail);
+      }
       if (saved) {
         const plansChanged = (!collections || collections.includes('plans')) && JSON.stringify(frozen.plans) !== JSON.stringify(lastSaved.current?.plans);
         const planningSettingsChanged = (!collections || collections.includes('profile')) && planningSettingsKey(frozen.settings || {}) !== planningSettingsKey(lastSaved.current?.settings || {});
@@ -464,7 +521,7 @@ function useFieldbookValue() {
   },[]);
 
   const persistNow = useCallback(
-    (draft?: any, options?: { collections?: string[]; onError?: (message: string) => void }) => {
+    (draft?: any, options?: { collections?: string[]; onError?: (message: string) => void; onErrorDetail?: (detail: remoteModule.SaveErrorDetail) => void }) => {
       const checkPlans = !options?.collections || options.collections.some(key => key === 'plans' || key === 'examAttempts' || key === 'intensiveSessions');
       const next = draft || stateRef.current;
       const prepared = checkPlans && next.plans === stateRef.current.plans ? cloneScope(next, ['plans']) : next;
@@ -479,16 +536,25 @@ function useFieldbookValue() {
       // the task to its saved state; a schedule conflict is refreshed and retried.
       const owner = accountId(), epoch = loadEpoch.current;
       const external = options?.onError;
+      const externalDetail = options?.onErrorDetail;
       let feedback = '';
+      let errorDetail: remoteModule.SaveErrorDetail | null = null;
       const withProfile = (snapshot: any, source: typeof guard) => options?.collections && source.activePlanChanged(snapshot) && !options.collections.includes('profile')
         ? [...options.collections, 'profile'] : options?.collections;
-      const attempt = (snapshot: any, source: typeof guard) => queueSave(snapshot, false, false, { ...options, collections: withProfile(snapshot, source), onError: message => { feedback = message; } });
+      const attempt = (snapshot: any, source: typeof guard) => queueSave(snapshot, false, false, {
+        ...options,
+        collections: withProfile(snapshot, source),
+        onError: message => { feedback = message; },
+        onErrorDetail: detail => { errorDetail = detail; },
+      });
       const fail = (ids: string[], source: typeof guard) => {
         if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
         const restored = source.rollback(stateRef.current, ids);
         stateRef.current = restored; setState(restored);
         setPlansRevision(value => value + 1);
-        saveFeedback(external ? { onError: external } : undefined)(feedback || 'Could not save to your account. Try again.');
+        const resolvedMessage = feedback || 'Could not save to your account. Try again.';
+        saveFeedback(external ? { onError: external } : undefined)(resolvedMessage);
+        externalDetail?.(errorDetail || classifyError({ message: resolvedMessage }));
         if (!external) setSaveFailed(true);
         setSaveStatus('failed');
         return false;
@@ -496,7 +562,10 @@ function useFieldbookValue() {
       return attempt(prepared, guard).then(async saved => {
         if (saved) return true;
         if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
-        if (!/changed on another device|baseline conflict|refresh.*preview/i.test(feedback)) return fail(completedIds, guard);
+        const isConflict = errorDetail?.code === 'PLANNING_CONFLICT'
+          || errorDetail?.code === 'SETTINGS_CONFLICT'
+          || /changed on another device|baseline conflict|refresh.*preview/i.test(feedback);
+        if (!isConflict) return fail(completedIds, guard);
         try {
           await refreshPlanningState();
           if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
@@ -506,6 +575,7 @@ function useFieldbookValue() {
           const retryIds = retryGuard.completedIds(retry);
           stateRef.current = retry; setState({ ...retry });
           feedback = '';
+          errorDetail = null;
           if (await attempt(retry, retryGuard)) return true;
           return fail(retryIds, retryGuard);
         } catch { return fail(completedIds, guard); }
@@ -1107,7 +1177,7 @@ function useFieldbookValue() {
           let completed=false,planFeedback='';
           try { completed=await mutatePlans(draft=>completeVocabularyPlan(draft,session),{onError:message=>{planFeedback=message;}}); } catch { /* Keep the prepared session available for retry. */ }
         if(!alive.current || accountId()!==owner || epoch!==loadEpoch.current)return false;
-          if(!completed&&/changed on another device|baseline conflict|refresh.*preview/i.test(planFeedback)){
+          if(!completed && (planningErrorCodeRef.current === 'PLANNING_CONFLICT' || /changed on another device|baseline conflict|refresh.*preview/i.test(planFeedback))){
             try{
               await refreshPlanningState();
               if(!alive.current || accountId()!==owner || epoch!==loadEpoch.current)return false;
@@ -1140,6 +1210,7 @@ function useFieldbookValue() {
 
   const saveVocabularyPreferences = useCallback(async(input)=>{
     studySettingsErrorRef.current = '';
+    studySettingsErrorCodeRef.current = null;
     setStudySettingsError('');
     const owner=accountId();const changes=structuredClone(input);
     const epoch = loadEpoch.current;
@@ -1151,8 +1222,17 @@ function useFieldbookValue() {
       const preferences=normalizeVocabularyPreferences({...current.settings.vocabulary,...changes});current.settings.vocabulary=preferences;
       const previousPreferences=JSON.stringify(stateRef.current.settings.vocabulary);
       const collections = ['profile'];
-      let saved=false;try{saved=await saveState(current,message=>{if(!alive.current || accountId()!==owner || epoch!==loadEpoch.current)return;studySettingsErrorRef.current=`${message} Your changes are still here.`;setStudySettingsError(studySettingsErrorRef.current);},{collections});}catch{saved=false;}
+      let saved=false;
+      let capturedDetail: remoteModule.SaveErrorDetail | null = null;
+      let capturedMessage = '';
+      try{saved=await saveState(current,message=>{if(!alive.current || accountId()!==owner || epoch!==loadEpoch.current)return;capturedMessage=message;studySettingsErrorRef.current=`${message} Your changes are still here.`;setStudySettingsError(studySettingsErrorRef.current);},{collections,onErrorDetail:detail=>{capturedDetail=detail;}});}catch(error){saved=false;capturedDetail=classifyError(error);}
       if(!alive.current || accountId()!==owner || epoch !== loadEpoch.current)return false;
+      if(!saved){
+        const resolved = capturedDetail || classifyError({ message: capturedMessage });
+        studySettingsErrorCodeRef.current = resolved.code === 'PLANNING_CONFLICT' ? 'SETTINGS_CONFLICT' : resolved.code;
+      } else {
+        studySettingsErrorCodeRef.current = null;
+      }
       if(alive.current&&accountId()===owner){if(generation===saveGeneration.current){setSaveFailed(false);setSaveStatus(saved?'saved':'failed');}if(saved){committedVocabularyPreferences.current.push({owner,before:previousPreferences,after:structuredClone(preferences)});const next=structuredClone(stateRef.current);next.settings.vocabulary=preferences;stateRef.current=next;setState(next);}}
       return saved;
     });saveQueue.current=operation;return operation;
@@ -1160,6 +1240,7 @@ function useFieldbookValue() {
 
   const saveStudySettings = useCallback(async (input) => {
     studySettingsErrorRef.current = '';
+    studySettingsErrorCodeRef.current = null;
     setStudySettingsError('');
     if (completingAttempt.current) return false;
     const owner = accountId();
@@ -1168,7 +1249,15 @@ function useFieldbookValue() {
       await ensureAccountModule('planning');
       await ensureAccountModule('vocabularyCore',{entryIds:[]});
       if (stateRef.current.wordbookEnrollments?.length) await loadVocabularyCatalog();
-    } catch { if(alive.current && owner===accountId() && epoch===loadEpoch.current){studySettingsErrorRef.current = 'Could not load your study data. Your changes are still here. Check your connection and retry.'; setStudySettingsError(studySettingsErrorRef.current);} return false; }
+    } catch (error) {
+      if(alive.current && owner===accountId() && epoch===loadEpoch.current){
+        const detail = classifyError(error);
+        studySettingsErrorCodeRef.current = detail.code === 'PLANNING_CONFLICT' ? 'SETTINGS_CONFLICT' : detail.code;
+        studySettingsErrorRef.current = 'Could not load your study data. Your changes are still here. Check your connection and retry.';
+        setStudySettingsError(studySettingsErrorRef.current);
+      }
+      return false;
+    }
     if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return false;
     const changes = structuredClone(input);
     const generation = ++saveGeneration.current;
@@ -1198,7 +1287,16 @@ function useFieldbookValue() {
         const previousPlans = structuredClone(current.plans);
         ensureUnifiedPlans(current);
         try { await bindCurrentPlanTargets(current); }
-        catch (error) { if(alive.current && owner===accountId() && epoch===loadEpoch.current && generation===saveGeneration.current){setSaveFailed(false);setSaveStatus('failed');studySettingsErrorRef.current=`${error instanceof Error ? error.message : 'Could not load the planned exercises.'} Your changes are still here. Retry saving.`;setStudySettingsError(studySettingsErrorRef.current);}return false; }
+        catch (error) {
+          if(alive.current && owner===accountId() && epoch===loadEpoch.current && generation===saveGeneration.current){
+            const detail = classifyError(error);
+            studySettingsErrorCodeRef.current = detail.code === 'PLANNING_CONFLICT' ? 'SETTINGS_CONFLICT' : detail.code;
+            setSaveFailed(false);setSaveStatus('failed');
+            studySettingsErrorRef.current=`${error instanceof Error ? error.message : 'Could not load the planned exercises.'} Your changes are still here. Retry saving.`;
+            setStudySettingsError(studySettingsErrorRef.current);
+          }
+          return false;
+        }
         // Replay only the canonical planner/binder changes, preserving concurrent plan edits.
         const previousById = new Map(previousPlans.map(plan => [plan.id, JSON.stringify(plan)]));
         const currentById = new Map(current.plans.map(plan => [plan.id, JSON.stringify(plan)]));
@@ -1208,10 +1306,35 @@ function useFieldbookValue() {
         change.afterActivePlanId = current.activePlanId;
       }
       let saved = false;
+      let capturedDetail: remoteModule.SaveErrorDetail | null = null;
+      let capturedMessage = '';
       const collections = ['profile', 'plans'];
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
-      try { saved = await saveState(current, message => {if(!alive.current || accountId()!==owner || epoch!==loadEpoch.current)return;studySettingsErrorRef.current=`${message} Your changes are still here.`;setStudySettingsError(studySettingsErrorRef.current);}, {collections}); } catch { saved = false; }
+      try {
+        saved = await saveState(
+          current,
+          message => {
+            if(!alive.current || accountId()!==owner || epoch!==loadEpoch.current)return;
+            capturedMessage = message;
+            studySettingsErrorRef.current=`${message} Your changes are still here.`;
+            setStudySettingsError(studySettingsErrorRef.current);
+          },
+          {
+            collections,
+            onErrorDetail: detail => { capturedDetail = detail; },
+          },
+        );
+      } catch (error) {
+        saved = false;
+        capturedDetail = classifyError(error);
+      }
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
+      if (!saved) {
+        const resolved = capturedDetail || classifyError({ message: capturedMessage });
+        studySettingsErrorCodeRef.current = resolved.code === 'PLANNING_CONFLICT' ? 'SETTINGS_CONFLICT' : resolved.code;
+      } else {
+        studySettingsErrorCodeRef.current = null;
+      }
       if (generation === saveGeneration.current) { setSaveFailed(false); setSaveStatus(saved ? 'saved' : 'failed'); }
       if (saved) {
         committedStudySettings.current.push(change);
@@ -1743,9 +1866,10 @@ function useFieldbookValue() {
     [chooseQuestion, navigate, persistNow, startSpeakingPractice, toast],
   );
 
-  const mutatePlans = useCallback((mutate, options?: { onError?: (message: string) => void }, readOnlyEvidence = false) => {
+  const mutatePlans = useCallback((mutate, options?: { onError?: (message: string) => void; onErrorDetail?: (detail: remoteModule.SaveErrorDetail) => void }, readOnlyEvidence = false) => {
     if (completingAttempt.current) return Promise.resolve(false);
     const owner=accountId();const epoch=loadEpoch.current;const generation=++saveGeneration.current;
+    planningErrorCodeRef.current = null;
     pendingAutomaticSave.current=null;setSaveStatus('saving');
     const operation=saveQueue.current.catch(()=>{}).then(async()=>{
       if(!alive.current||accountId()!==owner||epoch!==loadEpoch.current)return false;
@@ -1762,10 +1886,25 @@ function useFieldbookValue() {
         // Evidence can change while a browser-friendly scan yields. Rebase before saving its proposals.
       } while(readOnlyEvidence && source!==stateRef.current);
       const change={owner,epoch,before,after:structuredClone(current.plans),beforeActivePlanId,afterActivePlanId:current.activePlanId,beforeActiveSkill,afterActiveSkill:current.settings.activeSkill};
-      if(JSON.stringify(before)===JSON.stringify(change.after)&&beforeActivePlanId===change.afterActivePlanId&&beforeActiveSkill===change.afterActiveSkill){if(generation===saveGeneration.current)setSaveStatus('saved');return true;}
+      if(JSON.stringify(before)===JSON.stringify(change.after)&&beforeActivePlanId===change.afterActivePlanId&&beforeActiveSkill===change.afterActiveSkill){if(generation===saveGeneration.current)setSaveStatus('saved');planningErrorCodeRef.current = null;return true;}
       const collections=readySaveCollections()?.filter(key=>key==='profile'||key==='plans');
-      let saved=false;try{saved=await saveState(current,saveFeedback(options),{collections});}catch{saved=false;}
+      let saved=false;
+      let capturedDetail: remoteModule.SaveErrorDetail | null = null;
+      let capturedMessage = '';
+      const emitFeedback = saveFeedback(options);
+      const reportFeedback = (message: string) => {
+        capturedMessage = message;
+        emitFeedback(message);
+      };
+      try{saved=await saveState(current,reportFeedback,{collections,onErrorDetail:detail=>{capturedDetail=detail;options?.onErrorDetail?.(detail);}});}catch(error){saved=false;capturedDetail=classifyError(error);}
       if(!alive.current||accountId()!==owner||epoch!==loadEpoch.current)return false;
+      if(!saved){
+        const resolved = capturedDetail || classifyError({ message: capturedMessage });
+        planningErrorCodeRef.current = resolved.code;
+        if(!capturedDetail) options?.onErrorDetail?.(resolved);
+      } else {
+        planningErrorCodeRef.current = null;
+      }
       if(generation===saveGeneration.current){setSaveFailed(!saved && !options?.onError);setSaveStatus(saved?'saved':'failed');}
       if(saved){
         committedPlanChanges.current.push(change);
@@ -1775,13 +1914,18 @@ function useFieldbookValue() {
         setPlansRevision(value => value + 1);
       }
       return saved;
-    }).catch(error=>{if(alive.current&&accountId()===owner&&epoch===loadEpoch.current&&generation===saveGeneration.current){setSaveStatus('failed');setSaveFailed(!options?.onError);}throw error;});
+    }).catch(error=>{planningErrorCodeRef.current = classifyError(error).code;if(alive.current&&accountId()===owner&&epoch===loadEpoch.current&&generation===saveGeneration.current){setSaveStatus('failed');setSaveFailed(!options?.onError);}throw error;});
     saveQueue.current=operation;return operation;
   },[toast]);
 
   const refreshUnifiedPlans = useCallback(async(options?)=>{
-    await Promise.all(['planning','vocabularyCore'].map(module=>ensureAccountModule(module,{entryIds:[]})));
-    if(stateRef.current.wordbookEnrollments?.length)await loadVocabularyCatalog();
+    try {
+      await Promise.all(['planning','vocabularyCore'].map(module=>ensureAccountModule(module,{entryIds:[]})));
+      if(stateRef.current.wordbookEnrollments?.length)await loadVocabularyCatalog();
+    } catch (error) {
+      planningErrorCodeRef.current = classifyError(error).code;
+      throw error;
+    }
     let changes = [];
     const saved = await mutatePlans(async draft=>{
       const before = structuredClone(draft.plans);
@@ -2068,6 +2212,7 @@ function useFieldbookValue() {
           part: speaking ? currentPending.part : '',
           notes: speaking ? currentPending.notes : '',
           audioId: speaking ? currentPending.audioId || null : null,
+          ...(speaking && currentPending.audioAssessed ? { audioAssessed: true } : {}),
           ...(speaking && currentPending.promptKey ? { promptKey: currentPending.promptKey, promptText: currentPending.promptText, promptIndex: currentPending.promptIndex } : {}),
           practiceMode: currentPending.practiceMode || currentDeskMode(),
           targetErrorIds: currentPending.targetErrorIds || [],
@@ -2115,12 +2260,16 @@ function useFieldbookValue() {
       const saveCollections = ['drafts', 'sessions', 'errors', 'plans', 'profile', 'vocabularyStates', 'vocabularyEvidence', 'vocabularyActivities'];
       while (true) {
         let attemptFeedback = '';
-        const saved = await queueSave(committed, !firstCommit, true, { ...options, submittedDraftId: question.id, collections: saveCollections, onError: message => { attemptFeedback = message; } });
+        let attemptErrorDetail: remoteModule.SaveErrorDetail | null = null;
+        const saved = await queueSave(committed, !firstCommit, true, { ...options, submittedDraftId: question.id, collections: saveCollections, onError: message => { attemptFeedback = message; }, onErrorDetail: detail => { attemptErrorDetail = detail; } });
         firstCommit = false;
         if (!alive.current || accountId() !== completionOwner || loadEpoch.current !== completionEpoch) { completingAttempt.current = false; return false; }
         if (!saved) {
           // The schedule changed elsewhere. Re-read it, re-apply this submission's task completion and retry once.
-          if (!conflictRetried && /changed on another device|baseline conflict|refresh.*preview/i.test(attemptFeedback)) {
+          const isConflict = attemptErrorDetail?.code === 'PLANNING_CONFLICT'
+            || attemptErrorDetail?.code === 'SETTINGS_CONFLICT'
+            || /changed on another device|baseline conflict|refresh.*preview/i.test(attemptFeedback);
+          if (!conflictRetried && isConflict) {
             conflictRetried = true;
             try {
               await refreshPlanningState();
@@ -2176,7 +2325,9 @@ function useFieldbookValue() {
         if (speaking) {
           downloadFile(
             `ielts-speaking-assessment-request-${attempt.id}.md`,
-            buildSpeakingAssessmentRequest(attempt, question),
+            buildSpeakingAssessmentRequest(attempt, question, {
+              audioAssessed: Boolean(currentPending.audioAssessed || attempt.audioAssessed),
+            }),
             'text/markdown',
           );
         } else {
@@ -2185,15 +2336,6 @@ function useFieldbookValue() {
             buildAssessmentRequest(attempt, question),
             'text/markdown',
           );
-          const imageUrl = question.image ? safeImage(question.image) : '';
-          if (imageUrl) {
-            setTimeout(() => {
-              const anchor = document.createElement('a');
-              anchor.href = imageUrl;
-              anchor.download = imageUrl.split('/').pop() || 'question-image';
-              anchor.click();
-            }, 120);
-          }
         }
       }
 
@@ -2242,6 +2384,7 @@ function useFieldbookValue() {
             : 'Essay saved.',
       );
       setChecklistToastNeeded(false);
+      return true;
     },
     [
       chooseQuestion,
@@ -2334,26 +2477,175 @@ function useFieldbookValue() {
     return operation;
   }, [persistNow, navigate, ensureQuestionBank, toast, closeModal, confirmReplacement]);
 
-  const resolveDraftRecovery = useCallback((restore) => {
-    if (!recoveryDrafts) return;
-    if (restore) {
-      persist((draft) => { draft.drafts = { ...draft.drafts, ...recoveryDrafts }; });
-      setDraftRevision((value) => value + 1);
-      setRecoveryDrafts(null);
-      return;
-    }
+  const resolveDraftRecovery = useCallback(async (resolution: boolean | Record<string, 'local' | 'cloud'>) => {
+    if (!recoveryDrafts) return false;
     const owner = accountId();
-    discardDraftRecovery(owner, [recoveryDrafts], recoveryOfferVersions.current);
+    const epoch = loadEpoch.current;
+    const currentEntries = Object.entries(recoveryDrafts);
+    if (!currentEntries.length) return true;
+
+    const toLocalSnapshot: Record<string, any> = {};
+    const toCloudSnapshot: Record<string, any> = {};
+    const nextDrafts = { ...stateRef.current.drafts };
+    const unresolvedRemaining: Record<string, any> = {};
+    let hasLocal = false;
+    let hasCloud = false;
+
+    const choiceFor = (key: string): 'local' | 'cloud' | undefined => {
+      if (typeof resolution === 'boolean') return resolution ? 'local' : 'cloud';
+      return resolution?.[key];
+    };
+
+    for (const [id, rawLocal] of currentEntries) {
+      const localDraft = normalizeDraft(rawLocal);
+      const localResponses = localDraft.responses && typeof localDraft.responses === 'object' ? localDraft.responses : null;
+      const responseKeys = localResponses ? Object.keys(localResponses) : [];
+      const wholeChoice = choiceFor(id);
+
+      if (responseKeys.length > 0) {
+        const cloudDraft = normalizeDraft(nextDrafts[id]);
+        const mergedResponses = { ...(cloudDraft.responses || {}) };
+        const unresolvedResponses: Record<string, any> = {};
+        let idHasLocal = wholeChoice === 'local';
+        let idHasCloud = wholeChoice === 'cloud';
+
+        for (const pk of responseKeys) {
+          const explicitPkChoice =
+            typeof resolution === 'object' && resolution !== null ? resolution[`${id}::${pk}`] : undefined;
+          const pkChoice = explicitPkChoice ?? (wholeChoice === 'local' ? 'local' : wholeChoice === 'cloud' ? 'cloud' : undefined);
+          if (pkChoice === 'local') {
+            mergedResponses[pk] = structuredClone(localResponses![pk]);
+            idHasLocal = true;
+            hasLocal = true;
+          } else if (pkChoice === 'cloud') {
+            idHasCloud = true;
+            hasCloud = true;
+          } else {
+            unresolvedResponses[pk] = localResponses![pk];
+          }
+        }
+
+        if (wholeChoice === 'local') {
+          nextDrafts[id] = normalizeDraft({ ...localDraft, responses: mergedResponses });
+          hasLocal = true;
+        } else if (idHasLocal) {
+          nextDrafts[id] = normalizeDraft({ ...cloudDraft, responses: mergedResponses });
+        } else if (wholeChoice === 'cloud') {
+          hasCloud = true;
+        }
+
+        if (Object.keys(unresolvedResponses).length === 0) {
+          if (idHasLocal) toLocalSnapshot[id] = rawLocal;
+          else if (idHasCloud) toCloudSnapshot[id] = rawLocal;
+        } else {
+          unresolvedRemaining[id] = normalizeDraft({ ...localDraft, responses: unresolvedResponses });
+        }
+      } else if (wholeChoice === 'local') {
+        nextDrafts[id] = structuredClone(rawLocal);
+        toLocalSnapshot[id] = rawLocal;
+        hasLocal = true;
+      } else if (wholeChoice === 'cloud') {
+        toCloudSnapshot[id] = rawLocal;
+        hasCloud = true;
+      } else {
+        unresolvedRemaining[id] = rawLocal;
+      }
+    }
+
+    if (!hasLocal) {
+      if (hasCloud && Object.keys(toCloudSnapshot).length > 0) {
+        discardDraftRecovery(owner, [toCloudSnapshot], recoveryOfferVersions.current);
+      }
+      const remaining = readDraftRecovery(owner);
+      recoveryOfferVersions.current = remaining?.versions;
+      const newer = remaining ? differentDrafts(remaining.drafts, stateRef.current.drafts) : {};
+      const combined = { ...newer, ...unresolvedRemaining };
+      setRecoveryDrafts(Object.keys(combined).length ? combined : null);
+      return true;
+    }
+
+    // Apply 'local' restorations to React state + draftRevision synchronously before confirming save.
+    const nextState = cloneScope(stateRef.current, ['drafts']);
+    nextState.drafts = nextDrafts;
+    stateRef.current = nextState;
+    setState(nextState);
+    setDraftRevision(value => value + 1);
+
+    const saved = await persistNow(nextState, { collections: ['drafts'] });
+    if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
+    if (!saved) {
+      return false;
+    }
+
+    const snapshots: Record<string, any>[] = [];
+    if (hasCloud && Object.keys(toCloudSnapshot).length > 0) {
+      snapshots.push(toCloudSnapshot);
+    }
+    if (Object.keys(toLocalSnapshot).length > 0) {
+      const resolvedSnapshot = Object.fromEntries(
+        Object.keys(toLocalSnapshot).map(id => [id, nextDrafts[id]]),
+      );
+      snapshots.push(toLocalSnapshot, resolvedSnapshot);
+    }
+    if (snapshots.length > 0) {
+      const postSaveVersions = readDraftRecovery(owner)?.versions;
+      discardDraftRecovery(owner, snapshots, postSaveVersions);
+    }
     const remaining = readDraftRecovery(owner);
     recoveryOfferVersions.current = remaining?.versions;
     const newer = remaining ? differentDrafts(remaining.drafts, stateRef.current.drafts) : {};
-    setRecoveryDrafts(Object.keys(newer).length ? newer : null);
-  }, [recoveryDrafts, persist]);
+    const combined = { ...newer, ...unresolvedRemaining };
+    setRecoveryDrafts(Object.keys(combined).length ? combined : null);
+    return true;
+  }, [recoveryDrafts, persistNow]);
 
   const openFeedbackImport = useCallback(() => openModal('assessment'), [openModal]);
   const retryLoad = useCallback(() => setLoadGeneration((value) => value + 1), []);
   const getStudySettingsError = useCallback(() => studySettingsErrorRef.current, []);
-  const retryPendingSave = useCallback(() => persistNow(), [persistNow]);
+  const getStudySettingsErrorCode = useCallback(() => studySettingsErrorCodeRef.current, []);
+  const getPlanningErrorCode = useCallback(() => planningErrorCodeRef.current, []);
+  const retryPendingSave = useCallback(() => {
+    if (draftTimer.current) {
+      window.clearTimeout(draftTimer.current);
+      draftTimer.current = null;
+    }
+    return persistNow();
+  }, [persistNow]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleOffline = () => {
+      setOnline(false);
+    };
+    const handleOnline = () => {
+      const nextOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+      setOnline(nextOnline);
+      if (!nextOnline || !bootedRef.current || reconnectFlushRef.current) return;
+      const owner = accountId();
+      const hasPending =
+        saveFailedRef.current ||
+        saveStatusRef.current === 'failed' ||
+        pendingAutomaticSave.current !== null ||
+        draftTimer.current !== null ||
+        Object.values(draftStatusesRef.current).some(
+          (tracked: any) =>
+            tracked &&
+            (!tracked.key || tracked.key.startsWith(`[${JSON.stringify(owner)},`)) &&
+            (tracked.status === 'unsaved' || tracked.status === 'pending' || tracked.status === 'failed'),
+        );
+      if (!hasPending) return;
+      reconnectFlushRef.current = true;
+      void retryPendingSave().finally(() => {
+        reconnectFlushRef.current = false;
+      });
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [retryPendingSave]);
   const draftSaveStatus = useCallback((id: string, promptKey?: string) => {
     const current = promptKey ? speakingResponseDraft(state.drafts[id], promptKey) : normalizeDraft(state.drafts[id]);
     const baseline = promptKey ? speakingResponseDraft(lastSaved.current?.drafts?.[id], promptKey) : normalizeDraft(lastSaved.current?.drafts?.[id]);
@@ -2399,6 +2691,8 @@ function useFieldbookValue() {
       refreshPlanningState,
       studySettingsError,
       getStudySettingsError,
+      getStudySettingsErrorCode,
+      getPlanningErrorCode,
       loadError,
       recoveryDrafts,
       retryLoad,
@@ -2523,7 +2817,9 @@ function useFieldbookValue() {
       ensureSpeakingSample,
       ensureVocabularySession,
       flushDraftPersist,
+      getPlanningErrorCode,
       getStudySettingsError,
+      getStudySettingsErrorCode,
       hasPreparedVocabularyScope,
       importFeedback,
       loadError,
@@ -2623,8 +2919,8 @@ function useFieldbookValue() {
   );
 
   const syncStatusValue = useMemo(
-    () => ({ saveStatus, saveFailed, saveFailureMessage, retryPendingSave }),
-    [saveStatus, saveFailed, saveFailureMessage, retryPendingSave],
+    () => ({ saveStatus, saveFailed, saveFailureMessage, online, retryPendingSave }),
+    [saveStatus, saveFailed, saveFailureMessage, online, retryPendingSave],
   );
 
   const combinedValue = useMemo(

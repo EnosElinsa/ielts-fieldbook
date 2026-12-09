@@ -21,12 +21,15 @@ import { useFieldbook } from "../../context/FieldbookContext";
 import { FilterMenu } from "../../components/ui";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import {
+  deriveProductiveUseStatus,
   deriveVocabularyStatus,
   enrollWordbook,
   getActiveWrongWords,
+  isVocabularyLeech,
   removeVocabularyItem,
   resolveWrongWord,
   setVocabularyManualStatus,
+  supportsMode,
 } from "../../domain/vocabulary";
 import { accountId } from '../../storage/remote';
 import * as RemoteModule from '../../storage/remote';
@@ -630,9 +633,17 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
               const resolvedSense = resolveVocabularyLearningContext(entry).sense;
               const sense = resolvedSense?.definition?.trim() ? resolvedSense : definedSense || resolvedSense;
               const mastery = masteryIndex.getMastery(entry.id);
-              const wrong = (masteryIndex.statesByEntryId.get(entry.id) || []).some((item) => item.wrong?.active);
+              const entryStates = masteryIndex.statesByEntryId.get(entry.id) || [];
+              const wrong = entryStates.some((item) => item.wrong?.active);
+              const leech = entryStates.some((item) => isVocabularyLeech(item, fb.state));
+              const productiveRank = { none: 0, building: 1, verified: 2 };
+              let productive = deriveProductiveUseStatus(entryStates[0], mastery);
+              for (const item of entryStates) {
+                const candidate = deriveProductiveUseStatus(item, masteryIndex.getMastery(entry.id, item.senseId));
+                if (productiveRank[candidate] > productiveRank[productive]) productive = candidate;
+              }
               // Below 741 px the default "New · automatic" status is implied and not repeated on every row.
-              const plain = mastery.effective === "new" && !mastery.manual && !wrong;
+              const plain = mastery.effective === "new" && !mastery.manual && !wrong && !leech && productive === 'none';
               return (
               <article
                 className="vocabulary-word-row"
@@ -679,6 +690,14 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
                   >
                     {label(mastery.effective)}{mastery.manual ? " · set by you" : ""}
                   </span>
+                  {productive !== 'none' ? (
+                    <span className={`badge ${productive === 'verified' ? 'green' : ''}`}>
+                      {productive === 'verified' ? 'Productive: Verified' : 'Productive: Building'}
+                    </span>
+                  ) : null}
+                  {leech ? (
+                    <span className="badge vocabulary-leech-badge">Leech</span>
+                  ) : null}
                   {wrong ? (
                     <Link className="vocabulary-wrong-link" to="/vocabulary/wrong">
                       Wrong word
@@ -989,6 +1008,19 @@ export function VocabularyWrongPage() {
               );
             if (!entry) return null;
             const key = state.id || `${entry.id}:${index}`;
+            const wrongSense = entry.senses?.find((sense) => sense.id === state.senseId);
+            const leech = isVocabularyLeech(state, fb.state);
+            const confusionNotes = [
+              ...(wrongSense?.distinctions || []),
+              ...(wrongSense?.distinctionTask?.explanation ? [wrongSense.distinctionTask.explanation] : []),
+            ].filter((note, noteIndex, arr) => Boolean(note?.trim()) && arr.indexOf(note) === noteIndex);
+            const leechMode = wrongSense
+              ? (supportsMode(entry, wrongSense, 'distinction')
+                  ? 'distinction'
+                  : supportsMode(entry, wrongSense, 'cloze')
+                    ? 'cloze'
+                    : null)
+              : null;
             return (
               <article className="vocabulary-wrong-row" key={key}>
                 <div>
@@ -998,11 +1030,25 @@ export function VocabularyWrongPage() {
                   >
                     {entry.term}
                   </Link>
+                  {leech ? (
+                    <span className="badge vocabulary-leech-badge">Leech · Confusion check</span>
+                  ) : null}
                   <p>
-                    {entry.senses?.find((sense) => sense.id === state.senseId)
-                      ?.definition || entry.meaning}
+                    {wrongSense?.definition || entry.meaning}
                   </p>
-                  <Pronunciation compact entry={entry} sense={entry.senses?.find(sense=>sense.id===state.senseId) || null} accent={normalizeVocabularyPreferences(fb.state.settings?.vocabulary).accent} />
+                  {leech && confusionNotes.length ? (
+                    <p className="vocabulary-muted">{confusionNotes[0]}</p>
+                  ) : null}
+                  {leech && leechMode ? (
+                    <Link
+                      className="btn text"
+                      to={practiceUrl(entry.id, state.senseId, {}, location.pathname + location.search, leechMode)}
+                    >
+                      {leechMode === 'distinction' ? 'Practice distinction' : 'Practice cloze'}
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  ) : null}
+                  <Pronunciation compact entry={entry} sense={wrongSense || null} accent={normalizeVocabularyPreferences(fb.state.settings?.vocabulary).accent} />
                   <span className="vocabulary-muted">
                     Last failure {dateLabel(state.wrong?.lastFailureAt)} |{" "}
                     {state.wrong?.successesSinceFailure || 0} correct reviews since the last mistake

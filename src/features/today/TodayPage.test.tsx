@@ -248,3 +248,29 @@ test('completed overdue return targets retain their exact Today anchor without a
  expect(screen.getByRole('link',{name:/40 overdue tasks/})).toHaveAttribute('href','/planning?view=waiting');
  expect(screen.getByRole('link',{name:'View all 40 waiting tasks'})).toHaveAttribute('href','/planning?view=waiting');
 });
+
+test('Today renders exam countdown, study streak, due vocabulary count, and Review early link when due is 0', () => {
+  mocks.state.settings.examDate = '2026-10-27';
+  mocks.state.studyActivityDates = ['2026-10-17T08:00:00Z', '2026-10-16T08:00:00Z'];
+  mocks.state.vocabulary = [
+    { id: 'v1', term: 'resilient', meaning: 'Quick to recover.', tags: [], sources: [], senses: [{ id: 's1', definition: 'Quick to recover.', example: '', pos: 'adj' }] },
+  ];
+  mocks.state.vocabularyStates = [
+    {
+      id: 'vs1',
+      entryId: 'v1',
+      senseId: 's1',
+      cards: { definition: { due: new Date('2099-01-01T00:00:00Z'), reps: 1, lapses: 0 } },
+      dimensions: { meaning: { successes: 1, failures: 0, partials: 0 }, listening: { successes: 0, failures: 0, partials: 0 }, spelling: { successes: 0, failures: 0, partials: 0 }, usage: { successes: 0, failures: 0, partials: 0 } },
+      wrong: { active: false, successesSinceFailure: 0, modes: {} },
+    },
+  ];
+  mocks.state.plans = [plan('today-task', 'reading')];
+  renderPage();
+
+  expect(screen.getByText(/10\s*days?/i)).toBeInTheDocument();
+  expect(screen.getByText(/2\s*days?/i)).toBeInTheDocument();
+  expect(screen.getByText(/0\s*due/i)).toBeInTheDocument();
+  const earlyLink = screen.getByRole('link', { name: /Review early/i });
+  expect(earlyLink).toHaveAttribute('href', '/vocabulary/review?early=1');
+});

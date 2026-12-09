@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { Eye, Upload } from "lucide-react";
+import { Download, Eye, Upload } from "lucide-react";
 import { useFieldbook } from "../../context/FieldbookContext";
 import { accountId } from "../../storage/remote";
 import { ModalFrame } from "../../components/ModalFrame";
@@ -10,6 +10,12 @@ import {
   previewVocabularyImport,
 } from "../../domain/vocabulary/import";
 import "../../styles/vocabulary.css";
+
+const SAMPLE_VOCABULARY_CSV = [
+  "term,meaning,example,pos,tags,definition,collocations",
+  'resilient,able to recover quickly from difficulties,"Coastal cities need resilient infrastructure to handle extreme weather.",adjective,"ielts;environment","Able to withstand or recover quickly from difficult conditions.","resilient economy;resilient infrastructure"',
+  'mitigate,make something less severe or painful,"Public transport investment can help mitigate urban congestion.",verb,"ielts;policy","To make something less harmful, unpleasant, or severe.","mitigate risk;mitigate the impact"',
+].join("\n");
 
 export function VocabularyImportModal() {
   const fb = useFieldbook();
@@ -160,6 +166,20 @@ export function VocabularyImportModal() {
       if (mounted.current) setSaving(false);
     }
   };
+  const downloadSampleCsv = () => {
+    const sampleFilename = "vocabulary-sample.csv";
+    const mime = "text/csv;charset=utf-8";
+    if (typeof fb.downloadFile === "function") {
+      fb.downloadFile(sampleFilename, SAMPLE_VOCABULARY_CSV, mime);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([SAMPLE_VOCABULARY_CSV], { type: mime }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = sampleFilename;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 500);
+  };
   const counts = preview?.report?.counts || preview?.report || {};
   const reportFields = [
     ["matched", "Matched entries"],
@@ -203,6 +223,23 @@ export function VocabularyImportModal() {
       </>}
     >
       <div className="vocabulary-import-body">
+        <div className="vocabulary-csv-guide">
+          <div className="vocabulary-csv-guide-head">
+            <strong>CSV column guide</strong>
+            <button
+              type="button"
+              className="btn line"
+              disabled={saving}
+              onClick={downloadSampleCsv}
+            >
+              <Download size={15} aria-hidden="true" />
+              Download sample CSV
+            </button>
+          </div>
+          <p className="vocabulary-csv-columns">
+            Required: <code>term</code>. Optional: <code>meaning</code>, <code>example</code>, <code>pos</code>, <code>tags</code>, <code>definition</code>, <code>collocations</code>.
+          </p>
+        </div>
         <div className="vocabulary-import-file">
           <label htmlFor="vocabulary-import-file" className="vocabulary-import-label">CSV vocabulary file</label>
           <input

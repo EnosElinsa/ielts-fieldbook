@@ -1,12 +1,12 @@
 import type {ReviewCard,VocabularyDimension,VocabularyEntry,VocabularyMode,VocabularyStore} from './types';
-import {getVocabularyReviewQueue,VOCABULARY_MODE_DIMENSIONS} from './index';
+import {getVocabularyReviewQueue,isVocabularyLeech,VOCABULARY_MODE_DIMENSIONS} from './index';
 import {getVocabularySpacedProgress,VOCABULARY_FOUNDATION_DIMENSIONS} from './mastery';
 import {VOCABULARY_CATALOG} from './catalog';
 import {getActiveVocabularyConfirmedErrors,VOCABULARY_ERROR_PRACTICE} from './confirmedErrors';
 import type {VocabularyConfirmedError} from './confirmedErrors';
 
 export type VocabularyNextPractice = {
-  status: 'ready' | 'waiting'; mode: VocabularyMode; reason: 'missing' | 'due' | 'recovery' | 'spaced' | 'production' | 'error';
+  status: 'ready' | 'waiting'; mode: VocabularyMode; reason: 'missing' | 'due' | 'recovery' | 'spaced' | 'production' | 'error' | 'leech';
   dimensions: VocabularyDimension[]; dueAt?: string; nextChangeAt?: string; alternatives: VocabularyMode[];
   target?: 'familiar' | 'mastered';
   error?: VocabularyConfirmedError;
@@ -76,6 +76,13 @@ export function getVocabularyNextPracticeFromCards(store: Partial<VocabularyStor
       && (schedule(card.mode)===undefined || schedule(card.mode)!<=now)) : available;
     const mode=VOCABULARY_ERROR_PRACTICE[error.kind].find(mode=>remedial.some(card=>card.mode===mode));
     if (mode && (!request.foundationMode || request.foundationMode===mode)) return {...response(mode,'error'),error};
+  }
+  if (!request.foundationMode && learning && isVocabularyLeech(learning, store)) {
+    const sense = entry.senses.find(item => item.id === request.senseId);
+    const preferDistinction = Boolean(sense?.distinctionTask || sense?.distinctions?.length);
+    const leechOrder: VocabularyMode[] = preferDistinction ? ['distinction', 'cloze'] : ['cloze', 'distinction'];
+    const leechCard = leechOrder.map(mode => available.find(card => card.mode === mode)).find(Boolean);
+    if (leechCard) return response(leechCard.mode, 'leech');
   }
   const recover = available.filter(card=>card.mode!=='production'&&learning?.wrong?.modes?.[card.mode]?.active)
     .sort((a,b)=>(schedule(a.mode) ?? now)-(schedule(b.mode) ?? now))[0];

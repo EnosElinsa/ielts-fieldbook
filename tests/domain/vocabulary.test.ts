@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import * as vocabulary from '../../src/domain/vocabulary';
+import { getVocabularyNextPractice } from '../../src/domain/vocabulary/nextPractice';
+import { recommendedTargetRetention } from '../../src/domain/vocabulary/preferences';
+import { deriveAutomaticStatusFromState } from '../../src/domain/vocabulary/mastery';
 
 function fresh() {
   return { vocabulary: [], vocabularyStates: [], vocabularyEvidence: [], vocabularyReviews: [], vocabularyActivities: [], wordbookProgress: [], wordbookEnrollments: [], vocabularyImportBatches: [] } as any;
@@ -34,17 +37,29 @@ describe('unified vocabulary', () => {
     expect(state.vocabularyReviews).toHaveLength(1);
   });
 
-  test('wrong words recover only after three spaced successes in the failed mode', () => {
+  test('wrong words recover only after three spaced successes >= 24h apart in the failed mode', () => {
     const state = fresh(); const item = add(state);
     const review = (result: string, date: string, mode = 'dictation') => vocabulary.recordVocabularyReview(state, { entryId: item.id, mode, result, occurredAt: date });
     review('failure', '2026-10-10T00:00:00Z');
-    review('success', '2026-10-10T00:10:00Z');
-    review('success', '2026-10-10T00:20:00Z');
-    review('success', '2026-10-10T00:30:00Z', 'definition');
+    review('success', '2026-10-10T00:10:00Z'); // recovery day 1
+    review('success', '2026-10-10T00:20:00Z'); // same day (< 24h) - must NOT count
+    review('success', '2026-10-10T00:30:00Z', 'definition'); // wrong mode - must NOT count
     expect(vocabulary.getActiveWrongWords(state)).toHaveLength(1);
-    review('success', '2026-10-11T01:00:00Z');
+    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(1);
+
+    review('success', '2026-10-11T01:00:00Z'); // recovery day 2 (>= 24h)
+    expect(vocabulary.getActiveWrongWords(state)).toHaveLength(1);
+    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(2);
+
+    review('success', '2026-10-11T12:00:00Z'); // < 24h from day 2 - must NOT resolve
+    expect(vocabulary.getActiveWrongWords(state)).toHaveLength(1);
+    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(2);
+
+    review('success', '2026-10-12T02:00:00Z'); // recovery day 3 (>= 24h) -> resolves
     expect(vocabulary.getActiveWrongWords(state)).toHaveLength(0);
-    review('failure', '2026-10-12T00:00:00Z');
+    expect(state.vocabularyStates[0].wrong.modes.dictation.resolvedAt).toBe('2026-10-12T02:00:00.000Z');
+
+    review('failure', '2026-10-13T00:00:00Z');
     expect(vocabulary.getActiveWrongWords(state)).toHaveLength(1);
     expect(state.vocabularyEvidence.filter((e: any) => e.result === 'failure')).toHaveLength(4);
   });
@@ -190,5 +205,255 @@ describe('unified vocabulary', () => {
     vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-16T00:00:00Z' });
     expect(Date.parse(state.vocabularyStates[0].cards.definition.due)).toBeGreaterThan(Date.parse(earlierDue));
     expect(state.vocabularyStates[0].dimensions.meaning.nextReviewAt).toBe(earlierDue);
+  });
+
+  test('seeded FSRS fuzz is deterministic across runs and leaves short intervals unfuzzed', () => {
+    const runSequence = (term: string) => {
+      const state = fresh();
+      const entry = vocabulary.addVocabularyItem(state, { term, meaning: 'Consistent test meaning.', example: `Example with ${term}.` }).item;
+      const dates = ['2026-10-01T10:00:00Z', '2026-10-01T10:15:00Z', '2026-10-03T10:00:00Z', '2026-10-10T10:00:00Z', '2026-10-25T10:00:00Z'];
+      const dues: string[] = [];
+      for (const occurredAt of dates) {
+        vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt, durationMs: 6000 });
+        dues.push(new Date(state.vocabularyStates[0].cards.definition.due).toISOString());
+      }
+      return { dues, card: state.vocabularyStates[0].cards.definition };
+    };
+
+    const runA = runSequence('resilient');
+    const runB = runSequence('resilient');
+    expect(runA.dues).toEqual(runB.dues);
+    expect(runA.card.scheduled_days).toBeGreaterThanOrEqual(3);
+
+    // Different entries with identical timestamps still obey bounded interval spread (never wild)
+    const other = runSequence('pragmatic');
+    expect(other.card.scheduled_days).toBeGreaterThanOrEqual(3);
+    expect(Math.abs(other.card.scheduled_days - runA.card.scheduled_days)).toBeLessThanOrEqual(
+      Math.max(2, Math.round(Math.max(other.card.scheduled_days, runA.card.scheduled_days) * 0.12)),
+    );
+
+    // Sub-3-day / Learning steps stay exact without fuzz
+    const shortA = fresh();
+    const entryA = vocabulary.addVocabularyItem(shortA, { term: 'ephemeral', meaning: 'Short-lived.' }).item;
+    vocabulary.recordVocabularyReview(shortA, { entryId: entryA.id, mode: 'definition', result: 'failure', occurredAt: '2026-10-01T10:00:00Z' });
+    const shortB = fresh();
+    const entryB = vocabulary.addVocabularyItem(shortB, { term: 'transient', meaning: 'Short-lived.' }).item;
+    vocabulary.recordVocabularyReview(shortB, { entryId: entryB.id, mode: 'definition', result: 'failure', occurredAt: '2026-10-01T10:00:00Z' });
+    expect(new Date(shortA.vocabularyStates[0].cards.definition.due).toISOString())
+      .toBe(new Date(shortB.vocabularyStates[0].cards.definition.due).toISOString());
+  });
+
+  test('fluent fast unassisted answers earn Rating.Easy and configurable target retention scales intervals', () => {
+    const buildMature = (durationMs: number, options: { usedHint?: boolean; requestRetention?: number; rating?: 'easy' | 'good' } = {}) => {
+      const state = fresh();
+      const entry = vocabulary.addVocabularyItem(state, { term: 'coherent', meaning: 'Logical and consistent.', example: 'A coherent argument.' }).item;
+      vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-01T10:00:00Z', durationMs: 6000 });
+      vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-01T10:20:00Z', durationMs: 6000 });
+      vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-05T10:00:00Z', durationMs, ...options });
+      return state.vocabularyStates[0].cards.definition;
+    };
+
+    const fluentFast = buildMature(2500);
+    const slowGood = buildMature(9000);
+    const hintedFast = buildMature(2500, { usedHint: true });
+    expect(Date.parse(fluentFast.due)).toBeGreaterThan(Date.parse(slowGood.due));
+    expect(Date.parse(fluentFast.due)).toBeGreaterThan(Date.parse(hintedFast.due));
+
+    const highRetention = buildMature(6000, { requestRetention: 0.96 });
+    const lowRetention = buildMature(6000, { requestRetention: 0.78 });
+    expect(Date.parse(highRetention.due)).toBeLessThan(Date.parse(lowRetention.due));
+
+    // recommendedTargetRetention tiers
+    expect(recommendedTargetRetention(null).retention).toBe(0.9);
+    expect(recommendedTargetRetention(60).retention).toBe(0.9);
+    expect(recommendedTargetRetention(30).retention).toBe(0.92);
+    expect(recommendedTargetRetention(14).retention).toBe(0.94);
+    expect(recommendedTargetRetention(7).retention).toBe(0.94);
+  });
+
+  test('leech detection triggers at 5 lapses, prioritizes distinction/cloze, and clears on remediation', () => {
+    const state = fresh();
+    const entry = vocabulary.addVocabularyItem(state, {
+      term: 'affect',
+      senses: [{
+        id: 's1',
+        definition: 'To influence or change something.',
+        example: 'Noise can affect sleep.',
+        pos: 'verb',
+        distinctions: ['Affect is usually a verb; effect is usually a noun.'],
+        distinctionTask: { prompt: 'Noise can ___ sleep.', answer: 'affect', options: ['affect', 'effect'], explanation: 'Verb needed after can.' },
+      }],
+    }).item;
+
+    for (let i = 0; i < 5; i++) {
+      const day = String(10 + i).padStart(2, '0');
+      vocabulary.recordVocabularyReview(state, { entryId: entry.id, senseId: 's1', mode: 'dictation', result: 'success', occurredAt: `2026-10-${day}T09:00:00Z` });
+      vocabulary.recordVocabularyReview(state, { entryId: entry.id, senseId: 's1', mode: 'dictation', result: 'failure', occurredAt: `2026-10-${day}T10:00:00Z` });
+    }
+
+    const learning = state.vocabularyStates[0];
+    expect(vocabulary.isVocabularyLeech(learning)).toBe(true);
+    expect(learning.leech?.active).toBe(true);
+
+    const next = getVocabularyNextPractice(state, entry, { senseId: 's1', now: '2026-10-15T12:00:00Z' });
+    expect(next).toMatchObject({ status: 'ready', reason: 'leech', mode: 'distinction' });
+
+    // Completing distinction remediation clears active leech status
+    vocabulary.recordVocabularyReview(state, { entryId: entry.id, senseId: 's1', mode: 'distinction', result: 'success', occurredAt: '2026-10-15T13:00:00Z' });
+    expect(learning.leech?.active).toBe(false);
+    expect(learning.leech?.remediatedAt).toBe('2026-10-15T13:00:00.000Z');
+    expect(vocabulary.isVocabularyLeech(learning)).toBe(false);
+  });
+
+  test('deriveVocabularyStatus matches canonical deriveAutomaticStatusFromState across states', () => {
+    const state = fresh();
+    const entry = add(state);
+    const learning = state.vocabularyStates[0];
+    expect(vocabulary.deriveVocabularyStatus(learning)).toBe(deriveAutomaticStatusFromState(learning));
+    expect(vocabulary.deriveVocabularyStatus(learning)).toBe('new');
+
+    vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'dictation', result: 'failure', occurredAt: '2026-10-01T10:00:00Z' });
+    expect(vocabulary.deriveVocabularyStatus(learning)).toBe(deriveAutomaticStatusFromState(learning));
+    expect(vocabulary.deriveVocabularyStatus(learning)).toBe('unstable');
+
+    learning.wrong = { active: false, successesSinceFailure: 0, modes: {} };
+    learning.dimensions = {
+      meaning: { successes: 3, failures: 0, partials: 0, firstSuccessAt: '2026-10-01T00:00:00Z', lastSuccessAt: '2026-10-03T00:00:00Z' },
+      listening: { successes: 3, failures: 0, partials: 0, firstSuccessAt: '2026-10-01T00:00:00Z', lastSuccessAt: '2026-10-03T00:00:00Z' },
+      spelling: { successes: 3, failures: 0, partials: 0, firstSuccessAt: '2026-10-01T00:00:00Z', lastSuccessAt: '2026-10-03T00:00:00Z' },
+      usage: { successes: 0, failures: 0, partials: 0 },
+    };
+    expect(vocabulary.deriveVocabularyStatus(learning)).toBe(deriveAutomaticStatusFromState(learning));
+    expect(vocabulary.deriveVocabularyStatus(learning)).toBe('familiar');
+  });
+
+  test('boundary: seeded FSRS fuzz never invokes Math.random and remains deterministic across 200 permutations', () => {
+    const origRandom = Math.random;
+    Math.random = () => {
+      throw new Error('Math.random must not be called during FSRS scheduling');
+    };
+    try {
+      const dues = new Set<string>();
+      for (let i = 0; i < 200; i += 1) {
+        const s1 = fresh();
+        const e1 = vocabulary.addVocabularyItem(s1, { term: `fuzzword${i}`, meaning: `Meaning ${i}.`, example: `Example ${i}.` }).item;
+        const dates = ['2026-10-01T10:00:00Z', '2026-10-01T10:15:00Z', '2026-10-03T10:00:00Z', '2026-10-10T10:00:00Z'];
+        for (const occurredAt of dates) {
+          vocabulary.recordVocabularyReview(s1, { entryId: e1.id, mode: 'definition', result: 'success', occurredAt, durationMs: 6000 });
+        }
+        const card = s1.vocabularyStates[0].cards.definition;
+        expect(card.scheduled_days).toBeGreaterThanOrEqual(3);
+        expect(card.scheduled_days).toBeLessThanOrEqual(365);
+        dues.add(String(card.due));
+
+        if (i < 20) {
+          const s2 = fresh();
+          const e2 = vocabulary.addVocabularyItem(s2, { term: `fuzzword${i}`, meaning: `Meaning ${i}.`, example: `Example ${i}.` }).item;
+          for (const occurredAt of dates) {
+            vocabulary.recordVocabularyReview(s2, { entryId: e2.id, mode: 'definition', result: 'success', occurredAt, durationMs: 6000 });
+          }
+          expect(s2.vocabularyStates[0].cards.definition.due).toBe(card.due);
+        }
+      }
+      expect(dues.size).toBeGreaterThan(1);
+    } finally {
+      Math.random = origRandom;
+    }
+  });
+
+  test('boundary: wrongRecovery enforces exact 86_399_999ms vs 86_400_000ms spacing and backfills legacy firstRecoveryAt', () => {
+    const state = fresh();
+    const item = add(state);
+    const t0 = Date.parse('2026-10-10T00:00:00.000Z');
+    const iso = (ms: number) => new Date(ms).toISOString();
+
+    vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'failure', occurredAt: iso(t0) });
+    vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'success', occurredAt: iso(t0 + 1000) });
+    vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'success', occurredAt: iso(t0 + 1000 + 86_399_999) });
+    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(1);
+
+    vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'success', occurredAt: iso(t0 + 1000 + 86_400_000) });
+    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(2);
+
+    // Mid-recovery failure resets streak and anchors
+    vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'failure', occurredAt: iso(t0 + 1000 + 86_400_000 + 500) });
+    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(0);
+    expect(state.vocabularyStates[0].wrong.modes.dictation.firstRecoveryAt).toBeUndefined();
+    expect(state.vocabularyStates[0].wrong.modes.dictation.lastCountedRecoveryAt).toBeUndefined();
+
+    // Legacy row without lastCountedRecoveryAt backfills from firstRecoveryAt
+    const legacy = state.vocabularyStates[0];
+    legacy.wrong = {
+      active: true,
+      successesSinceFailure: 2,
+      modes: { dictation: { active: true, successesSinceFailure: 2, firstRecoveryAt: '2026-10-20T00:00:00.000Z' } },
+    };
+    vocabulary.applyWrongEvidence(legacy, 'dictation', 'success', '2026-10-20T23:59:59.999Z');
+    expect(legacy.wrong.modes.dictation.successesSinceFailure).toBe(2);
+    expect(legacy.wrong.active).toBe(true);
+    vocabulary.applyWrongEvidence(legacy, 'dictation', 'success', '2026-10-21T00:00:00.000Z');
+    expect(legacy.wrong.modes.dictation.successesSinceFailure).toBe(3);
+    expect(legacy.wrong.modes.dictation.lastCountedRecoveryAt).toBe('2026-10-21T00:00:00.000Z');
+    expect(legacy.wrong.active).toBe(false);
+  });
+
+  test('boundary: Rating.Easy fluency guards (0, -5, NaN, 4000 vs 4001, usedHint, active wrong) and targetRetention clamping', () => {
+    const scheduleAt = (durationMs: number, opts: { usedHint?: boolean; requestRetention?: number; activeWrong?: boolean } = {}) => {
+      const state = fresh();
+      const entry = vocabulary.addVocabularyItem(state, { term: 'cohere', meaning: 'Stick together.', example: 'Ideas cohere.' }).item;
+      vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-01T10:00:00Z', durationMs: 8000 });
+      vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-01T10:15:00Z', durationMs: 8000 });
+      if (opts.activeWrong) {
+        state.vocabularyStates[0].wrong = { active: true, successesSinceFailure: 0, modes: { definition: { active: true, successesSinceFailure: 0 } } };
+      }
+      vocabulary.recordVocabularyReview(state, {
+        entryId: entry.id,
+        mode: 'definition',
+        result: 'success',
+        occurredAt: '2026-10-05T10:00:00Z',
+        durationMs,
+        usedHint: opts.usedHint,
+        requestRetention: opts.requestRetention,
+      });
+      return state.vocabularyStates[0].cards.definition;
+    };
+
+    const goodBaseline = scheduleAt(4001);
+    expect(Date.parse(String(scheduleAt(4000).due))).toBeGreaterThan(Date.parse(String(goodBaseline.due)));
+    expect(String(scheduleAt(0).due)).toBe(String(goodBaseline.due));
+    expect(String(scheduleAt(-5).due)).toBe(String(goodBaseline.due));
+    expect(String(scheduleAt(NaN).due)).toBe(String(goodBaseline.due));
+    expect(String(scheduleAt(1500, { usedHint: true }).due)).toBe(String(goodBaseline.due));
+    expect(String(scheduleAt(1500, { activeWrong: true }).due)).toBe(String(goodBaseline.due));
+
+    expect(String(scheduleAt(6000, { requestRetention: 0.1 }).due)).toBe(String(scheduleAt(6000, { requestRetention: 0.75 }).due));
+    expect(String(scheduleAt(6000, { requestRetention: 1.2 }).due)).toBe(String(scheduleAt(6000, { requestRetention: 0.97 }).due));
+    expect(String(scheduleAt(6000, { requestRetention: NaN }).due)).toBe(String(scheduleAt(6000, { requestRetention: 0.9 }).due));
+  });
+
+  test('boundary: leech stays inactive at 4 failures, activates at 5, clears via cloze, and reactivates on new failure', () => {
+    const state = fresh();
+    const entry = vocabulary.addVocabularyItem(state, {
+      term: 'mitigate',
+      senses: [{ id: 's1', definition: 'Make less severe.', example: 'Mitigate the risk.', pos: 'verb' }],
+    }).item;
+
+    for (let i = 0; i < 4; i += 1) {
+      vocabulary.recordVocabularyReview(state, { entryId: entry.id, senseId: 's1', mode: 'definition', result: 'failure', occurredAt: `2026-10-0${i + 1}T10:00:00Z` });
+    }
+    const learning = state.vocabularyStates[0];
+    expect(vocabulary.isVocabularyLeech(learning, state)).toBe(false);
+
+    vocabulary.recordVocabularyReview(state, { entryId: entry.id, senseId: 's1', mode: 'definition', result: 'failure', occurredAt: '2026-10-05T10:00:00Z' });
+    expect(vocabulary.isVocabularyLeech(learning, state)).toBe(true);
+    expect(learning.leech?.active).toBe(true);
+
+    vocabulary.recordVocabularyReview(state, { entryId: entry.id, senseId: 's1', mode: 'cloze', result: 'success', occurredAt: '2026-10-06T10:00:00Z' });
+    expect(learning.leech?.active).toBe(false);
+    expect(vocabulary.isVocabularyLeech(learning, state)).toBe(false);
+
+    vocabulary.recordVocabularyReview(state, { entryId: entry.id, senseId: 's1', mode: 'definition', result: 'failure', occurredAt: '2026-10-07T10:00:00Z' });
+    expect(learning.leech?.active).toBe(true);
+    expect(vocabulary.isVocabularyLeech(learning, state)).toBe(true);
   });
 });
