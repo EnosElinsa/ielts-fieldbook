@@ -70,7 +70,7 @@
 .intensive-player-sentinel { height:0; margin-bottom:-18px; pointer-events:none; }
 .intensive-player-expand { display:none; }
 .intensive-player-heading h2 { margin: 0; }
-.intensive-player-heading select { width: auto; max-width: 100%; font-size: 12px; min-height: 38px; padding: 8px; background: var(--surface-soft); }
+.intensive-player-heading select { width: auto; max-width: 100%; font-size: 12px; min-height: 38px; padding: 8px; border: 1px solid var(--input-border); background: var(--surface-soft); }
 .intensive-player .waveform { background: var(--surface-soft); border-radius: 8px; padding: 10px 4px; }
 .intensive-audio-controls { display: grid; gap: 12px; }
 .intensive-transport { display: flex; align-items: center; gap: 8px; }
@@ -79,7 +79,7 @@
 .intensive-playback-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border-top: 1px solid var(--rule); padding-top: 12px; }
 .intensive-playback-settings .audio-time { margin-right: auto; font-variant-numeric: tabular-nums; }
 .intensive-playback-settings label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.intensive-playback-settings select { min-height: 40px; padding: 6px 8px; font-size: 12px; }
+.intensive-playback-settings select { min-height: 40px; padding: 6px 8px; font-size: 12px; border: 1px solid var(--input-border); }
 .intensive-timing summary { font-size: 12px; color: var(--muted); padding: 8px 0; }
 @media (max-width: 1000px) { .intensive-stages { grid-template-columns: repeat(3, 1fr); } .intensive-layout { grid-template-columns: 160px minmax(0, 1fr); } }
 @media (max-width: 700px) { .intensive-workbench { padding: 0 0 24px; } .intensive-header { align-items: flex-start; } .intensive-stages { grid-template-columns: repeat(2, 1fr); } .intensive-layout { display: flex; flex-direction: column; } .intensive-sentences { position: static; width: 100%; max-height: 180px; } .intensive-main { width: 100%; } .intensive-workbench .panel { padding: 16px; } }
@@ -116,7 +116,7 @@
 .intensive-main [id^=intensive-] { scroll-margin-top: 20px; }
 .intensive-step>p,.intensive-shadowing>p { font-size: 13px; line-height: 1.65; color: var(--muted); }
 .intensive-step>label { font-size: 12px; font-weight: 600; }
-.intensive-step textarea,.intensive-timing input { border: 1px solid var(--rule); border-radius: 8px; padding: 12px; background: var(--surface-soft); color: var(--ink); line-height: 1.65; resize: vertical; }
+.intensive-step textarea,.intensive-timing input { border: 1px solid var(--input-border); border-radius: 8px; padding: 12px; background: var(--surface-soft); color: var(--ink); line-height: 1.65; resize: vertical; }
 .intensive-step textarea::placeholder { color: var(--muted); }
 .intensive-step textarea:focus-visible,.intensive-timing input:focus-visible { background: var(--sheet); outline: 2px solid var(--blue); outline-offset: 2px; }
 .intensive-workbench .intensive-action-hint { margin: 8px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
@@ -140,7 +140,7 @@
   .intensive-player-heading { margin-bottom: 10px; }
   .intensive-player .waveform { display: none; }
   .intensive-player { margin: 0; padding: 0; border: 0; gap: 0; }
-  .intensive-workbench .intensive-player-panel:not(:has(details[open])) { position: sticky; top: 0; z-index: 5; }
+  .intensive-workbench .intensive-player-panel:not(:has(details[open])) { position: sticky; top: 0; z-index: var(--z-sticky); }
   .intensive-main [id^=intensive-] { scroll-margin-top: var(--intensive-player-offset, 16px); }
   .intensive-main #intensive-player { scroll-margin-top: 16px; }
   .intensive-player .intensive-audio-controls { margin: 10px 0; }

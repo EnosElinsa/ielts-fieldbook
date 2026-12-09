@@ -190,7 +190,7 @@
 }
 .vocabulary-row-select.check-chip:has(input:checked)::before {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
 }
 .vocabulary-row-select.check-chip:has(input:checked)::after {
   background: var(--blue-fill);
@@ -450,7 +450,7 @@
   display: block;
   width: 100%;
   padding: 12px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--input-border);
   border-radius: 6px;
   background: var(--sheet);
   color: var(--ink);
@@ -534,7 +534,7 @@
   font-size: 12px;
 }
 .vocabulary-resolve input {
-  border: 1px solid var(--rule);
+  border: 1px solid var(--input-border);
   padding: 10px;
   background: var(--sheet);
   color: var(--ink);
@@ -613,7 +613,7 @@
   padding: 12px;
   font-size: 13px;
   resize: vertical;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--input-border);
   background: var(--sheet);
   color: var(--ink);
   border-radius: 6px;
@@ -719,7 +719,7 @@
 .vocabulary-capture-context strong{font-size:11px;color:var(--muted)}
 .vocabulary-capture-context blockquote{margin:6px 0;max-height:76px;overflow:auto}
 .vocabulary-capture-context p{margin:6px 0 0;color:var(--muted)}
-.vocabulary-history-source{display:grid;gap:8px;max-width:280px;margin:20px 0;font-size:12px;color:var(--muted)}.vocabulary-history-source .select-field{width:100%;padding:10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);color:var(--ink);font:inherit}
+.vocabulary-history-source{display:grid;gap:8px;max-width:280px;margin:20px 0;font-size:12px;color:var(--muted)}.vocabulary-history-source .select-field{width:100%;padding:10px;border:1px solid var(--input-border);border-radius:8px;background:var(--sheet);color:var(--ink);font:inherit}
 .vocabulary-import-label{display:block;flex-basis:100%;font-size:13px;font-weight:600;margin:0 0 8px}
 .vocabulary-history-tools { flex-wrap: wrap; align-items: center; }
 .vocabulary-history-tools :is(h1,h2) { margin-right: auto; }
@@ -748,6 +748,8 @@
   .vocabulary-book-progress > span:nth-of-type(2) { grid-column: 1; }
 }
 .vocabulary-view .vocabulary-history-row { align-items: center; gap: 16px; padding-block: 14px; }
+.lexicon-card { border-radius: 8px; }
+.lexicon-stat { border-radius: 6px; }
 @media(max-width:600px) {
   .vocabulary-history-pagination { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   .vocabulary-history-pagination > span { grid-column: 1 / -1; grid-row: 1; text-align: center; }

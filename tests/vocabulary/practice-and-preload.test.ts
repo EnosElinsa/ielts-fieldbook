@@ -6,6 +6,8 @@ import { createElement as h } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createEmptyCard } from 'ts-fsrs';
+import { IconButton } from '../../src/components/IconButton';
+import { practiceKeyboard } from '../../src/features/vocabulary/practiceKeyboard';
 import { VocabularyPracticePage } from '../../src/features/vocabulary/VocabularyPracticePage';
 import { VocabularyPracticeSession } from '../../src/features/vocabulary/VocabularyPracticeSession';
 import { VocabularyModal } from '../../src/features/vocabulary/VocabularyModal';
@@ -162,6 +164,7 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       senseId: entry.senses[0].id,
       mode: 'definition',
       entry,
+      sources: entry.sources,
       dueAt: '2020-01-01',
       scheduledDueAt: '2020-01-01',
       wrong: false,
@@ -307,9 +310,176 @@ describe('VocabularyPracticeSession & controller interactions', () => {
     fireEvent.keyDown(radios[1], { key: 'Enter' });
     expect(finalizeAnswer).toHaveBeenCalledWith(0);
   });
+  test('practiceKeyboard guards summary and anchor elements on Space and Enter while preserving background Space', () => {
+    const play = vi.fn();
+    const move = vi.fn();
+    const finalize = vi.fn();
+    const pause = vi.fn();
+    const actions = { index: 0, count: 3, pageStart: 0, autoAdvance: false, move, finalize, play, pause };
+
+    const container = document.createElement('div');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Keyboard shortcuts';
+    const link = document.createElement('a');
+    link.href = '/vocabulary';
+    link.textContent = 'Word details';
+    container.append(summary, link);
+    document.body.append(container);
+
+    try {
+      for (const el of [summary, link]) {
+        for (const key of [' ', 'Enter']) {
+          const preventDefault = vi.fn();
+          const stopPropagation = vi.fn();
+          practiceKeyboard(
+            {
+              key,
+              target: el,
+              currentTarget: container,
+              defaultPrevented: false,
+              altKey: false,
+              ctrlKey: false,
+              metaKey: false,
+              shiftKey: false,
+              nativeEvent: { isComposing: false, keyCode: 0 },
+              preventDefault,
+              stopPropagation,
+            } as any,
+            actions,
+          );
+          expect(preventDefault).not.toHaveBeenCalled();
+        }
+      }
+      expect(play).not.toHaveBeenCalled();
+      expect(move).not.toHaveBeenCalled();
+
+      const bgPrevent = vi.fn();
+      practiceKeyboard(
+        {
+          key: ' ',
+          target: container,
+          currentTarget: container,
+          defaultPrevented: false,
+          altKey: false,
+          ctrlKey: false,
+          metaKey: false,
+          shiftKey: false,
+          nativeEvent: { isComposing: false, keyCode: 0 },
+          preventDefault: bgPrevent,
+          stopPropagation: vi.fn(),
+        } as any,
+        actions,
+      );
+      expect(bgPrevent).toHaveBeenCalledOnce();
+      expect(play).toHaveBeenCalledOnce();
+    } finally {
+      container.remove();
+    }
+  });
+
+  test('VocabularyPracticeSession exposes feedback live region, progressbar ARIA, and typed buttons', () => {
+    const state = makeVocabularyState();
+    const entry = state.vocabulary[0];
+    const card: any = {
+      id: 'card-1',
+      entryId: entry.id,
+      senseId: entry.senses[0].id,
+      mode: 'definition',
+      entry,
+      sources: entry.sources,
+      dueAt: '2020-01-01',
+      scheduledDueAt: '2020-01-01',
+      wrong: false,
+      overdue: false,
+    };
+    const session: any = {
+      id: 's-aria',
+      mode: 'definition',
+      preferences: { layout: 'cards', feedback: 'immediate', autoAdvance: false, accent: 'uk', speechRate: 1 },
+      filter: {},
+      cardIds: Array.from({ length: 55 }, (_, i) => ({ id: `card-${i + 1}`, entryId: entry.id, senseId: entry.senses[0].id, mode: 'definition' })),
+      answers: { 'card-1': { response: 'resilient', result: 'success', revealed: true, answeredAt: '2026-10-10', durationMs: 500 } },
+      index: 0,
+      status: 'active',
+      startedAt: '2026-10-10',
+    };
+    const controller: any = {
+      preferences: session.preferences,
+      mode: 'definition',
+      cards: Array.from({ length: 55 }, (_, i) => ({ ...card, id: `card-${i + 1}` })),
+      saving: false,
+      audioStatus: '',
+      audioBusy: false,
+      audioNeedsChoice: false,
+      looping: false,
+      answered: 1,
+      flagged: 0,
+      count: 55,
+      locked: false,
+      currentIndex: 0,
+      pageStart: 0,
+      visibleCards: [{ card, index: 0 }],
+      playCard: vi.fn(),
+      updateAnswer: vi.fn(),
+      finalizeAnswer: vi.fn(),
+      focusCard: vi.fn(),
+      advance: vi.fn(),
+      toggleFlag: vi.fn(),
+      reportProduction: vi.fn(),
+      submit: vi.fn(),
+      registerAnswerField: vi.fn(),
+      pauseSession: vi.fn(),
+      replayCard: vi.fn(),
+      toggleCurrentAudio: vi.fn(),
+      toggleAudioLoop: vi.fn(),
+      handleWorkbenchKeyDown: vi.fn(),
+      saveError: '',
+      modeRecoveryMessage: '',
+      onDismissModeRecovery: vi.fn(),
+      abandon: vi.fn(),
+    };
+
+    const { container } = render(h(MemoryRouter, {}, h(VocabularyPracticeSession, { controller, session })));
+    const feedback = container.querySelector('.practice-feedback');
+    expect(feedback).not.toBeNull();
+    expect(feedback).toHaveAttribute('role', 'status');
+    expect(feedback).toHaveAttribute('aria-live', 'polite');
+
+    const progress = screen.getByRole('progressbar', { name: 'Session progress' });
+    expect(progress).toHaveAttribute('aria-valuemin', '0');
+    expect(progress).toHaveAttribute('aria-valuemax', '55');
+    expect(progress).toHaveAttribute('aria-valuenow', '1');
+
+    const untypedButtons = [...container.querySelectorAll('button')].filter(btn => btn.getAttribute('type') !== 'button');
+    expect(untypedButtons).toEqual([]);
+  });
+
+  test('IconButton automatically sets aria-hidden="true" on decorative SVG children', () => {
+    render(
+      h('div', {},
+        h(IconButton, { label: 'Play audio' }, h('svg', { 'data-testid': 'decorative-svg' })),
+        h(IconButton, { label: 'Meaningful icon' }, h('svg', { 'data-testid': 'labelled-svg', role: 'img', 'aria-label': 'Info' })),
+      ),
+    );
+    expect(screen.getByTestId('decorative-svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTestId('labelled-svg')).not.toHaveAttribute('aria-hidden', 'true');
+  });
 });
 
 describe('VocabularyModal and VocabularyImportModal concurrency + skill persistence', () => {
+  test('VocabularyModal associates Type and Source skill labels with FilterMenu combobox ids', () => {
+    render(h(VocabularyModal));
+    const typeLabel = screen.getByText('Type', { selector: 'label' });
+    const typeCombo = screen.getByRole('combobox', { name: 'Vocabulary type' });
+    expect(typeLabel.getAttribute('for')).toBeTruthy();
+    expect(typeCombo).toHaveAttribute('id', typeLabel.getAttribute('for'));
+
+    const skillLabel = screen.getByText('Source skill', { selector: 'label' });
+    const skillCombo = screen.getByRole('combobox', { name: 'Source skill' });
+    expect(skillLabel.getAttribute('for')).toBeTruthy();
+    expect(skillCombo).toHaveAttribute('id', skillLabel.getAttribute('for'));
+    expect(typeLabel.getAttribute('for')).not.toBe(skillLabel.getAttribute('for'));
+  });
   test('VocabularyModal persists updated Source skill and guards against concurrent submits and account switches', async () => {
     let finishPersist!: (ok: boolean) => void;
     mocks.fb.persistNow.mockImplementation(() => new Promise<boolean>(resolve => { finishPersist = resolve; }));

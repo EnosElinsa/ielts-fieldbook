@@ -205,3 +205,26 @@ test('over-budget confirmation in backlog preview tracks per-date allowOverBudge
   expect(Boolean(savedPreview.plans.find((p: StudyPlan) => p.id === 'hold-1')?.onHold)).toBe(false);
   expect(Boolean(savedPreview.plans.find((p: StudyPlan) => p.id === 'hold-2')?.onHold)).toBe(true);
 });
+
+test('returning plans from loadPlanningHistoryPage updates tasks without triggering a re-fetch loop when plansRevision is unchanged', async () => {
+  const initialPlans = mocks.fb.state.plans as StudyPlan[];
+  mocks.fb.plansRevision = 0;
+  const view = render(
+    <MemoryRouter initialEntries={['/planning']}>
+      <TaskCollection tasks={[]} kind="history" renderTask={plan => <article>{plan.title}</article>} />
+    </MemoryRouter>,
+  );
+  await screen.findByText('Historical task 0');
+  expect(mocks.fb.loadPlanningHistoryPage).toHaveBeenCalledTimes(1);
+
+  // Simulate FieldbookContext acceptPlanningRows updating state.plans without incrementing plansRevision.
+  view.rerender(
+    <MemoryRouter initialEntries={['/planning']}>
+      <TaskCollection tasks={[...initialPlans]} kind="history" renderTask={plan => <article>{plan.title}</article>} />
+    </MemoryRouter>,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(mocks.fb.loadPlanningHistoryPage).toHaveBeenCalledTimes(1);
+});

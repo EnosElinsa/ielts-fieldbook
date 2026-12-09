@@ -1025,3 +1025,31 @@ test('frozen promotion task with legacy saved entry previews Society and economy
   expect(updateBanner).toHaveTextContent(/An advancement in rank or position\. → An event intended to increase the reach or image of a product or brand\./);
   expect(within(document.getElementById('learning-meaning')!).queryByText('An advancement in rank or position.')).not.toBeInTheDocument();
 });
+
+test('meaningful Check SVGs expose role="img" and all non-submit buttons declare type="button"', async () => {
+  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  Object.assign(VOCABULARY_CATALOG, released);
+  const book = released.entries.find((e: any) => e.term === 'book');
+  mocks.fb.state.wordbookProgress = [{ bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-04-group-01', learning: { viewedEntryIds: [book.id], currentEntryId: book.id } }];
+  const url = `/vocabulary/wordbooks/ielts-listening-essentials/groups/ielts-listening-essentials-chapter-04-group-01/learn?word=${book.id}`;
+  const view = mount(url);
+  await screen.findByRole('heading', { name: 'book' });
+
+  const selectedIcon = screen.getByLabelText('Selected');
+  expect(selectedIcon).toHaveAttribute('role', 'img');
+
+  const cardUntyped = [...view.container.querySelectorAll('button')]
+    .filter(btn => !btn.textContent?.startsWith('Play '))
+    .filter(btn => btn.getAttribute('type') !== 'button');
+  expect(cardUntyped).toEqual([]);
+
+  await userEvent.click(screen.getByRole('button', { name: 'List' }));
+  const list = await screen.findByRole('region', { name: 'Batch word list' });
+  const viewedIcon = within(list).getByLabelText('Viewed');
+  expect(viewedIcon).toHaveAttribute('role', 'img');
+
+  const listUntyped = [...view.container.querySelectorAll('button')]
+    .filter(btn => !btn.textContent?.startsWith('Play '))
+    .filter(btn => btn.getAttribute('type') !== 'button');
+  expect(listUntyped).toEqual([]);
+});

@@ -12,7 +12,7 @@
 .async-loading-heading { display:grid; gap:12px; min-width:0; flex:1 1 180px; }
 .async-loading-heading > .async-skeleton-line.is-short { width:128px; max-width:70%; }
 .async-loading-heading > .async-skeleton-line.is-heading { width:240px; max-width:85%; height:30px; margin:0; }
-.async-loading-heading h2 { margin:0; color:var(--ink); font-size:28px; line-height:1.35; font-weight:650; letter-spacing:-.035em; }
+.async-loading-heading h2 { margin:0; color:var(--ink); font-size:28px; line-height:1.35; font-weight:650; }
 .async-loading-status { display:flex; align-items:center; flex-wrap:wrap; gap:10px; min-width:0; max-width:100%; color:var(--muted); font-size:12px; line-height:1.6; }
 .async-loading-page .async-loading-status { padding:9px 13px; border:1px solid var(--skeleton-border); border-radius:12px; background:color-mix(in srgb,var(--sheet) 65%,transparent); }
 .async-loading-copy { flex:1; min-width:0; overflow-wrap:anywhere; }
@@ -36,7 +36,7 @@
 .auth-session-status .async-loading-inline { justify-content:center; }
 .async-skeleton-layout { position:relative; isolation:isolate; display:grid; gap:18px; overflow:hidden; border-radius:12px; }
 /* One composited sweep per layout, rather than an animation on every text line. */
-.async-skeleton-layout::after { content:""; position:absolute; z-index:1; inset:0; pointer-events:none; background:linear-gradient(105deg,transparent 25%,color-mix(in srgb,var(--sheet) 55%,transparent) 48%,transparent 70%); transform:translateX(-100%); animation:async-sweep 2.8s ease-in-out infinite; }
+.async-skeleton-layout::after { content:""; position:absolute; z-index:var(--z-base); inset:0; pointer-events:none; background:linear-gradient(105deg,transparent 25%,color-mix(in srgb,var(--sheet) 55%,transparent) 48%,transparent 70%); transform:translateX(-100%); animation:async-sweep 2.8s ease-in-out infinite; }
 .async-skeleton-bank,.async-skeleton-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .async-skeleton-workbench { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); align-items:stretch; }
 .async-skeleton-card,.async-skeleton-paper,.async-skeleton-answers { display:flex; flex-direction:column; gap:14px; min-width:0; padding:26px; border:1px solid var(--skeleton-border,var(--rule)); border-radius:12px; background:var(--sheet); box-shadow:var(--shadow); }

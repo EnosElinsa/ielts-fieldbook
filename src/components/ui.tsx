@@ -2,14 +2,14 @@ import { SelectField } from './SelectField';
 import { House, Library, PencilLine, RotateCcw, ChartNoAxesCombined, NotebookTabs, CircleUserRound, Mic2, Settings2 } from 'lucide-react';
 export { DateField } from './DateField';
 
-export function FilterMenu({ label, value, options, onChange, disabled }: {
-  label:string; value:string; options:{value:string;label:string;disabled?:boolean}[];
+export function FilterMenu({ id, label, value, options, onChange, disabled }: {
+  id?: string; label:string; value:string; options:{value:string;label:string;disabled?:boolean}[];
   onChange:(value:string)=>void; disabled?:boolean;
 }) {
   // A value from the URL that is not an option still names itself instead of leaving a blank trigger.
   const unknown = value != null && value !== '' && !options.some(option => option.value === value);
   const choices = unknown ? [...options, { value, label: `${label}: ${value}`, disabled: true }] : options;
-  return <div className="filter-menu"><SelectField aria-label={label} value={value} options={choices} onValueChange={onChange} disabled={disabled}/></div>;
+  return <div className="filter-menu"><SelectField id={id} aria-label={label} value={value} options={choices} onValueChange={onChange} disabled={disabled}/></div>;
 }
 
 export function Empty({

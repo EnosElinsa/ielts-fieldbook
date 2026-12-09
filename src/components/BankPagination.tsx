@@ -9,17 +9,18 @@ export function bankPage(requested: string | null, total: number) {
   return Math.min(count, Math.max(1, Number.isSafeInteger(value) ? value : 1));
 }
 
-export function BankPagination({ total, page, onChange, label }: {
-  total: number; page: number; onChange: (page: number) => void; label: string;
+export function BankPagination({ total, page, pageSize = BANK_PAGE_SIZE, onChange, label }: {
+  total: number; page: number; pageSize?: number; onChange: (page: number) => void; label: string;
 }) {
   if (!total) return null;
-  const count = Math.ceil(total / BANK_PAGE_SIZE);
+  const size = Math.max(1, pageSize);
+  const count = Math.ceil(total / size);
   return <nav className="bank-pagination" aria-label={label}>
-    <span role="status">{(page - 1) * BANK_PAGE_SIZE + 1}–{Math.min(total, page * BANK_PAGE_SIZE)} of {total}</span>
+    <span role="status">{(page - 1) * size + 1}–{Math.min(total, page * size)} of {total}</span>
     <div>
-      <IconButton label="Previous page" disabled={page <= 1} onClick={() => onChange(page - 1)}><ChevronLeft size={18} /></IconButton>
+      <IconButton label="Previous page" disabled={page <= 1} onClick={() => onChange(page - 1)}><ChevronLeft size={18} aria-hidden="true" /></IconButton>
       <span>Page {page} of {count}</span>
-      <IconButton label="Next page" disabled={page >= count} onClick={() => onChange(page + 1)}><ChevronRight size={18} /></IconButton>
+      <IconButton label="Next page" disabled={page >= count} onClick={() => onChange(page + 1)}><ChevronRight size={18} aria-hidden="true" /></IconButton>
     </div>
   </nav>;
 }

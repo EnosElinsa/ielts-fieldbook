@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ProgressPlansPanel } from './ProgressPlansPanel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-react';
@@ -72,6 +72,7 @@ export function ProgressPage() {
   const requestedTask = params.get('task');
   const task = (skill === 'speaking' ? ['1', '2', '3'] : ['1', '2']).includes(requestedTask || '') ? (requestedTask as string) : 'all';
 
+  const [showCriteria, setShowCriteria] = useState(false);
   const speaking = skill === 'speaking';
   const receptive = skill === 'reading' || skill === 'listening';
   const now = new Date();
@@ -101,7 +102,8 @@ export function ProgressPage() {
   const hasTarget = Number.isFinite(target) && target >= 1 && target <= 9;
   const keys = speaking ? ['FC', 'LR', 'GRA'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
   const colors: Record<string, string> = { TA: 'var(--blue)', TR: 'var(--blue)', CC: 'var(--teal)', FC: 'var(--teal)', LR: 'var(--gold)', GRA: 'var(--red)' };
-  const groupColors = ['var(--blue)', 'var(--teal)', 'var(--red)'];
+  const groupColors = ['var(--blue)', 'var(--teal)', 'var(--gold)', 'var(--red)', 'var(--success)'];
+  const hasCriteria = keys.some((key) => bands.bands[key] != null);
   const chartData = scores.map((item, index) => {
     const assessment = assessmentsById.get(item.id);
     const source = assessment?.sessionId ? sourceSessionsById.get(assessment.sessionId) : undefined;
@@ -132,7 +134,22 @@ export function ProgressPage() {
         {[{ label: 'Practice attempts', value: sessions.length, icon: PenLine }, { label: 'Feedback received', value: assessments.length, icon: FileCheck2 }, { label: 'Rewrites & retakes', value: rewrites.length, icon: CheckCheck }, { label: 'Feedback followed by practice', value: completedLoops, icon: Repeat2 }].map(({ label, value, icon: Icon }) => <div className="progress-metric" key={label}><Icon size={18} /><strong>{value}</strong><span>{label}</span></div>)}
       </div>
       <div className="progress-score-section">
-        <div className="section-head"><div><h2>Band trend</h2><p>{plural(scores.length, 'comparable sample')}{hasTarget ? ` · Target ${target}` : ''}</p></div></div>
+        <div className="section-head">
+          <div>
+            <h2>Band trend</h2>
+            <p>{plural(scores.length, 'comparable sample')}{hasTarget ? ` · Target ${target}` : ''}</p>
+          </div>
+          {task === 'all' && hasCriteria ? (
+            <button
+              type="button"
+              className="btn line"
+              aria-pressed={showCriteria}
+              onClick={() => setShowCriteria((value) => !value)}
+            >
+              Show criterion bands
+            </button>
+          ) : null}
+        </div>
         {chartData.length ? <>
           <Suspense fallback={<div className="progress-chart"><PanelLoadingState variant="document" message="Loading score chart…" /></div>}>
             <ProgressTrendChart
@@ -141,6 +158,7 @@ export function ProgressPage() {
               hasTarget={hasTarget}
               target={target}
               task={task}
+              showCriteria={showCriteria}
               scoreGroups={scoreGroups}
               scoreGroupLabels={scoreGroupLabels}
               groupColors={groupColors}
@@ -149,7 +167,38 @@ export function ProgressPage() {
               colors={colors}
             />
           </Suspense>
-          <div className="progress-legend">{task === 'all' ? scoreGroups.map((group, index) => <span key={group}><i style={{ background: groupColors[index % 3] }} />{scoreGroupLabel(group)} · {plural(chartData.filter((item) => item.group === group).length, 'sample')}</span>) : <><span><i style={{ background: 'var(--blue)' }} />Overall</span>{keys.filter((key) => bands.bands[key] != null).map((key) => <span key={key}><i style={{ background: colors[key] }} />{criterionLabel(key)} <strong>{bands.bands[key]}</strong></span>)}</>}</div>
+          <div className="progress-legend">
+            {task === 'all' ? (
+              <>
+                {scoreGroups.map((group, index) => (
+                  <span key={group}>
+                    <i style={{ background: groupColors[index % groupColors.length] }} />
+                    {scoreGroupLabel(group)} · {plural(chartData.filter((item) => item.group === group).length, 'sample')}
+                  </span>
+                ))}
+                {showCriteria
+                  ? keys
+                      .filter((key) => bands.bands[key] != null)
+                      .map((key) => (
+                        <span key={key}>
+                          <i style={{ background: colors[key] }} />
+                          {criterionLabel(key)} <strong>{bands.bands[key]}</strong>
+                        </span>
+                      ))
+                  : null}
+              </>
+            ) : (
+              <>
+                <span><i style={{ background: 'var(--blue)' }} />Overall</span>
+                {keys.filter((key) => bands.bands[key] != null).map((key) => (
+                  <span key={key}>
+                    <i style={{ background: colors[key] }} />
+                    {criterionLabel(key)} <strong>{bands.bands[key]}</strong>
+                  </span>
+                ))}
+              </>
+            )}
+          </div>
           <div className="progress-score-table" tabIndex={0} role="region" aria-label="Comparable scores by attempt"><table><caption className="sr-only">Comparable scores by attempt</caption><thead><tr><th scope="col">Date</th><th scope="col">Overall</th><th scope="col">Feedback</th></tr></thead><tbody>{scores.slice().reverse().map((score) => <tr key={score.id}><td id={`score-date-${score.id}`}>{formatDate(score.date, true)}</td><td>{score.overall}{score.estimated ? ' · estimated' : ''}</td><td><Link to={`/review/${score.id}`} aria-describedby={`score-date-${score.id}`}>View feedback</Link></td></tr>)}</tbody></table></div>
         </> : <Empty message="No comparable scores in this range." label="Import feedback" onAction={() => fb.openFeedbackImport()} />}
         <p className="rule-note">Short exercises and historical attempts with an unknown training mode are excluded from band trends.{speaking ? ' Transcription-only feedback does not include pronunciation.' : ''}</p>

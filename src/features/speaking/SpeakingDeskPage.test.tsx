@@ -8,7 +8,7 @@ import { SpeakingDeskPage } from './SpeakingDeskPage';
 import { navigateWithPracticeGuard } from '../../lib/practiceNavigation';
 import { speakingPrompts } from '../../domain/speaking';
 
-const { putAudio, setPendingAttempt, openModal, persistNow, writePendingAudio, readPendingAudio, deletePendingAudio, desk } = vi.hoisted(() => ({ putAudio: vi.fn(), setPendingAttempt: vi.fn(), openModal: vi.fn(), persistNow: vi.fn().mockResolvedValue(true), writePendingAudio: vi.fn().mockResolvedValue(true), readPendingAudio: vi.fn().mockResolvedValue(null), deletePendingAudio: vi.fn().mockResolvedValue(true), desk: { part: '1', mode: 'speak-blind', index: 0, owner: 'account-1', drafts: {} as Record<string, any>, statuses: {} as Record<string, string> } }));
+const { putAudio, setPendingAttempt, openModal, persistNow, writePendingAudio, readPendingAudio, deletePendingAudio, desk } = vi.hoisted(() => ({ putAudio: vi.fn(), setPendingAttempt: vi.fn(), openModal: vi.fn(), persistNow: vi.fn().mockResolvedValue(true), writePendingAudio: vi.fn().mockResolvedValue(true), readPendingAudio: vi.fn().mockResolvedValue(null), deletePendingAudio: vi.fn().mockResolvedValue(true), desk: { part: '1', mode: 'speak-blind', index: 0, owner: 'account-1', activePlanId: null as string | null, plans: [] as any[], drafts: {} as Record<string, any>, statuses: {} as Record<string, string> } }));
 vi.mock('../../storage/audio', () => ({ putAudio }));
 vi.mock('../../storage/pendingAudio', () => ({
   writePendingAudio, readPendingAudio, deletePendingAudio,
@@ -17,7 +17,7 @@ vi.mock('../../storage/remote', () => ({ accountId: () => desk.owner }));
 vi.mock('../../components/SessionAudioPlayer', () => ({ RecordingPlayer: ({ label }: { label: string }) => <div>{label === 'Unassociated earlier recording' ? 'Earlier recording player' : 'Decoded recording player'}</div> }));
 vi.mock('../../context/FieldbookContext', () => ({
   useFieldbook: () => { const [index, setIndex] = useState(desk.index); return ({
-    state: { ...emptyState(), speakingTopics: [], stories: [] },
+    state: { ...emptyState(), speakingTopics: [], stories: [], activePlanId: desk.activePlanId, plans: desk.plans },
     selectedTopic: { id: 'speaking-1', title: 'Your home', part: 1, questions: ['Where do you live?', 'What do you like about your home?'] },
     deskPart: desk.part, questionIndex: index, setQuestionIndex: (next: number) => { desk.index = next; setIndex(next); }, currentDeskMode: () => desk.mode,
     speakingDraft: (_topic: string, key?: string) => ({ transcript: '', notes: '', targetErrorIds: ['error-1'], ...desk.drafts[key || 'legacy'] }),
@@ -28,7 +28,7 @@ vi.mock('../../context/FieldbookContext', () => ({
   }); },
 }));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); readPendingAudio.mockResolvedValue(null); sessionStorage.clear(); vi.useRealTimers(); desk.part = '1'; desk.mode = 'speak-blind'; desk.index = 0; desk.drafts = {}; desk.statuses = {}; desk.owner = 'account-1'; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); readPendingAudio.mockResolvedValue(null); sessionStorage.clear(); vi.useRealTimers(); desk.part = '1'; desk.mode = 'speak-blind'; desk.index = 0; desk.activePlanId = null; desk.plans = []; desk.drafts = {}; desk.statuses = {}; desk.owner = 'account-1'; });
 
 test('the speaking footer shows all five scoped draft statuses and retry without leaking another prompt status', () => {
   const [first] = speakingPrompts({ title: 'Your home', questions: ['Where do you live?', 'What do you like about your home?'] }, '1');
@@ -421,4 +421,38 @@ test('recorder errors and empty recordings stop tracks cleanly and report an ale
   expect(stopTracks).toHaveBeenCalled();
   expect(writePendingAudio).not.toHaveBeenCalled();
   expect(screen.queryByText('Decoded recording player')).not.toBeInTheDocument();
+});
+
+test('speaking prompt/practice and part tabpanels expose valid ARIA associations when not in mock mode', () => {
+  const { container } = render(<SpeakingDeskPage />);
+  const promptPanel = container.querySelector('#speaking-prompt');
+  const practicePanel = container.querySelector('#speaking-practice');
+  expect(promptPanel).toHaveAttribute('role', 'tabpanel');
+  expect(promptPanel).toHaveAttribute('aria-labelledby', 'speaking-tab-prompt');
+  expect(practicePanel).toHaveAttribute('role', 'tabpanel');
+  expect(practicePanel).toHaveAttribute('aria-labelledby', 'speaking-tab-practice');
+
+  const partTab = screen.getByRole('tab', { name: 'Part 1' });
+  expect(partTab).toHaveAttribute('id', 'speaking-part-tab-1');
+  expect(partTab).toHaveAttribute('aria-controls', 'speaking-part-panel');
+
+  const deskGrid = container.querySelector('.desk-grid');
+  expect(deskGrid).toHaveAttribute('id', 'speaking-part-panel');
+  expect(deskGrid).toHaveAttribute('role', 'tabpanel');
+  expect(deskGrid).toHaveAttribute('aria-labelledby', 'speaking-part-tab-1');
+});
+
+test('speaking mock mode omits part tabpanel attributes so aria-labelledby never dangles', () => {
+  desk.activePlanId = 'mock-1';
+  desk.plans = [{ id: 'mock-1', kind: 'speaking-mock', status: 'in_progress', target: { questionId: 'speaking-1', part: '1' } }];
+  const { container } = render(<SpeakingDeskPage />);
+  expect(screen.queryByRole('tablist', { name: 'Speaking part' })).not.toBeInTheDocument();
+
+  const deskGrid = container.querySelector('.desk-grid');
+  expect(deskGrid).not.toHaveAttribute('id');
+  expect(deskGrid).not.toHaveAttribute('role');
+  expect(deskGrid).not.toHaveAttribute('aria-labelledby');
+
+  expect(container.querySelector('#speaking-prompt')).toHaveAttribute('role', 'tabpanel');
+  expect(container.querySelector('#speaking-practice')).toHaveAttribute('role', 'tabpanel');
 });

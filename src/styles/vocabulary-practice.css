@@ -35,7 +35,7 @@
 .vocabulary-practice-view .practice-launch-content > .practice-mode-icon { display: none; }
 .vocabulary-practice-view .practice-launch h3 { font-size: 20px; }
 .vocabulary-practice-view .practice-mode-icon { width: 42px; height: 42px; margin-bottom: 12px; }
-.vocabulary-practice-view .practice-session-toolbar { position: sticky; top: 0; z-index: 15; background: var(--bg); padding: 16px 0; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.vocabulary-practice-view .practice-session-toolbar { position: sticky; top: 0; z-index: var(--z-toolbar); background: var(--bg); padding: 16px 0; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
 .vocabulary-practice-view .practice-answer-row { border-left: 3px solid transparent; padding-left: 12px; scroll-margin-block: 105px; }
 .vocabulary-practice-view .practice-answer-row.is-current { border-left-color: var(--blue); background: var(--soft-blue); border-radius: 6px; }
 .practice-navigation-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start; margin: 0 0 16px; }
@@ -397,7 +397,7 @@
 .practice-focus > textarea {
   display: block;
   width: 100%;
-  border: 1px solid var(--input-border, var(--rule));
+  border: 1px solid var(--input-border);
   border-radius: 5px;
   padding: 10px 12px;
   background: var(--practice-surface, var(--sheet));
@@ -591,7 +591,7 @@
   margin-top: 12px;
 }
 .practice-self-report select {
-  border: 1px solid var(--rule);
+  border: 1px solid var(--input-border);
   border-radius: 4px;
   background: var(--sheet);
   color: var(--ink);
@@ -700,7 +700,7 @@
 .practice-results thead th {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: var(--z-sticky-header);
   background: var(--sheet);
   color: var(--muted);
   font-size: 10px;
@@ -855,7 +855,7 @@
 .practice-preference-grid select {
   width: 100%;
   min-height: 37px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--input-border);
   border-radius: 5px;
   padding: 7px 9px;
   background: var(--sheet);
@@ -1015,12 +1015,6 @@
     justify-content: flex-start;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .practice-progress-track > div,
-  .practice-answer-row {
-    transition: none;
-  }
-}
 .practice-recovery-note { margin:20px 0; padding:16px; border:1px solid var(--rule); border-radius:10px; background:var(--soft-blue); line-height:1.6; }
 .practice-recovery-note strong { font-size:14px; }
 .practice-recovery-note p { margin:6px 0; color:var(--muted); font-size:13px; max-width:72ch; }
@@ -1039,7 +1033,7 @@
 .practice-schedule-date{display:grid;gap:8px;min-width:0}.practice-schedule-date .date-field,.practice-schedule-date .filter-trigger{width:100%}.practice-schedule-review .filter-trigger{min-height:44px}
 .practice-schedule-review label,.practice-custom-selection label{display:flex;flex-direction:column;gap:8px}.practice-schedule-review label.check-field{flex-direction:row;align-items:center}
 .practice-custom-words{display:grid;gap:8px;margin:16px 0}.practice-custom-words>label{display:flex;flex-direction:row;align-items:flex-start;gap:12px;padding:12px;border:1px solid var(--rule);border-radius:10px;cursor:pointer}.practice-custom-words>label>input{flex:none;margin-top:4px}.practice-custom-words>label>span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.practice-custom-words label:has(input:checked){border-color:var(--blue);background:var(--surface-soft)}.practice-custom-words strong{font-size:14px}.practice-custom-words span>span{color:var(--muted);font-size:12px;line-height:1.6}
-.practice-schedule-review input:where(:not([type=checkbox])),.practice-schedule-review .select-field,.practice-field input[type=number]{width:100%;min-width:0;border:1px solid var(--input-border,var(--rule));background:var(--sheet);color:var(--ink);padding:10px;border-radius:8px}
+.practice-schedule-review input:where(:not([type=checkbox])),.practice-schedule-review .select-field,.practice-field input[type=number]{width:100%;min-width:0;border:1px solid var(--input-border);background:var(--sheet);color:var(--ink);padding:10px;border-radius:8px}
 .practice-resume-list{display:flex;flex-wrap:wrap;gap:10px}.practice-resume-list h3{width:100%}.practice-match-list{display:grid;gap:16px;max-height:55vh;overflow:auto}.practice-match-list article{border:1px solid var(--rule);border-radius:12px;padding:16px}
 .practice-range-help{color:var(--muted);max-width:75ch;line-height:1.6}.practice-layout-toggle .btn,.practice-size-presets .btn{transition:background-color .15s,color .15s,border-color .15s}
 .vocabulary-practice-view section.practice-setup-details { padding: 20px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); }
@@ -1052,7 +1046,7 @@
 .practice-session-size { grid-column: 1 / -1; min-width: 0; padding-bottom: 20px; border-bottom: 1px solid var(--rule); display: grid; gap: 10px; }
 .practice-size-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
 .practice-custom-size { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--muted); font-size: 12px; }
-.practice-custom-size input { width: 88px; min-width: 0; min-height: 44px; border: 1px solid var(--input-border, var(--rule)); border-radius: 6px; padding: 9px 12px; background: var(--bg); color: var(--ink); font-size: 13px; }
+.practice-custom-size input { width: 88px; min-width: 0; min-height: 44px; border: 1px solid var(--input-border); border-radius: 6px; padding: 9px 12px; background: var(--bg); color: var(--ink); font-size: 13px; }
 .practice-custom-size input[aria-invalid=true] { border-color: var(--red); }
 .practice-size-error { font-size: 12px; color: var(--red); }
 .practice-setup-options .practice-layout-toggle { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); min-height: 44px; }
@@ -1063,7 +1057,6 @@
 .practice-planned-list article { padding: 16px 0; font-size: 13px; }
 .practice-planned-list article:last-child { padding-bottom: 0; }
 @media(max-width:700px){.practice-setup-options .practice-configuration{grid-template-columns:1fr;gap:18px}.practice-planned-list article{align-items:stretch;flex-direction:column}.practice-planned-list,.practice-schedule-review,.practice-custom-selection,.practice-task-outcome,.vocabulary-practice-view section.practice-setup-details{padding:16px}.practice-resume .actions{flex-wrap:wrap}}
-@media(prefers-reduced-motion:reduce){.practice-layout-toggle .btn,.practice-size-presets .btn{transition:none}}
 /* The options and launch actions belong to a single session card. */
 .practice-review-help { margin: 0 0 16px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .practice-review-help summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 600; }

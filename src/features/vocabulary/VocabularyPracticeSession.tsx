@@ -75,7 +75,7 @@ function renderFeedback(
     verification: answer.verification as "pending" | "self-reported",
   });
   return (
-    <div className={`practice-feedback is-${evaluation.result}`}>
+    <div className={`practice-feedback is-${evaluation.result}`} role="status" aria-live="polite">
       <span>{resultName(evaluation.result)}</span>
       {card.task?.explanation ? <p>{card.task.explanation}</p> : null}
       {sessionMode !== "production" ? (
@@ -316,13 +316,13 @@ const PracticeNumberButton = memo(function PracticeNumberButton({
       onClick={() => onSelect(index)}
     >
       {index + 1}
-      {flagged ? <Flag size={8} /> : null}
+      {flagged ? <Flag size={8} aria-hidden="true" /> : null}
     </button>
   );
 });
 
-const PLAY_ROW_ICON = <Volume2 size={18} />;
-const FLAG_ROW_ICON = <Flag size={16} />;
+const PLAY_ROW_ICON = <Volume2 size={18} aria-hidden="true" />;
+const FLAG_ROW_ICON = <Flag size={16} aria-hidden="true" />;
 
 const RowPlayButton = memo(function RowPlayButton({
   index,
@@ -493,7 +493,7 @@ export function VocabularyPracticeSession({ controller, session }: {
           </span>
         </div>
         <div className="practice-audio-controls">
-          <button className="btn line" type="button" disabled={locked} onClick={pauseSession}><Pause size={15} />Pause session</button>
+          <button className="btn line" type="button" disabled={locked} onClick={pauseSession}><Pause size={15} aria-hidden="true" />Pause session</button>
           <span className="practice-accent">
             {preferences.accent.toUpperCase()} · {preferences.speechRate}×
           </span>
@@ -505,9 +505,9 @@ export function VocabularyPracticeSession({ controller, session }: {
             onClick={toggleCurrentAudio}
           >
             {audioBusy || looping ? (
-              <Pause size={17} />
+              <Pause size={17} aria-hidden="true" />
             ) : (
-              <Volume2 size={18} />
+              <Volume2 size={18} aria-hidden="true" />
             )}
           </IconButton>
           {session.mode === "audio" ? (
@@ -517,7 +517,7 @@ export function VocabularyPracticeSession({ controller, session }: {
               disabled={locked}
               onClick={toggleAudioLoop}
             >
-              {looping ? <Pause size={15} /> : <Play size={15} />}
+              {looping ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
               {looping ? "Pause loop" : "Play loop"}
             </button>
           ) : null}
@@ -527,12 +527,19 @@ export function VocabularyPracticeSession({ controller, session }: {
             disabled={locked}
             onClick={() => void submit()}
           >
-            <Check size={15} />
+            <Check size={15} aria-hidden="true" />
             {saving ? "Saving…" : "Submit session"}
           </button>
         </div>
       </div>
-      <div className="practice-progress-track">
+      <div
+        className="practice-progress-track"
+        role="progressbar"
+        aria-label="Session progress"
+        aria-valuemin={0}
+        aria-valuemax={count}
+        aria-valuenow={answered}
+      >
         <div
           style={{ width: `${count ? (answered / count) * 100 : 0}%` }}
         />
@@ -566,16 +573,16 @@ export function VocabularyPracticeSession({ controller, session }: {
       </nav>
       <div className="practice-navigation-tools">
         {count > 50 ? <div className="practice-pagination" aria-label="Session pages">
-          <button className="btn line" disabled={locked || pageStart === 0} onClick={() => focusCard(Math.max(0, pageStart - 50))}>Previous page</button>
+          <button type="button" className="btn line" disabled={locked || pageStart === 0} onClick={() => focusCard(Math.max(0, pageStart - 50))}>Previous page</button>
           <span>{pageStart + 1}–{Math.min(pageStart + 50, count)} of {count}</span>
-          <button className="btn line" disabled={locked || pageStart + 50 >= count} onClick={() => focusCard(pageStart + 50)}>Next page</button>
+          <button type="button" className="btn line" disabled={locked || pageStart + 50 >= count} onClick={() => focusCard(pageStart + 50)}>Next page</button>
         </div> : null}
         <div className="actions">
-          <button className="btn text" disabled={locked || answered >= cards.length} onClick={() => {
+          <button type="button" className="btn text" disabled={locked || answered >= cards.length} onClick={() => {
             const index = cards.findIndex((card, index) => index > currentIndex && !session.answers[card.id]?.response.trim());
             focusCard(index >= 0 ? index : cards.findIndex(card => !session.answers[card.id]?.response.trim()));
           }}>Next unanswered</button>
-          <button className="btn text" disabled={locked || !flagged} onClick={() => {
+          <button type="button" className="btn text" disabled={locked || !flagged} onClick={() => {
             const index = cards.findIndex((card, index) => index > currentIndex && session.answers[card.id]?.flagged);
             focusCard(index >= 0 ? index : cards.findIndex(card => session.answers[card.id]?.flagged));
           }}>Next flagged</button>
@@ -596,7 +603,7 @@ export function VocabularyPracticeSession({ controller, session }: {
             disabled={locked}
             onClick={() => void playCard(currentIndex)}
           >
-            <Volume2 size={34} />
+            <Volume2 size={34} aria-hidden="true" />
           </IconButton>
           <h3>{audioCard?.entry.term}</h3>
           <p>
@@ -616,7 +623,7 @@ export function VocabularyPracticeSession({ controller, session }: {
           <span className="practice-listened-state">
             {currentAnswer?.response ? (
               <>
-                <Check size={14} />
+                <Check size={14} aria-hidden="true" />
                 Listened
               </>
             ) : (
@@ -659,7 +666,7 @@ export function VocabularyPracticeSession({ controller, session }: {
                 disabled={locked}
                 onClick={() => toggleFlag(currentIndex)}
               >
-                <Flag size={17} />
+                <Flag size={17} aria-hidden="true" />
               </IconButton>
             ) : null}
           </div>
@@ -672,7 +679,7 @@ export function VocabularyPracticeSession({ controller, session }: {
                   disabled={locked}
                   onClick={() => replayCard(currentIndex)}
                 >
-                  <Volume2 size={34} />
+                  <Volume2 size={34} aria-hidden="true" />
                 </IconButton>
               ) : null}
               {renderPrompt(currentCard, sessionMode)}
@@ -710,7 +717,7 @@ export function VocabularyPracticeSession({ controller, session }: {
           disabled={currentIndex === 0 || locked}
           onClick={() => focusCard(currentIndex - 1)}
         >
-          <ArrowLeft size={15} />
+          <ArrowLeft size={15} aria-hidden="true" />
           Back
         </button>
         <span>
@@ -723,7 +730,7 @@ export function VocabularyPracticeSession({ controller, session }: {
           onClick={() => advance(currentIndex)}
         >
           Next
-          <ArrowRight size={15} />
+          <ArrowRight size={15} aria-hidden="true" />
         </button>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { InlineLoadingState, StateMessage } from '../../components/AsyncState';
-import { useState } from 'react';
+import { BANK_PAGE_SIZE, BankPagination } from '../../components/BankPagination';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Headphones, RotateCcw } from 'lucide-react';
 import type { ExamAttempt, ExamSkill, IntensiveSession } from '../../domain/exam/types';
@@ -9,21 +10,40 @@ import { useExamCatalog } from './useExamCatalog';
 import { ExamStudyLink } from './ExamNavigation';
 import '../../styles/exam.css';
 
+const DUE_PAGE_SIZE = BANK_PAGE_SIZE;
+const ATTEMPTS_PAGE_SIZE = BANK_PAGE_SIZE;
+
 export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
   const fb = useFieldbook();
   const { catalog, loading, error, reload } = useExamCatalog(skill);
   const [filter, setFilter] = useState<'wrong' | 'all'>('wrong');
+  const [duePage, setDuePage] = useState(1);
+  const [attemptPage, setAttemptPage] = useState(1);
+  useEffect(() => {
+    setDuePage(1);
+    setAttemptPage(1);
+  }, [skill]);
+  useEffect(() => {
+    setAttemptPage(1);
+  }, [filter]);
   const completed = ((fb.state.examAttempts || []) as ExamAttempt[])
     .filter(attempt => attempt.skill === skill && attempt.status === 'completed')
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const withMistakes = completed.filter(attempt => Object.values(attempt.results || {}).some(correct => !correct));
   const attempts = filter === 'all' ? completed : withMistakes;
+  const attemptPages = Math.max(1, Math.ceil(attempts.length / ATTEMPTS_PAGE_SIZE));
+  const safeAttemptPage = Math.min(attemptPage, attemptPages);
+  const pagedAttempts = attempts.slice((safeAttemptPage - 1) * ATTEMPTS_PAGE_SIZE, safeAttemptPage * ATTEMPTS_PAGE_SIZE);
   const due = skill === 'listening' ? dueIntensive((fb.state.intensiveSessions || []) as IntensiveSession[]) : [];
-  const { catalog: dueCatalog, loading: dueLoading, error: dueError, reload: reloadDue } = useExamCatalog(skill, undefined, [...new Set(due.map(session => session.sectionId))]);
+  const duePages = Math.max(1, Math.ceil(due.length / DUE_PAGE_SIZE));
+  const safeDuePage = Math.min(duePage, duePages);
+  const pagedDue = due.slice((safeDuePage - 1) * DUE_PAGE_SIZE, safeDuePage * DUE_PAGE_SIZE);
+  const dueSectionIds = [...new Set(pagedDue.map(session => session.sectionId))];
+  const { catalog: dueCatalog, loading: dueLoading, error: dueError, reload: reloadDue } = useExamCatalog(skill, undefined, dueSectionIds);
   const retrySources = () => { reload(); reloadDue(); };
 
   return <section className="view active exam-review-queue">
-    <Link className="btn text back-link exam-queue-back" to={`/${skill}`}><ArrowLeft size={14} />Back to bank</Link>
+    <Link className="btn text back-link exam-queue-back" to={`/${skill}`}><ArrowLeft size={14} aria-hidden="true" />Back to bank</Link>
     <div className="exam-intro">
       <span className="exam-eyebrow">{skill} · review</span>
       <h2>Review your answers</h2>
@@ -35,20 +55,22 @@ export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
     {skill === 'listening' && <section className="exam-paper exam-due-review" aria-label="Sentence reviews">
       <span className="exam-eyebrow">Sentence reviews</span>
       <h3>{due.length ? `${due.length} sentence${due.length === 1 ? '' : 's'} due` : 'No sentences due'}</h3>
-      {due.length ? <div className="exam-section-grid">{due.map(session => {
+      {due.length ? <><div className="exam-section-grid">{pagedDue.map(session => {
         const section = dueCatalog.sections.find(row => row.id === session.sectionId) || catalog.sections.find(row => row.id === session.sectionId);
         const paper = catalog.papers.find(row => row.id === section?.paperId) || dueCatalog.papers.find(row => row.id === section?.paperId);
         const sentenceIndex = section?.sentences?.findIndex(row => row.id === session.sentenceId) ?? -1;
         return <ExamStudyLink className="exam-queue-due" key={session.id} to={`/listening/intensive/${session.sectionId}?sentence=${encodeURIComponent(session.sentenceId)}&review=sentence`}>
-          <Headphones size={18} />
+          <Headphones size={18} aria-hidden="true" />
           <span>
             <small className="exam-due-source">{paper ? `Cambridge ${paper.book} / Test ${paper.test}` : 'Listening review'}</small>
             <strong>{section?.title || 'Listening part'} · {sentenceIndex >= 0 ? `Sentence ${sentenceIndex + 1}` : 'Saved sentence'}</strong>
             <small>{session.errorReasons.join(' · ') || 'Listen and rate your understanding'}</small>
           </span>
-          <ArrowRight size={16} />
+          <ArrowRight size={16} aria-hidden="true" />
         </ExamStudyLink>;
-      })}</div> : <p className="exam-queue-description">Sentences you include in listening review will appear here when due. You can also review a completed sentence at any time from its practice page.</p>}
+      })}</div>
+      {due.length > DUE_PAGE_SIZE ? <BankPagination total={due.length} page={safeDuePage} pageSize={DUE_PAGE_SIZE} onChange={setDuePage} label="Sentence review pages" /> : null}
+      </> : <p className="exam-queue-description">Sentences you include in listening review will appear here when due. You can also review a completed sentence at any time from its practice page.</p>}
       <details className="intensive-review-rule">
         <summary>How sentence reviews are scheduled</summary>
         <p>Wrong and partially correct intensive dictations enter review by default. Correct dictations are excluded unless you add them. You can add or remove any sentence from its practice page, and choose whether to continue after each review.</p>
@@ -61,11 +83,11 @@ export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
       <p className="exam-queue-description">Review a completed practice or mock, including its answers and mistake notes.</p>
       <div className="exam-workspace-tools">
         <div className="exam-part-tabs" role="group" aria-label="Practice attempt filter">
-          <button className={filter === 'wrong' ? 'active' : ''} aria-pressed={filter === 'wrong'} onClick={() => setFilter('wrong')}>With mistakes ({withMistakes.length})</button>
-          <button className={filter === 'all' ? 'active' : ''} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All attempts ({completed.length})</button>
+          <button type="button" className={filter === 'wrong' ? 'active' : ''} aria-pressed={filter === 'wrong'} onClick={() => setFilter('wrong')}>With mistakes ({withMistakes.length})</button>
+          <button type="button" className={filter === 'all' ? 'active' : ''} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All attempts ({completed.length})</button>
         </div>
       </div>
-      {attempts.length ? <div className="exam-review-list">{attempts.map(attempt => {
+      {attempts.length ? <><div className="exam-review-list">{pagedAttempts.map(attempt => {
         const results = Object.values(attempt.results || {});
         const wrong = results.filter(correct => !correct).length;
         const hasScore = typeof attempt.score === 'number' && typeof attempt.total === 'number' && attempt.total > 0;
@@ -73,10 +95,13 @@ export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
         const section = catalog.sections.find(row => row.id === attempt.sectionIds[0]);
         const paper = catalog.papers.find(row => row.id === (attempt.mode === 'mock' ? attempt.sourceId : section?.paperId));
         const reasons = [...new Set(Object.values(attempt.errorReasons || {}).filter(Boolean))];
+        const attemptDate = new Date(attempt.completedAt || attempt.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+        const attemptTitle = attempt.mode === 'mock' ? paper?.title || 'Full mock' : section?.title || `Saved ${skill === 'reading' ? 'passage' : 'part'} practice`;
+        const reviewAriaLabel = `Review attempt: ${attemptTitle}${paper && attempt.mode !== 'mock' ? ` · Cambridge ${paper.book} / Test ${paper.test}` : ''} · ${attemptDate}`;
         return <article className="exam-review-card exam-queue-card" key={attempt.id}>
           <div>
-            <span className="exam-eyebrow">{paper ? `Cambridge ${paper.book} / Test ${paper.test}` : 'Saved practice'} · {new Date(attempt.completedAt || attempt.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
-            <h4>{attempt.mode === 'mock' ? paper?.title || 'Full mock' : section?.title || `Saved ${skill === 'reading' ? 'passage' : 'part'} practice`}</h4>
+            <span className="exam-eyebrow">{paper ? `Cambridge ${paper.book} / Test ${paper.test}` : 'Saved practice'} · {attemptDate}</span>
+            <h4>{attemptTitle}</h4>
             <div className="exam-queue-meta">
               <span className="pill">{attempt.mode === 'mock' ? 'Full mock' : 'Practice'}</span>
               {hasScore && <span>{attempt.score} / {attempt.total} marks</span>}
@@ -84,13 +109,15 @@ export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
             </div>
             {reasons.length > 0 && <div className="exam-reason-pills">{reasons.map(reason => <span className="pill" key={reason}>{reason}</span>)}</div>}
           </div>
-          <Link className="btn primary" aria-label={`Review attempt ${attempt.id}`} to={`/${skill}/review/${attempt.id}`}><RotateCcw size={15} />Review attempt</Link>
+          <Link className="btn primary" aria-label={reviewAriaLabel} to={`/${skill}/review/${attempt.id}`}><RotateCcw size={15} aria-hidden="true" />Review attempt</Link>
         </article>;
-      })}</div> : <StateMessage
+      })}</div>
+      {attempts.length > ATTEMPTS_PAGE_SIZE ? <BankPagination total={attempts.length} page={safeAttemptPage} pageSize={ATTEMPTS_PAGE_SIZE} onChange={setAttemptPage} label="Practice attempt pages" /> : null}
+      </> : <StateMessage
         title={!completed.length ? 'No practice attempts yet.' : 'No practice mistakes to review.'}
         message={completed.length ? 'Your completed attempts are available in All attempts.' : `Complete a ${skill === 'reading' ? 'passage' : 'part'} practice or mock to build your review record.`}
       >
-        {completed.length ? <button className="btn line" onClick={() => setFilter('all')}>View all attempts</button> : <Link className="btn line" to={`/${skill}`}>Open {skill} bank</Link>}
+        {completed.length ? <button type="button" className="btn line" onClick={() => setFilter('all')}>View all attempts</button> : <Link className="btn line" to={`/${skill}`}>Open {skill} bank</Link>}
       </StateMessage>}
     </section>
   </section>;

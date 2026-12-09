@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { PageLoadingState, StateMessage } from './AsyncState';
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { cloneElement, isValidElement, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { studyStreak } from '../domain';
 import * as FieldbookModule from '../context/FieldbookContext';
@@ -305,7 +305,7 @@ export function Shell() {
                   onClick={(event) => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); resumeModule(link.id); }}
                   className={isCurrent(link.id) ? 'active' : undefined}
                 ><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{link.label}</span></Link></RailHint>
-                {module === link.id && children.length ? <nav className="nav-children" aria-label={`${link.label} study`}>
+                {module === link.id && children.length ? <div className="nav-children" role="group" aria-label={`${link.label} study`}>
                   {children.map((child) => <RailHint key={child.to} label={child.label} enabled={collapsed}><Link
                     to={child.to} aria-label={child.label} aria-current={studyLinkActive(child.to, location.pathname, location.search, module) ? 'page' : undefined}
                     onMouseEnter={() => void Promise.resolve(preloadRoute(child.to)).catch(() => {})}
@@ -314,7 +314,7 @@ export function Shell() {
                   >
                     <span className="nav-icon" aria-hidden="true">{child.icon}</span><span className="nav-label">{child.label}</span>
                   </Link></RailHint>)}
-                </nav> : null}
+                </div> : null}
               </div>;
             })}
           </nav>
@@ -354,10 +354,10 @@ export function Shell() {
               <h1 className={ownHeading ? 'sr-only' : 'title'}>{title}</h1>
             </div>}
             <div className="actions">
-              <IconButton label="Search workspace" onClick={() => setSearchOpen(true)}><Search size={18} /></IconButton>
+              <IconButton label="Search workspace" onClick={() => setSearchOpen(true)}><Search size={18} aria-hidden="true" /></IconButton>
               <AccountMenu user={accountUser} onImportBackup={() => backupInput.current?.click()} onExportBackup={exportBackup} onLegal={setLegalView} />
               {!['vocabulary', 'account', 'settings', 'planning', 'reading', 'listening'].includes(module) ? <button className="btn line import-score" type="button" aria-label="Import score" title="Import score" onClick={() => fb.openFeedbackImport()}>
-                <Upload size={16} />Import score
+                <Upload size={16} aria-hidden="true" />Import score
               </button> : null}
               <input
                 ref={backupInput}
@@ -389,7 +389,8 @@ export function Shell() {
             <p id="more-skill-label">{workspaceModules.find(link => link.id === module)?.label}</p>
             {secondaryLinks.map(link => {
               const current = studyLinkActive(link.to, location.pathname, location.search, module);
-              return <button type="button" key={link.to} className={current ? 'active' : undefined} aria-current={current ? 'page' : undefined} onClick={() => goFromMore(link.to)}>{link.icon}{link.label}</button>;
+              const icon = isValidElement(link.icon) ? cloneElement(link.icon as ReactElement<{ 'aria-hidden'?: boolean }>, { 'aria-hidden': true }) : link.icon;
+              return <button type="button" key={link.to} className={current ? 'active' : undefined} aria-current={current ? 'page' : undefined} onClick={() => goFromMore(link.to)}>{icon}{link.label}</button>;
             })}
           </div>}
           <div className="mobile-more-links" role="group" aria-label="Workspace">

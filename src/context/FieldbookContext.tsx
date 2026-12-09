@@ -661,7 +661,6 @@ function useFieldbookValue() {
     rememberPlanningRows(result.rows);
     const next={...current,plans};stateRef.current=next;setState(next);
     if(lastSaved.current)lastSaved.current={...lastSaved.current,plans:[...new Map([...result.plans,...lastSaved.current.plans].map(row=>[row.id,row])).values()]};
-    if (result.plans?.length) setPlansRevision(value => value + 1);
     return {...result,plans:result.plans.map(row=>plans.find(plan=>plan.id===row.id))};
   },[]);
   const queuePlanningRead=useCallback(read=>{

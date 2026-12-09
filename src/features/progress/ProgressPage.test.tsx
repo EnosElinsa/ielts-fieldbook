@@ -3,13 +3,13 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ProgressPage } from './ProgressPage';
-const mock = vi.hoisted(() => ({ readPlans: vi.fn(), lineChartRender: vi.fn(), owner: 'account-one', state: { sessions: [] as any[], assessments: [] as any[], plans: [] as any[], settings: {} } }));
+const mock = vi.hoisted(() => ({ readPlans: vi.fn(), lineChartRender: vi.fn(), lineProps: [] as any[], owner: 'account-one', state: { sessions: [] as any[], assessments: [] as any[], plans: [] as any[], settings: {} } }));
 vi.mock('../../storage/progressPlans', () => ({ loadProgressPlans: (...args: unknown[]) => mock.readPlans(...args) }));
 vi.mock('../../storage/accountIdentity', () => ({ accountId: () => mock.owner, accountGeneration: () => 1 }));
 vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({activeSkill:'writing',state:mock.state})}));
-vi.mock('recharts', () => ({ ResponsiveContainer: ({ children }: any) => children, LineChart: ({ children, data }: any) => { mock.lineChartRender(data); return <div><output aria-label="Chart points">{(data || []).map((point: any) => point.label).join(' | ')}</output>{children}</div>; }, CartesianGrid: () => null, Line: () => null, ReferenceLine: () => null, Tooltip: ({ labelFormatter }: any) => <output aria-label="Tooltip label">{labelFormatter?.('ignored', [{ payload: { attempt: 1, label: '13 Oct, 11:00' } }])}</output>, XAxis: ({ dataKey, tickFormatter }: any) => <output aria-label="X axis">{dataKey}: {tickFormatter?.('13 Oct, 11:00')}</output>, YAxis: ({ ticks }: any) => <output aria-label="Y axis">{(ticks || []).join(',')}</output> }));
+vi.mock('recharts', () => ({ ResponsiveContainer: ({ children }: any) => children, LineChart: ({ children, data }: any) => { mock.lineChartRender(data); return <div><output aria-label="Chart points">{(data || []).map((point: any) => point.label).join(' | ')}</output>{children}</div>; }, CartesianGrid: () => null, Line: (props: any) => { mock.lineProps.push(props); return null; }, ReferenceLine: () => null, Tooltip: ({ labelFormatter }: any) => <output aria-label="Tooltip label">{labelFormatter?.('ignored', [{ payload: { attempt: 1, label: '13 Oct, 11:00' } }])}</output>, XAxis: ({ dataKey, tickFormatter }: any) => <output aria-label="X axis">{dataKey}: {tickFormatter?.('13 Oct, 11:00')}</output>, YAxis: ({ ticks }: any) => <output aria-label="Y axis">{(ticks || []).join(',')}</output> }));
 vi.mock('../vocabulary/VocabularyPages',()=>({VocabularyProgressPage:({since}: {since?: number})=> <div>Vocabulary evidence panel<output aria-label="Vocabulary range">{since}</output></div>}));
-beforeEach(() => { mock.owner = 'account-one'; mock.state.sessions = []; mock.state.assessments = []; mock.state.plans = []; mock.lineChartRender.mockClear(); mock.readPlans.mockReset().mockImplementation(async () => ({ plans: mock.state.plans, total: mock.state.plans.length, offset: 0, limit: 20 })); });
+beforeEach(() => { mock.owner = 'account-one'; mock.state.sessions = []; mock.state.assessments = []; mock.state.plans = []; mock.lineChartRender.mockClear(); mock.lineProps = []; mock.readPlans.mockReset().mockImplementation(async () => ({ plans: mock.state.plans, total: mock.state.plans.length, offset: 0, limit: 20 })); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 function Location(){return <output>{useLocation().search}</output>}
 test('legacy vocabulary category opens vocabulary and selector persists category',()=>{
@@ -226,4 +226,73 @@ test('score history table uses column scopes and associates View feedback links 
   headers.forEach(th => expect(th).toHaveAttribute('scope', 'col'));
   const link = screen.getByRole('link', { name: 'View feedback' });
   expect(link).toHaveAccessibleDescription(/13 Oct/);
+});
+
+test('more than three speaking score groups receive distinct non-colliding stroke colors', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 9, 14, 12));
+  mock.state.sessions = [
+    { id: 'sp-1', skill: 'speaking', part: '1', date: '2026-10-10', practiceMode: 'timed' },
+    { id: 'sp-2', skill: 'speaking', part: '2', date: '2026-10-11', practiceMode: 'timed' },
+    { id: 'sp-3', skill: 'speaking', part: '3', date: '2026-10-12', practiceMode: 'timed' },
+    { id: 'sp-u', skill: 'speaking', date: '2026-10-13', practiceMode: 'timed' },
+  ];
+  mock.state.assessments = [
+    { id: 'a-1', sessionId: 'sp-1', date: '2026-10-10T10:00:00.000Z', overall: '6.0' },
+    { id: 'a-2', sessionId: 'sp-2', date: '2026-10-11T10:00:00.000Z', overall: '6.5' },
+    { id: 'a-3', sessionId: 'sp-3', date: '2026-10-12T10:00:00.000Z', overall: '7.0' },
+    { id: 'a-u', sessionId: 'sp-u', date: '2026-10-13T10:00:00.000Z', overall: '6.5' },
+  ];
+  render(<MemoryRouter initialEntries={['/progress?category=speaking&range=30']}><ProgressPage /></MemoryRouter>);
+  await waitFor(() => expect(mock.lineProps.filter(p => String(p.dataKey).startsWith('group'))).toHaveLength(4));
+  const groupLines = mock.lineProps.filter(p => String(p.dataKey).startsWith('group'));
+  const strokes = groupLines.map(p => p.stroke);
+  expect(new Set(strokes).size).toBe(4);
+});
+
+test('all-tasks view provides a Show criterion bands toggle that toggles criterion lines on and off', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 9, 14, 12));
+  mock.state.sessions = [
+    { id: 'w-1', skill: 'writing', type: '1', date: '2026-10-11', practiceMode: 'timed' },
+    { id: 'w-2', skill: 'writing', type: '2', date: '2026-10-12', practiceMode: 'timed' },
+  ];
+  mock.state.assessments = [
+    {
+      id: 'aw-1',
+      sessionId: 'w-1',
+      date: '2026-10-11T10:00:00.000Z',
+      overall: '6.5',
+      criteria: [
+        { name: 'Task Achievement', score: '6.5' },
+        { name: 'Coherence and Cohesion', score: '7.0' },
+        { name: 'Lexical Resource', score: '6.5' },
+        { name: 'Grammatical Range and Accuracy', score: '6.0' },
+      ],
+    },
+    {
+      id: 'aw-2',
+      sessionId: 'w-2',
+      date: '2026-10-12T10:00:00.000Z',
+      overall: '7.0',
+      criteria: [
+        { name: 'Task Response', score: '7.0' },
+        { name: 'Coherence and Cohesion', score: '7.0' },
+        { name: 'Lexical Resource', score: '7.0' },
+        { name: 'Grammatical Range and Accuracy', score: '6.5' },
+      ],
+    },
+  ];
+  render(<MemoryRouter initialEntries={['/progress?category=writing&range=30']}><ProgressPage /></MemoryRouter>);
+  const toggle = await screen.findByRole('button', { name: 'Show criterion bands' });
+  expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(mock.lineProps.some(p => ['TA', 'TR', 'CC', 'LR', 'GRA'].includes(String(p.dataKey)))).toBe(false);
+
+  mock.lineProps = [];
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await waitFor(() => expect(mock.lineProps.some(p => ['TA', 'TR', 'CC', 'LR', 'GRA'].includes(String(p.dataKey)))).toBe(true));
+
+  mock.lineProps = [];
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await waitFor(() => expect(mock.lineProps.some(p => ['TA', 'TR', 'CC', 'LR', 'GRA'].includes(String(p.dataKey)))).toBe(false));
 });

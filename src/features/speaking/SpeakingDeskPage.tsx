@@ -284,7 +284,7 @@ export function SpeakingDeskPage() {
   });
 
   const blind = mode === 'speak-blind';
-  const mockMode = activePlan && activePlan.kind === 'speaking-mock';
+  const mockMode = Boolean(activePlan && activePlan.kind === 'speaking-mock');
   const hideAids = blind || mockMode;
 
   const attempts = useMemo(() => {
@@ -395,10 +395,12 @@ export function SpeakingDeskPage() {
               {['1', '2', '3'].map((p) => (
                 <button
                   key={p}
+                  id={`speaking-part-tab-${p}`}
                   className={`btn ${part === p ? 'primary' : 'line'}`}
                   type="button"
                   role="tab"
                   aria-selected={part === p}
+                  aria-controls="speaking-part-panel"
                   tabIndex={part === p ? 0 : -1}
                   onKeyDown={navigateTabs}
                   disabled={recording || uploading}
@@ -426,7 +428,7 @@ export function SpeakingDeskPage() {
           )}
           {!mockMode ? (
             <button className="btn text" type="button" onClick={randomTopic} disabled={recording || uploading}>
-              <Shuffle size={16} /> Another topic
+              <Shuffle size={16} aria-hidden="true" /> Another topic
             </button>
           ) : null}
         </div>
@@ -437,8 +439,13 @@ export function SpeakingDeskPage() {
       <ol className="speaking-phases" aria-label="Speaking practice phase">
         {(part === '2' ? ['prepare', 'answer', 'playback'] : ['answer', 'playback']).map((item, index) => <li key={item} aria-current={(phase === 'record' ? 'answer' : phase) === item ? 'step' : undefined}><span>{index + 1}</span>{item === 'prepare' ? 'Prepare' : item === 'answer' ? recording ? 'Recording' : 'Answer' : 'Review'}</li>)}
       </ol>
-      <div className="desk-grid">
-        <div className={`prompt${mobileTab === 'prompt' ? ' mobile-active' : ''}`} id="speaking-prompt">
+      <div
+        className="desk-grid"
+        id={mockMode ? undefined : 'speaking-part-panel'}
+        role={mockMode ? undefined : 'tabpanel'}
+        aria-labelledby={mockMode ? undefined : `speaking-part-tab-${part}`}
+      >
+        <div className={`prompt${mobileTab === 'prompt' ? ' mobile-active' : ''}`} id="speaking-prompt" role="tabpanel" aria-labelledby="speaking-tab-prompt">
           <span className="pill blue">Part {part}</span>
           <h2>{topic.title}</h2>
           <div className="prompt-body">
@@ -562,7 +569,7 @@ export function SpeakingDeskPage() {
             </div>
           </div>
         </div>
-        <div className={`editor${recording ? ' is-recording' : ''}${mobileTab === 'practice' ? ' mobile-active' : ''}`} id="speaking-practice">
+        <div className={`editor${recording ? ' is-recording' : ''}${mobileTab === 'practice' ? ' mobile-active' : ''}`} id="speaking-practice" role="tabpanel" aria-labelledby="speaking-tab-practice">
           <div className="speaking-current-prompt">
             <span className="pill blue">Part {part}</span>
             <p>{prompt?.promptText || topic.title}</p>
@@ -621,7 +628,7 @@ export function SpeakingDeskPage() {
                   liveSave({ notes: e.target.value, transcript });
                 }}
               />
-              <button className="btn line prepare-complete" type="button" onClick={() => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); if (!speakSeconds) setSpeakSeconds(speakSecondsFor(part)); setSpeakRunning(true); }} disabled={recording}><Play size={16} /> Start answer</button>
+              <button className="btn line prepare-complete" type="button" onClick={() => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); if (!speakSeconds) setSpeakSeconds(speakSecondsFor(part)); setSpeakRunning(true); }} disabled={recording}><Play size={16} aria-hidden="true" /> Start answer</button>
             </details>
           ) : null}
           <div className="editor-head">
@@ -632,7 +639,7 @@ export function SpeakingDeskPage() {
             <span className="count">{fb.wordCount(transcript)} words</span>
             <div className="btn-row">
               <button className="btn line" type="button" disabled={recording} onClick={() => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); if (!speakSeconds) setSpeakSeconds(speakSecondsFor(part)); setSpeakRunning((r) => !r); }}>
-                {speakRunning ? <Pause size={16} /> : <Play size={16} />}{speakRunning ? 'Pause' : 'Start timer'}
+                {speakRunning ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}{speakRunning ? 'Pause' : 'Start timer'}
               </button>
               <button
                 className="btn line"
@@ -647,7 +654,7 @@ export function SpeakingDeskPage() {
                 }}
                 disabled={recording}
               >
-                <RotateCcw size={16} /> Reset
+                <RotateCcw size={16} aria-hidden="true" /> Reset
               </button>
             </div>
           </div>
@@ -752,7 +759,7 @@ export function SpeakingDeskPage() {
                     }
                   }}
                 >
-                  <Mic size={16} />{requestingMicrophone ? 'Opening microphone...' : audioBlob ? 'Re-record' : 'Record'}
+                  <Mic size={16} aria-hidden="true" />{requestingMicrophone ? 'Opening microphone...' : audioBlob ? 'Re-record' : 'Record'}
                 </button>
               ) : (
                 <button
@@ -764,7 +771,7 @@ export function SpeakingDeskPage() {
                     }
                   }}
                 >
-                  <Square size={16} /> Stop
+                  <Square size={16} aria-hidden="true" /> Stop
                 </button>
               )}
               {audioBlob ? (
@@ -775,7 +782,7 @@ export function SpeakingDeskPage() {
             </div>
           </div>
           {micError ? <p className="file-hint warn-note" role="alert">{micError}</p> : null}
-          {topicDraft.transcript || topicDraft.notes || topicDraft.text || legacyAudio ? <details className="editor-block"><summary>Unassociated earlier response</summary>{topicDraft.transcript || topicDraft.text ? <p>{topicDraft.transcript || topicDraft.text}</p> : null}{topicDraft.notes ? <p>{topicDraft.notes}</p> : null}{legacyAudioUrl ? <><RecordingPlayer src={legacyAudioUrl} label="Unassociated earlier recording" /><a className="btn line" href={legacyAudioUrl} download={`ielts-earlier-recording${audioFileExtension(legacyAudio?.type)}`}><Download size={16} /> Download earlier recording</a></> : null}<button className="btn line" type="button" disabled={recording || uploading || requestingMicrophone} onClick={async () => {
+          {topicDraft.transcript || topicDraft.notes || topicDraft.text || legacyAudio ? <details className="editor-block"><summary>Unassociated earlier response</summary>{topicDraft.transcript || topicDraft.text ? <p>{topicDraft.transcript || topicDraft.text}</p> : null}{topicDraft.notes ? <p>{topicDraft.notes}</p> : null}{legacyAudioUrl ? <><RecordingPlayer src={legacyAudioUrl} label="Unassociated earlier recording" /><a className="btn line" href={legacyAudioUrl} download={`ielts-earlier-recording${audioFileExtension(legacyAudio?.type)}`}><Download size={16} aria-hidden="true" /> Download earlier recording</a></> : null}<button className="btn line" type="button" disabled={recording || uploading || requestingMicrophone} onClick={async () => {
             if (!await confirm({ title: 'Associate earlier response?', description: `Use the earlier response for: ${prompt.promptText}`, confirmLabel: 'Associate response' })) return;
             if (scopeRef.current !== scope || owner !== accountId()) return;
             const text = topicDraft.transcript || topicDraft.text || '';
@@ -783,7 +790,7 @@ export function SpeakingDeskPage() {
             if (legacyAudio) { const stored = await writePendingAudio(owner, topic.id, part, legacyAudio, promptKey); if (scopeRef.current !== scope || owner !== accountId()) return; if (!stored) setMicError('Could not save your recording locally (storage space may be full). Download or upload it before leaving.'); setAudioBlob(legacyAudio); setAudioUrl(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(legacyAudio); }); setAudioSaved(false); setPhase('playback'); }
           }}>Associate with current question</button></details> : null}
           {audioUrl ? <RecordingPlayer src={audioUrl} label="Current recording" onPlaybackChange={() => setPhase('playback')} /> : null}
-          {uploadError ? <div className="recording-upload-error" role="alert"><p>The recording could not upload. It remains available until you leave this practice.</p><div className="btn-row"><button className="btn line" disabled={uploading} onClick={() => finishAttempt()}><RotateCcw size={16} /> Retry upload</button>{audioUrl ? <a className="btn line" href={audioUrl} download={`ielts-recording${audioFileExtension(audioBlob?.type)}`}><Download size={16} /> Download recording</a> : null}<button className="btn line" disabled={uploading} onClick={() => finishAttempt(true)}>Continue with transcript only</button></div></div> : null}
+          {uploadError ? <div className="recording-upload-error" role="alert"><p>The recording could not upload. It remains available until you leave this practice.</p><div className="btn-row"><button type="button" className="btn line" disabled={uploading} onClick={() => finishAttempt()}><RotateCcw size={16} aria-hidden="true" /> Retry upload</button>{audioUrl ? <a className="btn line" href={audioUrl} download={`ielts-recording${audioFileExtension(audioBlob?.type)}`}><Download size={16} aria-hidden="true" /> Download recording</a> : null}<button type="button" className="btn line" disabled={uploading} onClick={() => finishAttempt(true)}>Continue with transcript only</button></div></div> : null}
           <textarea
             aria-label="Speaking transcript"
             placeholder={
@@ -810,7 +817,7 @@ export function SpeakingDeskPage() {
                   if (saved) toast('Draft saved.');
                 }}
               >
-                <Save size={16} /> {saveStatus === 'failed' || saveStatus === 'error' ? 'Retry save' : 'Save draft'}
+                <Save size={16} aria-hidden="true" /> {saveStatus === 'failed' || saveStatus === 'error' ? 'Retry save' : 'Save draft'}
               </button>
               <button
                 className="btn primary"
@@ -818,7 +825,7 @@ export function SpeakingDeskPage() {
                 disabled={recording || uploading}
                 onClick={() => finishAttempt()}
               >
-                {uploading ? 'Uploading...' : 'Finish practice'} <ArrowRight size={16} />
+                {uploading ? 'Uploading...' : 'Finish practice'} <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
           </div>

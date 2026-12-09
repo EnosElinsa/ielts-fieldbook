@@ -1,9 +1,9 @@
 /* Lazy modal dialog shell & legal modal styles, separated from initial Login CSS. */
 .icon-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:38px;min-height:38px;padding:8px;border:1px solid transparent;border-radius:6px;color:var(--muted);background:transparent;transition:background 140ms,color 140ms}
 .icon-button:hover{background:var(--surface-hover);color:var(--ink)}
-.dialog-overlay{position:fixed;inset:0;background:#161c2b65;backdrop-filter:blur(3px);z-index:100;animation:overlay-appear 180ms ease}
-.dialog-content{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(580px,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow:auto;z-index:110;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);box-shadow:0 24px 80px #15223830;animation:dialog-appear 220ms var(--ease)}
-.dialog-close{position:absolute;right:12px;top:12px;z-index:2}
+.dialog-overlay{position:fixed;inset:0;background:#161c2b65;backdrop-filter:blur(3px);z-index:var(--z-overlay);animation:overlay-appear 180ms ease}
+.dialog-content{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(580px,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow:auto;z-index:var(--z-modal);border:1px solid var(--rule);border-radius:8px;background:var(--sheet);box-shadow:0 24px 80px #15223830;animation:dialog-appear 220ms var(--ease)}
+.dialog-close{position:absolute;right:12px;top:12px;z-index:var(--z-raised)}
 .modal{width:100%;padding:28px;border:0;border-radius:8px;background:var(--sheet);box-shadow:none;opacity:1;transform:none}
 .modal h3{font:650 22px/1.4 Manrope,Arial,sans-serif;margin:0 0 12px}
 .modal p{font-size:14px;line-height:1.7;color:var(--muted);margin:0 0 12px}
@@ -22,7 +22,4 @@
 }
 @media(max-width:740px),(pointer:coarse){
   .icon-button{min-width:44px;min-height:44px}
-}
-@media(prefers-reduced-motion:reduce){
-  .modal{transition:none!important}
 }

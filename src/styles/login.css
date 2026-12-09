@@ -42,5 +42,5 @@ a{color:var(--blue)}
 .workspace-error-screen [role=alert][tabindex="-1"]:focus{outline:none}
 
 @media(prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;scroll-behavior:auto!important}
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }

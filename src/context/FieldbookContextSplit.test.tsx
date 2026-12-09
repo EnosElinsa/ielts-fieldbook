@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import * as FieldbookModule from './FieldbookContext';
+import { TaskCollection } from '../features/planning/TaskCollection';
 import { emptyState } from '../domain/state';
 
 const readyStatuses = Object.fromEntries([
@@ -35,6 +36,22 @@ vi.mock('../storage/remote', async importOriginal => {
   return {
     ...actual,
     loadPlanningRows: vi.fn(async () => ({ plans: [{ id: 'accepted-plan-1', status: 'pending', dateKey: '2026-12-08' }], rows: [] })),
+    loadPlanningHistoryPage: vi.fn(async () => ({
+      plans: [{
+        id: 'history-loop-check',
+        title: 'Completed historical overview',
+        skill: 'writing',
+        kind: '1',
+        dateKey: '2026-11-10',
+        status: 'completed',
+        origin: 'manual',
+        estimatedMinutes: 10,
+      }],
+      rows: [],
+      total: 1,
+      offset: 0,
+      ids: null,
+    })),
   };
 });
 
@@ -310,3 +327,44 @@ function FieldbookProviderHarness({ children }: { children: import('react').Reac
   const { FieldbookProvider } = FieldbookModule;
   return <FieldbookProvider>{children}</FieldbookProvider>;
 }
+
+test('TaskCollection history read through FieldbookProvider does not loop plansRevision -> loadPlanningHistoryPage', async () => {
+  const remoteMod = await import('../storage/remote');
+  vi.mocked(remoteMod.loadPlanningHistoryPage).mockClear();
+
+  let latestCore!: { booted: boolean; plansRevision: number; state: { plans: any[] } };
+  let openHistory!: () => void;
+  function HistoryHarness() {
+    latestCore = (FieldbookModule as any).useFieldbookCore();
+    const [show, setShow] = useState(false);
+    openHistory = () => setShow(true);
+    return (
+      <>
+        <output data-testid="history-plans-rev">{latestCore.plansRevision}</output>
+        {show ? <TaskCollection tasks={latestCore.state.plans} kind="history" renderTask={plan => <article>{plan.title}</article>} /> : null}
+      </>
+    );
+  }
+
+  render(
+    <MemoryRouter initialEntries={['/planning']}>
+      <FieldbookProviderHarness>
+        <HistoryHarness />
+      </FieldbookProviderHarness>
+    </MemoryRouter>,
+  );
+
+  await vi.waitFor(() => expect(latestCore.booted).toBe(true));
+  const revBefore = latestCore.plansRevision;
+  act(() => {
+    openHistory();
+  });
+
+  expect(await screen.findByText('Completed historical overview')).toBeInTheDocument();
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(remoteMod.loadPlanningHistoryPage).toHaveBeenCalledTimes(1);
+  expect(latestCore.plansRevision).toBe(revBefore);
+});

@@ -10,6 +10,7 @@ export type ProgressTrendChartProps = {
   hasTarget: boolean;
   target: number;
   task: string;
+  showCriteria?: boolean;
   scoreGroups: string[];
   scoreGroupLabels: Record<string, string>;
   groupColors: readonly string[];
@@ -24,6 +25,7 @@ export function ProgressTrendChart({
   hasTarget,
   target,
   task,
+  showCriteria = false,
   scoreGroups,
   scoreGroupLabels,
   groupColors,
@@ -86,7 +88,7 @@ export function ProgressTrendChart({
               isAnimationActive={false}
             />
           )}
-          {task !== 'all'
+          {task !== 'all' || showCriteria
             ? keys.map(key => (
                 <Line
                   key={key}
@@ -95,6 +97,7 @@ export function ProgressTrendChart({
                   name={keyLabels[key] || key}
                   stroke={colors[key]}
                   strokeWidth={1.5}
+                  strokeDasharray={task === 'all' ? '4 3' : undefined}
                   dot={false}
                   connectNulls={false}
                   isAnimationActive={false}

@@ -1,8 +1,9 @@
 // @ts-nocheck
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { InlineLoadingState } from '../../components/AsyncState';
 import * as Dialog from '@radix-ui/react-dialog';
-import * as Tooltip from '@radix-ui/react-tooltip';
+import { IconButton, TooltipProvider } from '../../components/IconButton';
 import { Expand, Minimize2, Undo2, Redo2, X, ZoomIn, Pause, Play, RotateCcw, Save, ArrowRight, Shuffle } from 'lucide-react';
 import { useDraftHistory } from './useDraftHistory';
 import { todaySession, composeEssay, writingSaveBlockers, writingWordSoftConfirm, normalizeSections, emptySections } from '../../domain';
@@ -81,12 +82,105 @@ export function WritingDeskPage() {
     catch { return false; }
   });
   const history = useDraftHistory({ essay, sections });
+  const workspaceRef = useRef<HTMLElement | null>(null);
+  const fieldRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const mountedRef = useRef(true);
+  const selectionRafRef = useRef<number | null>(null);
+  const restoreFocusOnExitRef = useRef(false);
+  const scope = JSON.stringify([owner, selected.id, mode]);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const bypassGuardRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (selectionRafRef.current !== null) {
+        cancelAnimationFrame(selectionRafRef.current);
+        selectionRafRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!focused) return;
-    const exit = (event) => { if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229 && !document.querySelector('[role="dialog"]')) setFocused(false); };
+    const root = workspaceRef.current;
+    const markedInert: HTMLElement[] = [];
+    const externalSelectors = 'aside.rail, .main > .top, .main > .save-failure, .main > .recovery-banner, .mobile-navigation, .skip-link';
+    document.querySelectorAll<HTMLElement>(externalSelectors).forEach((el) => {
+      if (el.id === 'toast' || el.closest('[role="dialog"], #toast, [data-radix-portal]') || (root && el.contains(root))) return;
+      const alreadyInert = el.hasAttribute('inert') || Boolean((el as HTMLElement & { inert?: boolean }).inert);
+      if (alreadyInert) return;
+      if ('inert' in el) (el as HTMLElement & { inert: boolean }).inert = true;
+      el.setAttribute('inert', '');
+      markedInert.push(el);
+    });
+
+    const isFocusableVisible = (el: HTMLElement) => {
+      if (!root) return false;
+      if (el.closest('[hidden], [inert]') || el.closest('details:not([open]) > :not(summary)')) return false;
+      let cur: HTMLElement | null = el;
+      while (cur && cur !== root) {
+        const style = getComputedStyle(cur);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+        cur = cur.parentElement;
+      }
+      return true;
+    };
+    const getFocusables = () => {
+      if (!root) return [];
+      return [...root.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], textarea:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), summary, [tabindex]:not([tabindex="-1"])')].filter(isFocusableVisible);
+    };
+
+    if (root && (!document.activeElement || !root.contains(document.activeElement))) {
+      getFocusables()[0]?.focus({ preventScroll: true });
+    }
+
+    const trapTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const focusables = getFocusables();
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !root?.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    const exit = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229 && !document.querySelector('[role="dialog"]')) {
+        restoreFocusOnExitRef.current = true;
+        setFocused(false);
+      }
+    };
+
+    document.addEventListener('keydown', trapTab);
     window.addEventListener('keydown', exit);
-    return () => window.removeEventListener('keydown', exit);
+    return () => {
+      document.removeEventListener('keydown', trapTab);
+      window.removeEventListener('keydown', exit);
+      markedInert.forEach((el) => {
+        if ('inert' in el) (el as HTMLElement & { inert: boolean }).inert = false;
+        el.removeAttribute('inert');
+      });
+    };
+  }, [focused]);
+
+  useLayoutEffect(() => {
+    if (!focused && restoreFocusOnExitRef.current) {
+      restoreFocusOnExitRef.current = false;
+      workspaceRef.current?.querySelector<HTMLButtonElement>('[data-focus-toggle]')?.focus({ preventScroll: true });
+    }
   }, [focused]);
 
   useEffect(() => {
@@ -142,6 +236,95 @@ export function WritingDeskPage() {
   const composed = fragment ? composeEssay(mode, sections, essay) : essay;
   const words = fb.wordCount(composed);
   const draftStatus = draftSaveStatus(selected.id);
+  const guardActive = running || draftStatus === 'failed';
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  const confirmDeparture = async () => {
+    const accepted = await confirm({
+      title: 'Leave writing practice?',
+      description: runningRef.current
+        ? 'Your writing timer is running. Your draft will stay saved if you leave now.'
+        : 'Your latest draft changes could not be saved yet.',
+      confirmLabel: 'Leave practice',
+    });
+    if (!accepted || !mountedRef.current || scopeRef.current !== scope || owner !== accountId()) return false;
+    setRunning(false);
+    fb.flushDraftPersist();
+    return true;
+  };
+  const confirmDepartureRef = useRef(confirmDeparture);
+  confirmDepartureRef.current = confirmDeparture;
+
+  useEffect(() => {
+    if (!guardActive) return undefined;
+    bypassGuardRef.current = false;
+    const guardedHref = window.location.href;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (bypassGuardRef.current) return;
+      event.preventDefault();
+      event.returnValue = 'Your writing practice is still active.';
+      return event.returnValue;
+    };
+    window.addEventListener('beforeunload', warn);
+    const guardLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || bypassGuardRef.current || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? (event.target.closest('a[href]') as HTMLAnchorElement | null) : null;
+      if (!link || link.hasAttribute('download') || link.hasAttribute('data-practice-navigation') || link.target === '_blank') return;
+      const destination = new URL(link.href, window.location.href);
+      if (destination.protocol === 'blob:' || (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      let pending!: Promise<boolean>;
+      flushSync(() => {
+        pending = confirmDepartureRef.current();
+      });
+      void pending.then((accepted) => {
+        if (!accepted) return;
+        bypassGuardRef.current = true;
+        if (destination.origin === window.location.origin && typeof fb.navigate === 'function') {
+          fb.navigate(`${destination.pathname}${destination.search}${destination.hash}`);
+        } else {
+          window.location.assign(destination.href);
+        }
+      });
+    };
+    document.addEventListener('click', guardLink, true);
+    const guardRequest = (event: Event) => {
+      if (event.defaultPrevented || bypassGuardRef.current) return;
+      event.preventDefault();
+      const detail = (event as CustomEvent<{ proceed?: () => void }>).detail;
+      let pending!: Promise<boolean>;
+      flushSync(() => {
+        pending = confirmDepartureRef.current();
+      });
+      void pending.then((accepted) => {
+        if (!accepted) return;
+        bypassGuardRef.current = true;
+        detail?.proceed?.();
+      });
+    };
+    document.addEventListener('fieldbook:before-navigate', guardRequest);
+    const guardPopState = () => {
+      if (bypassGuardRef.current) return;
+      window.history.pushState(window.history.state, '', guardedHref);
+      let pending!: Promise<boolean>;
+      flushSync(() => {
+        pending = confirmDepartureRef.current();
+      });
+      void pending.then((accepted) => {
+        if (!accepted) return;
+        bypassGuardRef.current = true;
+        window.history.back();
+      });
+    };
+    window.addEventListener('popstate', guardPopState);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      document.removeEventListener('click', guardLink, true);
+      document.removeEventListener('fieldbook:before-navigate', guardRequest);
+      window.removeEventListener('popstate', guardPopState);
+    };
+  }, [guardActive, scope, owner]);
   const draftStatusLabel = DRAFT_STATUS_LABELS[draftStatus] || (words ? 'Draft saved' : 'Autosave enabled');
   const wordGoal = String(selected.type) === '1' ? 150 : 250;
   const wordPct = Math.min(100, Math.round((words / wordGoal) * 100));
@@ -157,25 +340,47 @@ export function WritingDeskPage() {
     fb.scheduleDraftPersist();
   };
 
-  const onEssayChange = (value) => {
-    history.push({ essay: value, sections });
+  const onEssayChange = (value, target?) => {
+    const selection = target
+      ? { field: 'essay', start: target.selectionStart ?? value.length, end: target.selectionEnd ?? value.length }
+      : null;
+    history.push({ essay: value, sections }, { selection, prevText: essay, nextText: value });
     setEssay(value);
     persistDraft(value, sections);
   };
 
-  const onSectionChange = (key, value) => {
+  const onSectionChange = (key, value, target?) => {
+    const prevText = sections[key] || '';
+    const selection = target
+      ? { field: key, start: target.selectionStart ?? value.length, end: target.selectionEnd ?? value.length }
+      : null;
     const next = { ...sections, [key]: value };
-    history.push({ essay, sections: next });
+    history.push({ essay, sections: next }, { selection, prevText, nextText: value });
     setSections(next);
     persistDraft(essay, next);
   };
 
   const restore = (direction) => {
-    const value = direction === 'undo' ? history.undo() : history.redo();
-    if (!value) return;
-    setEssay(value.essay);
-    setSections(value.sections);
-    persistDraft(value.essay, value.sections);
+    const entry = direction === 'undo' ? history.undo() : history.redo();
+    if (!entry) return;
+    setEssay(entry.value.essay);
+    setSections(entry.value.sections);
+    persistDraft(entry.value.essay, entry.value.sections);
+    const sel = entry.selection;
+    if (sel) {
+      const restoreOwner = owner;
+      if (selectionRafRef.current !== null) cancelAnimationFrame(selectionRafRef.current);
+      selectionRafRef.current = requestAnimationFrame(() => {
+        selectionRafRef.current = null;
+        if (!mountedRef.current || restoreOwner !== accountId() || scopeRef.current !== scope) return;
+        const el = fieldRefs.current[sel.field];
+        if (!el) return;
+        const max = el.value.length;
+        const start = Math.max(0, Math.min(sel.start, max));
+        const end = Math.max(start, Math.min(sel.end, max));
+        el.setSelectionRange(start, end);
+      });
+    }
   };
   const keyboardHistory = (event) => {
     if (event.defaultPrevented || event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229 || !(event.ctrlKey || event.metaKey) || event.altKey) return;
@@ -187,12 +392,6 @@ export function WritingDeskPage() {
       restore('redo');
     }
   };
-  const iconButton = (label, Icon, action, disabled = false) => (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild><button className="btn line icon-btn" type="button" aria-label={label} onClick={action} disabled={disabled}><Icon size={17} /></button></Tooltip.Trigger>
-      <Tooltip.Portal><Tooltip.Content className="tool-tooltip" sideOffset={6}>{label}</Tooltip.Content></Tooltip.Portal>
-    </Tooltip.Root>
-  );
 
   const openSave = async () => {
     const text = String(composed || '').trim();
@@ -231,19 +430,20 @@ export function WritingDeskPage() {
       <label htmlFor={`${fieldId}-${key}`}>{label}</label>
       <small id={`${fieldId}-${key}-help`}>{help}</small>
       <textarea
+        ref={(el) => { fieldRefs.current[key] = el; }}
         id={`${fieldId}-${key}`}
         aria-describedby={`${fieldId}-${key}-help`}
         data-testid={`section-${key}`}
         style={{ minHeight }}
         value={sections[key] || ''}
         onKeyDown={keyboardHistory}
-        onChange={(e) => onSectionChange(key, e.target.value)}
+        onChange={(e) => onSectionChange(key, e.target.value, e.target)}
       />
     </div>
   );
 
   return (
-    <Tooltip.Provider delayDuration={250}><section className={`view active writing-workspace${focused ? ' focus-workspace' : ''}`}>
+    <TooltipProvider delayDuration={250}><section ref={workspaceRef} className={`view active writing-workspace${focused ? ' focus-workspace' : ''}`}>
       <div className="page-tools desk-tools">
         <p>
           {fragment ? typeName(selected) : task1 ? 'Task 1 · at least 150 words · 20 minutes.' : 'Task 2 · at least 250 words · 40 minutes.'}{' '}
@@ -264,11 +464,15 @@ export function WritingDeskPage() {
           >
             Wider prompt
           </button>
-          {iconButton(focused ? 'Exit focus mode' : 'Enter focus mode', focused ? Minimize2 : Expand, () => setFocused((value) => !value))}
+          <IconButton label={focused ? 'Exit focus mode' : 'Enter focus mode'} className="btn line icon-btn" data-focus-toggle="true" onClick={() => setFocused((value) => !value)}>
+            {focused ? <Minimize2 size={17} aria-hidden="true" /> : <Expand size={17} aria-hidden="true" />}
+          </IconButton>
           <button
             className="btn text"
             type="button"
-            onClick={() => {
+            onClick={async () => {
+              if (guardActive && !(await confirmDeparture())) return;
+              if (!mountedRef.current || scopeRef.current !== scope || owner !== accountId()) return;
               const next =
                 fb.selectWritingQuestion(fb.state, selected && selected.type, fb.state.questions) ||
                 fb.state.questions[0];
@@ -276,7 +480,7 @@ export function WritingDeskPage() {
               fb.chooseQuestion(next.id);
             }}
           >
-            <Shuffle size={16} /> Another question
+            <Shuffle size={16} aria-hidden="true" /> Another question
           </button>
         </div>
       </div>
@@ -286,7 +490,7 @@ export function WritingDeskPage() {
         </div>
       </div>
       <div className={`desk-stack${widerPrompt ? ' writing-prompt-wide' : ''}`}>
-        <div className={`prompt${mobileTab === 'prompt' ? ' mobile-active' : ''}`} id="writing-prompt">
+        <div className={`prompt${mobileTab === 'prompt' ? ' mobile-active' : ''}`} id="writing-prompt" role="tabpanel" aria-labelledby="writing-tab-prompt">
           <span className="pill blue">{typeName(selected)}</span>
           <h2>{displayName(selected.name)}</h2>
           <WritingTaskPrompt prompt={selected.prompt} image={image} />
@@ -325,6 +529,8 @@ export function WritingDeskPage() {
                         className="btn line"
                         type="button"
                         onClick={async () => {
+                          if (guardActive && !(await confirmDeparture())) return;
+                          if (!mountedRef.current || scopeRef.current !== scope || owner !== accountId()) return;
                           await fb.startTargetedPractice(session);
                         }}
                       >
@@ -334,7 +540,14 @@ export function WritingDeskPage() {
                         <button
                           className="btn line"
                           type="button"
-                          onClick={() => fb.navigate(`/review/${session.assessmentId}`)}
+                          onClick={async () => {
+                            if (guardActive && !(await confirmDeparture())) return;
+                            if (!mountedRef.current || scopeRef.current !== scope || owner !== accountId()) return;
+                            fb.flushDraftPersist();
+                            const target = `/review/${session.assessmentId}`;
+                            if (typeof fb.navigate === 'function') fb.navigate(target);
+                            else window.location.assign(target);
+                          }}
                         >
                           Score
                         </button>
@@ -348,7 +561,7 @@ export function WritingDeskPage() {
             </div>
           </div>
         </div>
-        <div className={`editor${running ? ' is-writing' : ''}${mobileTab === 'answer' ? ' mobile-active' : ''}`} id="writing-answer">
+        <div className={`editor${running ? ' is-writing' : ''}${mobileTab === 'answer' ? ' mobile-active' : ''}`} id="writing-answer" role="tabpanel" aria-labelledby="writing-tab-answer">
           <div className="editor-head">
             <h2>{editorTitle}</h2>
             <span className={`timer${running ? ' is-live' : ''}`}>{formatClock(timerSeconds)}</span>
@@ -369,15 +582,15 @@ export function WritingDeskPage() {
               ) : null}
             </div>
             <div className="btn-row writing-editor-controls" role="group" aria-label="Writing tools">
-              {iconButton('Undo', Undo2, () => restore('undo'), !history.canUndo)}
-              {iconButton('Redo', Redo2, () => restore('redo'), !history.canRedo)}
+              <IconButton label="Undo" className="btn line icon-btn" onClick={() => restore('undo')} disabled={!history.canUndo}><Undo2 size={17} aria-hidden="true" /></IconButton>
+              <IconButton label="Redo" className="btn line icon-btn" onClick={() => restore('redo')} disabled={!history.canRedo}><Redo2 size={17} aria-hidden="true" /></IconButton>
               <button className="btn line" type="button" onClick={() => { if (!timerSeconds) setTimerSeconds(selected.type === '1' ? 1200 : 2400); setRunning((r) => !r); }}>
-                {running ? <Pause size={15} /> : <Play size={15} />}{running ? 'Pause' : 'Start timer'}
+                {running ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{running ? 'Pause' : 'Start timer'}
               </button>
-              {iconButton('Reset timer', RotateCcw, () => {
+              <IconButton label="Reset timer" className="btn line icon-btn" onClick={() => {
                 setRunning(false);
                 setTimerSeconds(selected.type === '1' ? 1200 : 2400);
-              })}
+              }}><RotateCcw size={17} aria-hidden="true" /></IconButton>
             </div>
           </div>
           <details key={selected.id} className="writing-answer-prompt"><summary>Task prompt</summary><WritingTaskPrompt prompt={selected.prompt} image={image} /></details>
@@ -414,12 +627,13 @@ export function WritingDeskPage() {
           {!fragment ? (
             <div className="manuscript">
               <textarea
+                ref={(el) => { fieldRefs.current.essay = el; }}
                 data-testid="essay-input"
                 placeholder="Write your answer here…"
                 value={essay}
                 aria-label="Writing answer"
                 onKeyDown={keyboardHistory}
-                onChange={(e) => onEssayChange(e.target.value)}
+                onChange={(e) => onEssayChange(e.target.value, e.target)}
               />
             </div>
           ) : null}
@@ -469,17 +683,17 @@ export function WritingDeskPage() {
                   if (saved) toast('Draft saved.');
                 }}
               >
-                <Save size={16} /> {draftStatus === 'failed' ? 'Retry save' : 'Save draft'}
+                <Save size={16} aria-hidden="true" /> {draftStatus === 'failed' ? 'Retry save' : 'Save draft'}
               </button>
               <button className="btn primary" type="button" onClick={openSave} data-testid="writing-finished">
-                Finish practice <ArrowRight size={16} />
+                Finish practice <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
           </div>
         </div>
       </div>
       {dialog}
-    </section></Tooltip.Provider>
+    </section></TooltipProvider>
   );
 }
 
@@ -501,9 +715,9 @@ function WritingTaskChart({ image }) {
     return () => window.clearTimeout(timer);
   }, [failed, loaded, src]);
   return <figure className="prompt-figure" aria-busy={!failed && !loaded}>
-    {failed ? <div className="task-chart-error" role="status"><p>The task chart could not load.</p><button type="button" className="btn line" onClick={() => { setFailed(false); setLoaded(false); setRetry(value => value + 1); }}><RotateCcw size={15}/>Retry chart</button></div> : <Dialog.Root>
-      <Dialog.Trigger asChild><button type="button" className={`figure-zoom${loaded ? '' : ' is-loading'}`} disabled={!loaded} aria-label="Zoom task chart"><img key={src} src={src} alt="Task chart" onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />{loaded ? <span><ZoomIn size={16} /> Zoom</span> : <span className="task-chart-loading"><InlineLoadingState message="Loading chart…" /></span>}</button></Dialog.Trigger>
-      <Dialog.Portal><Dialog.Overlay className="chart-dialog-overlay" /><Dialog.Content className="chart-dialog-content"><div className="chart-dialog-head"><Dialog.Title>Task chart</Dialog.Title><Dialog.Close asChild><button className="btn line icon-btn" aria-label="Close task chart"><X size={20} /></button></Dialog.Close></div><Dialog.Description className="sr-only">Full-size chart for the current writing prompt.</Dialog.Description><div className="chart-dialog-image"><img src={src} alt="Task chart enlarged" onError={() => setFailed(true)} /></div></Dialog.Content></Dialog.Portal>
+    {failed ? <div className="task-chart-error" role="status"><p>The task chart could not load.</p><button type="button" className="btn line" onClick={() => { setFailed(false); setLoaded(false); setRetry(value => value + 1); }}><RotateCcw size={15} aria-hidden="true" />Retry chart</button></div> : <Dialog.Root>
+      <Dialog.Trigger asChild><button type="button" className={`figure-zoom${loaded ? '' : ' is-loading'}`} disabled={!loaded} aria-label="Zoom task chart"><img key={src} src={src} alt="Task chart" onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />{loaded ? <span><ZoomIn size={16} aria-hidden="true" /> Zoom</span> : <span className="task-chart-loading"><InlineLoadingState message="Loading chart…" /></span>}</button></Dialog.Trigger>
+      <Dialog.Portal><Dialog.Overlay className="chart-dialog-overlay" /><Dialog.Content className="chart-dialog-content"><div className="chart-dialog-head"><Dialog.Title>Task chart</Dialog.Title><Dialog.Close asChild><button type="button" className="btn line icon-btn" aria-label="Close task chart"><X size={20} aria-hidden="true" /></button></Dialog.Close></div><Dialog.Description className="sr-only">Full-size chart for the current writing prompt.</Dialog.Description><div className="chart-dialog-image"><img src={src} alt="Task chart enlarged" onError={() => setFailed(true)} /></div></Dialog.Content></Dialog.Portal>
     </Dialog.Root>}
   </figure>;
 }

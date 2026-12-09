@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Save } from "lucide-react";
 import * as FieldbookModule from "../../context/FieldbookContext";
 import { useModal } from "../../context/ModalContext";
@@ -57,6 +57,7 @@ function cloneVocabularyModalScope<T extends Record<string, any>>(state: T): T {
 }
 
 export function VocabularyModal() {
+  const modalId = useId();
   const fb = useCoreFieldbook();
   const { modal, editingVocabularyId, vocabularySeed, setEditingVocabularyId, setVocabularySeed, closeModal } = useModal();
   const { toast } = useToast();
@@ -264,8 +265,9 @@ export function VocabularyModal() {
         {sourceQuote && <div className="vocabulary-capture-context"><strong>Original selection</strong><blockquote>{sourceQuote}</blockquote><p>You can edit the term to its dictionary form. The original wording and source link are kept.</p></div>}
         <div className="form">
           <div className="field">
-            <label>Type</label>
+            <label htmlFor={`${modalId}-type`}>Type</label>
             <FilterMenu
+              id={`${modalId}-type`}
               label="Vocabulary type"
               value={form.category}
               onChange={(value) => change("category", value)}
@@ -277,8 +279,9 @@ export function VocabularyModal() {
             />
           </div>
           <div className="field">
-            <label>Source skill</label>
+            <label htmlFor={`${modalId}-skill`}>Source skill</label>
             <FilterMenu
+              id={`${modalId}-skill`}
               label="Source skill"
               value={form.skill}
               onChange={(value) => change("skill", value)}
@@ -332,7 +335,7 @@ export function VocabularyModal() {
             Cancel
           </button>
           <button className="btn primary" type="submit" disabled={saving}>
-            <Save size={16} />
+            <Save size={16} aria-hidden="true" />
             {saving ? "Saving..." : "Save vocabulary"}
           </button>
         </div>
