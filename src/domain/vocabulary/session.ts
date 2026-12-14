@@ -100,7 +100,7 @@ export function updateVocabularySessionAnswer(session: VocabularyPracticeSession
   const previous = session.answers[cardId];
   const answer: VocabularySessionAnswer = {
     response: typeof response === 'string' ? response.slice(0, 10000) : String(response || '').slice(0, 10000),
-    answeredAt: nowIso(), durationMs: typeof options.durationMs === 'number' && Number.isFinite(options.durationMs) ? Math.max(0, options.durationMs) : 0,
+    answeredAt: nowIso(), durationMs: typeof options.durationMs === 'number' && Number.isFinite(options.durationMs) ? Math.max(0, Math.min(120_000, options.durationMs)) : 0,
     ...(options.result ? { result: options.result } : {}), ...(options.verification ? { verification: options.verification } : {}),
     ...(typeof previous?.flagged === 'boolean' ? { flagged: previous.flagged } : {}),
   };
@@ -113,22 +113,27 @@ export function evaluateVocabularySessionAnswer(card: ReviewCard, response: stri
   const expectedAnswer = card.task ? card.task.acceptedAnswers.join(' / ') : card.mode === 'distinction' ? sense?.distinctionTask?.answer || (sense?.synonyms || []).join(' / ') : entry.term;
   let result: VocabularyResult;
   let errorType: string | undefined;
+  const normalizedText = normalizeAnswer(text);
   if (card.mode === 'production') {
-    if (!normalizeAnswer(text)) { result = 'failure'; errorType = 'unanswered'; }
+    if (!normalizedText) { result = 'failure'; errorType = 'unanswered'; }
     else result = options.verification === 'self-reported' && (options.result === 'success' || options.result === 'partial' || options.result === 'failure') ? options.result : 'pending';
   } else if (card.task) {
-    result = card.task.acceptedAnswers.some(answer => normalizeAnswer(answer) === normalizeAnswer(text)) && Boolean(normalizeAnswer(text)) ? 'success' : 'failure';
-    if (!normalizeAnswer(text)) errorType = 'unanswered';
+    const acceptedSet = new Set(card.task.acceptedAnswers.map(normalizeAnswer).filter(Boolean));
+    const isDistractorOption = Boolean(card.task.options?.some(option => normalizeAnswer(option) === normalizedText) && !acceptedSet.has(normalizedText));
+    result = Boolean(normalizedText) && !isDistractorOption && card.task.acceptedAnswers.some(answer => matchesDictationSpelling(answer, text)) ? 'success' : 'failure';
+    if (!normalizedText) errorType = 'unanswered';
   } else if (card.mode === 'distinction') {
-    const accepted = (sense?.distinctionTask?.answer ? [sense.distinctionTask.answer] : sense?.synonyms || []).map(normalizeAnswer).filter(Boolean);
-    result = accepted.includes(normalizeAnswer(text)) ? 'success' : 'failure';
-    if (!normalizeAnswer(text)) errorType = 'unanswered';
+    const accepted = (sense?.distinctionTask?.answer ? [sense.distinctionTask.answer] : sense?.synonyms || []).filter(Boolean);
+    const acceptedSet = new Set(accepted.map(normalizeAnswer).filter(Boolean));
+    const isDistractorOption = Boolean(sense?.distinctionTask?.options?.some(option => normalizeAnswer(option) === normalizedText) && !acceptedSet.has(normalizedText));
+    result = Boolean(normalizedText) && !isDistractorOption && accepted.some(answer => matchesDictationSpelling(answer, text)) ? 'success' : 'failure';
+    if (!normalizedText) errorType = 'unanswered';
   } else {
-    result = (card.mode === 'dictation' ? matchesDictationSpelling(expectedAnswer, text) : normalizeAnswer(text) === normalizeAnswer(expectedAnswer) && Boolean(normalizeAnswer(text))) ? 'success' : 'failure';
-    if (!normalizeAnswer(text)) errorType = 'unanswered';
+    result = (['dictation', 'definition', 'cloze', 'synonym', 'distinction'].includes(card.mode) ? matchesDictationSpelling(expectedAnswer, text) : normalizedText === normalizeAnswer(expectedAnswer) && Boolean(normalizedText)) ? 'success' : 'failure';
+    if (!normalizedText) errorType = 'unanswered';
     else if (result === 'failure' && card.mode === 'dictation') {
-      const expected = normalizeAnswer(expectedAnswer); const actual = normalizeAnswer(text);
-      errorType = actual.length < expected.length ? 'missing letters' : actual.length > expected.length ? 'extra letters' : 'wrong letters or word form';
+      const expected = normalizeAnswer(expectedAnswer);
+      errorType = normalizedText.length < expected.length ? 'missing letters' : normalizedText.length > expected.length ? 'extra letters' : 'wrong letters or word form';
     }
   }
   return { cardId: card.id, entryId: card.entryId, senseId: card.senseId, term: entry.term, expectedAnswer, response: text, result, ...(card.task ? {prompt:card.task.prompt,explanation:card.task.explanation} : {}), ...(card.contentVersion ? {contentVersion:card.contentVersion} : {}), ...(card.context ? {context:structuredClone(card.context)} : {}), definition: sense?.definition || entry.meaning || '', example: sense?.example || entry.example || '', ...(errorType ? { errorType } : {}) };
@@ -190,7 +195,8 @@ export function buildVocabularySessionCommit<S extends VocabularyStore>(state: S
     } else {
       const source = (selection ? card.sources?.find(source => source.bookId === selection.bookId && source.unitId === selection.unitId) : undefined) || card.sources?.find(source => matchesVocabularySource(source, session.filter, ref.senseId));
       const reviewId = `${session.id}:${ref.id}`;
-      recordVocabularyReview(targetState, { id: reviewId, entryId: ref.entryId, senseId: ref.senseId, mode: card.mode, result: result.result, response: result.response, occurredAt: submittedAt, durationMs: answer?.durationMs, verification: result.result === 'pending' ? 'pending' : card.mode === 'production' ? 'self-reported' : 'objective',
+      const requestRetention = (targetState as VocabularyStore & { settings?: { vocabulary?: { targetRetention?: number } } }).settings?.vocabulary?.targetRetention ?? session.preferences.targetRetention;
+      recordVocabularyReview(targetState, { id: reviewId, entryId: ref.entryId, senseId: ref.senseId, mode: card.mode, result: result.result, response: result.response, occurredAt: submittedAt, durationMs: answer?.durationMs, usedHint: Boolean(answer?.revealed), requestRetention, verification: result.result === 'pending' ? 'pending' : card.mode === 'production' ? 'self-reported' : 'objective',
         sourceType: source?.type, sourceId: source?.id, bookId: selection?.bookId || session.filter.bookId || source?.bookId, unitId: selection?.unitId || session.filter.unitId || source?.unitId, skill: session.filter.skill || source?.skill,
       });
       const review = targetState.vocabularyReviews.find(item => item.id === `${session.id}:${ref.id}`) as unknown as Record<string, unknown> | undefined;

@@ -257,3 +257,88 @@ test('toggleResolved rolls back error and plan completion on failure and retries
   expect(fb.stateRef.current.plans[0].status).toBe('completed');
   expect(fb.toast).toHaveBeenCalledWith('Review task complete.');
 });
+
+test('hides Mark review done when no reviewTask is active', () => {
+  mockFieldbook.current.state.plans = [];
+  mockFieldbook.current.state.activePlanId = null;
+  mount();
+  expect(screen.queryByRole('button', { name: 'Mark review done' })).not.toBeInTheDocument();
+});
+
+test('paginates sessions and errors at 20 items per page with Previous and Next controls', async () => {
+  mockFieldbook.current.state.sessions = Array.from({ length: 25 }, (_, i) => ({
+    id: `s-${i}`,
+    name: `Essay ${String(i + 1).padStart(2, '0')}`,
+    skill: 'writing',
+    questionId: 'q1',
+    date: `2026-10-${String(25 - Math.floor(i / 2)).padStart(2, '0')}T${String(23 - (i % 24)).padStart(2, '0')}:00:00Z`,
+    essay: 'Sample text',
+    words: 200,
+  }));
+  mockFieldbook.current.state.errors = Array.from({ length: 23 }, (_, i) => ({
+    id: `err-${i}`,
+    code: `LR-${i + 1}`,
+    text: `Correction ${i + 1}`,
+    sourceSessionId: 's-0',
+    date: '2026-10-09T12:00:00Z',
+  }));
+
+  const view = mount();
+  const user = userEvent.setup();
+  expect(view.container.querySelectorAll('.review-attempts > li')).toHaveLength(20);
+  expect(screen.getByText(/Page 1 of 2/)).toBeInTheDocument();
+  await user.click(screen.getAllByRole('button', { name: /Next/i })[0]);
+  expect(view.container.querySelectorAll('.review-attempts > li')).toHaveLength(5);
+});
+
+test('active-recall rewrite check compares typed correction against saved fix and schedules review interval', async () => {
+  const fb = mockFieldbook.current;
+  fb.stateRef = { current: fb.state };
+  fb.reviewError = vi.fn((draft: any, id: string) => {
+    const row = draft.errors.find((e: any) => e.id === id);
+    if (row) { row.reviewCount = (row.reviewCount || 0) + 1; row.nextReviewAt = '2026-10-12T00:00:00Z'; }
+  });
+  fb.persistNow = vi.fn(async (draft: any) => { fb.stateRef.current = draft; fb.state = draft; return true; });
+  fb.state.errors = [{
+    id: 'e1',
+    code: 'LR-COL',
+    text: 'do a mistake → make a mistake: natural collocation',
+    next: 'make a mistake',
+    sourceSessionId: 'assessed',
+    date: '2026-10-09T12:00:00Z',
+  }];
+
+  mount();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /Rewrite from memory/i }));
+  const recallInput = screen.getByRole('textbox', { name: /Rewrite from memory/i });
+  await user.type(recallInput, 'make a mistake');
+  await user.click(screen.getByRole('button', { name: /Check|Confirm/i }));
+  await waitFor(() => expect(fb.persistNow).toHaveBeenCalled());
+  expect(fb.persistNow).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({ collections: ['errors'] }));
+});
+
+test('speaking feedback export threads audioAssessed flag to buildSpeakingAssessmentRequest', async () => {
+  mockFieldbook.current.buildSpeakingAssessmentRequest = vi.fn(() => 'Speaking 3 request');
+  mockFieldbook.current.state.sessions.push({
+    id: 'sp-audio',
+    name: 'Part 2 recording',
+    skill: 'speaking',
+    part: '2',
+    questionId: 'topic-1',
+    date: '2026-10-10T12:00:00Z',
+    essay: 'Spoken transcript',
+    words: 80,
+    audioId: 'audio-1',
+    audioAssessed: true,
+  });
+  mockFieldbook.current.state.speakingTopics.push({ id: 'topic-1', part: 2, title: 'Topic 1' });
+
+  mount('/review?skill=speaking');
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Copy feedback request' }));
+  expect(mockFieldbook.current.buildSpeakingAssessmentRequest).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'sp-audio', audioAssessed: true }),
+    expect.objectContaining({ id: 'topic-1' }),
+    { audioAssessed: true },
+  );
+});

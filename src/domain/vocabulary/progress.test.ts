@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getDueVocabularyReviewQueue, getLearnedVocabularyIds, getVocabularyPracticeResults, vocabularyGroupProgress } from './progress';
+import { getActiveWrongWords } from './index';
 vi.mock('./catalog', () => ({ VOCABULARY_CATALOG: { entries: [], memberships: [{ bookId: 'book', unitId: 'group', entryId: 'one' }] } }));
 const group = { id: 'group', bookId: 'book', studyEntryIds: ['one', 'two'] };
 describe('account-scoped vocabulary learning evidence', () => {
@@ -63,4 +64,68 @@ it('range results exclude undated imports and do not count a review again for ea
   };
   expect(getVocabularyPracticeResults(state, Date.parse('2026-10-06')).map(row => row.id)).toEqual(['recent', 'independent']);
   expect(getVocabularyPracticeResults(state, 0)).toHaveLength(4);
+});
+
+describe('slice memoization across vocabulary progress and wrong-word selectors', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('memoizes getLearnedVocabularyIds, getDueVocabularyReviewQueue, vocabularyGroupProgress, and getActiveWrongWords across unrelated slice changes and invalidates on relevant slices', () => {
+    const base: any = {
+      vocabulary: [
+        { id: 'one', term: 'one', tags: [], sources: [{ type: 'wordbook', id: 'book:group:one', bookId: 'book', unitId: 'group' }], senses: [{ id: 's1', definition: 'Meaning one', example: '' }], createdAt: '2026-01-01' },
+        { id: 'two', term: 'two', tags: [], sources: [{ type: 'wordbook', id: 'book:group:two', bookId: 'book', unitId: 'group' }], senses: [{ id: 's2', definition: 'Meaning two', example: '' }], createdAt: '2026-01-01' },
+      ],
+      vocabularyStates: [
+        {
+          id: 'st-1',
+          entryId: 'one',
+          senseId: 's1',
+          reviewCount: 1,
+          wrong: { active: true, lastFailureAt: '2026-10-12T00:00:00Z', modes: { definition: { active: true, failures: 1 } } },
+          cards: { definition: { due: '2026-10-12T00:00:00Z' } },
+          dimensions: {},
+        },
+      ],
+      vocabularyReviews: [{ id: 'r1', entryId: 'one', senseId: 's1', mode: 'definition', response: 'Meaning one', result: 'success' }],
+      vocabularyEvidence: [],
+      vocabularySessions: [],
+      wordbookProgress: [],
+      drafts: { q1: { text: 'initial' } },
+    };
+
+    // Unrelated drafts slice mutation preserves cached Set / array references.
+    const learned1 = getLearnedVocabularyIds(base);
+    const due1 = getDueVocabularyReviewQueue(base, { now: '2026-10-13T00:00:00Z' });
+    const wrong1 = getActiveWrongWords(base);
+    expect(vocabularyGroupProgress(base, group)).toBe('In progress');
+
+    const unrelated: any = { ...base, drafts: { q1: { text: 'changed' } } };
+    expect(getLearnedVocabularyIds(unrelated)).toBe(learned1);
+    expect(getDueVocabularyReviewQueue(unrelated, { now: '2026-10-13T00:00:00Z' })).toBe(due1);
+    expect(getActiveWrongWords(unrelated)).toBe(wrong1);
+    expect(vocabularyGroupProgress(unrelated, group)).toBe('In progress');
+
+    // Relevant slice updates invalidate cleanly.
+    const resolvedWrong = {
+      ...base,
+      vocabularyStates: [{ ...base.vocabularyStates[0], wrong: { active: false, modes: {} }, cards: { definition: { due: '2026-10-20T00:00:00Z' } } }],
+    };
+    expect(getActiveWrongWords(resolvedWrong)).toHaveLength(0);
+    expect(getDueVocabularyReviewQueue(resolvedWrong, { now: '2026-10-13T00:00:00Z' })).toHaveLength(0);
+
+    const completedSession = {
+      ...base,
+      vocabularySessions: [{
+        id: 'sess-complete',
+        status: 'submitted',
+        mode: 'definition',
+        selection: { kind: 'unit', bookId: 'book', unitId: 'group' },
+        results: [{ entryId: 'one', response: 'Meaning one' }, { entryId: 'two', response: 'Meaning two' }],
+      }],
+    };
+    expect(getLearnedVocabularyIds(completedSession).has('two')).toBe(true);
+    expect(vocabularyGroupProgress(completedSession, group)).toBe('Studied');
+  });
 });

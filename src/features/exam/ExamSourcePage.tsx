@@ -64,10 +64,22 @@ export function ExamSourcePage({ skill }: { skill: ExamSkill }) {
   const activeMock = hasActiveSourceMock(sectionId, skill, [...localMocks, ...(fb.state.examAttempts || [])]);
   const materialBlockIds = useMemo(() => questions.flatMap((question, index) => [`question:${question.id}`, ...(question.stimulusHtml && (!question.groupId || questions[index - 1]?.groupId !== question.groupId) ? examStimulusBlockIds(question.stimulusHtml, `stimulus:${question.groupId || question.id}`) : [])]), [catalog, sectionId, skill]);
   useEffect(() => {
+    let rafId: number | null = null;
     const reposition = () => container.current?.querySelectorAll<HTMLElement>('.exam-source-sentence:hover, .exam-source-sentence:focus-within').forEach(sentence => positionSentencePlay(sentence));
-    window.addEventListener('resize', reposition);
-    document.addEventListener('scroll', reposition, true);
-    return () => { window.removeEventListener('resize', reposition); document.removeEventListener('scroll', reposition, true); };
+    const scheduleReposition = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        reposition();
+      });
+    };
+    window.addEventListener('resize', scheduleReposition);
+    document.addEventListener('scroll', scheduleReposition, { capture: true, passive: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleReposition);
+      document.removeEventListener('scroll', scheduleReposition, true);
+    };
   }, []);
   useEffect(() => {
     if (!section || !container.current) return;

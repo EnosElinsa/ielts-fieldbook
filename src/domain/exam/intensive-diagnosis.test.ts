@@ -26,6 +26,7 @@ test('a listening-only review retains diagnosis notes and the original dictation
   const reviewed = recordIntensiveListeningReview(completed, { reviewedAt: now, selfRating: 5 });
   const reloaded = normalizeExamStore(JSON.parse(JSON.stringify({ intensiveSessions: [reviewed] }))).intensiveSessions[0];
   expect(reloaded).toMatchObject({ errorReasons: ['Weak forms', 'Word boundaries', 'Other'], errorNote: 'I lost the word boundary.', dictationResult: 'partial', transcriptInput: 'The train leaves nine.', stage: 6 });
+  expect(Date.parse(reloaded.nextReviewAt || '')).toBeGreaterThan(Date.parse(now));
 });
 
 test('a legacy session without a note restarts without inventing a historical diagnosis note', () => {

@@ -66,7 +66,7 @@ export function getVocabularyHomePractice(store: Partial<VocabularyStore>, at: s
       if (recommendation.nextChangeAt) nextChange = Math.min(nextChange,Date.parse(recommendation.nextChangeAt));
     }
   }
-  const priority = {error:0,recovery:1,due:2,missing:3,production:4,spaced:5};
+  const priority: Record<VocabularyNextPractice['reason'], number> = { error: 0, leech: 1, recovery: 2, due: 3, missing: 4, production: 5, spaced: 6 };
   ready.sort((a,b)=>priority[a.recommendation.reason]-priority[b.recommendation.reason]
     || (Date.parse(a.recommendation.dueAt || '') || now)-(Date.parse(b.recommendation.dueAt || '') || now));
   waiting.sort((a,b)=>Date.parse(a.recommendation.dueAt!)-Date.parse(b.recommendation.dueAt!));

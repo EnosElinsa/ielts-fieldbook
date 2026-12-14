@@ -1,8 +1,5 @@
 /* Native scrolling stays draggable, meets >=3:1 thumb contrast, and follows the active theme. */
 :root { --scroll-thumb: #858d99; --scroll-thumb-hover: #626974; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) { --scroll-thumb: #737b87; --scroll-thumb-hover: #979faa; }
-}
 :root[data-theme=dark] { --scroll-thumb: #737b87; --scroll-thumb-hover: #979faa; }
 * { scrollbar-width: auto; scrollbar-color: var(--scroll-thumb) transparent; }
 @supports not (scrollbar-color: auto) {

@@ -1,40 +1,36 @@
 // @ts-nocheck
 import { PageLoadingState, PanelLoadingState, StateMessage } from './AsyncState';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { cloneElement, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { studyStreak } from '../domain';
-import { useFieldbook } from '../context/FieldbookContext';
+import { planningEvidenceView } from '../domain/planningEvidence';
+import * as FieldbookModule from '../context/FieldbookContext';
+import { useSyncStatus } from '../context/SyncStatusContext';
 import { displayName } from '../lib/format';
-import { NavIcons, Toast } from './ui';
+import { NavIcons } from './ui';
 import { useAuthUser } from '../auth/useAuthUser';
 import { AccountMark } from '../features/account/AccountMark';
-import { SaveFailure } from './SaveFailure';
 import { ArrowRight, Search, PanelLeftClose, PanelLeftOpen, Upload, UserRound } from 'lucide-react';
 import { IconButton, TooltipProvider } from './IconButton';
-import { AccountMenu, CommandSearch, MobileNavigation } from './WorkbenchNavigation';
+import { AccountMenu, MobileNavigation } from './WorkbenchNavigation';
+
+const CommandSearch = lazy(() => import('./CommandSearch').then(m => ({ default: m.CommandSearch })));
 import { ModalFrame } from './ModalFrame';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { navigateWithPracticeGuard } from '../lib/practiceNavigation';
 import { moduleFor, studyLinkActive, workspaceModules } from './workspaceNavigation';
 import { useWorkspaceModuleMemory } from './useWorkspaceModuleMemory';
 import { accountId } from '../storage/remote';
-import { AccountDataBoundary, ModalDataBoundary } from './AccountDataBoundary';
+import { AccountDataBoundary } from './AccountDataBoundary';
+import { SaveFailureHost, ShellModalHost, ShellToastHost } from './ShellStatusHosts';
 import { vocabularyTeachingScope } from './vocabularyTeachingScope';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { PageTransition } from './PageTransition';
 import { WorkspaceScrollRestoration } from './WorkspaceScrollRestoration';
 import { SETTINGS_BACKUP_EVENT, type SettingsBackupAction } from '../features/settings/backupActions';
 import { SkipToContent } from './SkipToContent';
-
-const SettingsModal = lazy(()=>import('../features/modals/SettingsModal').then(m=>({default:m.SettingsModal})));
-const SaveModal = lazy(()=>import('../features/modals/SaveModal').then(m=>({default:m.SaveModal})));
-const HistoryModal = lazy(()=>import('../features/modals/HistoryModal').then(m=>({default:m.HistoryModal})));
-const VocabularyModal = lazy(()=>import('../features/vocabulary/VocabularyModal').then(m=>({default:m.VocabularyModal})));
-const VocabularyImportModal = lazy(()=>import('../features/vocabulary/VocabularyImportModal').then(m=>({default:m.VocabularyImportModal})));
-const StoryModal = lazy(()=>import('../features/modals/StoryModal').then(m=>({default:m.StoryModal})));
-const BackupModal = lazy(()=>import('../features/modals/BackupModal').then(m=>({default:m.BackupModal})));
-const AssessmentImportModal = lazy(()=>import('../features/modals/AssessmentImportModal').then(m=>({default:m.AssessmentImportModal})));
-const LegalModal = lazy(()=>import('../features/modals/LegalModal').then(m=>({default:m.LegalModal})));
+import { ensureLegacyVocabularyIdentities } from '../domain/vocabulary/identities';
+import { preloadRoute } from '../routePreload';
 
 /** The loading skeleton follows the layout of the page that replaces it. */
 function loadingLayout(pathname: string) {
@@ -56,7 +52,8 @@ function WorkspaceRoute() {
   const {pathname, search, key} = useLocation();
   const title = pathname === '/planning' ? 'Planning' : /^\/(today)?$/.test(pathname) ? 'Today' : undefined;
   let modules = []; let banks = []; let area = 'study data';
-  if (pathname.startsWith('/vocabulary')) { modules = [/^\/vocabulary\/(progress|import)(?:\/|$)/.test(pathname)?'vocabulary':'vocabularyCore']; area = 'vocabulary'; }
+  if (pathname === '/' || pathname === '/today' || pathname === '/planning') { modules = ['planning', 'vocabularyCore']; area = 'study plan'; }
+  else if (pathname.startsWith('/vocabulary')) { modules = [/^\/vocabulary\/(progress|import)(?:\/|$)/.test(pathname)?'vocabulary':'vocabularyCore']; area = 'vocabulary'; }
   else if (/^\/(reading|listening)/.test(pathname)) { modules = new URLSearchParams(search).get('planId') ? ['receptive','planning'] : ['receptive']; area = 'practice records'; }
   else if (pathname.startsWith('/progress')) { modules = ['productive','vocabulary','receptive']; area = 'progress'; }
   else if (pathname.startsWith('/write')) { modules = ['productive']; banks = ['writing']; area = 'writing records'; }
@@ -64,7 +61,7 @@ function WorkspaceRoute() {
   else if (pathname.startsWith('/stories')) {modules=['productive'];banks=['speaking'];area='speaking records';}
   else if (pathname.startsWith('/review')) {modules=['productive','vocabulary'];area='review records';}
   else if (pathname.startsWith('/settings')) {modules=['planning','vocabularyCore'];area='settings';}
-  const teachingScope=pathname.startsWith('/settings')||pathname.startsWith('/vocabulary/history')?[]:vocabularyTeachingScope(pathname,search);
+  const teachingScope=pathname==='/'||pathname==='/today'||pathname==='/planning'||pathname.startsWith('/settings')||pathname.startsWith('/vocabulary/history')?[]:vocabularyTeachingScope(pathname,search);
   return <PageErrorBoundary resetKey={`${accountId()}:${key}`}><AccountDataBoundary modules={modules} banks={banks} vocabularyEntryIds={teachingScope} variant={loadingLayout(pathname)} title={title} area={area}><Outlet /></AccountDataBoundary></PageErrorBoundary>;
 }
 
@@ -73,6 +70,7 @@ function RailHint({ label, enabled, children }) {
 }
 
 const RAIL_KEY = 'ielts-fieldbook-rail';
+const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 // The boot failure text set by FieldbookContext; the error state already says the same thing.
 const WORKSPACE_LOAD_ERROR = 'Could not load your workspace. Check your connection and retry.';
 
@@ -132,13 +130,30 @@ function chromeFor(pathname: string, activeSkill: string, deskName: string, topi
   return 'Today';
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function Shell() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { online } = useSyncStatus();
   const accountUser = useAuthUser();
   const location = useLocation();
   const navigate = useNavigate();
   const backupInput = useRef(null);
   const mainContent = useRef<HTMLElement>(null);
+  const exportLock = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(RAIL_KEY) === 'collapsed';
@@ -149,6 +164,29 @@ export function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [legalView, setLegalView] = useState<string | null>(null);
+  const [draftRecoveryOpen, setDraftRecoveryOpen] = useState(false);
+  useEffect(() => {
+    if (!fb.recoveryDrafts) setDraftRecoveryOpen(false);
+  }, [fb.recoveryDrafts]);
+  const hasPendingProductiveAttempts = (() => {
+    const evidence = planningEvidenceView(fb.state);
+    const sessions = Array.isArray(evidence.sessions) ? evidence.sessions : [];
+    if (!sessions.length) return false;
+    const assessedIds = new Set(
+      (Array.isArray(evidence.assessments) ? evidence.assessments : [])
+        .map((item: { sessionId?: string | null }) => item?.sessionId)
+        .filter(Boolean),
+    );
+    return sessions.some(
+      (session: { id?: string; assessmentId?: string | null; skill?: string }) =>
+        Boolean(session) &&
+        (!session.skill || session.skill === 'writing' || session.skill === 'speaking') &&
+        !session.assessmentId &&
+        !(session.id && assessedIds.has(session.id)),
+    );
+  })();
+  const isApplePlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+  const shortcutHint = isApplePlatform ? '⌘K' : 'Ctrl+K';
   const module = moduleFor(location.pathname, location.search, fb.activeSkill);
   const { selectModule: resumeModule, scrollRestoration } = useWorkspaceModuleMemory({ owner: accountId(), ready: fb.booted, activeSkill: fb.activeSkill, setSkill: fb.setSkill });
   const speaking = module === 'speaking';
@@ -158,7 +196,7 @@ export function Shell() {
   const secondaryLinks = studyLinks[module] || [];
   const vocabularyOwnHeading = location.pathname.startsWith('/vocabulary');
   const ownHeading = /^\/(today)?$/.test(location.pathname) || location.pathname === '/planning' || EXAM_PATH.test(location.pathname) || location.pathname.startsWith('/speak/topics/');
-  const streak = !fb.moduleStatus || fb.moduleStatus.productive === 'ready' && fb.moduleStatus.receptive === 'ready' ? studyStreak(fb.state) : null;
+  const streak = !fb.moduleStatus || Array.isArray(fb.state.studyActivityDates) || (fb.moduleStatus.productive === 'ready' && fb.moduleStatus.receptive === 'ready' && (fb.moduleStatus.vocabulary === 'ready' || fb.moduleStatus.vocabularyCore === 'ready')) ? studyStreak(fb.state) : null;
   // Filters and answer edits stay still; changing the reviewed skill is a new view.
   const transitionKey = location.pathname + (location.pathname === '/review' ? `:${new URLSearchParams(location.search).get('skill') || fb.activeSkill}` : location.pathname === '/progress' ? `:${new URLSearchParams(location.search).get('category') || fb.activeSkill}` : '');
   // The built-in fallback question would flash its raw name before the bank loads.
@@ -212,18 +250,37 @@ export function Shell() {
   };
 
   const exportBackup = async () => {
+    if (exportLock.current) return;
+    exportLock.current = true;
+    const exportOwner = accountId();
     try {
       const complete = fb.ensureCompleteAccount ? await fb.ensureCompleteAccount() : fb.state;
-      fb.downloadFile(`ielts-fieldbook-backup-${fb.dateKey(new Date())}.json`, JSON.stringify(Object.assign({}, fb.persistShape(complete), { backupMeta: { origin: location.origin, exportedAt: new Date().toISOString() } }), null, 2), 'application/json');
+      if (!mounted.current || accountId() !== exportOwner) return;
+      fb.downloadFile(`ielts-fieldbook-backup-${fb.dateKey(new Date())}.json`, JSON.stringify(Object.assign({}, fb.persistShape(complete), { backupMeta: { origin: window.location.origin, exportedAt: new Date().toISOString() } }), null, 2), 'application/json');
       fb.toast('Backup exported. Recordings stay in your account and are not in the JSON.');
-    } catch { fb.toast('Could not load the complete account for backup. Try again.'); }
+    } catch {
+      if (mounted.current && accountId() === exportOwner) {
+        fb.toast('Could not load the complete account for backup. Try again.');
+      }
+    } finally {
+      exportLock.current = false;
+    }
   };
 
   const previewBackup = (file: File) => {
+    if (file.size > MAX_BACKUP_BYTES) {
+      fb.toast('Backup file is too large (50 MB maximum).');
+      return;
+    }
+    const importOwner = accountId();
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
+      if (!mounted.current || accountId() !== importOwner) return;
       try {
-        const payload = JSON.parse(String(reader.result));
+        const text = String(reader.result);
+        await ensureLegacyVocabularyIdentities(text);
+        if (!mounted.current || accountId() !== importOwner) return;
+        const payload = JSON.parse(text);
         const validation = fb.validateBackup(payload);
         if (!validation.valid) {
           fb.toast(`Could not import: ${validation.reason}`);
@@ -235,7 +292,9 @@ export function Shell() {
         fb.toast('Could not import: this is not a JSON backup.');
       }
     };
-    reader.onerror = () => fb.toast('Could not read the backup.');
+    reader.onerror = () => {
+      if (mounted.current && accountId() === importOwner) fb.toast('Could not read the backup.');
+    };
     reader.readAsText(file);
   };
 
@@ -269,19 +328,31 @@ export function Shell() {
               return <div className="nav-group" key={link.to}>
                 <RailHint label={link.label} enabled={collapsed}><Link
                   to={link.to} aria-current={isCurrent(link.id) ? 'page' : undefined} aria-label={link.label} data-practice-navigation
+                  onMouseEnter={() => void Promise.resolve(preloadRoute(link.to)).catch(() => {})}
+                  onFocus={() => void Promise.resolve(preloadRoute(link.to)).catch(() => {})}
                   onClick={(event) => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); resumeModule(link.id); }}
                   className={isCurrent(link.id) ? 'active' : undefined}
                 ><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{link.label}</span></Link></RailHint>
-                {module === link.id && children.length ? <nav className="nav-children" aria-label={`${link.label} study`}>
-                  {children.map((child) => <RailHint key={child.to} label={child.label} enabled={collapsed}><Link to={child.to} aria-label={child.label} aria-current={studyLinkActive(child.to, location.pathname, location.search, module) ? 'page' : undefined} className={studyLinkActive(child.to, location.pathname, location.search, module) ? 'active' : undefined}>
+                {module === link.id && children.length ? <div className="nav-children" role="group" aria-label={`${link.label} study`}>
+                  {children.map((child) => <RailHint key={child.to} label={child.label} enabled={collapsed}><Link
+                    to={child.to} aria-label={child.label} aria-current={studyLinkActive(child.to, location.pathname, location.search, module) ? 'page' : undefined}
+                    onMouseEnter={() => void Promise.resolve(preloadRoute(child.to)).catch(() => {})}
+                    onFocus={() => void Promise.resolve(preloadRoute(child.to)).catch(() => {})}
+                    className={studyLinkActive(child.to, location.pathname, location.search, module) ? 'active' : undefined}
+                  >
                     <span className="nav-icon" aria-hidden="true">{child.icon}</span><span className="nav-label">{child.label}</span>
                   </Link></RailHint>)}
-                </nav> : null}
+                </div> : null}
               </div>;
             })}
           </nav>
           <nav className="nav nav-account" aria-label="Account navigation">
-            <RailHint label="Account" enabled={collapsed}><Link to="/settings/account" aria-label="Account" aria-current={accountRoute ? 'page' : undefined} className={accountRoute ? 'active' : undefined}>
+            <RailHint label="Account" enabled={collapsed}><Link
+              to="/settings/account" aria-label="Account" aria-current={accountRoute ? 'page' : undefined}
+              onMouseEnter={() => void Promise.resolve(preloadRoute('/settings/account')).catch(() => {})}
+              onFocus={() => void Promise.resolve(preloadRoute('/settings/account')).catch(() => {})}
+              className={accountRoute ? 'active' : undefined}
+            >
               <span className="nav-icon">
                 <AccountMark user={accountUser} size="nav" />
               </span>
@@ -311,10 +382,13 @@ export function Shell() {
               <h1 className={ownHeading ? 'sr-only' : 'title'}>{title}</h1>
             </div>}
             <div className="actions">
-              <IconButton label="Search workspace" onClick={() => setSearchOpen(true)}><Search size={18} /></IconButton>
+              <IconButton label="Search workspace" className="search-trigger" onClick={() => setSearchOpen(true)}>
+                <Search size={18} aria-hidden="true" />
+                <kbd className="search-shortcut-hint" aria-hidden="true">{shortcutHint}</kbd>
+              </IconButton>
               <AccountMenu user={accountUser} onImportBackup={() => backupInput.current?.click()} onExportBackup={exportBackup} onLegal={setLegalView} />
-              {!['vocabulary', 'account', 'settings', 'planning', 'reading', 'listening'].includes(module) ? <button className="btn line import-score" type="button" aria-label="Import score" title="Import score" onClick={() => fb.openFeedbackImport()}>
-                <Upload size={16} />Import score
+              {!['vocabulary', 'account', 'settings', 'planning', 'reading', 'listening', 'progress'].includes(module) && hasPendingProductiveAttempts ? <button className="btn line import-score" type="button" aria-label="Import score" title="Import score" onClick={() => fb.openFeedbackImport()}>
+                <Upload size={16} aria-hidden="true" />Import score
               </button> : null}
               <input
                 ref={backupInput}
@@ -329,9 +403,10 @@ export function Shell() {
               />
             </div>
           </header>
-          <SaveFailure failed={fb.saveFailed} message={fb.saveFailureMessage || undefined} saving={fb.saveStatus === 'saving'} onRetry={() => void fb.persistNow()} />
+          {!online ? <div className="recovery-banner offline-banner" role="status" aria-live="polite"><span>You are offline. Changes stay saved on this device and will sync when you reconnect.</span></div> : null}
+          <SaveFailureHost />
           {fb.loadError && fb.booted ? <div className="recovery-banner" role="alert"><span>{fb.loadError}</span><button type="button" className="btn line" onClick={fb.retryLoad}>Retry</button></div> : null}
-          {fb.recoveryDrafts ? <div className="recovery-banner" role="status"><span>Unsaved drafts from this browser are available.</span><button type="button" className="btn primary" onClick={() => fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => fb.resolveDraftRecovery(false)}>Keep cloud drafts</button></div> : null}
+          {fb.recoveryDrafts ? <div className="recovery-banner" role="status"><span>Unsaved drafts from this browser are available.</span><button type="button" className="btn line" onClick={() => setDraftRecoveryOpen(true)}>Review drafts</button><button type="button" className="btn primary" onClick={() => void fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => void fb.resolveDraftRecovery(false)}>Keep cloud drafts</button></div> : null}
           {fb.loadError && !fb.booted ? <StateMessage kind="error" title="Your workspace could not load" message={<>Check your connection, then retry. Work you already saved is safe.{fb.loadError !== WORKSPACE_LOAD_ERROR ? <small className="async-state-detail">{fb.loadError}</small> : null}</>} onRetry={fb.retryLoad} retryLabel="Retry" /> : null}
           {!fb.booted && !fb.loadError ? <PageLoadingState title={ownHeading ? title : undefined} message="Loading your workspace…" variant={loadingLayout(location.pathname)} onRetry={fb.retryLoad} /> : null}
           <PageTransition transitionKey={transitionKey} focusKey={location.pathname} skipHeadingFocus={Boolean(location.hash)} scrollRestoration={scrollRestoration} key={module === 'settings' ? 'settings' : location.pathname}>
@@ -346,7 +421,8 @@ export function Shell() {
             <p id="more-skill-label">{workspaceModules.find(link => link.id === module)?.label}</p>
             {secondaryLinks.map(link => {
               const current = studyLinkActive(link.to, location.pathname, location.search, module);
-              return <button type="button" key={link.to} className={current ? 'active' : undefined} aria-current={current ? 'page' : undefined} onClick={() => goFromMore(link.to)}>{link.icon}{link.label}</button>;
+              const icon = isValidElement(link.icon) ? cloneElement(link.icon as ReactElement<{ 'aria-hidden'?: boolean }>, { 'aria-hidden': true }) : link.icon;
+              return <button type="button" key={link.to} className={current ? 'active' : undefined} aria-current={current ? 'page' : undefined} onClick={() => goFromMore(link.to)}>{icon}{link.label}</button>;
             })}
           </div>}
           <div className="mobile-more-links" role="group" aria-label="Workspace">
@@ -357,21 +433,24 @@ export function Shell() {
           </div>
         </div>
       </ModalFrame>
-      {searchOpen && <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />}
-      <PageErrorBoundary resetKey={`${accountId()}:${fb.modal}:${legalView}`} onDismiss={() => { fb.closeModal(); setLegalView(null); }}>
-      <Suspense fallback={<ModalFrame open={Boolean(fb.modal || legalView)} onClose={() => { fb.closeModal(); setLegalView(null); }} title="Opening dialog"><PanelLoadingState variant="form" message="Loading dialog…" /></ModalFrame>}>
-        {fb.modal === 'assessment' && <ModalDataBoundary modules={['productive']} title="Import feedback" onClose={() => fb.closeModal()}><AssessmentImportModal /></ModalDataBoundary>}
-        {legalView && <LegalModal view={legalView} onClose={() => setLegalView(null)} />}
-        {fb.modal === 'settings' && <SettingsModal />}
-        {fb.modal === 'save' && <SaveModal />}
-        {fb.modal === 'history' && <ModalDataBoundary modules={['productive']} title="Attempt" onClose={() => fb.closeModal()}><HistoryModal /></ModalDataBoundary>}
-        {fb.modal === 'vocabulary' && <ModalDataBoundary modules={['vocabulary']} title="Vocabulary" onClose={() => fb.closeModal()}><VocabularyModal /></ModalDataBoundary>}
-        {fb.modal === 'vocabularyImport' && <ModalDataBoundary modules={['vocabulary']} title="Import vocabulary" onClose={() => fb.closeModal()}><VocabularyImportModal /></ModalDataBoundary>}
-        {fb.modal === 'story' && <ModalDataBoundary modules={['productive']} banks={['speaking']} title="Write a story" onClose={() => fb.closeModal()}><StoryModal /></ModalDataBoundary>}
-        {fb.modal === 'backup' && <BackupModal />}
-      </Suspense>
-      </PageErrorBoundary>
-      <Toast message={fb.toastMessage} visible={fb.toastVisible} revision={fb.toastRevision} />
+      {searchOpen && (
+        <Suspense
+          fallback={
+            <ModalFrame open={searchOpen} onClose={() => setSearchOpen(false)} title="Search Fieldbook">
+              <PanelLoadingState variant="list" message="Loading search…" />
+            </ModalFrame>
+          }
+        >
+          <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+        </Suspense>
+      )}
+      <ShellModalHost
+        legalView={legalView}
+        onCloseLegal={() => setLegalView(null)}
+        draftRecoveryOpen={draftRecoveryOpen}
+        onCloseDraftRecovery={() => setDraftRecoveryOpen(false)}
+      />
+      <ShellToastHost />
       </TooltipProvider>
     </>
   );

@@ -82,11 +82,6 @@
   .intensive-actions .btn { min-height: 44px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .async-state *,
-  .workspace-skeleton * { animation: none !important; }
-}
-
 .exam-workspace .exam-source-panel { min-height: min(650px, calc(100dvh - 120px)); max-height: calc(100dvh - 120px); }
 .exam-workspace { --submit-clearance: 86px; }
 .exam-workspace .exam-split { padding-bottom: 0; }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { addVocabularyItem, createAttempt, importAssessmentText, migrateState, recordVocabularyReview } from '../../src/domain';
+import { addVocabularyItem, collectVocabularyProduction, createAttempt, importAssessmentText, migrateState, recordVocabularyReview, syncProductionVocabularyEvidence, termOccurs } from '../../src/domain';
 
 test('saving an essay records pending usage and only quoted feedback awards success', () => {
   const state = migrateState({});
@@ -24,4 +24,48 @@ test('legacy rehydration retains newer manual familiarity and FSRS cards', () =>
   const hydrated = migrateState({ ...state, ...raw });
   expect(hydrated.vocabularyStates[0].manualStatus).toBe('mastered');
   expect(hydrated.vocabularyStates[0].cards.dictation.reps).toBe(1);
+});
+
+test('termOccurs matches regular inflections and UK/US regional spelling variants', () => {
+  expect(termOccurs('Governments implemented stricter policies.', 'implement')).toBe(true);
+  expect(termOccurs('Several policies changed last year.', 'policy')).toBe(true);
+  expect(termOccurs('The artist chose a vibrant color scheme.', 'colour')).toBe(true);
+  expect(termOccurs('Teams must organize the data.', 'organise')).toBe(true);
+});
+
+test('collectVocabularyProduction picks the context-matching sense instead of hardcoding senses[0]', () => {
+  const state = migrateState({});
+  const entry = addVocabularyItem(state, {
+    term: 'bank',
+    senses: [
+      { id: 'river', definition: 'Land alongside a river.', example: 'We walked along the river bank.', collocations: ['river bank'] },
+      { id: 'finance', definition: 'A financial institution that accepts deposits.', example: 'The central bank raised interest rates.', collocations: ['central bank', 'commercial bank'] },
+    ],
+  }).item;
+  const attempt = { id: 'essay-bank', skill: 'writing' as const, essay: 'The central bank adjusted interest rates to curb inflation.', date: '2026-10-12T00:00:00Z' };
+  const targets = collectVocabularyProduction(state, attempt);
+  expect(targets).toHaveLength(1);
+  expect(targets[0]).toMatchObject({ entryId: entry.id, senseId: 'finance' });
+});
+
+test('syncProductionVocabularyEvidence normalizes whitespace, smart quotes, and dashes when verifying quotes', () => {
+  const state = migrateState({});
+  const entry = addVocabularyItem(state, { term: 'resilient', meaning: 'Able to recover quickly.' }).item;
+  const attempt = {
+    id: 'essay-quote',
+    skill: 'writing' as const,
+    essay: 'City planners’   long–term goal is a “resilient” economy.',
+    date: '2026-10-12T00:00:00Z',
+    vocabularyTargets: [{ entryId: entry.id, senseId: entry.senses[0].id, term: 'resilient' }],
+  };
+  syncProductionVocabularyEvidence(
+    state,
+    {
+      id: 'assess-quote',
+      date: '2026-10-13T00:00:00Z',
+      vocabularyEvidenceRows: [{ term: 'resilient', result: 'success', evidence: 'planners\' long-term goal is a "resilient" economy' }],
+    },
+    attempt,
+  );
+  expect(state.vocabularyStates.find(s => s.entryId === entry.id).dimensions.usage.successes).toBe(1);
 });

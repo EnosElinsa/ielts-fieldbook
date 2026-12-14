@@ -7,7 +7,6 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { CalendarClock, Clock3, Replace, RotateCcw, SkipForward, Check, Plus, Copy, SlidersHorizontal, ArrowUp, ArrowDown, MoreHorizontal, ChevronLeft, ChevronRight, ChevronDown, BookOpen } from 'lucide-react';
 import { useFieldbook } from '../../context/FieldbookContext';
-import { AccountDataBoundary } from '../../components/AccountDataBoundary';
 
 import { dateKey, addLocalDays } from '../../domain/utils';
 import { calendarDays, studyBudget, compareStudyPlans, planSkill, planMinutesLabel, nextUnifiedPlan, previewScheduleReview } from '../../lib/planTemplates';
@@ -25,7 +24,7 @@ import { formatDateKey } from '../../lib/format';
 import { modeLabel } from '../vocabulary/practicePresentation';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 
-export function PlanningPage(){return <AccountDataBoundary modules={['planning','vocabularyCore']} vocabularyEntryIds={[]} variant="planning" title="Planning" area="study plan"><PlanningCalendar/></AccountDataBoundary>;}
+export function PlanningPage(){return <PlanningCalendar/>;}
 
 function PlanningCalendar(){
   const fb=useFieldbook();const schedule=useStudySchedule();const now=schedule.now || new Date();const today=dateKey(now);const [editor,setEditor]=useState(null);
@@ -58,8 +57,9 @@ function PlanningCalendar(){
   const focus=tab==='schedule'&&days.includes(today)?nextUnifiedPlan(fb.state.plans.filter(plan=>plan.dateKey===today),now):undefined;
   const proposal=useMemo(()=>tab==='schedule'?previewScheduleReview(fb.state,now):null,[fb.state,tab,schedule.saving,anchor,today,schedule.clock]);
   const needsWordbook=!(fb.state.wordbookEnrollments||[]).length&&!fb.state.plans.some(plan=>plan.target?.mode==='learning-batch'&&!plan.onHold&&!plan.archivedAt&&['pending','in_progress'].includes(plan.status));
+  const planningConflict = Boolean(schedule.error && fb.getPlanningErrorCode?.() === 'PLANNING_CONFLICT' && fb.refreshPlanningState);
   return <section className="view active study-planning"><header className="study-page-head"><h2>Planning</h2></header>
-    {schedule.error&&<div className="study-alert" role="alert"><span>{schedule.error}</span><button type="button" className="btn line" disabled={schedule.saving} onClick={()=>void schedule.refresh()}>Retry plan</button></div>}
+    {schedule.error&&<div className="study-alert" role="alert"><span>{schedule.error}</span>{planningConflict&&<button type="button" className="btn line" disabled={schedule.saving} onClick={()=>void fb.refreshPlanningState().then(()=>schedule.refresh())}>Refresh plan</button>}<button type="button" className="btn line" disabled={schedule.saving} onClick={()=>void schedule.refresh()}>Retry plan</button></div>}
     {targetError&&<div className="study-alert" role="alert"><p>{targetError}</p><button type="button" className="btn line" onClick={()=>setTargetRetry(value=>value+1)}>Retry task</button></div>}
     <div className="study-view-bar"><nav className="study-tabs" aria-label="Planning views">{[['schedule','Schedule'],['waiting',`Waiting · ${overdue.length}`],['history','History']].map(([value,label])=><button type="button" className="btn line" aria-pressed={tab===value} key={value} onClick={()=>selectTab(value)}>{label}</button>)}</nav>{schedule.saving&&<div className="study-sync-status"><InlineLoadingState message="Updating schedule…" /></div>}</div>
     {tab==='task'&&<section className="study-linked-task" aria-label="Linked task"><header><h3>Linked task</h3><p>Requirements and current status for this task.</p></header>{linkedTask?<PlanTask key={linkedTask.id} plan={linkedTask} expanded now={now}/>:!targetId?<p>No task selected. Open Schedule or History to find a task.</p>:!targetError?<p role="status">Loading linked task…</p>:null}</section>}
@@ -126,9 +126,9 @@ function ScheduleDay({current,forceOpen,heading,summary,className,children}){
 }
 
 function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
-  const fb=useFieldbook();const [dialog,setDialog]=useState(null);const [saving,setSaving]=useState(false);const [error,setError]=useState('');const [resumeExtra,setResumeExtra]=useState(0);
+  const fb=useFieldbook();const [dialog,setDialog]=useState(null);const [saving,setSaving]=useState(false);const [error,setError]=useState('');const [errorCode,setErrorCode]=useState(null);const [resumeExtra,setResumeExtra]=useState(0);
   const completed=plan.status==='completed';
-  async function change(action){setSaving(true);setError('');setResumeExtra(0);let feedback='';try{if(await fb.changePlan(plan.id,action,{onError:message=>{feedback=message;}}))setDialog(null);else{const message=feedback||'Your task could not be saved. Retry the change.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setError(message);}}catch(cause){const message=cause instanceof Error?cause.message:'Your task could not be saved.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setError(message);}finally{setSaving(false);}}
+  async function change(action){setSaving(true);setError('');setErrorCode(null);setResumeExtra(0);let feedback='';try{if(await fb.changePlan(plan.id,action,{onError:message=>{feedback=message;}}))setDialog(null);else{const message=feedback||'Your task could not be saved. Retry the change.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);}}catch(cause){const message=cause instanceof Error?cause.message:'Your task could not be saved.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);}finally{setSaving(false);}}
   const skill=planSkill(plan);const material=studyTargetSummary(plan);
   const completionDescription=receptivePlanCompletionDescription(plan);
   const status=plan.onHold&&plan.status!=='completed'?'On hold':({pending:'Not started',in_progress:'In progress',completed:'Completed',skipped:'Skipped'})[plan.status] || plan.status;
@@ -173,7 +173,7 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
         </DropdownMenu.Content></DropdownMenu.Portal>
       </DropdownMenu.Root>
     </>}</div>
-    {error&&!dialog&&<div className="study-alert" role="alert"><p>{error}</p>{resumeExtra>0&&<button type="button" className="btn line" disabled={saving} onClick={()=>void change({type:'resume',allowOverBudget:true})}>Keep extra {resumeExtra} minutes</button>}</div>}
+    {error&&!dialog&&<div className="study-alert" role="alert"><p>{error}</p>{resumeExtra>0&&<button type="button" className="btn line" disabled={saving} onClick={()=>void change({type:'resume',allowOverBudget:true})}>Keep extra {resumeExtra} minutes</button>}{errorCode==='PLANNING_CONFLICT'&&fb.refreshPlanningState&&<button type="button" className="btn line" disabled={saving} onClick={()=>{setSaving(true);void fb.refreshPlanningState().then(()=>{setError('');setErrorCode(null);}).catch(()=>{}).finally(()=>setSaving(false));}}>Refresh plan</button>}</div>}
     {dialog&&<TaskEditor key={`${accountId()}:${plan.id}:${dialog}`} mode={dialog} plan={plan} dateKey={plan.dateKey} onClose={()=>setDialog(null)}/>}
 
   </article>;

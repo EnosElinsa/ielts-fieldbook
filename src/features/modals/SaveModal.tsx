@@ -1,7 +1,8 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { ModalFrame } from '../../components/ModalFrame';
 import { SaveFailure } from '../../components/SaveFailure';
+import { accountId } from '../../storage/remote';
 
 export function SaveModal() {
   const fb = useFieldbook();
@@ -11,13 +12,42 @@ export function SaveModal() {
   const [next, setNext] = useState('');
   const [errors, setErrors] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(''); const lock = useRef(false);
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    if (open) setError('');
+  }, [open]);
+
+  const dismiss = () => {
+    if (lock.current || saving) return;
+    fb.setPendingAttempt(null);
+    fb.closeModal();
+  };
+
   const save = async (exportForReview: boolean) => {
     if (lock.current) return;
-    lock.current = true; setSaving(true); setError(''); let feedback = '';
-    try { if (await fb.saveAttempt(exportForReview, { focus, next, errors }, { onError: (message: string) => { feedback = message; } }) === false) setError(feedback || 'Practice could not be saved. Your work is still here. Retry saving.'); }
-    catch { setError('Practice could not be saved. Your work is still here. Retry saving.'); }
-    finally { lock.current = false; setSaving(false); }
+    const saveOwner = accountId();
+    lock.current = true;
+    setSaving(true);
+    setError('');
+    let feedback = '';
+    try {
+      const saved = await fb.saveAttempt(exportForReview, { focus, next, errors }, { onError: (message: string) => { feedback = message; } });
+      if (!mounted.current || accountId() !== saveOwner) return;
+      if (saved === false) setError(feedback || 'Practice could not be saved. Your work is still here. Retry saving.');
+    } catch {
+      if (mounted.current && accountId() === saveOwner) {
+        setError('Practice could not be saved. Your work is still here. Retry saving.');
+      }
+    } finally {
+      lock.current = false;
+      if (mounted.current) setSaving(false);
+    }
   };
   const pending = fb.pendingAttempt as { skill?: string; practiceMode?: string } | null;
   const speaking = pending?.skill === 'speaking';
@@ -32,9 +62,9 @@ export function SaveModal() {
       title="Save practice"
       description={description}
       busy={saving}
-      onClose={() => fb.closeModal()}
+      onClose={dismiss}
       footer={<>
-        <button className="btn line" type="button" disabled={saving} onClick={() => { fb.setPendingAttempt(null); fb.closeModal(); }}>Cancel</button>
+        <button className="btn line" type="button" disabled={saving} onClick={dismiss}>Cancel</button>
         <button className="btn line" disabled={saving} type="button" onClick={() => void save(false)}>Save only</button>
         <button className="btn primary" disabled={saving} type="button" onClick={() => void save(true)}>{saving ? 'Saving…' : 'Save and export'}</button>
       </>}

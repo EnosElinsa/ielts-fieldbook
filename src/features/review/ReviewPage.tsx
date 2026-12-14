@@ -1,19 +1,29 @@
 // @ts-nocheck
 import { useWorkspacePageState } from '../../lib/workspacePageState';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Copy, Download, FileInput, ArrowRight, RotateCcw, MoreHorizontal, FileText, Check } from 'lucide-react';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { accountId } from '../../storage/remote';
-import { isBandScore } from '../../domain';
+import { isBandScore, reviewError as domainReviewError } from '../../domain';
 import { completePlan, errorReviewSatisfied, pendingErrorReviewIds } from '../../domain/plans';
 import { attemptLabel, displayName, formatDate, plural, sessionSkill } from '../../lib/format';
+import { BankPagination } from '../../components/BankPagination';
 import { Empty, FilterMenu } from '../../components/ui';
 import { exportAttemptRequest } from './assessmentRequest';
 
+const PAGE_SIZE = 20;
 const byNewest = (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0);
 const bandLabel = (assessment) => (assessment && isBandScore(assessment.overall) ? `Band ${Number(assessment.overall).toFixed(1)}` : 'Feedback');
+const expectedCorrectionFor = (error) => {
+  const next = String(error?.next || '').trim();
+  if (next) return next;
+  const parts = String(error?.text || '').split('→');
+  if (parts.length > 1) return parts[1].split(':')[0].trim();
+  return String(error?.text || '').trim();
+};
+const normalizeRecall = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 function MoreMenu({ label, children }) {
   return <DropdownMenu.Root>
@@ -32,35 +42,91 @@ export function ReviewPage() {
   const [search, setSearch] = useWorkspacePageState(`review:${reviewSkill}:search`, '');
   const [openingId, setOpeningId] = useState(null);
   const [reviewNotice, setReviewNotice] = useState('');
+  const [attemptsPage, setAttemptsPage] = useState(1);
+  const [errorsPage, setErrorsPage] = useState(1);
+  const [openRecallId, setOpenRecallId] = useState(null);
+  const [recallInputs, setRecallInputs] = useState({});
+  const [recallResults, setRecallResults] = useState({});
+  useEffect(() => { setAttemptsPage(1); }, [reviewSkill, filter, search]);
+  useEffect(() => { setErrorsPage(1); }, [reviewSkill]);
   if (reviewSkill === 'reading' || reviewSkill === 'listening') return <Navigate to={`/${reviewSkill}/review`} replace />;
   const speaking = reviewSkill === 'speaking';
   const query = search.trim().toLowerCase();
-  const allSessions = fb.state.sessions.filter((s) => sessionSkill(s) === reviewSkill);
-  const assessmentFor = (session) => (session.assessmentId && fb.state.assessments.find((item) => item.id === session.assessmentId))
-    || fb.state.assessments.filter((item) => item.sessionId === session.id).sort(byNewest)[0]
+  const { sessionById, assessmentById, latestAssessmentBySessionId, allSessions, assessments } = useMemo(() => {
+    const sById = new Map();
+    const skillSessions = [];
+    for (const item of fb.state.sessions || []) {
+      if (!item) continue;
+      sById.set(item.id, item);
+      if (sessionSkill(item) === reviewSkill) skillSessions.push(item);
+    }
+    const aById = new Map();
+    const latestBySession = new Map();
+    const skillAssessments = [];
+    for (const item of fb.state.assessments || []) {
+      if (!item) continue;
+      aById.set(item.id, item);
+      if (item.sessionId) {
+        const prev = latestBySession.get(item.sessionId);
+        if (!prev || (Date.parse(item.date) || 0) > (Date.parse(prev.date) || 0)) {
+          latestBySession.set(item.sessionId, item);
+        }
+      }
+      if (item.skill === 'speaking') {
+        if (speaking) skillAssessments.push(item);
+      } else {
+        const sess = item.sessionId ? sById.get(item.sessionId) : null;
+        if (sess ? sessionSkill(sess) === reviewSkill : !speaking) {
+          skillAssessments.push(item);
+        }
+      }
+    }
+    return {
+      sessionById: sById,
+      assessmentById: aById,
+      latestAssessmentBySessionId: latestBySession,
+      allSessions: skillSessions,
+      assessments: skillAssessments,
+    };
+  }, [fb.state.sessions, fb.state.assessments, reviewSkill, speaking]);
+  const assessmentFor = (session) => (session.assessmentId && assessmentById.get(session.assessmentId))
+    || latestAssessmentBySessionId.get(session.id)
     || (session.assessmentId ? { id: session.assessmentId } : null);
   const sessions = allSessions.filter((session) => (filter === 'all' || (filter === 'pending' && !assessmentFor(session)) || (filter === 'assessed' && assessmentFor(session)) || (filter === 'rewrite' && session.parentSessionId)) && `${session.name} ${displayName(session.name)} ${session.focus || ''}`.toLowerCase().includes(query)).sort(byNewest);
-  const assessments = fb.state.assessments.filter((assessment) => {
-    if (assessment && assessment.skill === 'speaking') return speaking;
-    const sess = assessment?.sessionId ? fb.state.sessions.find((item) => item.id === assessment.sessionId) : null;
-    if (sess) return sessionSkill(sess) === reviewSkill;
-    return !speaking;
-  });
   const shownIds = new Set(allSessions.map((session) => assessmentFor(session)?.id).filter(Boolean));
   const others = (filter === 'all' || filter === 'assessed')
-    ? assessments.filter((assessment) => !shownIds.has(assessment.id)).map((assessment) => ({ assessment, session: assessment.sessionId ? fb.state.sessions.find((item) => item.id === assessment.sessionId) : null }))
+    ? assessments.filter((assessment) => !shownIds.has(assessment.id)).map((assessment) => ({ assessment, session: assessment.sessionId ? sessionById.get(assessment.sessionId) || null : null }))
       .filter(({ assessment, session }) => `${session ? `${session.name} ${displayName(session.name)}` : ''} ${assessment.task || ''} ${assessment.nextExercise || ''}`.toLowerCase().includes(query))
       .sort((a, b) => byNewest(a.assessment, b.assessment))
     : [];
   const awaiting = allSessions.filter((session) => !assessmentFor(session)).length;
 
   const exportRequest = (session, copy = false) => exportAttemptRequest(fb, session, copy);
-  const errors = fb.state.errors.filter((error) => {
-    if (!error?.sourceSessionId) return true;
-    const sess = fb.state.sessions.find((item) => item.id === error.sourceSessionId);
-    if (!sess) return true;
-    return sessionSkill(sess) === reviewSkill;
-  });
+  const errorSkill = (error) => {
+    const sess = error?.sourceSessionId ? sessionById.get(error.sourceSessionId) || null : null;
+    if (sess) return sessionSkill(sess);
+    const assessment = error?.sourceAssessmentId ? assessmentById.get(error.sourceAssessmentId) || null : null;
+    if (assessment?.skill === 'speaking' || assessment?.skill === 'writing') return assessment.skill;
+    if (assessment?.sessionId) {
+      const linked = sessionById.get(assessment.sessionId) || null;
+      if (linked) return sessionSkill(linked);
+    }
+    const code = String(error?.code || '').trim().toUpperCase();
+    if (/^(FC|PRON)(?:-|$)/.test(code)) return 'speaking';
+    if (/^(TA|TR|CC)(?:-|$)/.test(code)) return 'writing';
+    return error?.skill === 'speaking' ? 'speaking' : 'writing';
+  };
+  const errors = fb.state.errors.filter((error) => errorSkill(error) === reviewSkill);
+  const sortedErrors = errors.slice().sort(byNewest);
+  const totalAttemptsPages = Math.max(1, Math.ceil(sessions.length / PAGE_SIZE));
+  const safeAttemptsPage = Math.min(attemptsPage, totalAttemptsPages);
+  const pagedSessions = sessions.slice((safeAttemptsPage - 1) * PAGE_SIZE, safeAttemptsPage * PAGE_SIZE);
+  const totalErrorsPages = Math.max(1, Math.ceil(sortedErrors.length / PAGE_SIZE));
+  const safeErrorsPage = Math.min(errorsPage, totalErrorsPages);
+  const pagedErrors = sortedErrors.slice((safeErrorsPage - 1) * PAGE_SIZE, safeErrorsPage * PAGE_SIZE);
+  const reviewTask = (fb.state.plans || []).find(
+    (plan) => plan.kind === 'review' && plan.status === 'in_progress' && (plan.id === fb.state.activePlanId || plan.target?.type === 'error-review'),
+  ) || null;
 
   const openHistory = async (session, reuse) => {
     if (reuse) {
@@ -123,15 +189,15 @@ export function ReviewPage() {
       return { errorIds: [item.id], collections: ['errors'], completed: finishReviewTasks(draft) };
     });
     if (!saved) return;
-    if (saved.completed.length) fb.toast('Review task complete.');
     const session = error.sourceSessionId && fb.stateRef.current.sessions.find((entry) => entry.id === error.sourceSessionId);
     if (!session) {
-      fb.toast('No matching attempt. The review was still saved.');
+      fb.toast(saved.completed.length ? 'Review task complete.' : 'No matching attempt. The review was still saved.');
       return;
     }
     if (session.assessmentId) navigate(`/review/${session.assessmentId}`);
     else openHistory(session, false);
-    fb.toast('Review saved.');
+    if (saved.completed.length) fb.toast('Review task complete.');
+    else fb.toast('Review saved.');
   };
 
   const toggleResolved = async (error) => {
@@ -140,6 +206,24 @@ export function ReviewPage() {
       return { errorIds: [error.id], collections: ['errors'], completed: finishReviewTasks(draft) };
     });
     if (saved && saved.completed.length) fb.toast('Review task complete.');
+  };
+
+  const submitRecallCheck = async (error) => {
+    const typed = String(recallInputs[error.id] || '').trim();
+    if (!typed) return;
+    const expected = expectedCorrectionFor(error);
+    const matched = normalizeRecall(typed) === normalizeRecall(expected);
+    const saved = await commitReview((draft) => {
+      const item = draft.errors.find((e) => e.id === error.id);
+      if (!item) return null;
+      const applyReview = fb.reviewError || domainReviewError;
+      applyReview(draft, item.id);
+      return { errorIds: [item.id], collections: ['errors'], completed: finishReviewTasks(draft) };
+    });
+    if (!saved) return;
+    setRecallResults((current) => ({ ...current, [error.id]: { typed, expected, matched } }));
+    if (saved.completed.length) fb.toast('Review task complete.');
+    else fb.toast(matched ? 'Exact recall confirmed. Next review scheduled.' : 'Review recorded with adaptive interval.');
   };
 
   const markReviewDone = async () => {
@@ -175,28 +259,33 @@ export function ReviewPage() {
       <div className="toolbar"><input className="search" aria-label="Search attempts" placeholder="Search your attempts" value={search} onChange={(event) => setSearch(event.target.value)} /><FilterMenu label="Attempt status" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All attempts' }, { value: 'pending', label: 'Awaiting feedback' }, { value: 'assessed', label: 'With feedback' }, { value: 'rewrite', label: 'Rewrites & retakes' }]} /></div>
       <h2 className="block-title">Attempts</h2>
       {sessions.length ? (
-        <ul className="review-list review-attempts">
-          {sessions.map((session) => {
-            const name = displayName(session.name);
-            const assessment = assessmentFor(session);
-            const meta = <>{formatDate(session.date)} · {plural(session.words, 'word')}{session.focus ? ` · Focus: ${session.focus}` : ''}{session.next ? ` · Next: ${session.next}` : ''}</>;
-            const pill = <span className={`pill${session.attemptKind === 'rewrite' ? ' blue' : ''}`}>{attemptLabel(session)}</span>;
-            return feedbackRow(session.id, assessment, name, meta, pill, <>
-              {assessment
-                ? <Link className="btn primary" to={`/review/${assessment.id}`}>Open feedback <ArrowRight size={15} aria-hidden="true" /></Link>
-                : <button className="btn primary" type="button" onClick={() => exportRequest(session, true)}><Copy size={15} aria-hidden="true" /> Copy feedback request</button>}
-              <MoreMenu label={`More actions for ${name}`}>
-                <DropdownMenu.Item className="dropdown-item" onSelect={() => openHistory(session, false)}><FileText size={16} aria-hidden="true" />{speaking ? 'Transcript' : 'Essay'}</DropdownMenu.Item>
-                <DropdownMenu.Item className="dropdown-item" disabled={Boolean(openingId)} onSelect={() => void openHistory(session, true)}><RotateCcw size={16} aria-hidden="true" />{openingId === session.id ? 'Opening...' : 'Continue'}</DropdownMenu.Item>
-                {!assessment ? <>
-                  <DropdownMenu.Separator className="dropdown-separator" />
-                  <DropdownMenu.Item className="dropdown-item" onSelect={() => void exportRequest(session)}><Download size={16} aria-hidden="true" />Download request</DropdownMenu.Item>
-                  <DropdownMenu.Item className="dropdown-item" onSelect={() => fb.openFeedbackImport()}><FileInput size={16} aria-hidden="true" />Add feedback</DropdownMenu.Item>
-                </> : null}
-              </MoreMenu>
-            </>);
-          })}
-        </ul>
+        <>
+          <ul className="review-list review-attempts">
+            {pagedSessions.map((session) => {
+              const name = displayName(session.name);
+              const assessment = assessmentFor(session);
+              const meta = <>{formatDate(session.date)} · {plural(session.words, 'word')}{session.focus ? ` · Focus: ${session.focus}` : ''}{session.next ? ` · Next: ${session.next}` : ''}</>;
+              const pill = <span className={`pill${session.attemptKind === 'rewrite' ? ' blue' : ''}`}>{attemptLabel(session)}</span>;
+              return feedbackRow(session.id, assessment, name, meta, pill, <>
+                {assessment
+                  ? <Link className="btn primary" to={`/review/${assessment.id}`}>Open feedback <ArrowRight size={15} aria-hidden="true" /></Link>
+                  : <button className="btn primary" type="button" onClick={() => exportRequest(session, true)}><Copy size={15} aria-hidden="true" /> Copy feedback request</button>}
+                <MoreMenu label={`More actions for ${name}`}>
+                  <DropdownMenu.Item className="dropdown-item" onSelect={() => openHistory(session, false)}><FileText size={16} aria-hidden="true" />{speaking ? 'Transcript' : 'Essay'}</DropdownMenu.Item>
+                  <DropdownMenu.Item className="dropdown-item" disabled={Boolean(openingId)} onSelect={() => void openHistory(session, true)}><RotateCcw size={16} aria-hidden="true" />{openingId === session.id ? 'Opening...' : 'Continue'}</DropdownMenu.Item>
+                  {!assessment ? <>
+                    <DropdownMenu.Separator className="dropdown-separator" />
+                    <DropdownMenu.Item className="dropdown-item" onSelect={() => void exportRequest(session)}><Download size={16} aria-hidden="true" />Download request</DropdownMenu.Item>
+                    <DropdownMenu.Item className="dropdown-item" onSelect={() => fb.openFeedbackImport()}><FileInput size={16} aria-hidden="true" />Add feedback</DropdownMenu.Item>
+                  </> : null}
+                </MoreMenu>
+              </>);
+            })}
+          </ul>
+          {sessions.length > PAGE_SIZE ? (
+            <BankPagination total={sessions.length} page={safeAttemptsPage} pageSize={PAGE_SIZE} onChange={setAttemptsPage} label="Attempts pages" />
+          ) : null}
+        </>
       ) : (
         <Empty
           message={allSessions.length ? 'No attempts match your filters.' : speaking ? 'No speaking attempts yet.' : 'No essays yet.'}
@@ -222,23 +311,27 @@ export function ReviewPage() {
           <h2>Mistakes</h2>
           <p>Corrections from your feedback. Practise each one until it sticks.</p>
         </div>
-        <button
-          type="button"
-          className="btn text"
-          onClick={() => void markReviewDone()}
-        >
-          Mark review done
-        </button>
+        {reviewTask ? (
+          <button
+            type="button"
+            className="btn text"
+            onClick={() => void markReviewDone()}
+          >
+            Mark review done
+          </button>
+        ) : null}
       </div>
       {reviewNotice ? <p className="save-failure" role="alert">{reviewNotice}</p> : null}
-      {errors.length ? (
-        <ul className="review-list review-mistakes">
-          {errors
-            .slice()
-            .sort(byNewest)
-            .map((error) => {
-              const source = error.sourceSessionId ? fb.state.sessions.find((session) => session.id === error.sourceSessionId) : null;
+      {sortedErrors.length ? (
+        <>
+          <ul className="review-list review-mistakes">
+            {pagedErrors.map((error) => {
+              const source = error.sourceSessionId ? sessionById.get(error.sourceSessionId) || null : null;
               const showNext = error.next && !String(error.text || '').includes(error.next);
+              const validDate = Boolean(error.date && !Number.isNaN(Date.parse(error.date)));
+              const metaTail = [validDate ? formatDate(error.date) : '', source ? displayName(source.name) : ''].filter(Boolean).join(' · ');
+              const recallOpen = openRecallId === error.id;
+              const recallOutcome = recallResults[error.id];
               return (
                 <li className="review-row review-mistake" key={error.id}>
                   <div className="review-row-main">
@@ -246,10 +339,47 @@ export function ReviewPage() {
                     {showNext ? <p className="review-mistake-next">Next: {error.next}</p> : null}
                     <small>
                       <span className={`pill ${error.resolved ? 'green' : 'red'}`}>{error.resolved ? 'Fixed' : `Reviewed ${error.reviewCount || 0}`}</span>
-                      {formatDate(error.date || new Date())}{source ? ` · ${displayName(source.name)}` : ''}
+                      {metaTail}
                     </small>
+                    {recallOpen && !error.resolved ? (
+                      <div className="review-recall-drawer">
+                        <label>
+                          Rewrite from memory
+                          <input
+                            type="text"
+                            aria-label="Rewrite from memory"
+                            value={recallInputs[error.id] || ''}
+                            onChange={(event) => setRecallInputs((current) => ({ ...current, [error.id]: event.target.value }))}
+                            placeholder="Type the corrected phrase from memory…"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="btn line"
+                          disabled={!String(recallInputs[error.id] || '').trim()}
+                          onClick={() => void submitRecallCheck(error)}
+                        >
+                          Check &amp; confirm
+                        </button>
+                        {recallOutcome ? (
+                          <p role="status">
+                            {recallOutcome.matched ? 'Exact match!' : `Compare with saved fix: ${recallOutcome.expected}`}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
                   <div className="review-row-actions">
+                    {!error.resolved ? (
+                      <button
+                        type="button"
+                        className="btn line"
+                        aria-expanded={recallOpen}
+                        onClick={() => setOpenRecallId((current) => (current === error.id ? null : error.id))}
+                      >
+                        Rewrite from memory
+                      </button>
+                    ) : null}
                     {source ? <button className="btn primary" type="button" onClick={() => fb.startTargetedPractice(source, error.id)}>Practise this <ArrowRight size={15} aria-hidden="true" /></button> : null}
                     <MoreMenu label={`More actions for ${error.code}`}>
                       <DropdownMenu.Item className="dropdown-item" onSelect={() => void reviewOnce(error)}><RotateCcw size={16} aria-hidden="true" />Review once</DropdownMenu.Item>
@@ -259,7 +389,18 @@ export function ReviewPage() {
                 </li>
               );
             })}
-        </ul>
+          </ul>
+          {sortedErrors.length > PAGE_SIZE ? (
+            <nav className="bank-pagination" aria-label="Mistakes pages">
+              <span role="status">{(safeErrorsPage - 1) * PAGE_SIZE + 1}–{Math.min(sortedErrors.length, safeErrorsPage * PAGE_SIZE)} of {sortedErrors.length}</span>
+              <div>
+                <button type="button" className="btn line" aria-label="Previous mistakes page" disabled={safeErrorsPage <= 1} onClick={() => setErrorsPage(safeErrorsPage - 1)}>Previous</button>
+                <span>page {safeErrorsPage} of {totalErrorsPages}</span>
+                <button type="button" className="btn line" aria-label="Next mistakes page" disabled={safeErrorsPage >= totalErrorsPages} onClick={() => setErrorsPage(safeErrorsPage + 1)}>Next</button>
+              </div>
+            </nav>
+          ) : null}
+        </>
       ) : (
         <Empty message="No mistakes saved yet. After you import a score, the corrections show up here." />
       )}

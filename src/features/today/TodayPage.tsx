@@ -4,8 +4,8 @@ import { useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Check, Clock3 } from 'lucide-react';
 import { useFieldbook } from '../../context/FieldbookContext';
-import { AccountDataBoundary } from '../../components/AccountDataBoundary';
-import { dateKey } from '../../domain';
+import { dateKey, getVocabularyReviewQueue, studyStreak } from '../../domain';
+import { daysUntilExam } from '../../domain/utils';
 import { nextUnifiedPlan, selectedStudySkills, compareStudyPlans, studyBudget, planSkill, planMinutesLabel, upcomingReviewTime } from '../../lib/planTemplates';
 import { studyPlanTitle, studyTargetSummary } from '../../lib/planTargets';
 import { examSessionUrl, unfinishedExamSession } from '../../domain/exam/sessions';
@@ -23,7 +23,7 @@ import { formatDateKey, plural } from '../../lib/format';
 import { useExamCatalog } from '../exam/useExamCatalog';
 
 export function TodayPage() {
-  return <AccountDataBoundary modules={['planning','vocabularyCore']} vocabularyEntryIds={[]} variant="today" title="Today" area="study plan"><UnifiedToday /></AccountDataBoundary>;
+  return <UnifiedToday />;
 }
 
 const taskStatuses = { pending: 'Not started', in_progress: 'In progress', completed: 'Completed', skipped: 'Skipped' };
@@ -75,8 +75,26 @@ function UnifiedToday() {
   const setup=needsStudySetup(fb.state);const counted=todays.filter(plan=>plan.status!=='skipped');
   const doneMinutes=done.reduce((total,plan)=>total+Number(plan.estimatedMinutes||0),0);
   const summarySkills=skills.filter(skill=>counted.some(plan=>planSkill(plan)===skill));
+  const examDays = daysUntilExam(fb.state.settings?.examDate, now);
+  const streak = studyStreak(planningEvidenceView(fb.state), now);
+  const dueVocabCount = getVocabularyReviewQueue(fb.state, { now, dueOnly: true }).length;
+  const hasLearnedVocab = (fb.state.vocabularyStates || []).some(item =>
+    Object.values(item?.cards || {}).some(card => card && (card.due || card.reps > 0)),
+  );
   return <section className="view active study-today">
     <header className="study-page-head"><div><p className="kicker">{now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p><h2>Today</h2></div><Link className="btn line" to="/planning"><CalendarDays size={16}/>Planning</Link></header>
+    {!setup && (
+      <div className="study-overview-strip" aria-label="Study overview">
+        {examDays !== null && examDays >= 0 ? (
+          <span className="pill blue">{examDays === 0 ? 'Exam today' : `${examDays} ${examDays === 1 ? 'day' : 'days'} until exam`}</span>
+        ) : null}
+        <span className="pill">Streak: {streak} {streak === 1 ? 'day' : 'days'}</span>
+        <span className="pill">{dueVocabCount} due vocabulary</span>
+        {dueVocabCount === 0 && hasLearnedVocab ? (
+          <Link className="btn line" to="/vocabulary/review?early=1">Review early</Link>
+        ) : null}
+      </div>
+    )}
     {setup && <StudySetup key={accountId()} />}
     {schedule.error && <div className="study-alert" role="alert"><span>{schedule.error}</span><button type="button" className="btn line" disabled={schedule.saving} onClick={()=>void schedule.refresh()}>Retry plan</button></div>}
     <ScheduleChanges changes={schedule.changes} />

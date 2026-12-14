@@ -42,3 +42,29 @@ test('clearAccount deletes every local draft for one account while preserving ot
  expect(await store.list('bob')).toHaveLength(1);
  expect(await store.clearAccount(null)).toBe(false);
 });
+
+test('draft store validates frozenPronunciation shape synchronously without eager sensePronunciations import',async()=>{
+ const store=createVocabularyDraftStore(new IDBFactory());
+ const snapshotCard={
+  id:'entry:sense:dictation',
+  entryId:'entry',
+  senseId:'sense',
+  mode:'dictation' as const,
+  dimension:'spelling' as const,
+  dueAt:'2026-10-13T00:00:00Z',
+  sources:[],
+  entry:{
+   id:'entry',
+   term:'secret answer',
+   senses:[{id:'sense',pos:'noun',definition:'concealed reply',example:'Keep a secret.'}],
+   sources:[],
+   tags:[],
+  },
+ } as unknown as ReviewCard;
+ const base=createVocabularySession([snapshotCard],'dictation',{});
+ const withValidPronunciation={...base,cardSnapshots:[{...base.cardSnapshots![0],pronunciation:{version:1 as const,bindingId:null}}]};
+ const saved=await store.save('alice',withValidPronunciation);
+ expect(saved.session.cardSnapshots?.[0]?.pronunciation).toEqual({version:1,bindingId:null});
+ const badShape={...base,id:'bad-pronunciation',cardSnapshots:[{...base.cardSnapshots![0],pronunciation:{version:1,bindingId:'made-up',url:'javascript:alert(1)'} as any}]};
+ await expect(store.save('alice',badShape)).rejects.toThrow('Invalid vocabulary draft.');
+});

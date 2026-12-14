@@ -45,7 +45,7 @@ function PageFailure({ error, standalone, onRetry, onDismiss }: {
   return <div ref={panel} className={onDismiss ? 'workspace-dialog-error' : standalone ? 'workspace-error-screen' : 'workspace-page-error'}>
     <StateMessage kind="error" title={onDismiss ? undefined : 'This page could not open'} message={message}
       onRetry={() => reload ? window.location.reload() : onRetry()}
-      retryLabel={reload ? 'Reload page' : 'Try again'} retryDisabled={Boolean(reload && !online)}>
+      retryLabel={reload ? 'Reload page' : 'Try again'} retryDisabled={Boolean(reload && downloadFailed && !online)}>
       {onDismiss
         ? <button type="button" className="btn line" onClick={onDismiss}>Keep studying</button>
         : reload

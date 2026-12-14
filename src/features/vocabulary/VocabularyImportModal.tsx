@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { Eye, Upload } from "lucide-react";
+import { Download, Eye, Upload } from "lucide-react";
 import { useFieldbook } from "../../context/FieldbookContext";
+import { accountId } from "../../storage/remote";
 import { ModalFrame } from "../../components/ModalFrame";
 import {
   mergeVocabularyImport,
@@ -9,6 +10,12 @@ import {
   previewVocabularyImport,
 } from "../../domain/vocabulary/import";
 import "../../styles/vocabulary.css";
+
+const SAMPLE_VOCABULARY_CSV = [
+  "term,meaning,example,pos,tags,definition,collocations",
+  'resilient,able to recover quickly from difficulties,"Coastal cities need resilient infrastructure to handle extreme weather.",adjective,"ielts;environment","Able to withstand or recover quickly from difficult conditions.","resilient economy;resilient infrastructure"',
+  'mitigate,make something less severe or painful,"Public transport investment can help mitigate urban congestion.",verb,"ielts;policy","To make something less harmful, unpleasant, or severe.","mitigate risk;mitigate the impact"',
+].join("\n");
 
 export function VocabularyImportModal() {
   const fb = useFieldbook();
@@ -20,6 +27,14 @@ export function VocabularyImportModal() {
   const [saving, setSaving] = useState(false);
   const pending = useRef(null);
   const fileInput = useRef(null);
+  const lock = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (open) {
       setText("");
@@ -27,6 +42,7 @@ export function VocabularyImportModal() {
       setPreview(null);
       setError("");
       setSaving(false);
+      lock.current = false;
       pending.current = null;
     }
   }, [open]);
@@ -36,6 +52,7 @@ export function VocabularyImportModal() {
     pending.current = null;
   };
   const readFile = async (event) => {
+    if (lock.current || saving) return;
     const file = event.target.files?.[0];
     if (!file) return;
     resetPreview();
@@ -47,11 +64,16 @@ export function VocabularyImportModal() {
       setError("Choose a file smaller than 10 MB.");
       return;
     }
+    const readOwner = accountId();
     try {
-      setText(await file.text());
+      const content = await file.text();
+      if (!mounted.current || accountId() !== readOwner) return;
+      setText(content);
       setFilename(file.name);
     } catch {
-      setError("The selected file could not be read.");
+      if (mounted.current && accountId() === readOwner) {
+        setError("The selected file could not be read.");
+      }
     }
   };
   const inspect = () => {
@@ -84,10 +106,15 @@ export function VocabularyImportModal() {
     }
   };
   const commit = async () => {
-    if (!preview || saving) return;
+    if (!preview || lock.current || saving) return;
+    lock.current = true;
     setSaving(true);
     setError("");
+    const saveOwner = accountId();
     try {
+      if (pending.current && pending.current.owner !== saveOwner) {
+        pending.current = null;
+      }
       if (!pending.current) {
         const draft = structuredClone(fb.stateRef.current);
         const previousIds = new Set(
@@ -96,7 +123,6 @@ export function VocabularyImportModal() {
         const result = mergeVocabularyImport(draft, preview.batch);
         if (result?.invalid) {
           setError(result.reason || "Import validation failed.");
-          setSaving(false);
           return;
         }
         const inserted = (draft.vocabularyImportBatches || []).find(
@@ -109,32 +135,50 @@ export function VocabularyImportModal() {
           inserted?.id;
         if (!batchId) {
           setError("This export has already been imported.");
-          setSaving(false);
           return;
         }
-        pending.current = { draft, batchId };
+        pending.current = { draft, batchId, owner: saveOwner };
       }
       let feedback = '';
-      if (
-        await fb.persistVocabularyImport(
-          pending.current.draft,
-          pending.current.batchId,
-          { onError: message => { feedback = message; } },
-        )
-      ) {
+      const ok = await fb.persistVocabularyImport(
+        pending.current.draft,
+        pending.current.batchId,
+        { onError: message => { feedback = message; } },
+      );
+      if (!mounted.current || accountId() !== saveOwner) return;
+      if (ok) {
         fb.closeModal();
         fb.toast("Vocabulary import saved.");
         pending.current = null;
-      } else
+      } else {
         setError(`${feedback || 'Import could not be saved.'} Retry to save this same batch.`);
+      }
     } catch (failure) {
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : "Import could not be saved. Retry to save this same batch.",
-      );
+      if (mounted.current && accountId() === saveOwner) {
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : "Import could not be saved. Retry to save this same batch.",
+        );
+      }
+    } finally {
+      lock.current = false;
+      if (mounted.current) setSaving(false);
     }
-    setSaving(false);
+  };
+  const downloadSampleCsv = () => {
+    const sampleFilename = "vocabulary-sample.csv";
+    const mime = "text/csv;charset=utf-8";
+    if (typeof fb.downloadFile === "function") {
+      fb.downloadFile(sampleFilename, SAMPLE_VOCABULARY_CSV, mime);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([SAMPLE_VOCABULARY_CSV], { type: mime }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = sampleFilename;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 500);
   };
   const counts = preview?.report?.counts || preview?.report || {};
   const reportFields = [
@@ -179,6 +223,23 @@ export function VocabularyImportModal() {
       </>}
     >
       <div className="vocabulary-import-body">
+        <div className="vocabulary-csv-guide">
+          <div className="vocabulary-csv-guide-head">
+            <strong>CSV column guide</strong>
+            <button
+              type="button"
+              className="btn line"
+              disabled={saving}
+              onClick={downloadSampleCsv}
+            >
+              <Download size={15} aria-hidden="true" />
+              Download sample CSV
+            </button>
+          </div>
+          <p className="vocabulary-csv-columns">
+            Required: <code>term</code>. Optional: <code>meaning</code>, <code>example</code>, <code>pos</code>, <code>tags</code>, <code>definition</code>, <code>collocations</code>.
+          </p>
+        </div>
         <div className="vocabulary-import-file">
           <label htmlFor="vocabulary-import-file" className="vocabulary-import-label">CSV vocabulary file</label>
           <input

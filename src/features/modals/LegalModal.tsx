@@ -1,5 +1,6 @@
 import { ShieldCheck, MessageSquare } from 'lucide-react';
 import { ModalFrame } from '../../components/ModalFrame';
+import '../../styles/legal-modal.css';
 
 export function LegalModal({ view, onClose }: { view: string | null; onClose: () => void }) {
   const privacy = view === 'privacy';

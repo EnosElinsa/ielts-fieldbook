@@ -3,8 +3,9 @@ import { SelectField } from '../../components/SelectField';
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { ArrowRight, CheckCheck, Clock3, Target, RotateCcw } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { dueIntensive, examStats } from '../../domain/exam';
+import { rawScoreToBand } from '../../domain/exam/scoring';
 import type { ExamAttempt, ExamSkill, IntensiveSession, QuestionType } from '../../domain/exam/types';
 import { QUESTION_TYPE_NAMES, useExamCatalog } from './useExamCatalog';
 import { Empty } from '../../components/ui';
@@ -17,10 +18,21 @@ const percent = (earned: number, total: number) => total > 0 ? `${Math.round(ear
 const studyMinutes = (seconds?: number) => seconds && seconds > 0 ? `${Math.max(1, Math.round(seconds / 60))} min` : '—';
 const date = (value: string) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; since?: number }) {
-  const fb = useFieldbook();
-  const [mode, setMode] = useState<'all' | 'practice' | 'mock'>('practice');
+  const fb = useCoreFieldbook();
+  const [mode, setMode] = useState<'all' | 'practice' | 'mock'>('all');
   const [support, setSupport] = useState<'all' | 'unassisted' | 'supported'>('unassisted');
+  const track = fb.state.settings?.examTrack || 'academic';
   const now = new Date();
   const attempts = ((fb.state.examAttempts || []) as ExamAttempt[]).filter(attempt => attempt.skill === skill && (mode === 'all' || attempt.mode === mode) && (support === 'all' || (support === 'supported') === Boolean(attempt.answerRevealed)) && activityInRange(attempt.completedAt || attempt.startedAt, since, now));
   const completed = attempts.filter(attempt => attempt.status === 'completed').sort((left, right) => left.startedAt.localeCompare(right.startedAt));
@@ -66,7 +78,11 @@ export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; sinc
         </div>}
       </section>
     </div>
-    <section className="progress-section"><h3>Attempt history</h3>{completed.length ? <div className="progress-score-table" tabIndex={0} role="region" aria-label="Attempt history"><table><caption className="sr-only">Attempt history</caption><thead><tr><th scope="col">Date</th><th scope="col">Practice</th><th scope="col">Marks</th><th scope="col">Time</th><th scope="col">Review</th></tr></thead><tbody>{completed.slice().reverse().map(attempt => <tr key={attempt.id}><td id={`attempt-date-${attempt.id}`}>{date(attempt.completedAt || attempt.startedAt)}</td><td>{attempt.mode === 'mock' ? 'Full mock' : attempt.retryOfAttemptId ? 'Retry' : skill === 'reading' ? 'Passage practice' : 'Part practice'}{attempt.answerRevealed ? ' · supported' : ''}</td><td>{typeof attempt.score === 'number' && typeof attempt.total === 'number' && attempt.total > 0 ? String(attempt.score) + ' / ' + attempt.total : '—'}</td><td>{studyMinutes(attempt.elapsedSeconds)}</td><td><Link to={`/${skill}/review/${attempt.id}`} aria-describedby={`attempt-date-${attempt.id}`}>Review attempt</Link></td></tr>)}</tbody></table></div> : <Empty message="No completed attempts in this range." />}</section>
+    <section className="progress-section"><h3>Attempt history</h3>{completed.length ? <div className="progress-score-table" tabIndex={0} role="region" aria-label="Attempt history"><table><caption className="sr-only">Attempt history</caption><thead><tr><th scope="col">Date</th><th scope="col">Practice</th><th scope="col">Marks</th><th scope="col">Time</th><th scope="col">Review</th></tr></thead><tbody>{completed.slice().reverse().map(attempt => {
+      const hasScore = typeof attempt.score === 'number' && typeof attempt.total === 'number' && attempt.total > 0;
+      const bandInfo = hasScore ? rawScoreToBand(attempt.score!, skill, track, attempt.total!) : null;
+      return <tr key={attempt.id}><td id={`attempt-date-${attempt.id}`}>{date(attempt.completedAt || attempt.startedAt)}</td><td>{attempt.mode === 'mock' ? 'Full mock' : attempt.retryOfAttemptId ? 'Retry' : skill === 'reading' ? 'Passage practice' : 'Part practice'}{attempt.answerRevealed ? ' · supported' : ''}</td><td>{hasScore && bandInfo ? <><span>{attempt.score} / {attempt.total}</span> <small>Band {bandInfo.band.toFixed(1)}{bandInfo.estimated ? ' (estimated)' : ''}</small></> : '—'}</td><td>{studyMinutes(attempt.elapsedSeconds)}</td><td><Link to={`/${skill}/review/${attempt.id}`} aria-describedby={`attempt-date-${attempt.id}`}>Review attempt</Link></td></tr>;
+    })}</tbody></table></div> : <Empty message="No completed attempts in this range." />}</section>
     {skill === 'listening' && <section className="progress-section">
       <div className="section-head"><h3>Intensive listening</h3></div>
       <div className="band-list">
@@ -88,6 +104,6 @@ export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; sinc
         </> : <p className="empty">No sentence reviews are due right now.</p>}
       </div>
     </section>}
-    <ProgressPlansPanel skill={skill} since={since} revision={fb.saveStatus} headingLevel={3} />
+    <ProgressPlansPanel skill={skill} since={since} revision={fb.plansRevision} headingLevel={3} />
   </div>;
 }

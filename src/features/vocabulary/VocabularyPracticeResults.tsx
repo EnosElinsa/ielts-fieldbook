@@ -12,6 +12,7 @@ import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../domain/vocabulary/context';
 import { dictionaryDisplayText, vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
 import type { VocabularyEntry, VocabularyState } from '../../domain/vocabulary/types';
+import { createVocabularyMasteryIndex, deriveProductiveUseStatus, isVocabularyLeech, supportsMode } from '../../domain/vocabulary';
 import { Pronunciation } from './Pronunciation';
 import { entryUrl, practiceUrl } from './vocabularyNavigation';
 import {getVocabularyNextPractice} from '../../domain/vocabulary/nextPractice';
@@ -113,6 +114,10 @@ export function VocabularyPracticeResults({ controller, results }: {
     () => indexFirst(learningStates, item => `${item.entryId}\0${item.senseId}`),
     [learningStates],
   );
+  const masteryIndex = useMemo(
+    () => createVocabularyMasteryIndex(controller.state),
+    [controller.state],
+  );
   const activeWrongKeys = useMemo(() => {
     const keys = new Set<string>();
     if (recoveryMode && learningStates) for (const item of learningStates) {
@@ -188,7 +193,7 @@ export function VocabularyPracticeResults({ controller, results }: {
       </dl>
       {recoveringWords ? <aside className="practice-recovery-note" aria-label="Mistake review status">
         <strong>{recoveringWords} {recoveringWords === 1 ? 'word remains' : 'words remain'} in mistake review.</strong>
-        <p>Recovery needs 3 correct retries in the same mode, with at least 24 hours between the first and last. A single correct retry is a useful first step.</p>
+        <p>Recovery needs 3 correct retries in the same mode, each spaced at least 24 hours apart. A single correct retry is a useful first step.</p>
         <Link className="btn text" to={`/vocabulary/review?wrongOnly=true&dueOnly=false&mode=${encodeURIComponent(results.mode)}`}>Open mistake review<ArrowRight size={14}/></Link>
       </aside> : null}
       {followUp ? <VocabularyNextPractice title="Suggested follow-up" recommendation={followUp.recommendation}
@@ -231,6 +236,22 @@ export function VocabularyPracticeResults({ controller, results }: {
               const audioEntry = frozenAudio ? frozen!.entry : {...current.raw,term:row.term};
               const expected = closestAcceptedAnswer(row.response,row.expectedAnswer,frozen?.task?.acceptedAnswers);
               const diff = !['production','audio'].includes(results.mode) && row.result === 'failure' && Boolean(row.response.trim()) && !isRegionalSpellingDifference(expected,row.response) && row.response.normalize('NFKC').toLocaleLowerCase() !== expected.normalize('NFKC').toLocaleLowerCase();
+              const learningState = learningStateByKey.get(`${row.entryId}\0${row.senseId}`);
+              const rowMastery = masteryIndex.getMastery(row.entryId, row.senseId);
+              const productive = deriveProductiveUseStatus(learningState, rowMastery);
+              const isLeech = learningState ? isVocabularyLeech(learningState, controller.state) : false;
+              const leechSense = current.resolved || current.saved || frozen?.entry.senses.find(item => item.id === row.senseId);
+              const confusionNotes = [
+                ...(leechSense?.distinctions || []),
+                ...(leechSense?.distinctionTask?.explanation ? [leechSense.distinctionTask.explanation] : []),
+              ].filter((note, idx, arr) => Boolean(note?.trim()) && arr.indexOf(note) === idx);
+              const leechMode = leechSense
+                ? (supportsMode(current.raw, leechSense, 'distinction')
+                    ? 'distinction'
+                    : supportsMode(current.raw, leechSense, 'cloze')
+                      ? 'cloze'
+                      : null)
+                : null;
               return (
               <tr key={`${row.cardId}:${index}`} id={`session-row-${row.cardId}`}>
                 <th scope="row">
@@ -251,6 +272,28 @@ export function VocabularyPracticeResults({ controller, results }: {
                   </details>}
                   {current.raw ? <Pronunciation compact entry={audioEntry} sense={audioEntry.senses.find(sense=>sense.id===row.senseId) || null} options={{pronunciation:frozen?.pronunciation ?? 'legacy'}} accent={frozenAudio ? results.preferences.accent : controller.preferences.accent}/> : null}
                   {row.prompt && results.mode !== 'dictation' ? <small className="practice-result-context">{row.prompt}</small> : null}
+                  {productive !== 'none' ? (
+                    <span className={`badge ${productive === 'verified' ? 'green' : ''}`}>
+                      {productive === 'verified' ? 'Productive: Verified' : 'Productive: Building'}
+                    </span>
+                  ) : null}
+                  {isLeech ? (
+                    <aside className="practice-leech-callout" role="note" aria-label="Leech confusion check">
+                      <span className="badge">Leech · Confusion check</span>
+                      {confusionNotes.map((note, noteIndex) => (
+                        <small key={noteIndex}>{note}</small>
+                      ))}
+                      {leechMode ? (
+                        <Link
+                          className="btn line"
+                          to={practiceUrl(row.entryId, row.senseId, current.context, resultReturnTo, leechMode)}
+                        >
+                          {leechMode === 'distinction' ? 'Practice distinction' : 'Practice cloze'}
+                          <ArrowRight size={14} aria-hidden="true" />
+                        </Link>
+                      ) : null}
+                    </aside>
+                  ) : null}
                 </th>
                 <td className="practice-response-column" data-label="Your response">
                   <span className="practice-cell-label">Your response</span>

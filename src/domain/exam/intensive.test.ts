@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyIntensiveStage, calculateDictationResult, createIntensiveSession, lcsDiff, nextIntensiveReview, sentenceProgress } from './intensive';
+import { applyIntensiveStage, calculateDictationResult, createIntensiveSession, lcsDiff, nextIntensiveReview, sentenceProgress, setIntensiveSilentShadowing } from './intensive';
 
 const now = '2026-10-11T04:00:00.000Z';
 describe('intensive listening learning loop', () => {
@@ -20,6 +20,28 @@ describe('intensive listening learning loop', () => {
       { text: 'very', kind: 'extra' }, { text: 'fast', kind: 'same' }, { text: 'train', kind: 'same' },
     ]);
   });
+  it('handles empty transcripts, punctuation normalization, equal scores, and consistent tie-breaking in lcsDiff', () => {
+    expect(lcsDiff('', 'word')).toEqual([{ text: 'word', kind: 'missing' }]);
+    expect(lcsDiff('word', '')).toEqual([{ text: 'word', kind: 'extra' }]);
+    expect(lcsDiff('', '')).toEqual([]);
+    // Equal-length LCS candidates ('a' vs 'b'): strict > tie-break emits expected 'b' as missing before matching 'a'
+    expect(lcsDiff('a b', 'b a')).toEqual([
+      { text: 'b', kind: 'missing' },
+      { text: 'a', kind: 'same' },
+      { text: 'b', kind: 'extra' },
+    ]);
+    // Equal zero-match scores emit expected missing tokens before actual extra tokens
+    expect(lcsDiff('x y', 'p q')).toEqual([
+      { text: 'p', kind: 'missing' },
+      { text: 'q', kind: 'missing' },
+      { text: 'x', kind: 'extra' },
+      { text: 'y', kind: 'extra' },
+    ]);
+    expect(lcsDiff('hello, world!', 'Hello world')).toEqual([
+      { text: 'Hello', kind: 'same' },
+      { text: 'world', kind: 'same' },
+    ]);
+  });
   it('requires the completed learning steps before scheduling a sentence', () => {
     let session = createIntensiveSession('part-1', 'sentence-1', now);
     expect(applyIntensiveStage(session, 'complete', now)).toEqual(session);
@@ -35,11 +57,34 @@ describe('intensive listening learning loop', () => {
     expect(session.nextReviewAt).toBe('2026-10-12T04:00:00.000Z');
     expect(sentenceProgress(session)).toBe(100);
   });
-  it('schedules weaker sentences sooner and uses UTC-safe intervals', () => {
-    expect(nextIntensiveReview('wrong', 5, now)).toBe('2026-10-12T04:00:00.000Z');
-    expect(nextIntensiveReview('partial', 4, now)).toBe('2026-10-13T04:00:00.000Z');
-    expect(nextIntensiveReview('correct', 5, now)).toBe('2026-10-18T04:00:00.000Z');
-    expect(nextIntensiveReview('correct', 1, now)).toBe('2026-10-12T04:00:00.000Z');
+  it('schedules weaker sentences sooner via FSRS and uses UTC-safe timestamps', () => {
+    const nowMs = Date.parse(now);
+    const wrongStrong = Date.parse(nextIntensiveReview('wrong', 5, now));
+    const partialGood = Date.parse(nextIntensiveReview('partial', 4, now));
+    const correctEasy = Date.parse(nextIntensiveReview('correct', 5, now));
+    const correctAgain = Date.parse(nextIntensiveReview('correct', 1, now));
+    expect(wrongStrong).toBeGreaterThanOrEqual(nowMs);
+    expect(correctAgain).toBeGreaterThanOrEqual(nowMs);
+    expect(wrongStrong).toBeLessThan(correctEasy);
+    expect(partialGood).toBeLessThan(correctEasy);
+    expect(correctAgain).toBeLessThan(correctEasy);
+    expect(nextIntensiveReview('correct', 5, now)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  });
+  it('allows silent shadowing opt-in to complete Stage 3 and Stage 6 without a microphone recording', () => {
+    let session = createIntensiveSession('part-1', 'sentence-1', now);
+    session = applyIntensiveStage(session, 'listened', now);
+    session = { ...session, transcriptInput: 'The train leaves at nine.', dictationResult: 'partial' };
+    session = applyIntensiveStage(session, 'reveal', now);
+    session = setIntensiveSilentShadowing(session, true, now);
+    expect(session.silentShadowing).toBe(true);
+    session = applyIntensiveStage(session, 'shadowed', now);
+    expect(session.stage).toBe(3);
+    session = applyIntensiveStage({ ...session, selfRating: 4 }, 'blind-replayed', now);
+    session = applyIntensiveStage(session, 'complete', now);
+    expect(session.stage).toBe(6);
+    expect(session.completedAt).toBe(now);
+    expect(session.fsrsCard).toBeDefined();
+    expect(Date.parse(session.nextReviewAt || '')).toBeGreaterThan(Date.parse(now));
   });
   it('starts delayed review with fresh recall, dictation and shadowing', () => {
     const prior = { ...createIntensiveSession('part-1', 'sentence-1', now), stage: 6, gist: 'Train times', transcriptInput: 'The train leaves at nine', shadowingAudioId: 'old-recording', selfRating: 5 as const, dictationResult: 'correct' as const, completedAt: now, nextReviewAt: '2026-10-18T04:00:00.000Z', blindReplayDone: true };

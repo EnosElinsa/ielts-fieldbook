@@ -101,11 +101,6 @@
   color: var(--muted);
   transition: transform 0.15s;
 }
-@media (prefers-reduced-motion: reduce) {
-  .vocabulary-workbench .vocabulary-chapter-chevron {
-    transition: none;
-  }
-}
 .vocabulary-workbench
   .vocabulary-study-chapter[open]
   > summary
@@ -247,7 +242,7 @@
   width: 100%;
   min-height: 40px;
   padding: 10px 12px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--input-border);
   border-radius: 6px;
   background: var(--surface-soft);
   color: var(--ink);
@@ -491,7 +486,7 @@
 }
 .vocabulary-pronunciation.is-compact .vocabulary-play-button {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-base);
   width: 44px;
   min-width: 44px;
   height: 44px;
@@ -517,7 +512,7 @@
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  z-index: 2;
+  z-index: var(--z-raised);
   width: max-content;
   max-width: min(260px, 70vw);
   max-height: none;
@@ -609,7 +604,7 @@
 .practice-result-table-wrap thead th {
   position: static;
   background: var(--sheet);
-  z-index: 3;
+  z-index: var(--z-sticky-header);
 }
 .practice-word-sources { display: flex; flex-wrap: wrap; gap: 5px 10px; margin-top: 8px; }
 .practice-results .practice-word-sources a { font-size: 11px; font-weight: 500; line-height: 1.6; color: var(--muted); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
@@ -671,7 +666,7 @@
     max-width: 150px;
   }
 }
-.vocabulary-group-word-link { position: absolute; inset: 0; z-index: 1; border-radius: 6px; }
+.vocabulary-group-word-link { position: absolute; inset: 0; z-index: var(--z-base); border-radius: 6px; }
 .vocabulary-group-word-link:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .vocabulary-group-word-row:hover .vocabulary-term { text-decoration: underline; }
-.vocabulary-group-word-play .vocabulary-play-button { z-index: 2; }
+.vocabulary-group-word-play .vocabulary-play-button { z-index: var(--z-raised); }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as core from '../../src/domain';
+import { speakingPrompts } from '../../src/domain/speaking';
 
 const essay = 'A complete candidate response kept for history.';
 const samplePath = path.join(import.meta.dirname, '..', 'fixtures', 'assessment-sample.md');
@@ -738,4 +739,87 @@ test('assignStoryPlanTarget picks an unused Part 2; planMatchesSkill treats mock
   assert.equal(mock.kind, 'writing-mock');
   assert.equal(mock.stage, 'task1');
   assert.equal(core.ensureMockPlan(state, 'writing-mock', { now: '2026-09-19T12:00:00.000Z' }).id, mock.id);
+});
+
+test('mock stage transitions select non-recent tasks, refresh Part 2/3 prompts, and reset completedPromptKeys', () => {
+  const topics = [
+    { id: 'p1-topic', part: 1, title: 'Hometown', questions: ['Where is your hometown?', 'Do you like it?'], incomplete: false },
+    { id: 'p2-topic', part: 2, title: 'A useful book', cueCard: 'Describe a useful book.', bullets: ['Title', 'Why useful'], part3: ['Why do people read?', 'Are e-books popular?'], incomplete: false },
+  ];
+  const state = core.migrateState({
+    questions: [
+      { id: 't1-1', type: '1', prompt: 'Chart' },
+      { id: 't2-recent', type: '2', prompt: 'Recent essay' },
+      { id: 't2-fresh', type: '2', prompt: 'Fresh essay' },
+    ],
+    sessions: [
+      { id: 'prev-t2', skill: 'writing', type: '2', questionId: 't2-recent', date: '2026-10-01T10:00:00Z', essay: 'x' },
+    ],
+    speakingTopics: topics,
+    plans: [
+      { id: 'wm', kind: 'writing-mock', stage: 'task1', status: 'in_progress', startedAt: '2026-10-02T09:00:00Z', target: { type: 'question', skill: 'writing', questionId: 't1-1', mode: 'timed' } },
+      {
+        id: 'sm',
+        kind: 'speaking-mock',
+        stage: 'p1',
+        status: 'in_progress',
+        startedAt: '2026-10-02T09:00:00Z',
+        questionId: 'p1-topic',
+        completedPromptKeys: [speakingPrompts(topics[0], '1')[0].promptKey],
+        target: {
+          type: 'question',
+          skill: 'speaking',
+          questionId: 'p1-topic',
+          part: '1',
+          mode: 'timed',
+          prompts: speakingPrompts(topics[0], '1'),
+        },
+      },
+    ],
+  });
+
+  const t1Attempt = core.createAttempt(state, { planId: 'wm', questionId: 't1-1', type: '1', practiceMode: 'timed', essay }, { id: () => 's-t1', now: () => '2026-10-02T10:00:00Z' });
+  core.completePlanIfMatched(state, 'wm', t1Attempt);
+  assert.equal(state.plans[0].stage, 'task2');
+  assert.equal(state.plans[0].questionId, 't2-fresh');
+  assert.equal(state.plans[0].target.questionId, 't2-fresh');
+
+  const p1Prompts = speakingPrompts(topics[0], '1');
+  const p1Attempt = core.createAttempt(state, { planId: 'sm', questionId: 'p1-topic', skill: 'speaking', part: '1', practiceMode: 'timed', promptKey: p1Prompts[1].promptKey, essay: 'I like it.' }, { id: () => 's-p1', now: () => '2026-10-02T10:01:00Z' });
+  core.completePlanIfMatched(state, 'sm', p1Attempt);
+  assert.equal(state.plans[1].stage, 'p2');
+  assert.equal(state.plans[1].questionId, 'p2-topic');
+  assert.equal(state.plans[1].target.part, '2');
+  assert.deepEqual(state.plans[1].completedPromptKeys, []);
+  assert.equal(state.plans[1].target.prompts[0].promptKey, speakingPrompts(topics[1], '2')[0].promptKey);
+
+  const p2Prompt = speakingPrompts(topics[1], '2')[0];
+  const p2Attempt = core.createAttempt(state, { planId: 'sm', questionId: 'p2-topic', skill: 'speaking', part: '2', practiceMode: 'timed', promptKey: p2Prompt.promptKey, essay: 'A book.' }, { id: () => 's-p2', now: () => '2026-10-02T10:02:00Z' });
+  core.completePlanIfMatched(state, 'sm', p2Attempt);
+  assert.equal(state.plans[1].stage, 'p3');
+  assert.equal(state.plans[1].questionId, 'p2-topic');
+  assert.equal(state.plans[1].target.part, '3');
+  assert.deepEqual(state.plans[1].completedPromptKeys, []);
+  assert.deepEqual(
+    state.plans[1].target.prompts.map((p: { promptKey: string }) => p.promptKey),
+    speakingPrompts(topics[1], '3').map((p: { promptKey: string }) => p.promptKey),
+  );
+});
+
+test('studyStreak aggregates studyActivityDates, vocabulary sessions/reviews/activities, and intensive listeningReviews', () => {
+  const state = core.migrateState({
+    settings: { days: [1, 2, 3, 4, 5, 6, 7] },
+    studyActivityDates: ['2026-10-14T09:00:00Z'],
+    vocabularySessions: [{ id: 'vs-1', mode: 'dictation', status: 'submitted', submittedAt: '2026-10-13T09:00:00Z', results: [] }],
+    vocabularyReviews: [{ id: 'vr-1', entryId: 'e1', mode: 'definition', result: 'success', occurredAt: '2026-10-12T09:00:00Z' }],
+    vocabularyActivities: [{ id: 'va-1', entryId: 'e1', kind: 'audio', occurredAt: '2026-10-11T09:00:00Z' }],
+    intensiveSessions: [{
+      id: 'is-1',
+      sectionId: 'sec',
+      sentenceId: 'sent',
+      stage: 4,
+      listeningReviews: [{ reviewedAt: '2026-10-10T09:00:00Z', selfRating: 4, nextReviewAt: '2026-10-11T09:00:00Z' }],
+    }],
+  });
+  assert.equal(core.studyStreak(state, '2026-10-14T12:00:00Z'), 5);
 });

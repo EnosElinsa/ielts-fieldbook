@@ -1,15 +1,23 @@
-import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import * as formatModule from '../lib/format';
+import { VOCABULARY_CATALOG } from '../domain/vocabulary/catalog';
 import { CommandSearch, MobileNavigation } from './WorkbenchNavigation';
 import { canonicalListeningUrl, moduleFor, studyLinkActive } from './workspaceNavigation';
-const { fb } = vi.hoisted(() => ({ fb: { state: { questions: [], speakingTopics: [], sessions: [], vocabulary: [], examAttempts: [] }, setSkill: vi.fn(), moduleStatus: undefined as any, ensureAccountModule: vi.fn(), ensureQuestionBank: vi.fn() } }));
+const { fb, preloadRoute, loadExamCatalog } = vi.hoisted(() => ({
+  preloadRoute: vi.fn(),
+  loadExamCatalog: vi.fn(),
+  fb: { state: { questions: [], speakingTopics: [], sessions: [], vocabulary: [], examAttempts: [], stories: [] as any[] }, setSkill: vi.fn(), moduleStatus: undefined as any, ensureAccountModule: vi.fn(), ensureQuestionBank: vi.fn() },
+}));
 vi.mock('../context/FieldbookContext', () => ({ useFieldbook: () => fb }));
 vi.mock('../context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light', setTheme: vi.fn() }) }));
 vi.mock('../auth/AuthGate', () => ({ signOut: vi.fn() }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); fb.moduleStatus = undefined; });
+vi.mock('../routePreload', () => ({ preloadRoute }));
+vi.mock('../storage/examCatalog', () => ({ loadExamCatalog: (...args: unknown[]) => loadExamCatalog(...args) }));
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.clearAllMocks(); fb.moduleStatus = undefined; fb.state.stories = []; loadExamCatalog.mockReset(); });
 test('search routes reading and listening through skill selection', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
@@ -198,5 +206,166 @@ test('CommandSearch collapses aria-expanded on zero matches and indexes Stories,
     expect(input).not.toHaveAttribute('aria-activedescendant');
   } finally {
     fb.state.questions = originalQuestions;
+  }
+});
+
+test('CommandSearch separates index construction from query filtering across rapid keystrokes', () => {
+  const originalQuestions = fb.state.questions;
+  fb.state.questions = Array.from({ length: 25 }, (_, i) => ({ id: `q-${i}`, name: `Question topic ${i}` })) as any;
+  const displaySpy = vi.spyOn(formatModule, 'displayName');
+  try {
+    render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
+    const input = screen.getByRole('combobox', { name: 'Search Fieldbook' });
+    displaySpy.mockClear();
+    for (const q of ['q', 'qu', 'que', 'ques', 'quest']) {
+      fireEvent.change(input, { target: { value: q } });
+    }
+    // Building the index once runs displayName at most 25 times, not 5 * 25 = 125 times.
+    expect(displaySpy.mock.calls.length).toBeLessThanOrEqual(25);
+  } finally {
+    fb.state.questions = originalQuestions;
+  }
+});
+
+test('CommandSearch debounces cloud module hydration by 200ms and skips hydration when cleared before timeout', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  fb.moduleStatus = { productive: 'unloaded', vocabulary: 'unloaded', receptive: 'unloaded' };
+  fb.ensureAccountModule.mockResolvedValue(undefined);
+  fb.ensureQuestionBank.mockResolvedValue([]);
+
+  render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
+  const input = screen.getByRole('combobox', { name: 'Search Fieldbook' });
+
+  // Character 0 & rapid type + clear before 200ms must not trigger hydration.
+  expect(fb.ensureAccountModule).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: 'r' } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  expect(fb.ensureAccountModule).not.toHaveBeenCalled();
+
+  fireEvent.change(input, { target: { value: '' } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+  expect(fb.ensureAccountModule).not.toHaveBeenCalled();
+
+  // Sustained query hydrates once the 200ms debounce elapses.
+  fireEvent.change(input, { target: { value: 'reading' } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+  expect(fb.ensureAccountModule).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(60); });
+  expect(fb.ensureAccountModule).toHaveBeenCalled();
+});
+
+test('MobileNavigation preloads routes on hover and focus', () => {
+  render(<MemoryRouter initialEntries={['/today']}><MobileNavigation onMore={() => {}} /></MemoryRouter>);
+  const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+  fireEvent.mouseEnter(within(nav).getByRole('link', { name: 'Today' }));
+  fireEvent.focus(within(nav).getByRole('link', { name: 'Planning' }));
+  fireEvent.mouseEnter(within(nav).getByRole('link', { name: 'Vocabulary' }));
+
+  expect(preloadRoute).toHaveBeenCalledWith('/');
+  expect(preloadRoute).toHaveBeenCalledWith('/planning');
+  expect(preloadRoute).toHaveBeenCalledWith('/vocabulary');
+});
+
+test('CommandSearch indexes vocab definitions/synonyms, Cambridge passages, wordbook groups, and stories with error isolation and 12-match cap', async () => {
+  const originalVocab = fb.state.vocabulary;
+  const originalBooks = [...VOCABULARY_CATALOG.books];
+  const originalUnits = [...VOCABULARY_CATALOG.units];
+  fb.state.vocabulary = [
+    {
+      id: 'v-resilient',
+      term: 'resilient',
+      meaning: 'Able to withstand shock',
+      senses: [{ id: 's1', definition: 'Recovering quickly from setback', synonyms: ['hardy', 'adaptable'] }],
+    },
+  ] as any;
+  fb.state.stories = [{ id: 'st-1', title: 'Midnight Ferry Crossing', event: 'Missed the boat' }];
+  VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, { id: 'book-core', title: 'Core Academic Book' } as any);
+  VOCABULARY_CATALOG.units.splice(0, VOCABULARY_CATALOG.units.length, { id: 'unit-env', bookId: 'book-core', title: 'Environment Unit', kind: 'group' } as any);
+
+  loadExamCatalog.mockImplementation(async (skill: string) => {
+    if (skill === 'reading') {
+      return {
+        papers: [{ id: 'p-1', book: 18, test: 1 }],
+        sections: [{ id: 'sec-wetlands', paperId: 'p-1', skill: 'reading', part: 1, title: 'City Wetlands Passage' }],
+        passages: [{ id: 'pas-1', sectionId: 'sec-wetlands', title: 'Restoring City Wetlands' }],
+      };
+    }
+    throw new Error('Listening catalog offline');
+  });
+
+  try {
+    const user = userEvent.setup();
+    render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
+    const input = screen.getByRole('combobox', { name: 'Search Fieldbook' });
+
+    // Vocabulary synonym match
+    await user.type(input, 'adaptable');
+    expect(screen.getByRole('option', { name: /resilient/i })).toBeInTheDocument();
+
+    // Cambridge passage match (even when listening catalog fails!)
+    await user.clear(input);
+    await user.type(input, 'Wetlands');
+    expect(await screen.findByRole('option', { name: /Wetlands/i })).toBeInTheDocument();
+
+    // Wordbook book & unit match
+    await user.clear(input);
+    await user.type(input, 'Environment Unit');
+    expect(screen.getByRole('option', { name: /Environment Unit/i })).toBeInTheDocument();
+
+    // Speaking story match
+    await user.clear(input);
+    await user.type(input, 'Midnight Ferry');
+    expect(screen.getByRole('option', { name: /Midnight Ferry Crossing/i })).toBeInTheDocument();
+
+    // 12-match cap respected
+    fb.state.vocabulary = Array.from({ length: 20 }, (_, i) => ({
+      id: `cap-${i}`,
+      term: `alpha${i}`,
+      meaning: 'Common shared definition',
+      senses: [{ id: `s-${i}`, definition: 'Common shared definition' }],
+    })) as any;
+    await user.clear(input);
+    await user.type(input, 'alpha');
+    expect(screen.getAllByRole('option').length).toBeLessThanOrEqual(12);
+  } finally {
+    fb.state.vocabulary = originalVocab;
+    VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, ...originalBooks);
+    VOCABULARY_CATALOG.units.splice(0, VOCABULARY_CATALOG.units.length, ...originalUnits);
+  }
+});
+
+test('CommandSearch handles 5,000 vocabulary + 200 stories + 500 sessions within budget and caps at 12 options', () => {
+  const originalVocab = fb.state.vocabulary;
+  const originalStories = fb.state.stories;
+  const originalSessions = fb.state.sessions;
+  fb.state.vocabulary = Array.from({ length: 5000 }, (_, i) => ({
+    id: `stress-v-${i}`,
+    term: `stressword${i}`,
+    meaning: `Definition ${i}`,
+    senses: [{ id: `s-${i}`, definition: `Definition ${i}`, synonyms: [`synonym${i}`] }],
+  })) as any;
+  fb.state.stories = Array.from({ length: 200 }, (_, i) => ({
+    id: `stress-st-${i}`,
+    title: `Stress Story ${i}`,
+    event: `Event ${i}`,
+  })) as any;
+  fb.state.sessions = Array.from({ length: 500 }, (_, i) => ({
+    id: `stress-sess-${i}`,
+    name: `Stress Session ${i}`,
+  })) as any;
+  try {
+    const t0 = performance.now();
+    render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
+    const input = screen.getByRole('combobox', { name: 'Search Fieldbook' });
+    fireEvent.change(input, { target: { value: 'stressword499' } });
+    const elapsed = performance.now() - t0;
+    const options = screen.getAllByRole('option');
+    expect(options.length).toBeLessThanOrEqual(12);
+    expect(options.some(opt => /stressword499/i.test(opt.textContent || ''))).toBe(true);
+    expect(elapsed).toBeLessThan(1500);
+  } finally {
+    fb.state.vocabulary = originalVocab;
+    fb.state.stories = originalStories;
+    fb.state.sessions = originalSessions;
   }
 });

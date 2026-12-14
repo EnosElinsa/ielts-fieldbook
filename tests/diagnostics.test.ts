@@ -85,3 +85,83 @@ test('payload validation limits event count, values, labels and release identity
   expect(diagnosticPayload({ 'csp-report': {} })).toBeNull();
   expect(diagnosticPayload({ version: 2, events: [{ name: 'save', value: 1 }] })).toBeNull();
 });
+
+test('CSP reports accept violated-directive fallback and Reporting API v1 payloads without retaining URLs', async () => {
+  expect(diagnosticPayload({
+    'csp-report': {
+      'violated-directive': 'style-src-elem',
+      'document-uri': 'https://fieldbook.test/private',
+      'blocked-uri': 'https://tracker.test/secret',
+    },
+  })).toEqual({ version: 1, release: 'unknown', events: [{ name: 'csp-style', value: 1 }] });
+
+  expect(diagnosticPayload([
+    {
+      type: 'csp-violation',
+      url: 'https://fieldbook.test/?token=secret',
+      body: {
+        effectiveDirective: 'script-src',
+        blockedURL: 'https://evil.test/script.js',
+        sample: 'alert(1)',
+      },
+    },
+    {
+      type: 'csp-violation',
+      body: {
+        violatedDirective: 'connect-src',
+        documentURL: 'https://fieldbook.test/private',
+      },
+    },
+    {
+      type: 'deprecation',
+      body: { id: 'ignored' },
+    },
+  ])).toEqual({
+    version: 1,
+    release: 'unknown',
+    events: [
+      { name: 'csp-script', value: 1 },
+      { name: 'csp-connect', value: 1 },
+    ],
+  });
+
+  expect(diagnosticPayload({
+    type: 'csp-violation',
+    body: { effectiveDirective: 'img-src', documentURL: 'https://fieldbook.test/secret' },
+  })).toEqual({ version: 1, release: 'unknown', events: [{ name: 'csp-other', value: 1 }] });
+});
+
+test('edge diagnostics allows Origin: null strictly for same-origin CSP report content types', async () => {
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  for (const contentType of ['application/csp-report', 'application/reports+json']) {
+    const allowed = new Request('https://fieldbook.test/api/diagnostics', {
+      method: 'POST',
+      headers: {
+        Origin: 'null',
+        'Sec-Fetch-Site': 'same-origin',
+        'Content-Type': `${contentType}; charset=utf-8`,
+      },
+      body: JSON.stringify(
+        contentType === 'application/csp-report'
+          ? { 'csp-report': { 'violated-directive': 'script-src', 'blocked-uri': 'https://evil.test/x.js' } }
+          : [{ type: 'csp-violation', body: { effectiveDirective: 'connect-src', blockedURL: 'https://evil.test' } }],
+      ),
+    });
+    expect((await onRequest({ request: allowed, env: {} })).status).toBe(204);
+  }
+
+  for (const headers of [
+    { Origin: 'null', 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    { Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Content-Type': 'application/csp-report' },
+    { Origin: 'null', 'Content-Type': 'application/reports+json' },
+  ] as HeadersInit[]) {
+    const rejected = new Request('https://fieldbook.test/api/diagnostics', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ 'csp-report': { 'effective-directive': 'script-src' } }),
+    });
+    expect((await onRequest({ request: rejected, env: {} })).status).toBe(403);
+  }
+  expect(log).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(log.mock.calls)).not.toContain('evil.test');
+});

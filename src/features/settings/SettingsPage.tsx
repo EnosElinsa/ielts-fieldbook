@@ -3,13 +3,14 @@ import { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, CalendarDays, Check, Clock3, Download, Headphones, List, Monitor, Moon, RotateCcw, Save, Square, Sun, Target, Upload } from 'lucide-react';
 import { useFieldbook } from '../../context/FieldbookContext';
-import { useTheme, type Theme } from '../../context/ThemeContext';
+import { useTheme } from '../../context/ThemeContext';
 import { AccountPage } from '../account/AccountPage';
 import { DeviceVoicePreferences } from '../vocabulary/DeviceVoicePreferences';
-import { VOCABULARY_PRACTICE_MODES, type VocabularyPreferences } from '../../domain/vocabulary/preferences';
+import { VOCABULARY_PRACTICE_MODES, recommendedTargetRetention, type VocabularyPreferences } from '../../domain/vocabulary/preferences';
 import { DateField } from '../../components/ui';
 import { type PracticeNavigationRequest } from '../../lib/practiceNavigation';
-import { accountId } from '../../storage/remote';
+import { registerPopStateGuard } from '../../lib/popstateGuard';
+import { accountId, type SaveErrorCode } from '../../storage/remote';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { requestSettingsBackup } from './backupActions';
 import { settingsChanges, settingsDraft, settingsPlanPreview, rebaseSettingsDraft, type SettingsDraft } from './settingsDraft';
@@ -22,6 +23,7 @@ import { studyBudget } from '../../lib/planTemplates';
 import { ScheduleChangeList } from '../planning/ScheduleChanges';
 import { studyPlanTitle } from '../../lib/planTargets';
 import { emptyState } from '../../domain/state';
+import { dateKey, daysUntilExam } from '../../domain/utils';
 
 const categories = [
   ['target', 'Learning goals'], ['schedule', 'Time and modules'], ['overdue', 'Scheduling and overdue'],
@@ -51,23 +53,24 @@ export function SettingsPage() {
   const { category: routeCategory } = useParams();
   const category = legacyCategories[routeCategory||''] || (categories.some(([id]) => id === routeCategory) ? routeCategory : 'target');
   const [draft, setDraft] = useState(() => settingsDraft(fb.state.settings));
-  const [appearance, setAppearance] = useState<Theme>(theme);
-  const baseline = useRef({ draft, appearance: theme, owner });
+  const baseline = useRef({ draft, owner });
+  const [resetKey, setResetKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const historySnapshot = useRef({ state: window.history.state, url: location.pathname + location.search + location.hash });
   const restoringHistory = useRef(false);
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState<SaveErrorCode | null>(null);
   const [note, setNote] = useState('');
   const [savedChanges, setSavedChanges] = useState<ReturnType<typeof settingsPlanPreview>['changes']>([]);
   const changes = settingsChanges(draft, baseline.current.draft);
-  const dirty = Object.keys(changes).length > 0 || appearance !== baseline.current.appearance;
+  const dirty = Object.keys(changes).length > 0;
   const showSettingsActions = category !== 'workspace' || dirty || saving || Boolean(error);
   const changesKey=JSON.stringify(changes);
   const [previewChanges,setPreviewChanges]=useState(changes);
   useEffect(()=>{const timer=setTimeout(()=>setPreviewChanges(JSON.parse(changesKey)),180);return()=>clearTimeout(timer);},[changesKey]);
   const preview = useMemo(()=>settingsPlanPreview(fb.state.settings, baseline.current.owner===owner?previewChanges:{}, fb.state.plans || [], undefined, fb.state),[fb.state,previewChanges,owner]);
-  const update = (patch: Partial<SettingsDraft>) => { setDraft(current => ({ ...current, ...patch })); setNote(''); setError(''); setSavedChanges([]); };
+  const update = (patch: Partial<SettingsDraft>) => { setDraft(current => ({ ...current, ...patch })); setNote(''); setError(''); setErrorCode(null); setSavedChanges([]); };
   const vocabulary = (patch: Partial<VocabularyPreferences>) => update({ vocabulary: { ...draft.vocabulary, ...patch } });
 
   useLayoutEffect(() => {
@@ -77,9 +80,9 @@ export function SettingsPage() {
   useEffect(() => {
     if (baseline.current.owner === owner) return;
     const next = settingsDraft(fb.state.settings);
-    baseline.current = { draft: next, appearance: theme, owner };
-    setDraft(next); setPreviewChanges({}); setAppearance(theme); setError(''); setNote('');
-  }, [owner, fb.state.settings, theme]);
+    baseline.current = { draft: next, owner };
+    setDraft(next); setPreviewChanges({}); setResetKey(value => value + 1); setError(''); setErrorCode(null); setNote('');
+  }, [owner, fb.state.settings]);
 
   useEffect(() => {
     const blocked = (path: string) => !/^\/settings(?:\/|$)/.test(path) && (dirty || savingRef.current);
@@ -101,8 +104,8 @@ export function SettingsPage() {
     };
     const unload = (event: BeforeUnloadEvent) => { if (dirty || savingRef.current) { event.preventDefault(); event.returnValue = ''; } };
     const pop = (event: PopStateEvent) => {
-      if (restoringHistory.current) { restoringHistory.current = false; return; }
-      if (!blocked(window.location.pathname + window.location.search)) return;
+      if (restoringHistory.current) { restoringHistory.current = false; return true; }
+      if (!blocked(window.location.pathname + window.location.search)) return false;
       event.stopImmediatePropagation();
       const previous = historySnapshot.current;
       const destination = window.location.pathname + window.location.search + window.location.hash;
@@ -111,52 +114,70 @@ export function SettingsPage() {
       if (Number.isFinite(distance) && distance !== 0) { restoringHistory.current = true; window.history.go(distance); }
       else window.history.replaceState(previous.state, '', previous.url);
       decide(() => navigate(destination));
+      return true;
     };
     document.addEventListener('fieldbook:before-navigate', requested);
     document.addEventListener('click', leave, true);
     window.addEventListener('beforeunload', unload);
-    window.addEventListener('popstate', pop, true);
-    return () => { document.removeEventListener('fieldbook:before-navigate', requested); document.removeEventListener('click', leave, true); window.removeEventListener('beforeunload', unload); window.removeEventListener('popstate', pop, true); };
+    const unregisterPop = registerPopStateGuard(pop);
+    return () => { document.removeEventListener('fieldbook:before-navigate', requested); document.removeEventListener('click', leave, true); window.removeEventListener('beforeunload', unload); unregisterPop(); };
   }, [dirty, owner, confirm, navigate]);
 
-  const discard = () => { setDraft(structuredClone(baseline.current.draft)); setAppearance(baseline.current.appearance); setError(''); setNote(''); };
+  const discard = () => { setDraft(structuredClone(baseline.current.draft)); setResetKey(value => value + 1); setError(''); setErrorCode(null); setNote(''); };
   async function resetDefaults(){
     if(await confirm({title:'Reset learning settings?',description:'Load the default learning and practice settings into this draft. Review and save to apply them. Your tasks and history are preserved.',confirmLabel:'Load defaults'})){
-      setDraft(settingsDraft(emptyState().settings));setAppearance('system');setError('');setNote('Defaults loaded into your draft. Review the plan preview before saving.');
+      setDraft(settingsDraft(emptyState().settings));setTheme('system');setResetKey(value => value + 1);setError('');setErrorCode(null);setNote('Defaults loaded into your draft. Review the plan preview before saving.');
     }
   }
+  const activeStudyDays = draft.days.filter(day => draft.planning.week[day]?.minutes !== 0).length;
   async function save() {
     if (savingRef.current) return;
-    if (draft.targetBand && (!Number.isFinite(Number(draft.targetBand)) || Number(draft.targetBand) < 1 || Number(draft.targetBand) > 9 || !Number.isInteger(Number(draft.targetBand) * 2))) { setError('Use a target band from 1 to 9 in half-band steps.'); return; }
-    if (draft.dailyMinutes < 10 || draft.dailyMinutes > 180 || !Number.isFinite(draft.dailyMinutes)) { setError('Use a daily study time from 10 to 180 minutes.'); return; }
-    if (!Number.isInteger(draft.vocabulary.learningBatchSize) || draft.vocabulary.learningBatchSize < 1 || draft.vocabulary.learningBatchSize > 50) { setError('Use a learning batch size from 1 to 50 words.'); return; }
-    if (!Number.isInteger(draft.vocabulary.sessionSize) || draft.vocabulary.sessionSize < 1 || draft.vocabulary.sessionSize > 100) { setError('Use a review session size from 1 to 100 questions.'); return; }
-    if (!draft.days.length) { setError('Select at least one study day.'); return; }
+    setErrorCode(null);
+    if (draft.examDate && draft.examDate !== baseline.current.draft.examDate && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.examDate) || draft.examDate < dateKey(new Date()))) { setError('Choose an exam date today or later.'); setErrorCode('VALIDATION'); return; }
+    if (draft.targetBand && (!Number.isFinite(Number(draft.targetBand)) || Number(draft.targetBand) < 1 || Number(draft.targetBand) > 9 || !Number.isInteger(Number(draft.targetBand) * 2))) { setError('Use a target band from 1 to 9 in half-band steps.'); setErrorCode('VALIDATION'); return; }
+    if (draft.vocabulary.targetRetention !== undefined && (!Number.isFinite(draft.vocabulary.targetRetention) || draft.vocabulary.targetRetention < 0.75 || draft.vocabulary.targetRetention > 0.97)) { setError('Use a target vocabulary retention between 0.75 and 0.97.'); setErrorCode('VALIDATION'); return; }
+    if (!Number.isInteger(draft.dailyMinutes) || draft.dailyMinutes < 10 || draft.dailyMinutes > 180) { setError('Use a daily study time from 10 to 180 minutes.'); setErrorCode('VALIDATION'); return; }
+    if (!Number.isInteger(draft.vocabulary.learningBatchSize) || draft.vocabulary.learningBatchSize < 1 || draft.vocabulary.learningBatchSize > 50) { setError('Use a learning batch size from 1 to 50 words.'); setErrorCode('VALIDATION'); return; }
+    if (!Number.isInteger(draft.vocabulary.sessionSize) || draft.vocabulary.sessionSize < 1 || draft.vocabulary.sessionSize > 100) { setError('Use a review session size from 1 to 100 questions.'); setErrorCode('VALIDATION'); return; }
+    if (!draft.days.length) { setError('Select at least one study day.'); setErrorCode('VALIDATION'); return; }
+    if (activeStudyDays === 0) { setError('At least one study day must have more than 0 minutes.'); setErrorCode('VALIDATION'); return; }
     const config=draft.planning;
+    if (draft.skills.length === 0 && (config.vocabularyMode === 'ratio' ? config.vocabularyPercent <= 0 : config.vocabularyMinutes <= 0)) { setError('Vocabulary-only plans require vocabulary time above 0.'); setErrorCode('VALIDATION'); return; }
     const valid=(value:number,min:number,max:number)=>Number.isInteger(value)&&value>=min&&value<=max;
-    if(!valid(config.blockMinutes,10,90)||!valid(config.newWordsPerDay,0,100)||!valid(config.carryoverPercent,0,100)||!valid(config.vocabularyMinutes,0,180)||!valid(config.vocabularyPercent,0,100)||draft.skills.some(skill=>!valid(config.weights[skill as keyof typeof config.weights],0,10))||(draft.skills.length>0&&!draft.skills.some(skill=>config.weights[skill as keyof typeof config.weights]>0))||Object.values(config.week).some(row=>row.minutes!==undefined&&!valid(row.minutes,0,180))) {setError('Check task size, vocabulary allocation, weekday minutes and module weights.');return;}
+    if(!valid(config.blockMinutes,10,90)||!valid(config.newWordsPerDay,0,100)||!valid(config.carryoverPercent,0,100)||!valid(config.vocabularyMinutes,0,180)||!valid(config.vocabularyPercent,0,100)||draft.skills.some(skill=>!valid(config.weights[skill as keyof typeof config.weights],0,10))||(draft.skills.length>0&&!draft.skills.some(skill=>config.weights[skill as keyof typeof config.weights]>0))||Object.values(config.week).some(row=>row.minutes!==undefined&&!valid(row.minutes,0,180))) {setError('Check task size, vocabulary allocation, weekday minutes and module weights.');setErrorCode('VALIDATION');return;}
     const freshPreview=settingsPlanPreview(fb.state.settings,changes,fb.state.plans||[],undefined,fb.state);
     setPreviewChanges(changes);
     const saveOwner = owner;
-    savingRef.current = true; setSaving(true); setError(''); setNote('');
+    savingRef.current = true; setSaving(true); setError(''); setErrorCode(null); setNote('');
     try {
-      const studyChanged = Object.keys(changes).some(key => key !== 'vocabulary') || freshPreview.rebuild;
+      const studyChanged =
+        Object.keys(changes).some(key => key !== 'vocabulary') ||
+        Object.prototype.hasOwnProperty.call(changes.vocabulary || {}, 'targetRetention') ||
+        freshPreview.rebuild;
       const saved = !Object.keys(changes).length || (studyChanged ? await fb.saveStudySettings(changes) : await fb.saveVocabularyPreferences(changes.vocabulary));
       if (saveOwner !== accountId()) return;
-      if (!saved) { setError(fb.getStudySettingsError?.() || 'Settings could not be saved. Your changes are still here. Try again.'); return; }
-      if (appearance !== baseline.current.appearance) setTheme(appearance);
-      baseline.current = { draft, appearance, owner: saveOwner };
+      if (!saved) {
+        setErrorCode(fb.getStudySettingsErrorCode?.() ?? null);
+        setError(fb.getStudySettingsError?.() || 'Settings could not be saved. Your changes are still here. Try again.');
+        return;
+      }
+      baseline.current = { draft, owner: saveOwner };
       setNote(freshPreview.rebuild ? `Settings saved. Plan refreshed; ${freshPreview.preservedLearning.length} saved learning task${freshPreview.preservedLearning.length===1?'':'s'} kept.` : 'Settings saved.');
       setSavedChanges(freshPreview.changes);
-    } catch { if (saveOwner === accountId()) setError('Settings could not be saved. Your changes are still here. Try again.'); }
+    } catch {
+      if (saveOwner === accountId()) {
+        setErrorCode(fb.getStudySettingsErrorCode?.() ?? 'UNKNOWN');
+        setError('Settings could not be saved. Your changes are still here. Try again.');
+      }
+    }
     finally { savingRef.current = false; setSaving(false); }
   }
 
   async function refreshConflict(){
     const before=baseline.current.draft,edited=draft,saveOwner=owner;
-    setSaving(true);savingRef.current=true;
-    try{const latest=await fb.refreshPlanningState();if(accountId()!==saveOwner)return;const next=settingsDraft(latest.settings);baseline.current={...baseline.current,draft:next};setDraft(rebaseSettingsDraft(before,edited,next));setPreviewChanges({});setError('');setNote('Latest settings loaded. Your draft edits were retained. Review the plan preview before saving.');}
-    catch{if(accountId()===saveOwner)setError('Could not refresh the latest settings. Your draft is retained. Retry when connected.');}
+    setSaving(true);savingRef.current=true;setErrorCode(null);
+    try{const latest=await fb.refreshPlanningState();if(accountId()!==saveOwner)return;const next=settingsDraft(latest.settings);baseline.current={...baseline.current,draft:next};setDraft(rebaseSettingsDraft(before,edited,next));setPreviewChanges({});setResetKey(value=>value+1);setError('');setErrorCode(null);setNote('Latest settings loaded. Your draft edits were retained. Review the plan preview before saving.');}
+    catch{if(accountId()===saveOwner){setErrorCode(fb.getStudySettingsErrorCode?.() ?? 'NETWORK');setError('Could not refresh the latest settings. Your draft is retained. Retry when connected.');}}
     finally{setSaving(false);savingRef.current=false;}
   }
 
@@ -166,7 +187,8 @@ export function SettingsPage() {
   const choices = (values: number[], suffix = '') => values.map(value => ({ value, label: `${value}${suffix}` }));
   const weeklyMinutes = [1,2,3,4,5,6,7].filter(day=>draft.days.includes(day)).reduce((sum,day)=>sum+(draft.planning.week[day]?.minutes??draft.dailyMinutes),0);
   const weekDuration = `${Math.floor(weeklyMinutes / 60) ? `${Math.floor(weeklyMinutes / 60)}h ` : ''}${weeklyMinutes % 60 ? `${weeklyMinutes % 60}m` : ''}`.trim() || '0m';
-  const settingsActions = showSettingsActions && <footer className="settings-actions"><div className="settings-save-status">{error?<p role="alert">{error}</p>:note?<p role="status"><Check size={16}/>{note}</p>:<p>{dirty?'Unsaved changes':'All changes saved'}</p>}</div><div className="settings-save-buttons"><button className="btn line" type="button" disabled={saving} onClick={()=>void resetDefaults()}>Reset defaults</button><button className="btn line" type="button" disabled={saving || !dirty} onClick={discard}><RotateCcw size={15}/>Discard changes</button><button className="btn primary" type="button" disabled={saving || !dirty} onClick={() => void save()}><Save size={16} />{saving ? 'Saving...' : error ? 'Retry save' : 'Save settings'}</button></div>{['target','schedule','overdue','vocabulary'].includes(category||'')&&<p className="settings-save-help">Saved to your account. Planning changes update upcoming automatic tasks; started and fixed tasks keep their requirements.</p>}{error&&<button className="btn line" type="button" disabled={saving} onClick={()=>void refreshConflict()}>Refresh saved settings and retain my edits</button>}</footer>;
+  const retentionGuidance = recommendedTargetRetention(daysUntilExam(draft.examDate || null));
+  const settingsActions = showSettingsActions && <footer className="settings-actions"><div className="settings-save-status">{error?<p role="alert">{error}</p>:note?<p role="status"><Check size={16}/>{note}</p>:<p>{dirty?'Unsaved changes':'All changes saved'}</p>}</div><div className="settings-save-buttons"><button className="btn line" type="button" disabled={saving} onClick={()=>void resetDefaults()}>Reset defaults</button><button className="btn line" type="button" disabled={saving || !dirty} onClick={discard}><RotateCcw size={15}/>Discard changes</button><button className="btn primary" type="button" disabled={saving || !dirty} onClick={() => void save()}><Save size={16} />{saving ? 'Saving...' : error ? 'Retry save' : 'Save settings'}</button></div>{['target','schedule','overdue','vocabulary'].includes(category||'')&&<p className="settings-save-help">Saved to your account. Planning changes update upcoming automatic tasks; started and fixed tasks keep their requirements.</p>}{error && errorCode === 'SETTINGS_CONFLICT' && <button className="btn line" type="button" disabled={saving} onClick={()=>void refreshConflict()}>Refresh saved settings and retain my edits</button>}</footer>;
   return <section className="view active settings-page">
     <div className="settings-category-picker"><SelectField aria-label="Settings category" value={category} onChange={event => navigate(`/settings/${event.target.value}${location.search}`, {state:location.state})}>{categories.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</SelectField></div>
     <nav className="settings-categories" aria-label="Settings categories">
@@ -182,33 +204,80 @@ export function SettingsPage() {
     <div className="settings-content">
       <header className="settings-section-heading"><div className="settings-heading-copy"><h2>{categories.find(([id]) => id === category)?.[1]}</h2><p>{categoryDescriptions[category || 'target']}</p></div>{(returnTo || location.state?.vocabularyReturn || dirty) && <div className="settings-heading-actions">{returnTo || location.state?.vocabularyReturn ? <VocabularyBackLink className="btn text settings-return-link"/> : null}{dirty&&<span className="settings-draft-status">Unsaved changes</span>}</div>}</header>
       <fieldset className="settings-fields" disabled={saving}>
-        {category === 'target' && <SettingsSection title="Exam target" description="Both fields are optional. You can add or change them later."><div className="form">
+        {category === 'target' && <SettingsSection title="Exam target" description="Set your IELTS exam track, optional date and target band."><div className="form">
           <div className="field"><label htmlFor="settings-exam">Exam date (optional)</label><DateField id="settings-exam" label="Exam date" value={draft.examDate} onChange={(examDate: string) => update({ examDate })} /></div>
           <label className="field">Target band (optional)<input aria-label="Target band" type="number" min={1} max={9} step={0.5} value={draft.targetBand} placeholder="None" onChange={event => update({ targetBand: event.target.value })} /></label>
+          <label className="field">Exam track<SelectField aria-label="Exam track" value={draft.examTrack} onValueChange={value => update({ examTrack: value === 'general-training' ? 'general-training' : 'academic' })}><option value="academic">Academic</option><option value="general-training">General Training</option></SelectField></label>
         </div></SettingsSection>}
         {category === 'schedule' && <div className="settings-schedule">
           <SettingsSection title="Daily time" description="Choose a preset or enter the time you can spend on a normal study day."><div className="settings-time-controls"><div className="settings-segment" role="group" aria-label="Daily time presets">{[15,30,45,60,90,120].map(minutes=><button key={minutes} type="button" aria-pressed={draft.dailyMinutes===minutes} onClick={()=>update({dailyMinutes:minutes})}>{minutes} min</button>)}</div><label className="field settings-custom-time">Minutes a day<div className="settings-number-unit"><input aria-label="Minutes a day" type="number" min={10} max={180} step={5} value={draft.dailyMinutes || ''} onChange={event => update({ dailyMinutes: Number(event.target.value) })}/><span aria-hidden="true">min</span></div></label></div></SettingsSection>
           <SettingsSection title="Study days" description="Unselected days stay free of automatically scheduled work."><div className="settings-weekdays">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, index) => <label className="settings-weekday" key={label}><input aria-label={label} type="checkbox" checked={draft.days.includes(index + 1)} onChange={event => update({ days: event.target.checked ? [...draft.days, index + 1].sort() : draft.days.filter(day => day !== index + 1) })} /><span>{label}<Check size={15}/></span></label>)}</div>
-          <dl className="settings-week-summary"><div><dt>Weekly study time</dt><dd>{weekDuration}</dd></div><div><dt>Study days</dt><dd>{draft.days.length}<small> / week</small></dd></div><div><dt>Daily commitment</dt><dd>{draft.dailyMinutes}<small> min</small></dd></div></dl>
-          </SettingsSection><PlanningSettings draft={draft} update={update}/>
+          <dl className="settings-week-summary"><div><dt>Weekly study time</dt><dd>{weekDuration}</dd></div><div><dt>Study days</dt><dd>{activeStudyDays}<small> / week</small></dd></div><div><dt>Daily commitment</dt><dd>{draft.dailyMinutes}<small> min</small></dd></div></dl>
+          </SettingsSection><PlanningSettings draft={draft} update={update} resetKey={resetKey}/>
         </div>}
         {category === 'schedule' && <><SettingsSection title="Practice modules" description="Choose the skills in your plan. Leave all four unchecked to study vocabulary only."><div className="form">
           <div className="field full"><span>Selected skills</span><div className="settings-skills">{skillNames.map(skill => <label className="check-chip" key={skill}><input type="checkbox" checked={draft.skills.includes(skill)} onChange={event => {
             const nextSkills = ['writing', 'speaking', 'reading', 'listening'].filter(value => value === skill ? event.target.checked : draft.skills.includes(value));
+            const nextWeek = Object.fromEntries(
+              Object.entries(draft.planning.week).map(([day, row]) => [
+                day,
+                row?.focus && row.focus !== 'balanced' && !nextSkills.includes(row.focus)
+                  ? { ...row, focus: 'balanced' as const }
+                  : row,
+              ]),
+            );
             if (!nextSkills.length && draft.skills.length) {
-              update({ skills: nextSkills, planning: { ...draft.planning, vocabularyMode: 'ratio', vocabularyPercent: 100 } });
+              update({ skills: nextSkills, planning: { ...draft.planning, week: nextWeek, vocabularyMode: 'ratio', vocabularyPercent: 100 } });
             } else if (nextSkills.length && !draft.skills.length && draft.planning.vocabularyMode === 'ratio' && draft.planning.vocabularyPercent === 100) {
-              update({ skills: nextSkills, planning: { ...draft.planning, vocabularyPercent: 20 } });
+              update({ skills: nextSkills, planning: { ...draft.planning, week: nextWeek, vocabularyPercent: 20 } });
             } else {
-              update({ skills: nextSkills });
+              update({ skills: nextSkills, planning: { ...draft.planning, week: nextWeek } });
             }
           }} />{capital(skill)}</label>)}</div></div>
           <label className="field">Writing focus<SelectField aria-label="Writing focus" value={draft.focus} onChange={event => update({ focus: event.target.value })}><option value="balanced">Task 1 and Task 2</option><option value="task1">Task 1 only</option><option value="task2">Task 2 only</option></SelectField></label>
-          <label className="field">Speaking focus<SelectField aria-label="Speaking focus" value={draft.speakingFocus} onChange={event => update({ speakingFocus: event.target.value })}><option value="balanced">All parts</option><option value="part1">Part 1 only</option><option value="part2">Part 2 only</option></SelectField></label>
-        </div></SettingsSection><PlanningSettings draft={draft} update={update} section="weights"/></>}
+          <label className="field">Speaking focus<SelectField aria-label="Speaking focus" value={draft.speakingFocus} onChange={event => update({ speakingFocus: event.target.value })}><option value="balanced">All parts</option><option value="part1">Part 1 only</option><option value="part2">Part 2 only</option><option value="part3">Part 3 only</option></SelectField></label>
+        </div></SettingsSection><PlanningSettings draft={draft} update={update} section="weights" resetKey={resetKey}/></>}
         {category === 'overdue' && <PlanningSettings draft={draft} update={update} section="overdue"/>}
         {category === 'vocabulary' && <>
           <PlanningSettings draft={draft} update={update} section="vocabulary"/>
+          <SettingsSection title="Memory retention" description="Target recall probability used for vocabulary spaced repetition (0.75 to 0.97).">
+            <div className="form">
+              <label className="field">
+                Target vocabulary retention
+                <input
+                  aria-label="Target vocabulary retention"
+                  type="number"
+                  min={0.75}
+                  max={0.97}
+                  step={0.01}
+                  placeholder="0.90"
+                  value={draft.vocabulary.targetRetention ?? ''}
+                  onChange={event => {
+                    const raw = event.target.value;
+                    if (raw === '') {
+                      vocabulary({ targetRetention: undefined });
+                      return;
+                    }
+                    const next = Number(raw);
+                    if (Number.isFinite(next)) vocabulary({ targetRetention: next });
+                  }}
+                />
+              </label>
+            </div>
+            <p className="settings-value-explanation" role="status">
+              Recommended: <strong>{retentionGuidance.retention.toFixed(2)}</strong> — {retentionGuidance.reason}
+            </p>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn line"
+                disabled={draft.vocabulary.targetRetention === retentionGuidance.retention}
+                onClick={() => vocabulary({ targetRetention: retentionGuidance.retention })}
+              >
+                Apply recommended ({retentionGuidance.retention.toFixed(2)})
+              </button>
+            </div>
+          </SettingsSection>
           <VocabularySourceSettings draft={draft} update={update}/>
         </>}
         {category === 'practice' && <SettingsSection title="Practice defaults" description="Used for practice you start yourself. Planned tasks keep their assigned mode and question count."><div className="form">
@@ -232,7 +301,7 @@ export function SettingsPage() {
           </div></SettingsSection><DeviceVoicePreferences disabled={saving} />
         </>}
         {category === 'workspace' && <>
-          <SettingsSection title="Appearance" description="Saved on this device when you save settings."><div className="settings-segment" role="group" aria-label="Appearance">{([['light', Sun], ['dark', Moon], ['system', Monitor]] as const).map(([value, Icon]) => <button key={value} type="button" aria-pressed={appearance === value} onClick={() => { setAppearance(value); setNote(''); }}><Icon size={17} />{capital(value)}{appearance === value && <Check size={15} />}</button>)}</div>{settingsActions}</SettingsSection>
+          <SettingsSection title="Appearance" description="Applies immediately on this device."><div className="settings-segment" role="group" aria-label="Appearance">{([['light', Sun], ['dark', Moon], ['system', Monitor]] as const).map(([value, Icon]) => <button key={value} type="button" aria-pressed={theme === value} onClick={() => { setTheme(value); setNote(''); }}><Icon size={17} />{capital(value)}{theme === value && <Check size={15} />}</button>)}</div>{settingsActions}</SettingsSection>
           <SettingsSection title="Account" description="Account details have their own save buttons."><AccountPage/></SettingsSection>
           <SettingsSection title="Backup" description="Export your study data or restore a backup file."><div className="btn-row"><button className="btn line" type="button" onClick={() => requestSettingsBackup('export')}><Download size={16} />Export backup</button><button className="btn line" type="button" onClick={() => requestSettingsBackup('import')}><Upload size={16} />Import backup</button></div></SettingsSection>
         </>}

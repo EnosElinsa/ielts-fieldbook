@@ -162,3 +162,15 @@ test('review player wires onRetrySource through to retry audio links', async () 
   mocks.props.onRetrySource();
   expect(onRetryAudio).toHaveBeenCalledOnce();
 });
+
+test('schedule guidance explains FSRS expanding intervals without hardcoded 1-2-4-7 day rules and displays graduation', async () => {
+  open();
+  const rule = screen.getByText('How sentence reviews are scheduled').closest('details')!;
+  await userEvent.setup().click(rule.querySelector('summary')!);
+  expect(rule).toHaveTextContent(/FSRS|expanding intervals|spaced/i);
+  expect(rule).not.toHaveTextContent('1–2 → 1 day, 3 → 2 days, 4 → 4 days, 5 → 7 days');
+
+  cleanup();
+  open({ session: { ...session, graduated: true, graduatedAt: '2026-11-20T00:00:00Z', nextReviewAt: undefined } });
+  expect(screen.getByText(/graduated/i)).toBeInTheDocument();
+});

@@ -557,3 +557,48 @@ it('restarts full practice only after an explicit choice during a listening revi
   await expectStep(2);
   expect(screen.getByRole('button', { name: 'Continue to shadowing' })).toBeInTheDocument();
 });
+
+it('allows silent shadowing opt-in in a quiet environment to advance Stage 3 and complete without microphone', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/?sentence=s1']}><IntensiveWorkbenchPage sectionId="part" /></MemoryRouter>);
+  await user.click(await screen.findByRole('button', { name: 'Play test sentence' }));
+  await user.type(screen.getByRole('textbox', { name: 'Sentence dictation' }), 'The train leaves nine.');
+  await user.click(screen.getByRole('button', { name: 'Compare with transcript' }));
+  await user.click(screen.getByRole('button', { name: 'Continue to shadowing' }));
+
+  const silentOptIn = screen.getByRole('checkbox', { name: /Quiet environment: mark shadowing complete silently/i });
+  await user.click(silentOptIn);
+  expect(silentOptIn).toBeChecked();
+
+  await user.click(screen.getByRole('button', { name: 'Hide transcript for blind re-listening' }));
+  await user.click(screen.getByRole('button', { name: 'Play test sentence' }));
+  await selectChoice(screen.getByLabelText('Self rating'), '4 · Mostly clear');
+  await user.click(screen.getByRole('button', { name: 'Finish practice' }));
+  expect(await screen.findByRole('heading', { name: 'Practice complete' })).toBeInTheDocument();
+  expect(mocks.fb.stateRef.current.intensiveSessions[0]).toMatchObject({
+    stage: 6,
+    silentShadowing: true,
+  });
+});
+
+it('unchecking silent shadowing after hiding transcript exits blind mode without soft-locking Step 2 or Step 3', async () => {
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/?sentence=s1']}><IntensiveWorkbenchPage sectionId="part" /></MemoryRouter>);
+  await user.click(await screen.findByRole('button', { name: 'Play test sentence' }));
+  await user.type(screen.getByRole('textbox', { name: 'Sentence dictation' }), 'The train leaves nine.');
+  await user.click(screen.getByRole('button', { name: 'Compare with transcript' }));
+  await user.click(screen.getByRole('button', { name: 'Continue to shadowing' }));
+
+  const silentOptIn = screen.getByRole('checkbox', { name: /Quiet environment: mark shadowing complete silently/i });
+  await user.click(silentOptIn);
+  expect(silentOptIn).toBeChecked();
+
+  await user.click(screen.getByRole('button', { name: 'Hide transcript for blind re-listening' }));
+  expect(screen.queryByRole('textbox', { name: 'Sentence dictation' })).not.toBeInTheDocument();
+
+  await user.click(silentOptIn);
+  expect(silentOptIn).not.toBeChecked();
+  expect(screen.getByRole('textbox', { name: 'Sentence dictation' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Record shadowing' })).toBeEnabled();
+  expect(silentOptIn).toBeEnabled();
+});

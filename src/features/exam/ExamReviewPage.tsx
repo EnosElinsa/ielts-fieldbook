@@ -3,14 +3,17 @@ import { withExamReturn } from '../../lib/examNavigation';
 import { questionEndNumber, questionLabel, questionNumberLabel, questionSlotCount } from '../../domain/exam/questionSlots';
 import { SelectField } from '../../components/SelectField';
 import { InlineLoadingState, PageLoadingState, StateMessage } from '../../components/AsyncState';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { RotateCcw, Bookmark, Check, Headphones, Save, LocateFixed } from 'lucide-react';
 import type { ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
 import { gradeQuestion } from '../../domain/exam';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { rawScoreToBand } from '../../domain/exam/scoring';
+import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { useExamCatalog, QUESTION_TYPE_NAMES } from './useExamCatalog';
 import { ExamImage, ExamStimulus } from './ExamPracticePage';
+import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { clearExamRecovery, readExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
 import '../../styles/exam.css';
@@ -26,6 +29,28 @@ import { questionReviewContent } from './questionReview';
 import { ExamAcceptedAnswer } from './ExamAcceptedAnswer';
 import { restoredStimulusImages } from './stimulusDocument';
 
+const READING_ERROR_REASONS: readonly string[] = [
+  'Missed paraphrase',
+  'Wrong detail',
+  'Word limit or spelling',
+  'Lost concentration',
+  'Not Given confused with False',
+  'Distractor or correction',
+  'Other',
+];
+
+const LISTENING_ERROR_REASONS: readonly string[] = [
+  'Connected speech / linking',
+  'Accent / pronunciation',
+  'Singular / plural',
+  'Number / spelling',
+  'Self-correction distractor',
+  'Wrong detail',
+  'Missed paraphrase',
+  'Lost concentration',
+  'Other',
+];
+
 /** Note fields stay folded away until a learner adds notes; saved notes keep them open. */
 function ReviewNotes({ hasNotes, children }: { hasNotes: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(hasNotes);
@@ -33,15 +58,56 @@ function ReviewNotes({ hasNotes, children }: { hasNotes: boolean; children: Reac
   return <details className="exam-review-notes" open={open} onToggle={event => setOpen(event.currentTarget.open)}><summary>{hasNotes ? 'Your review notes' : 'Add review notes'}</summary>{children}</details>;
 }
 
+let sharedReviewParser: DOMParser | null = null;
+function parseReviewHtml(html: string): Document {
+  if (!sharedReviewParser) sharedReviewParser = new DOMParser();
+  return sharedReviewParser.parseFromString(html, 'text/html');
+}
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function cloneReviewScope<T extends Record<string, any>>(state: T): T {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  if (remoteClone) return remoteClone(state, ['examAttempts', 'plans']);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  for (const key of ['examAttempts', 'plans']) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Object.defineProperty(next, key, {
+        value: structuredClone(state[key]),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return next;
+}
+
 function ReferenceChoices({ question }: { question: ExamQuestion }) {
   if (!['matching', 'heading'].includes(question.type) || !question.options?.some(option => option.trim().length > 2)) return null;
-  const source = new DOMParser().parseFromString(question.stimulusHtml || '', 'text/html').body.textContent!.replace(/\s+/g, ' ');
+  const source = question.stimulusHtml ? (parseReviewHtml(question.stimulusHtml).body.textContent || '').replace(/\s+/g, ' ') : '';
   const present = question.options.every(option => source.includes(option.replace(/^(?:[A-Z]|[IVXLCDM]+)[.)]?\s+/, '').replace(/\s+/g, ' ').trim()));
   return present ? null : <ul className="exam-heading-list" aria-label="Answer choices">{question.options.map(option => <li key={option}>{option}</li>)}</ul>;
 }
 
 export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
-  const { attemptId } = useParams(); const navigate = useNavigate(); const fb = useFieldbook(); const attempt = (fb.state.examAttempts || []).find((row: ExamAttempt) => row.id === attemptId && row.skill === skill) as ExamAttempt | undefined;
+  const { attemptId } = useParams(); const navigate = useNavigate(); const fb = useCoreFieldbook(); const attempt = (fb.state.examAttempts || []).find((row: ExamAttempt) => row.id === attemptId && row.skill === skill) as ExamAttempt | undefined;
   const owner = accountId();
   const sessions = useMemo(() => recoveredExamSessions(owner, skill, fb.state.examAttempts || []), [owner, skill, fb.state.examAttempts]);
   const [params] = useSearchParams();
@@ -55,15 +121,51 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const location = useLocation();
   const [evidenceId, setEvidenceId] = useState('');
   const [sourceDismissed, setSourceDismissed] = useState(false);
-  const [sourceOpen, setSourceOpen] = useState(() => !window.matchMedia?.('(max-width: 1049px)').matches);
+  const compactSourceMedia = useMemo(() => window.matchMedia?.('(max-width: 1049px)') ?? null, []);
+  const [sourceOpen, setSourceOpen] = useState(() => !compactSourceMedia?.matches);
   const evidenceTrigger = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { setEvidenceId(''); setSourceDismissed(false); setSourceOpen(!window.matchMedia?.('(max-width: 1049px)').matches); }, [owner, attemptId]);
+  useEffect(() => { setEvidenceId(''); setSourceDismissed(false); setSourceOpen(!compactSourceMedia?.matches); }, [owner, attemptId, compactSourceMedia]);
   const [selectedSection, setSelectedSection] = useWorkspacePageState(`exam-review:${skill}:${attemptId}:section`, '');
   const [filter, setFilter] = useWorkspacePageState<'all' | 'wrong'>(`exam-review:${skill}:${attemptId}:filter`, 'wrong', (value): value is 'all' | 'wrong' => value === 'all' || value === 'wrong');
 
   const [annotations, setAnnotations] = useState<Record<string, { evidence: string; keywords: string; reason: string }>>({}); const [saving, setSaving] = useState(false); const [saveError, setSaveError] = useState('');
   const [savedThisVisit, setSavedThisVisit] = useState(false);
-  useEffect(() => { generation.current += 1; setAnnotations(readExamRecovery<Record<string, { evidence: string; keywords: string; reason: string }>>(owner, recoveryKey) || {}); setSaving(false); setSaveError(''); setSavedThisVisit(false); }, [owner, attemptId, recoveryKey]);
+  const dirty = Boolean(attempt && attempt.status === 'completed' && Object.keys(annotations).length > 0);
+  usePracticeNavigationGuard({
+    active: dirty && !saving,
+    message: 'You have unsaved review notes. Leave without saving?',
+    isBlockedPath: (path) => !path.startsWith('/listening/intensive/'),
+  });
+  const pendingRecoveryWrite = useRef<{ owner: string | null; key: string; value: Record<string, { evidence: string; keywords: string; reason: string }> } | null>(null);
+  const recoveryTimer = useRef<number | null>(null);
+  const flushRecoveryWrite = useCallback(() => {
+    if (recoveryTimer.current !== null) {
+      window.clearTimeout(recoveryTimer.current);
+      recoveryTimer.current = null;
+    }
+    const pending = pendingRecoveryWrite.current;
+    if (!pending) return;
+    pendingRecoveryWrite.current = null;
+    writeExamRecovery(pending.owner, pending.key, pending.value);
+  }, []);
+  useEffect(() => {
+    const handleVisibility = () => { if (document.visibilityState === 'hidden') flushRecoveryWrite(); };
+    window.addEventListener('beforeunload', flushRecoveryWrite);
+    window.addEventListener('pagehide', flushRecoveryWrite);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('beforeunload', flushRecoveryWrite);
+      window.removeEventListener('pagehide', flushRecoveryWrite);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      flushRecoveryWrite();
+    };
+  }, [flushRecoveryWrite]);
+  useEffect(() => {
+    flushRecoveryWrite();
+    generation.current += 1;
+    setAnnotations(readExamRecovery<Record<string, { evidence: string; keywords: string; reason: string }>>(owner, recoveryKey) || {});
+    setSaving(false); setSaveError(''); setSavedThisVisit(false);
+  }, [owner, attemptId, recoveryKey, flushRecoveryWrite]);
   const { catalog, loading, error, reload } = useExamCatalog(skill, undefined, attempt?.sectionIds || []);
   const questions = useMemo(() => {
     if (!attempt) return [];
@@ -116,20 +218,33 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const references = visibleRows.filter((question, index) => question.stimulusHtml && presentation[index].hasMaterial && presentation[index].groupStart);
   const sourceQuestion = skill === 'reading' && !sourceDismissed
     ? visibleRows.find(question => question.id === evidenceId) || visibleRows[0] : undefined;
-  const dirty = Object.keys(annotations).length > 0;
   const hasSavedNotes = savedThisVisit || [attempt.evidence, attempt.keywords, attempt.errorReasons].some(fields => Object.values(fields || {}).some(value => value.trim()));
   const showSaved = !dirty && !saving && hasSavedNotes;
+  const track = fb.state.settings?.examTrack || 'academic';
+  const bandInfo = total > 0 ? rawScoreToBand(score, skill, track, total) : null;
+  const baseReasons = attempt.skill === 'listening' ? LISTENING_ERROR_REASONS : READING_ERROR_REASONS;
   const reviewPlanId = params.get('planId') || attempt.planId;
   const reviewPlan = ((fb.state.plans || []) as Record<string, any>[]).find(plan => plan.kind === `${skill}-review` && ['in_progress', 'completed'].includes(plan.status) && plan.id === reviewPlanId && (plan.target?.attemptId || plan.attemptId) === attempt.id);
   const completionDescription = reviewPlan?.status === 'completed' ? 'Review task complete.' : reviewPlan ? skill === 'reading' ? 'Save passage evidence and an error reason for each wrong answer.' : 'Save an error reason for each wrong answer.' : '';
   const notes = (questionId: string) => annotations[questionId] || { evidence: attempt.evidence?.[questionId] || '', keywords: attempt.keywords?.[questionId] || '', reason: attempt.errorReasons?.[questionId] || '' };
-  const setNote = (questionId: string, change: Partial<{ evidence: string; keywords: string; reason: string }>) => { if (accountId() !== owner) return; const next = { ...annotations, [questionId]: { ...notes(questionId), ...change } }; writeExamRecovery(owner, recoveryKey, next); setAnnotations(next); };
+  const setNote = (questionId: string, change: Partial<{ evidence: string; keywords: string; reason: string }>) => {
+    if (accountId() !== owner) return;
+    const next = { ...annotations, [questionId]: { ...notes(questionId), ...change } };
+    pendingRecoveryWrite.current = { owner, key: recoveryKey, value: next };
+    if (recoveryTimer.current !== null) window.clearTimeout(recoveryTimer.current);
+    recoveryTimer.current = window.setTimeout(() => {
+      recoveryTimer.current = null;
+      flushRecoveryWrite();
+    }, 250);
+    setAnnotations(next);
+  };
   const saveNotes = async () => {
     if (accountId() !== owner || saving || !dirty) return;
+    flushRecoveryWrite();
     const requestGeneration = generation.current;
     const snapshot = JSON.stringify(annotations);
     setSaving(true); setSaveError('');
-    const draft = structuredClone(fb.stateRef.current);
+    const draft = cloneReviewScope(fb.stateRef.current);
     const row = draft.examAttempts.find((current: ExamAttempt) => current.id === attempt.id);
     // Retrying the same edits must replay the same commit, not look like new work.
     if (pendingSave.current?.snapshot !== snapshot) pendingSave.current = { snapshot, at: new Date().toISOString() };
@@ -171,6 +286,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 <strong aria-label="Attempt score">{score} <small>/ {total}</small>
 </strong>
 <span>{total ? Math.round(score / total * 100) : 0}% correct</span>
+{bandInfo ? <span className="pill blue">Band {bandInfo.band.toFixed(1)}{bandInfo.estimated ? ' (estimated)' : ''}</span> : null}
 </div>
 </div>
 <div className="exam-review-actions">
@@ -182,11 +298,11 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   </button>
   <span className="sr-only" role="status">{saving ? '' : dirty ? 'Unsaved review notes' : savedThisVisit ? 'Review notes saved' : ''}</span>
 </div>
-</div>{saveError && <p role="alert" className="exam-notice">{saveError}</p>}<div className="exam-review-tools">{wrong.length > 0 && <details className="exam-review-retry"><summary>Optional practice</summary><p>Answer only the missed questions with fresh evidence. This is a new practice attempt; your original score stays unchanged.</p><button className="btn line" disabled={dirty || saving} onClick={retry}><RotateCcw size={15} />Retry wrong answers</button>{dirty && <p>Save your notes before starting.</p>}</details>}{attempt.sectionIds.length > 1 && <nav className="exam-part-tabs" aria-label="Result Parts">{attempt.sectionIds.map((id, i) => { const section = catalog.sections.find(row => row.id === id); return <button type="button" key={id} aria-pressed={sectionId === id} className={sectionId === id ? 'active' : ''} onClick={() => setSelectedSection(id)}>{skill === 'reading' ? 'Passage' : 'Part'} {section?.part || i + 1}</button>; })}</nav>}{catalog.sections.some(row => row.id === sectionId) && <details className="exam-review-vocabulary"><summary>Vocabulary from this part</summary><PartVocabularyPanel key={`${owner}:${attempt.id}:${sectionId}`} catalog={catalog} attempt={attempt} sectionId={sectionId} /></details>}<ExamSessionHistory sessions={sessions.filter(row => row.mode === attempt.mode && row.sourceId === attempt.sourceId)} currentId={attempt.id} /></div>
+</div>{saveError && <p role="alert" className="exam-notice">{saveError}</p>}<div className="exam-review-tools">{wrong.length > 0 && <details className="exam-review-retry"><summary>Optional practice</summary><p>Answer only the missed questions with fresh evidence. This is a new practice attempt; your original score stays unchanged.</p><button type="button" className="btn line" disabled={dirty || saving} onClick={retry}><RotateCcw size={15} aria-hidden="true" />Retry wrong answers</button>{dirty && <p>Save your notes before starting.</p>}</details>}{attempt.sectionIds.length > 1 && <nav className="exam-part-tabs" aria-label="Result Parts">{attempt.sectionIds.map((id, i) => { const section = catalog.sections.find(row => row.id === id); return <button type="button" key={id} aria-pressed={sectionId === id} className={sectionId === id ? 'active' : ''} onClick={() => setSelectedSection(id)}>{skill === 'reading' ? 'Passage' : 'Part'} {section?.part || i + 1}</button>; })}</nav>}{catalog.sections.some(row => row.id === sectionId) && <details className="exam-review-vocabulary"><summary>Vocabulary from this part</summary><PartVocabularyPanel key={`${owner}:${attempt.id}:${sectionId}`} catalog={catalog} attempt={attempt} sectionId={sectionId} /></details>}<ExamSessionHistory sessions={sessions.filter(row => row.mode === attempt.mode && row.sourceId === attempt.sourceId)} currentId={attempt.id} /></div>
 <div className="exam-review-filter">
 <div className="exam-part-tabs" role="group" aria-label="Answers to review">
-<button aria-pressed={filter === 'wrong' && partWrong.length > 0} className={filter === 'wrong' && partWrong.length > 0 ? 'active' : ''} disabled={!partWrong.length} onClick={() => setFilter('wrong')}>{hasPooled ? 'Wrong answer groups' : 'Wrong answers'} ({partWrong.length})</button>
-<button aria-pressed={filter === 'all' || !partWrong.length} className={filter === 'all' || !partWrong.length ? 'active' : ''} onClick={() => setFilter('all')}>{hasPooled ? 'All answer groups' : 'All answers'} ({partRows.length})</button>
+<button type="button" aria-pressed={filter === 'wrong' && partWrong.length > 0} className={filter === 'wrong' && partWrong.length > 0 ? 'active' : ''} disabled={!partWrong.length} onClick={() => setFilter('wrong')}>{hasPooled ? 'Wrong answer groups' : 'Wrong answers'} ({partWrong.length})</button>
+<button type="button" aria-pressed={filter === 'all' || !partWrong.length} className={filter === 'all' || !partWrong.length ? 'active' : ''} onClick={() => setFilter('all')}>{hasPooled ? 'All answer groups' : 'All answers'} ({partRows.length})</button>
 </div>
 </div>
 {catalogStatus?.error ? <StateMessage kind="error" className="exam-review-source-status" message={`Source images and passage evidence could not load. ${catalogStatus.error}`} onRetry={catalogStatus.onRetry} retryLabel="Retry loading source" /> : catalogStatus?.loading ? <p className="exam-review-source-status"><InlineLoadingState message="Loading source images and evidence…" onRetry={catalogStatus.onRetry} retryLabel="Retry loading source" /></p> : null}
@@ -227,7 +343,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 <span>{review.evidence}</span>
 </blockquote>}</section>
 <button type="button" className="btn line" aria-expanded={skill === 'reading' ? sourceOpen && sourceQuestion?.id === question.id : evidenceId === question.id} aria-controls={`exam-evidence-${question.id}`} onClick={event => { evidenceTrigger.current = event.currentTarget; setSourceDismissed(false); setSourceOpen(true); setEvidenceId(id => skill === 'reading' ? question.id : id === question.id ? '' : question.id); }}>
-<LocateFixed size={15} />{question.evidence?.text || question.evidence?.paragraphId || sentenceId ? 'Locate evidence' : 'Read original text'}</button>{skill !== 'reading' && evidenceId === question.id && <QuestionEvidence question={question} response={response} passages={catalog.passages} section={catalog.sections.find(row => row.id === question.sectionId)} loading={loading} error={error} onRetry={reload} onClose={() => { setEvidenceId(''); evidenceTrigger.current?.focus(); }} />}<ReviewNotes hasNotes={Boolean(annotation.evidence.trim() || annotation.keywords.trim() || annotation.reason)}>
+<LocateFixed size={15} aria-hidden="true" />{question.evidence?.text || question.evidence?.paragraphId || sentenceId ? 'Locate evidence' : 'Read original text'}</button>{skill !== 'reading' && evidenceId === question.id && <QuestionEvidence question={question} response={response} passages={catalog.passages} section={catalog.sections.find(row => row.id === question.sectionId)} loading={loading} error={error} onRetry={reload} onClose={() => { setEvidenceId(''); evidenceTrigger.current?.focus(); }} />}<ReviewNotes hasNotes={Boolean(annotation.evidence.trim() || annotation.keywords.trim() || annotation.reason)}>
 <div className="exam-annotations">
 <label>Evidence for {questionLabel(question).toLowerCase()}<textarea disabled={saving} value={annotation.evidence} onChange={event => setNote(question.id, { evidence: event.target.value })} placeholder="Quote the passage or transcript that supports your answer…" />
 </label>
@@ -235,10 +351,10 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 </label>
 </div>{!correct && <div className="exam-error-tag">
 <label>Error reason for {questionLabel(question).toLowerCase()}<SelectField disabled={saving} value={annotation.reason} onChange={event => setNote(question.id, { reason: event.target.value })}>
-<option value="">Choose a reason</option>{['Missed paraphrase', 'Wrong detail', 'Word limit or spelling', 'Lost concentration', 'Not Given confused with False', 'Distractor or correction', 'Other'].map(reason => <option key={reason} value={reason}>{reason}</option>)}</SelectField>
+<option value="">Choose a reason</option>{(annotation.reason && !baseReasons.includes(annotation.reason) ? [...baseReasons, annotation.reason] : baseReasons).map(reason => <option key={reason} value={reason}>{reason}</option>)}</SelectField>
 </label>
 </div>}</ReviewNotes>{skill === 'listening' && <ExamStudyLink className="btn line" to={`/listening/intensive/${question.sectionId}${sentenceId ? `?sentence=${encodeURIComponent(sentenceId)}` : ''}`} returnHash={`#exam-review-${question.id}`}>
-<Headphones size={15} />{sentenceId ? 'Practise this sentence' : 'Practise this listening part'}</ExamStudyLink>}</article>; })}</div>
+<Headphones size={15} aria-hidden="true" />{sentenceId ? 'Practise this sentence' : 'Practise this listening part'}</ExamStudyLink>}</article>; })}</div>
 </div>
 </section>;
 }

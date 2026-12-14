@@ -90,11 +90,22 @@ export function vocabularyResourceHeaders(manifestUrl: string, teachingIndexUrl:
     ['/vocabulary-resources/groups/*', IMMUTABLE], ['/vocabulary-resources/entries/*', IMMUTABLE], ['/vocabulary-resources/teaching/*', IMMUTABLE],
   ].map(([url, policy]) => `${url}\n  Cache-Control: ${policy}\n`).join('\n');
 }
-export function buildVocabularyResources(root: string, options: { includeHistory?: boolean } = {}) {
-  const { includeHistory = true } = options;
+export function buildVocabularyResources(
+  root: string,
+  options: { includeHistory?: boolean; historyDir?: string } = {},
+) {
+  const { includeHistory = true, historyDir = process.env.FIELDBOOK_VOCABULARY_HISTORY_DIR } = options;
   const read = (file: string) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
   const source = read('public/vocabulary-catalog.json') as Catalog;
   const data = (file: string) => read(`src/domain/vocabulary/${file}.json`);
+  const resolvedHistoryDir = historyDir ? path.resolve(root, historyDir) : undefined;
+  const readHistory = (file: string) => {
+    if (resolvedHistoryDir) {
+      const archived = path.join(resolvedHistoryDir, `${file}.json`);
+      if (fs.existsSync(archived)) return JSON.parse(fs.readFileSync(archived, 'utf8'));
+    }
+    return data(file);
+  };
   const teaching: VocabularyTeachingData = {
     senseBaselines: {},
     curriculum: { common: data('groupCurriculumCommon'), topics: [...data('groupCurriculumTopicsA'), ...data('groupCurriculumTopicsB'), ...data('groupCurriculumTopicsC')], source: data('groupCurriculumSource'), repairs: data('groupCurriculumRepairs'), modern: data('groupCurriculumModernDefaults') },
@@ -117,8 +128,8 @@ export function buildVocabularyResources(root: string, options: { includeHistory
   // Reverse each published correction batch in order to preserve its exact URLs and bytes.
   // Merge directly into the shared resource store so historical catalog objects can be collected.
   let beforeDictionaryExpansion = teaching;
-  for (const filename of data('resourceDictionaryRevisions') as string[]) {
-    const baseline = data(filename) as { removeCorrections: {entryId:string; senseId:string}[]; restoreCorrections: VocabularyTeachingData['readiness']['corrections']; removeDefaults?: string[]; restoreDefaults?: VocabularyTeachingData['readiness']['defaults']; removeTopics?: {bookId:string;unitId:string;entryId:string;senseId:string}[]; restoreTopicRows?: VocabularyTeachingData['curriculum']['topics']; removeCorrectionVariants?: {entryId:string;senseId:string;variantId:string}[]; restoreCorrectionVariants?: VocabularyTeachingData['readiness']['corrections']; restoreCorrectionsSnapshot?: VocabularyTeachingData['readiness']['corrections']; restoreDefaultsSnapshot?: VocabularyTeachingData['readiness']['defaults']; restoreTopics?: VocabularyTeachingData['curriculum']['topics']; restoreSources?: VocabularyTeachingData['curriculum']['source']; restoreContext?: VocabularyTeachingData['context'] };
+  for (const filename of readHistory('resourceDictionaryRevisions') as string[]) {
+    const baseline = readHistory(filename) as { removeCorrections: {entryId:string; senseId:string}[]; restoreCorrections: VocabularyTeachingData['readiness']['corrections']; removeDefaults?: string[]; restoreDefaults?: VocabularyTeachingData['readiness']['defaults']; removeTopics?: {bookId:string;unitId:string;entryId:string;senseId:string}[]; restoreTopicRows?: VocabularyTeachingData['curriculum']['topics']; removeCorrectionVariants?: {entryId:string;senseId:string;variantId:string}[]; restoreCorrectionVariants?: VocabularyTeachingData['readiness']['corrections']; restoreCorrectionsSnapshot?: VocabularyTeachingData['readiness']['corrections']; restoreDefaultsSnapshot?: VocabularyTeachingData['readiness']['defaults']; restoreTopics?: VocabularyTeachingData['curriculum']['topics']; restoreSources?: VocabularyTeachingData['curriculum']['source']; restoreContext?: VocabularyTeachingData['context'] };
     const removed = new Set(baseline.removeCorrections.map(row => JSON.stringify([row.entryId,row.senseId])));
     const restored = new Map(baseline.restoreCorrections.map(row => [JSON.stringify([row.entryId,row.senseId]),row]));
     const removedDefaults = new Set(baseline.removeDefaults || []);
@@ -156,7 +167,7 @@ export function buildVocabularyResources(root: string, options: { includeHistory
     };
     buildResourceCatalog(source, beforeDictionaryExpansion, cache, resources, true);
   }
-  const learningBaseline = data('resourceLearningBaseline') as {
+  const learningBaseline = readHistory('resourceLearningBaseline') as {
     removeCorrections: {entryId:string; senseId:string}[]; restoreCorrections: VocabularyTeachingData['readiness']['corrections'];
     removeDefaults: string[]; restoreDefaults: VocabularyTeachingData['readiness']['defaults'];
     removeModern: string[]; restoreModern: VocabularyTeachingData['curriculum']['modern'];
@@ -179,7 +190,7 @@ export function buildVocabularyResources(root: string, options: { includeHistory
   const legacyIds = new Map([...mapping.books, ...mapping.units, ...mapping.memberships].map(row => [row.id, row.oldId]));
   // Restore the previous teaching content as well as its legacy identities.
   // Rebuilding old resources with today's corrections would change their hashes.
-  const baseline = data('resourceReleaseBaseline') as { removeDefaults: string[]; removeCorrections: {entryId: string; senseId: string}[]; restoreRepairs: VocabularyTeachingData['curriculum']['repairs'] };
+  const baseline = readHistory('resourceReleaseBaseline') as { removeDefaults: string[]; removeCorrections: {entryId: string; senseId: string}[]; restoreRepairs: VocabularyTeachingData['curriculum']['repairs'] };
   const removedDefaults = new Set(baseline.removeDefaults);
   const removedCorrections = new Set(baseline.removeCorrections.map(row=>JSON.stringify([row.entryId,row.senseId])));
   const restoredRepairs = new Map(baseline.restoreRepairs.map(row=>[JSON.stringify([row.entryId,row.sense.id]),row]));
@@ -559,7 +570,8 @@ export function vocabularyResourcesPlugin(
   let generated: ReturnType<typeof buildVocabularyResources> | undefined;
   let generatedIncludesHistory = false;
   let serveMode = false;
-  const ensure = (includeHistory = !serveMode) => {
+  const shouldIncludeHistory = () => !serveMode && process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY === 'true';
+  const ensure = (includeHistory = shouldIncludeHistory()) => {
     if (!generated || (includeHistory && !generatedIncludesHistory)) {
       generated = buildResources(root, { includeHistory });
       generatedIncludesHistory = includeHistory;
@@ -569,9 +581,14 @@ export function vocabularyResourcesPlugin(
   return {
     name: 'vocabulary-resources',
     configResolved(config) { serveMode = config.command === 'serve'; },
-    buildStart() { ensure(!serveMode); },
+    buildStart() { ensure(shouldIncludeHistory()); },
     resolveId(id) { if (id === 'virtual:vocabulary-manifest') return '\0virtual:vocabulary-manifest'; },
-    load(id) { if (id === '\0virtual:vocabulary-manifest') return `export default ${JSON.stringify(ensure(!serveMode).manifestUrl)}; export const teachingIndexUrl = ${JSON.stringify(ensure(!serveMode).teachingIndexUrl)};`; },
+    load(id) {
+      if (id === '\0virtual:vocabulary-manifest') {
+        const current = ensure(shouldIncludeHistory());
+        return `export default ${JSON.stringify(current.manifestUrl)}; export const teachingIndexUrl = ${JSON.stringify(current.teachingIndexUrl)};`;
+      }
+    },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathname = (req.url || '').split('?')[0];
@@ -588,7 +605,7 @@ export function vocabularyResourcesPlugin(
       });
     },
     generateBundle() {
-      const current = ensure(true);
+      const current = ensure(shouldIncludeHistory());
       for (const [url, source] of current.resources.byteEntries()) this.emitFile({ type: 'asset', fileName: url.slice(1), source });
       const headersPath = path.join(root, 'public/_headers');
       const existing = fs.existsSync(headersPath) ? fs.readFileSync(headersPath, 'utf8').trimEnd() + '\n\n' : '';

@@ -29,11 +29,12 @@ describe('exam scoring', () => {
     expect(gradeQuestion(q, ['A', 'C', 'D'])).toBe(false);
     expect(gradeQuestion(question({ type: 'multiple', answer: [] }), [])).toBe(false);
   });
-  test('one word and a number permits a number/date/postcode without consuming the word budget', () => {
+  test('one word and a number permits one pure number without consuming the word budget while counting digit-bearing words', () => {
     const limit = { instructions: 'Write ONE WORD AND/OR A NUMBER.', maxWords: 1 };
     expect(gradeQuestion(question({ ...limit, answer: '10 days' }), '10 days')).toBe(true);
-    expect(gradeQuestion(question({ ...limit, answer: '24th April' }), '24th April')).toBe(true);
-    expect(gradeQuestion(question({ ...limit, answer: 'DG7 4PH' }), 'DG7 4PH')).toBe(true);
+    expect(gradeQuestion(question({ ...limit, answer: '24 April' }), '24 April')).toBe(true);
+    expect(gradeQuestion(question({ ...limit, answer: '24th April' }), '24th April')).toBe(false);
+    expect(gradeQuestion(question({ ...limit, answer: 'DG7 4PH' }), 'DG7 4PH')).toBe(false);
     expect(gradeQuestion(question({ ...limit, answer: '10 extra days' }), '10 extra days')).toBe(false);
     expect(gradeQuestion(question({ maxWords: 1, answer: '10 days' }), '10 days')).toBe(false);
   });
@@ -75,6 +76,22 @@ test('word alignment distinguishes omissions, extras, replacements and repeated 
     { kind: 'equal', expected: 'bus', actual: 'bus' }, { kind: 'extra', actual: 'right' }, { kind: 'equal', expected: 'now', actual: 'now' },
   ]);
   expect(diffDictation('go go now', 'go now').filter(token => token.kind === 'omission')).toHaveLength(1);
+  expect(diffDictation('', 'word')).toEqual([{ kind: 'extra', actual: 'word' }]);
+  expect(diffDictation('word', '')).toEqual([{ kind: 'omission', expected: 'word' }]);
+  expect(diffDictation('', '')).toEqual([]);
+  // Equal-score LCS tie-breaking (>= prefers omitting left before matching 'b')
+  expect(diffDictation('a b', 'b a')).toEqual([
+    { kind: 'omission', expected: 'a' },
+    { kind: 'equal', expected: 'b', actual: 'b' },
+    { kind: 'extra', actual: 'a' },
+  ]);
+  expect(diffDictation('x y', 'p q')).toEqual([
+    { kind: 'replacement', expected: 'x', actual: 'p' },
+    { kind: 'replacement', expected: 'y', actual: 'q' },
+  ]);
+  expect(diffDictation('mother-in-law', 'Mother-in-law!')).toEqual([
+    { kind: 'equal', expected: 'mother-in-law', actual: 'Mother-in-law!' },
+  ]);
 });
 
 test('v10 migration preserves exam work separately and backup merges newer records', () => {

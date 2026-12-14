@@ -2,6 +2,7 @@ import registry from './sensePronunciations.json';
 import type { VocabularyEntry, VocabularySense } from './types';
 import type { VocabularyAccent, VocabularyRecording } from './media';
 import { comparablePartOfSpeech, publishedCurriculumSenseIds } from './publishedSenseIdentity';
+import * as vocabularyDrafts from '../../storage/vocabularyDrafts';
 
 /** IDs refer to retained, immutable registry rows. Null freezes a missing match. */
 export type FrozenVocabularyPronunciation = { version: 1; bindingId: string | null } | 'legacy';
@@ -26,6 +27,17 @@ export function isFrozenVocabularyPronunciation(value: unknown, entry: Vocabular
   if (row.bindingId === null) return true;
   const binding = typeof row.bindingId === 'string' ? bindings.get(row.bindingId) : undefined;
   return Boolean(binding && matches(binding, entry, sense));
+}
+
+try {
+  if (
+    'registerVocabularyPronunciationMatcher' in vocabularyDrafts &&
+    typeof vocabularyDrafts.registerVocabularyPronunciationMatcher === 'function'
+  ) {
+    vocabularyDrafts.registerVocabularyPronunciationMatcher(isFrozenVocabularyPronunciation);
+  }
+} catch {
+  // Ignore partial test mocks of vocabularyDrafts that omit registerVocabularyPronunciationMatcher.
 }
 
 /** Filenames, accent labels, POS alone and learner replacements cannot establish a reading. */

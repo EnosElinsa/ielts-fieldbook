@@ -1,12 +1,13 @@
 import { normalizeVocabularyPreferences } from '../../domain/vocabulary/preferences';
 import { planningSettingsKey, selectedStudySkills, ensureUnifiedPlans, calendarDays, describeScheduleChanges } from '../../lib/planTemplates';
 import { normalizePlanning } from '../../domain/planningPreferences';
-import { emptyState } from '../../domain/state';
+import { emptyState, type ExamTrack } from '../../domain/state';
 import { dateKey } from '../../domain/utils';
 
 export function settingsDraft(settings: Record<string, any>) {
   return {
     examDate: settings.examDate || '', targetBand: String(settings.targetBand || ''),
+    examTrack: (settings.examTrack === 'general-training' ? 'general-training' : 'academic') as ExamTrack,
     dailyMinutes: settings.dailyMinutes ?? 30, days: [...(settings.days || [1])],
     skills: selectedStudySkills(settings) as string[],
     focus: settings.focus || 'balanced', speakingFocus: settings.speakingFocus || 'balanced',

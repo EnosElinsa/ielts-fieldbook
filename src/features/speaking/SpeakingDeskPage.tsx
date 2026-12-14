@@ -1,6 +1,9 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useDraftStatus } from '../../context/DraftStatusContext';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
 import { useSpeakingSample, SpeakingSampleStatus } from './useSpeakingSample';
 import { formatClock, formatDate } from '../../lib/format';
 import { Empty } from '../../components/ui';
@@ -12,8 +15,15 @@ import { Mic, Square, Play, Pause, RotateCcw, Save, ArrowRight, Shuffle, Downloa
 import { useWorkspaceDeskContext, useWorkspacePageState } from '../../lib/workspacePageState';
 import { useElapsedCountdown } from '../../lib/useElapsedCountdown';
 import { navigateTabs } from '../../lib/tabNavigation';
-import { speakingPrompts } from '../../domain/speaking';
+import {
+  analyzeSpeakingFillers,
+  calculateSpeakingWpm,
+  findSavedVocabularyInTranscript,
+  speakingPrompts,
+} from '../../domain/speaking';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
+import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
+import { audioFileExtension } from '../../lib/audioExtension';
 
 function speakSecondsFor(part) {
   if (String(part) === '1') return 30;
@@ -59,8 +69,21 @@ function SampleInline({ topic, part }) {
   );
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function SpeakingDeskPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { toast } = useToast();
+  const { openModal, setPendingAttempt, setViewedSession } = useModal();
+  const { draftRevision, draftSaveStatus } = useDraftStatus();
   const topic = fb.selectedTopic;
   const sampleStatus = useSpeakingSample(topic?.id);
   const part = String(fb.deskPart);
@@ -85,7 +108,7 @@ export function SpeakingDeskPage() {
     fb.setActiveDeskMode(saved.mode);
   }, id => fb.state.speakingTopics.some(item => String(item.id) === id), fb.booted !== false);
   const draft = topic ? fb.speakingDraft(topic.id, promptKey) : { transcript: '', notes: '' };
-  const saveStatus = topic ? fb.draftSaveStatus?.(topic.id, promptKey) || 'saved' : 'saved';
+  const saveStatus = topic ? draftSaveStatus?.(topic.id, promptKey) || 'saved' : 'saved';
   const [transcript, setTranscript] = useState(draft.transcript || '');
   const [notes, setNotes] = useState(draft.notes || '');
   const [noteSeconds, setNoteSeconds] = useWorkspacePageState(`${uiKey}:noteSeconds`, 60, value => typeof value === 'number' && value >= 0 && value <= 60);
@@ -98,12 +121,16 @@ export function SpeakingDeskPage() {
   const [audioBlob, setAudioBlob] = useState(null);
   const [audioUrl, setAudioUrl] = useState(null);
   const [micError, setMicError] = useState(null);
-  const [phase, setPhase] = useWorkspacePageState(`${uiKey}:phase`, part === '2' ? 'prepare' : 'answer', value => ['prepare', 'answer', 'playback'].includes(value));
+  const [phase, setPhase] = useWorkspacePageState(`${uiKey}:phase`, part === '2' ? 'prepare' : 'answer', value => ['prepare', 'answer', 'record', 'playback'].includes(value));
   const [mobileTab, setMobileTab] = useWorkspacePageState(`${uiKey}:mobileTab`, 'practice', value => value === 'practice' || value === 'prompt');
   const [notesOpen, setNotesOpen] = useWorkspacePageState(`${uiKey}:notesOpen`, part === '2', value => typeof value === 'boolean');
   const [uploadError, setUploadError] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [audioSaved, setAudioSaved] = useState(false);
+  const [audioAssessed, setAudioAssessed] = useState(false);
+  const [recordedSeconds, setRecordedSeconds] = useState(0);
+  const [liveTranscriptActive, setLiveTranscriptActive] = useState(false);
+  const [speechError, setSpeechError] = useState('');
   const [legacyAudio, setLegacyAudio] = useState(null);
   const [legacyAudioUrl, setLegacyAudioUrl] = useState(null);
   const mediaRecorderRef = useRef(null);
@@ -111,6 +138,35 @@ export function SpeakingDeskPage() {
   const streamRef = useRef(null);
   const activeCapture = useRef(null);
   const microphoneGeneration = useRef(0);
+  const recordStartedAtRef = useRef(0);
+  const recognitionRef = useRef(null);
+  const mountedRef = useRef(true);
+  const transcriptRef = useRef(transcript);
+  transcriptRef.current = transcript;
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const SpeechRecognitionCtor = typeof window !== 'undefined'
+    ? (window.SpeechRecognition || window.webkitSpeechRecognition || globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition)
+    : undefined;
+
+  const stopSpeechRecognition = () => {
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    if (rec) {
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try { rec.stop?.(); } catch { /* ignore */ }
+      try { rec.abort?.(); } catch { /* ignore */ }
+    }
+    if (mountedRef.current) setLiveTranscriptActive(false);
+  };
 
   const resetRecording = () => {
     microphoneGeneration.current += 1;
@@ -122,7 +178,13 @@ export function SpeakingDeskPage() {
         const capture = activeCapture.current;
         const chunks = chunksRef.current;
         recorder.onstop = () => {
-          if (capture && chunks.length) void writePendingAudio(capture.owner, capture.topicId, capture.part, new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), capture.promptKey);
+          if (capture && chunks.length) {
+            void writePendingAudio(capture.owner, capture.topicId, capture.part, new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), capture.promptKey).then((ok) => {
+              if (ok === false && capture.owner === accountId()) {
+                toast('Could not store your recording locally. Keep this page open or download it before leaving.');
+              }
+            }).catch(() => {});
+          }
         };
         mediaRecorderRef.current.stop();
       } catch {
@@ -139,6 +201,8 @@ export function SpeakingDeskPage() {
     setRecording(false);
     setAudioBlob(null);
     setAudioSaved(false);
+    setAudioAssessed(false);
+    setRecordedSeconds(0);
     setUploading(false);
     setUploadError(false);
     setAudioUrl((prev) => {
@@ -155,10 +219,13 @@ export function SpeakingDeskPage() {
   useEffect(() => {
     if (!topic) return;
     const d = fb.speakingDraft(topic.id, promptKey);
+    transcriptRef.current = d.transcript || '';
     setTranscript(d.transcript || '');
     setNotes(d.notes || '');
     setNoteRunning(false);
     setSpeakRunning(false);
+    stopSpeechRecognition();
+    setSpeechError('');
     resetRecording();
     setMicError(null);
     let active = true;
@@ -172,7 +239,7 @@ export function SpeakingDeskPage() {
       setAudioSaved(false);
       setPhase('playback');
     });
-    return () => { active = false; };
+    return () => { active = false; stopSpeechRecognition(); };
   }, [scope]);
 
   useEffect(() => {
@@ -190,68 +257,69 @@ export function SpeakingDeskPage() {
     const recovered = fb.speakingDraft(topic.id, promptKey);
     setTranscript(recovered.transcript || '');
     setNotes(recovered.notes || '');
-  }, [fb.draftRevision]);
+  }, [draftRevision]);
 
-  useEffect(() => () => resetRecording(), []);
+  useEffect(() => () => { stopSpeechRecognition(); resetRecording(); }, []);
 
   useEffect(() => { setNoteRunning(false); setSpeakRunning(false); }, [uiKey, owner]);
 
+  const audioSavedRef = useRef(audioSaved);
+  audioSavedRef.current = audioSaved;
+  const recordingRef = useRef(recording);
+  recordingRef.current = recording;
+  const keepCurrentDraftRef = useRef(() => {});
   useEffect(() => {
-    if (!recording && !audioBlob) return undefined;
-    const warn = (event) => {
-      event.preventDefault();
-      event.returnValue = 'Your recording has not been uploaded yet.';
-      return event.returnValue;
-    };
-    window.addEventListener('beforeunload', warn);
-    const guardLink = (event) => {
-      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-      if (!link || link.hasAttribute('download') || link.hasAttribute('data-practice-navigation') || link.target === '_blank') return;
-      const destination = new URL(link.href, window.location.href);
-      if (destination.protocol === 'blob:' || destination.pathname === window.location.pathname && destination.search === window.location.search) return;
-      event.preventDefault(); event.stopPropagation();
-      void confirm({ title: 'Leave speaking practice?', description: 'Your recording will stay available for this question.', confirmLabel: 'Leave practice' }).then(accepted => {
+    keepCurrentDraftRef.current = keepCurrentDraft;
+  });
+  const hasUnsavedAudio = Boolean(recording || audioBlob);
+  const isDirtyDraft = Boolean(topic && (saveStatus === 'unsaved' || saveStatus === 'pending' || saveStatus === 'failed' || saveStatus === 'error'));
+
+  usePracticeNavigationGuard({
+    active: hasUnsavedAudio || isDirtyDraft,
+    onBeforeUnload: () => {
+      keepCurrentDraftRef.current();
+    },
+    onConfirmLeave: (proceed) => {
+      if (audioSavedRef.current && !recordingRef.current && !isDirtyDraft) {
+        proceed();
+        return;
+      }
+      void confirm({
+        title: 'Leave speaking practice?',
+        description: hasUnsavedAudio
+          ? 'Your recording will stay available for this question.'
+          : 'Your unsaved transcript or notes will be kept locally.',
+        confirmLabel: 'Leave practice',
+      }).then(accepted => {
         if (!accepted || scopeRef.current !== scope || owner !== accountId()) return;
-        keepCurrentDraft();
-        if (destination.origin === window.location.origin) fb.navigate(`${destination.pathname}${destination.search}${destination.hash}`);
-        else window.location.assign(destination.href);
+        keepCurrentDraftRef.current();
+        proceed();
       });
-    };
-    document.addEventListener('click', guardLink, true);
-    const guardRequest = event => {
-      if (event.defaultPrevented || audioSaved && !recording) return;
-      event.preventDefault();
-      void confirm({ title: 'Leave speaking practice?', description: 'Your recording will stay available for this question.', confirmLabel: 'Leave practice' }).then(accepted => {
-        if (accepted && scopeRef.current === scope && owner === accountId()) { keepCurrentDraft(); event.detail?.proceed(); }
-      });
-    };
-    document.addEventListener('fieldbook:before-navigate', guardRequest);
-    return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', guardLink, true); document.removeEventListener('fieldbook:before-navigate', guardRequest); };
-  }, [audioBlob, audioSaved, recording, scope, transcript, notes]);
+    },
+  });
 
   useElapsedCountdown({
     seconds: noteSeconds, running: noteRunning, scope: JSON.stringify([owner, uiKey]), setSeconds: setNoteSeconds,
-    onBackground: () => { setNoteRunning(false); fb.toast('Preparation timer paused while this page is in the background.'); },
-    onComplete: () => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); fb.toast('Note time is up.'); },
+    onBackground: () => { setNoteRunning(false); toast('Preparation timer paused while this page is in the background.'); },
+    onComplete: () => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); toast('Note time is up.'); },
   });
   useElapsedCountdown({
     seconds: speakSeconds, running: speakRunning, scope: JSON.stringify([owner, uiKey]), setSeconds: setSpeakSeconds,
     onBackground: () => {
       setSpeakRunning(false);
       if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
-      fb.toast('Speaking timer paused. Your recording is kept.');
+      toast('Speaking timer paused. Your recording is kept.');
     },
     onComplete: () => {
       setSpeakRunning(false);
       setPhase(audioBlob ? 'playback' : 'answer');
       if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
-      fb.toast('Time is up. Write what you said.');
+      toast('Time is up. Write what you said.');
     },
   });
 
   const blind = mode === 'speak-blind';
-  const mockMode = activePlan && activePlan.kind === 'speaking-mock';
+  const mockMode = Boolean(activePlan && activePlan.kind === 'speaking-mock');
   const hideAids = blind || mockMode;
 
   const attempts = useMemo(() => {
@@ -261,7 +329,7 @@ export function SpeakingDeskPage() {
       .sort((a, b) => new Date(b.date) - new Date(a.date));
   }, [fb.state.sessions, topic]);
 
-  const stories = topic
+  const stories = topic && Number(topic.part) === 2
     ? (fb.state.stories || []).filter((story) => (story.topicIds || []).includes(topic.id))
     : [];
 
@@ -284,7 +352,9 @@ export function SpeakingDeskPage() {
         ? topics.filter((t) => Number(t.part) === 2)
         : topics.filter((t) => String(t.part) === wanted);
     const usable = pool.filter((t) => !t.incomplete);
-    const list = usable.length ? usable : pool.length ? pool : topics;
+    const base = usable.length ? usable : pool.length ? pool : topics;
+    const withoutCurrent = topic ? base.filter((t) => String(t.id) !== String(topic.id)) : base;
+    const list = withoutCurrent.length ? withoutCurrent : base;
     if (!list.length) return;
     const next = list[Math.floor(Math.random() * list.length)];
     keepCurrentDraft(); fb.setSelectedTopicId(String(next.id));
@@ -294,7 +364,7 @@ export function SpeakingDeskPage() {
   const finishAttempt = async (transcriptOnly = false) => {
     if (recording || uploading) return;
     const text = String(transcript || '').trim();
-    if (!text) { fb.toast('Nothing written yet.'); return; }
+    if (!text) { toast('Nothing written yet.'); return; }
     if (audioBlob && !transcriptOnly && !audioBlob.size) {
       clearRecording();
       setMicError('No audio was recorded. Check your microphone and try again.');
@@ -320,19 +390,20 @@ export function SpeakingDeskPage() {
       catch {
         if (!stillCurrent()) return;
         setUploadError(true);
-        fb.toast('Recording upload failed. Your recording is still available here.');
+        toast('Recording upload failed. Your recording is still available here.');
         return;
       } finally { if (stillCurrent()) setUploading(false); }
     }
     if (!stillCurrent()) return;
     const currentDraft = fb.speakingDraft(topic.id, promptKey);
-    fb.setPendingAttempt({
+    setPendingAttempt({
       id: attemptId, essay: text, notes, part, question: topic, owner, ...prompt,
       parentSessionId: currentDraft.parentSessionId || null,
       planId: fb.state.activePlanId, skill: 'speaking', audioId,
+      ...(audioId && audioAssessed ? { audioAssessed: true } : {}),
       practiceMode: mode, targetErrorIds: currentDraft.targetErrorIds || [],
     });
-    fb.openModal('save');
+    openModal('save');
   };
 
   if (!topic) {
@@ -360,10 +431,12 @@ export function SpeakingDeskPage() {
               {['1', '2', '3'].map((p) => (
                 <button
                   key={p}
+                  id={`speaking-part-tab-${p}`}
                   className={`btn ${part === p ? 'primary' : 'line'}`}
                   type="button"
                   role="tab"
                   aria-selected={part === p}
+                  aria-controls="speaking-part-panel"
                   tabIndex={part === p ? 0 : -1}
                   onKeyDown={navigateTabs}
                   disabled={recording || uploading}
@@ -375,7 +448,7 @@ export function SpeakingDeskPage() {
                     const wantedPart = p === '3' ? '2' : p;
                     if (String(topic.part) !== wantedPart) {
                       const next = fb.state.speakingTopics.find(item => String(item.part) === wantedPart && !item.incomplete) || fb.state.speakingTopics.find(item => String(item.part) === wantedPart);
-                      if (!next) { fb.toast(`Part ${p} topics are unavailable.`); return; }
+                      if (!next) { toast(`Part ${p} topics are unavailable.`); return; }
                       fb.setSelectedTopicId(String(next.id));
                     }
                     fb.setDeskPart(p);
@@ -391,7 +464,7 @@ export function SpeakingDeskPage() {
           )}
           {!mockMode ? (
             <button className="btn text" type="button" onClick={randomTopic} disabled={recording || uploading}>
-              <Shuffle size={16} /> Another question
+              <Shuffle size={16} aria-hidden="true" /> Another topic
             </button>
           ) : null}
         </div>
@@ -402,8 +475,13 @@ export function SpeakingDeskPage() {
       <ol className="speaking-phases" aria-label="Speaking practice phase">
         {(part === '2' ? ['prepare', 'answer', 'playback'] : ['answer', 'playback']).map((item, index) => <li key={item} aria-current={(phase === 'record' ? 'answer' : phase) === item ? 'step' : undefined}><span>{index + 1}</span>{item === 'prepare' ? 'Prepare' : item === 'answer' ? recording ? 'Recording' : 'Answer' : 'Review'}</li>)}
       </ol>
-      <div className="desk-grid">
-        <div className={`prompt${mobileTab === 'prompt' ? ' mobile-active' : ''}`} id="speaking-prompt">
+      <div
+        className="desk-grid"
+        id={mockMode ? undefined : 'speaking-part-panel'}
+        role={mockMode ? undefined : 'tabpanel'}
+        aria-labelledby={mockMode ? undefined : `speaking-part-tab-${part}`}
+      >
+        <div className={`prompt${mobileTab === 'prompt' ? ' mobile-active' : ''}`} id="speaking-prompt" role="tabpanel" aria-labelledby="speaking-tab-prompt">
           <span className="pill blue">Part {part}</span>
           <h2>{topic.title}</h2>
           <div className="prompt-body">
@@ -486,8 +564,8 @@ export function SpeakingDeskPage() {
                         className="btn line"
                         type="button"
                         onClick={() => {
-                          fb.setViewedSession(session);
-                          fb.openModal('history');
+                          setViewedSession(session);
+                          openModal('history');
                         }}
                       >
                         View
@@ -527,7 +605,7 @@ export function SpeakingDeskPage() {
             </div>
           </div>
         </div>
-        <div className={`editor${recording ? ' is-recording' : ''}${mobileTab === 'practice' ? ' mobile-active' : ''}`} id="speaking-practice">
+        <div className={`editor${recording ? ' is-recording' : ''}${mobileTab === 'practice' ? ' mobile-active' : ''}`} id="speaking-practice" role="tabpanel" aria-labelledby="speaking-tab-practice">
           <div className="speaking-current-prompt">
             <span className="pill blue">Part {part}</span>
             <p>{prompt?.promptText || topic.title}</p>
@@ -564,12 +642,12 @@ export function SpeakingDeskPage() {
                         .filter(Boolean)
                         .join('\n\n');
                       if (!linked) {
-                        fb.toast('This topic has no story yet.');
+                        toast('This topic has no story yet.');
                         return;
                       }
                       setNotes(linked);
                       liveSave({ notes: linked });
-                      fb.toast('Story notes added.');
+                      toast('Story notes added.');
                     }}
                   >
                     Use story notes
@@ -586,7 +664,7 @@ export function SpeakingDeskPage() {
                   liveSave({ notes: e.target.value, transcript });
                 }}
               />
-              <button className="btn line prepare-complete" type="button" onClick={() => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); if (!speakSeconds) setSpeakSeconds(speakSecondsFor(part)); setSpeakRunning(true); }} disabled={recording}><Play size={16} /> Start answer</button>
+              <button className="btn line prepare-complete" type="button" onClick={() => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); if (!speakSeconds) setSpeakSeconds(speakSecondsFor(part)); setSpeakRunning(true); }} disabled={recording}><Play size={16} aria-hidden="true" /> Start answer</button>
             </details>
           ) : null}
           <div className="editor-head">
@@ -597,7 +675,7 @@ export function SpeakingDeskPage() {
             <span className="count">{fb.wordCount(transcript)} words</span>
             <div className="btn-row">
               <button className="btn line" type="button" disabled={recording} onClick={() => { setNoteRunning(false); setNotesOpen(false); setPhase('answer'); if (!speakSeconds) setSpeakSeconds(speakSecondsFor(part)); setSpeakRunning((r) => !r); }}>
-                {speakRunning ? <Pause size={16} /> : <Play size={16} />}{speakRunning ? 'Pause' : 'Start timer'}
+                {speakRunning ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}{speakRunning ? 'Pause' : 'Start timer'}
               </button>
               <button
                 className="btn line"
@@ -607,12 +685,13 @@ export function SpeakingDeskPage() {
                   setSpeakRunning(false);
                   setNoteSeconds(60);
                   setSpeakSeconds(speakSecondsFor(part));
+                  setRecordedSeconds(0);
                   setPhase(part === '2' ? 'prepare' : 'answer');
                   setNotesOpen(part === '2');
                 }}
                 disabled={recording}
               >
-                <RotateCcw size={16} /> Reset
+                <RotateCcw size={16} aria-hidden="true" /> Reset
               </button>
             </div>
           </div>
@@ -675,7 +754,14 @@ export function SpeakingDeskPage() {
                           setMicError('No audio was recorded. Check your microphone and try again.');
                           return;
                         }
-                        void writePendingAudio(captureOwner, topic.id, part, blob, promptKey);
+                        void writePendingAudio(captureOwner, topic.id, part, blob, promptKey).then((ok) => {
+                          if (ok === false && captureOwner === accountId() && scopeRef.current === scope && recordingGeneration === microphoneGeneration.current) {
+                            setMicError('Could not save your recording locally (storage space may be full). Download or upload it before leaving.');
+                          }
+                        }).catch(() => {});
+                        if (recordStartedAtRef.current > 0) {
+                          setRecordedSeconds(Math.max(1, Math.round((Date.now() - recordStartedAtRef.current) / 1000)));
+                        }
                         setAudioBlob(blob);
                         setAudioUrl((prev) => {
                           if (prev) URL.revokeObjectURL(prev);
@@ -686,7 +772,8 @@ export function SpeakingDeskPage() {
                         setSpeakRunning(false);
                         setPhase('playback');
                       };
-                      recorder.start();
+                      recorder.start(1000);
+                      recordStartedAtRef.current = Date.now();
                       // Replace recoverable audio only once a new recording has started.
                       if (audioBlob) void deletePendingAudio(captureOwner, topic.id, part, promptKey);
                       resetRecording();
@@ -713,7 +800,7 @@ export function SpeakingDeskPage() {
                     }
                   }}
                 >
-                  <Mic size={16} />{requestingMicrophone ? 'Opening microphone...' : audioBlob ? 'Re-record' : 'Record'}
+                  <Mic size={16} aria-hidden="true" />{requestingMicrophone ? 'Opening microphone...' : audioBlob ? 'Re-record' : 'Record'}
                 </button>
               ) : (
                 <button
@@ -725,7 +812,7 @@ export function SpeakingDeskPage() {
                     }
                   }}
                 >
-                  <Square size={16} /> Stop
+                  <Square size={16} aria-hidden="true" /> Stop
                 </button>
               )}
               {audioBlob ? (
@@ -736,28 +823,129 @@ export function SpeakingDeskPage() {
             </div>
           </div>
           {micError ? <p className="file-hint warn-note" role="alert">{micError}</p> : null}
-          {topicDraft.transcript || topicDraft.notes || topicDraft.text || legacyAudio ? <details className="editor-block"><summary>Unassociated earlier response</summary>{topicDraft.transcript || topicDraft.text ? <p>{topicDraft.transcript || topicDraft.text}</p> : null}{topicDraft.notes ? <p>{topicDraft.notes}</p> : null}{legacyAudioUrl ? <><RecordingPlayer src={legacyAudioUrl} label="Unassociated earlier recording" /><a className="btn line" href={legacyAudioUrl} download="ielts-earlier-recording.webm"><Download size={16} /> Download earlier recording</a></> : null}<button className="btn line" type="button" disabled={recording || uploading || requestingMicrophone} onClick={async () => {
+          {SpeechRecognitionCtor ? (
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn line"
+                aria-pressed={liveTranscriptActive}
+                onClick={() => {
+                  if (liveTranscriptActive) {
+                    stopSpeechRecognition();
+                    return;
+                  }
+                  setSpeechError('');
+                  try {
+                    const rec = new SpeechRecognitionCtor();
+                    rec.continuous = true;
+                    rec.interimResults = true;
+                    rec.lang = 'en-US';
+                    rec.onresult = (event) => {
+                      if (!mountedRef.current || scopeRef.current !== scope || owner !== accountId()) return;
+                      let finalized = '';
+                      for (let i = event.resultIndex || 0; i < (event.results?.length || 0); i += 1) {
+                        const result = event.results[i];
+                        if (result?.isFinal && result[0]?.transcript) {
+                          finalized += `${finalized ? ' ' : ''}${String(result[0].transcript).trim()}`;
+                        }
+                      }
+                      if (finalized) {
+                        const prev = transcriptRef.current;
+                        const next = prev.trim() ? `${prev.trim()} ${finalized}` : finalized;
+                        transcriptRef.current = next;
+                        setTranscript(next);
+                        liveSave({ transcript: next, notes: notesRef.current });
+                      }
+                    };
+                    rec.onerror = (event) => {
+                      if (!mountedRef.current) return;
+                      const code = event?.error;
+                      setSpeechError(
+                        code === 'not-allowed' || code === 'service-not-allowed'
+                          ? 'Speech recognition permission denied. You can continue typing or recording.'
+                          : 'Live transcript stopped because speech recognition encountered an error. You can continue typing.',
+                      );
+                      stopSpeechRecognition();
+                    };
+                    rec.onend = () => {
+                      if (recognitionRef.current === rec) {
+                        recognitionRef.current = null;
+                        if (mountedRef.current) setLiveTranscriptActive(false);
+                      }
+                    };
+                    recognitionRef.current = rec;
+                    rec.start();
+                    setLiveTranscriptActive(true);
+                  } catch {
+                    setSpeechError('Browser speech recognition could not start. Type your transcript instead.');
+                    stopSpeechRecognition();
+                  }
+                }}
+              >
+                {liveTranscriptActive ? 'Stop live transcript' : 'Live transcript (beta)'}
+              </button>
+            </div>
+          ) : null}
+          {speechError ? <p className="file-hint warn-note" role="alert">{speechError}</p> : null}
+          {topicDraft.transcript || topicDraft.notes || topicDraft.text || legacyAudio ? <details className="editor-block"><summary>Unassociated earlier response</summary>{topicDraft.transcript || topicDraft.text ? <p>{topicDraft.transcript || topicDraft.text}</p> : null}{topicDraft.notes ? <p>{topicDraft.notes}</p> : null}{legacyAudioUrl ? <><RecordingPlayer src={legacyAudioUrl} label="Unassociated earlier recording" /><a className="btn line" href={legacyAudioUrl} download={`ielts-earlier-recording${audioFileExtension(legacyAudio?.type)}`}><Download size={16} aria-hidden="true" /> Download earlier recording</a></> : null}<button className="btn line" type="button" disabled={recording || uploading || requestingMicrophone} onClick={async () => {
             if (!await confirm({ title: 'Associate earlier response?', description: `Use the earlier response for: ${prompt.promptText}`, confirmLabel: 'Associate response' })) return;
             if (scopeRef.current !== scope || owner !== accountId()) return;
             const text = topicDraft.transcript || topicDraft.text || '';
             if (text || topicDraft.notes) { setTranscript(text); setNotes(topicDraft.notes || ''); liveSave({ transcript: text, notes: topicDraft.notes || '', parentSessionId: topicDraft.parentSessionId }); }
-            if (legacyAudio) { await writePendingAudio(owner, topic.id, part, legacyAudio, promptKey); if (scopeRef.current !== scope || owner !== accountId()) return; setAudioBlob(legacyAudio); setAudioUrl(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(legacyAudio); }); setAudioSaved(false); setPhase('playback'); }
+            if (legacyAudio) { const stored = await writePendingAudio(owner, topic.id, part, legacyAudio, promptKey); if (scopeRef.current !== scope || owner !== accountId()) return; if (!stored) setMicError('Could not save your recording locally (storage space may be full). Download or upload it before leaving.'); setAudioBlob(legacyAudio); setAudioUrl(previous => { if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(legacyAudio); }); setAudioSaved(false); setPhase('playback'); }
           }}>Associate with current question</button></details> : null}
           {audioUrl ? <RecordingPlayer src={audioUrl} label="Current recording" onPlaybackChange={() => setPhase('playback')} /> : null}
-          {uploadError ? <div className="recording-upload-error" role="alert"><p>The recording could not upload. It remains available until you leave this practice.</p><div className="btn-row"><button className="btn line" disabled={uploading} onClick={() => finishAttempt()}><RotateCcw size={16} /> Retry upload</button>{audioUrl ? <a className="btn line" href={audioUrl} download="ielts-recording.webm"><Download size={16} /> Download recording</a> : null}<button className="btn line" disabled={uploading} onClick={() => finishAttempt(true)}>Continue with transcript only</button></div></div> : null}
+          {uploadError ? <div className="recording-upload-error" role="alert"><p>The recording could not upload. It remains available until you leave this practice.</p><div className="btn-row"><button type="button" className="btn line" disabled={uploading} onClick={() => finishAttempt()}><RotateCcw size={16} aria-hidden="true" /> Retry upload</button>{audioUrl ? <a className="btn line" href={audioUrl} download={`ielts-recording${audioFileExtension(audioBlob?.type)}`}><Download size={16} aria-hidden="true" /> Download recording</a> : null}<button type="button" className="btn line" disabled={uploading} onClick={() => finishAttempt(true)}>Continue with transcript only</button></div></div> : null}
           <textarea
             aria-label="Speaking transcript"
             placeholder={
               audioBlob
-                ? 'Write what you said. Pronunciation stays unscored in the Markdown score request.'
+                ? audioAssessed
+                  ? 'Write what you said. Upload your audio recording alongside the prompt for speaking-3 assessment.'
+                  : 'Write what you said. Pronunciation stays unscored in the Markdown score request.'
                 : 'Write what you said. Without a recording, pronunciation cannot be scored.'
             }
             value={transcript}
             onChange={(e) => {
+              transcriptRef.current = e.target.value;
               setTranscript(e.target.value);
               liveSave({ transcript: e.target.value, notes });
             }}
           />
+          {(() => {
+            const elapsedSec = Math.max(recordedSeconds, speakSecondsFor(part) - speakSeconds);
+            const wpm = calculateSpeakingWpm(transcript, elapsedSec);
+            const fillers = analyzeSpeakingFillers(transcript);
+            const usedVocab = findSavedVocabularyInTranscript(transcript, fb.state.vocabulary || []);
+            if (wpm === null && fillers.total === 0 && !usedVocab.length && !audioBlob) return null;
+            return (
+              <div className="speaking-analytics">
+                <div className="bank-counts">
+                  {wpm !== null ? <span className="pill">{wpm} WPM</span> : null}
+                  {fillers.total > 0 ? <span className="pill">Fillers: {fillers.total}</span> : null}
+                </div>
+                {usedVocab.length > 0 ? (
+                  <div className="speaking-used-vocab">
+                    <span className="file-hint">Used saved words:</span>{' '}
+                    {usedVocab.map(entry => <span key={entry.id} className="pill blue">{entry.term}</span>)}
+                  </div>
+                ) : null}
+                {audioBlob ? (
+                  <label className="intensive-review-choice">
+                    <input
+                      type="checkbox"
+                      checked={audioAssessed}
+                      onChange={event => setAudioAssessed(event.target.checked)}
+                    />
+                    <span>Include audio assessment (speaking-3)</span>
+                  </label>
+                ) : null}
+                {audioBlob && audioAssessed ? (
+                  <p className="file-hint">Attach or upload your audio recording alongside the exported prompt so Pronunciation can be assessed.</p>
+                ) : null}
+              </div>
+            );
+          })()}
           <div className="editor-foot">
             <p role="status">{uploading ? 'Uploading recording...' : saveStatus === 'failed' || saveStatus === 'error' ? 'Draft could not be saved.' : saveStatus === 'unsaved' ? 'Draft has unsaved changes.' : saveStatus === 'pending' ? 'Waiting to save draft...' : saveStatus === 'saving' ? 'Saving draft...' : saveStatus === 'saved' ? 'Draft saved.' : 'Autosave enabled.'} {audioBlob && !audioSaved ? 'Recording has not been uploaded.' : audioSaved ? 'Recording saved to your account.' : ''}</p>
             <div>
@@ -768,10 +956,10 @@ export function SpeakingDeskPage() {
                   liveSave({ transcript, notes });
                   const pending = fb.flushDraftPersist();
                   const saved = await (pending ?? fb.persistNow(undefined, { collections: ['drafts'] }));
-                  if (saved) fb.toast('Draft saved.');
+                  if (saved) toast('Draft saved.');
                 }}
               >
-                <Save size={16} /> {saveStatus === 'failed' || saveStatus === 'error' ? 'Retry save' : 'Save draft'}
+                <Save size={16} aria-hidden="true" /> {saveStatus === 'failed' || saveStatus === 'error' ? 'Retry save' : 'Save draft'}
               </button>
               <button
                 className="btn primary"
@@ -779,7 +967,7 @@ export function SpeakingDeskPage() {
                 disabled={recording || uploading}
                 onClick={() => finishAttempt()}
               >
-                {uploading ? 'Uploading...' : 'Finish practice'} <ArrowRight size={16} />
+                {uploading ? 'Uploading...' : 'Finish practice'} <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
           </div>

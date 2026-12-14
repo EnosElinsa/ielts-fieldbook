@@ -1,29 +1,36 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { emptyState } from '../../domain';
 import { WritingDeskPage } from './WritingDeskPage';
 
-const { persistNow, flushDraftPersist, toast, saveState } = vi.hoisted(() => ({
+const { persistNow, flushDraftPersist, toast, navigate, chooseQuestion, startTargetedPractice, saveState } = vi.hoisted(() => ({
   persistNow: vi.fn(),
   flushDraftPersist: vi.fn(() => null),
   toast: vi.fn(),
-  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', extra: null as any },
+  navigate: vi.fn(),
+  chooseQuestion: vi.fn(),
+  startTargetedPractice: vi.fn(),
+  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', image: '', extra: null as any },
 }));
 vi.mock('../../storage/remote', () => ({accountId: () => saveState.owner}));
 
 vi.mock('../../context/FieldbookContext', () => ({
   useFieldbook: () => {
-    const state = { ...emptyState(), ...(saveState.extra || {}) };
     const selected = {
       id: '1',
       type: saveState.type,
       name: 'Essay',
       prompt: 'Discuss.',
-      image: '',
+      image: saveState.image || '',
       format: 'Essay',
       source: '',
+    };
+    const state = {
+      ...emptyState(),
+      questions: [selected, { id: '2', type: saveState.type, name: 'Second', prompt: 'Second prompt.', image: '', format: 'Essay', source: '' }],
+      ...(saveState.extra || {}),
     };
     return {
       state,
@@ -39,6 +46,10 @@ vi.mock('../../context/FieldbookContext', () => ({
       flushDraftPersist,
       persistNow,
       toast,
+      navigate,
+      chooseQuestion,
+      selectWritingQuestion: () => state.questions[1],
+      startTargetedPractice,
       setChecklistToastNeeded: vi.fn(),
       setPendingAttempt: vi.fn(),
       openModal: vi.fn(),
@@ -47,12 +58,20 @@ vi.mock('../../context/FieldbookContext', () => ({
   },
 }));
 
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   persistNow.mockReset();
   flushDraftPersist.mockReset();
   flushDraftPersist.mockReturnValue(null);
   toast.mockReset();
+  navigate.mockReset();
+  chooseQuestion.mockReset();
+  startTargetedPractice.mockReset();
   localStorage.clear();
   sessionStorage.clear();
   vi.useRealTimers();
@@ -60,6 +79,7 @@ afterEach(() => {
   saveState.owner = 'one';
   saveState.type = '2';
   saveState.mode = 'full';
+  saveState.image = '';
   saveState.extra = null;
 });
 
@@ -296,4 +316,207 @@ test('IME composition Escape does not exit writing focus mode', async () => {
   expect(view.container.querySelector('.focus-workspace')).toBeInTheDocument();
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(view.container.querySelector('.focus-workspace')).not.toBeInTheDocument();
+});
+
+test('writing prompt and answer panels expose tabpanel role and labelledby ids', () => {
+  const { container } = render(<WritingDeskPage />);
+  const promptPanel = container.querySelector('#writing-prompt');
+  const answerPanel = container.querySelector('#writing-answer');
+  expect(promptPanel).toHaveAttribute('role', 'tabpanel');
+  expect(promptPanel).toHaveAttribute('aria-labelledby', 'writing-tab-prompt');
+  expect(answerPanel).toHaveAttribute('role', 'tabpanel');
+  expect(answerPanel).toHaveAttribute('aria-labelledby', 'writing-tab-answer');
+});
+
+test('draft history coalesces rapid single-char typing, breaks at whitespace, and preserves selection on undo/redo', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout'] });
+  render(<WritingDeskPage />);
+  const input = screen.getByRole('textbox', { name: 'Writing answer' }) as HTMLTextAreaElement;
+
+  const typeStep = (value: string, start: number, end = start) => {
+    fireEvent.change(input, { target: { value, selectionStart: start, selectionEnd: end } });
+    input.setSelectionRange(start, end);
+  };
+
+  // Rapid single-char word "hi" within 500ms coalesces into one entry
+  typeStep('h', 1);
+  act(() => vi.advanceTimersByTime(100));
+  typeStep('hi', 2);
+  // Whitespace boundary breaks coalescing before "there"
+  act(() => vi.advanceTimersByTime(100));
+  typeStep('hi ', 3);
+  act(() => vi.advanceTimersByTime(100));
+  typeStep('hi t', 4);
+  act(() => vi.advanceTimersByTime(100));
+  typeStep('hi th', 5);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  act(() => vi.advanceTimersByTime(50));
+  expect(input.value).toBe('hi ');
+  expect(input.selectionStart).toBe(3);
+  expect(input.selectionEnd).toBe(3);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+  act(() => vi.advanceTimersByTime(50));
+  expect(input.value).toBe('hi th');
+  expect(input.selectionStart).toBe(5);
+  expect(input.selectionEnd).toBe(5);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  act(() => vi.advanceTimersByTime(50));
+  expect(input.value).toBe('');
+});
+
+test('focus mode marks external shell chrome inert, keeps toast accessible, traps Tab, and restores focus on Escape', () => {
+  const { container } = render(
+    <>
+      <a className="skip-link" href="#workspace-content">Skip</a>
+      <aside className="rail"><button type="button">Rail action</button></aside>
+      <main className="main" id="workspace-content">
+        <header className="top"><button type="button">Top action</button></header>
+        <WritingDeskPage />
+      </main>
+      <nav className="mobile-navigation"><button type="button">Mobile action</button></nav>
+      <div id="toast" role="status">Saved</div>
+    </>,
+  );
+
+  const focusBtn = screen.getByRole('button', { name: 'Enter focus mode' });
+  focusBtn.focus();
+  fireEvent.click(focusBtn);
+
+  const rail = container.querySelector('aside.rail') as HTMLElement;
+  const top = container.querySelector('.main > .top') as HTMLElement;
+  const mobileNav = container.querySelector('.mobile-navigation') as HTMLElement;
+  const skipLink = container.querySelector('.skip-link') as HTMLElement;
+  const toastEl = container.querySelector('#toast') as HTMLElement;
+
+  for (const el of [rail, top, mobileNav, skipLink]) {
+    expect(el.hasAttribute('inert')).toBe(true);
+  }
+  expect(toastEl.hasAttribute('inert')).toBe(false);
+
+  const focusWorkspace = container.querySelector('.focus-workspace') as HTMLElement;
+  const focusables = [...focusWorkspace.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], textarea:not(:disabled), input:not(:disabled), summary, [tabindex]:not([tabindex="-1"])')];
+  expect(focusables.length).toBeGreaterThan(1);
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+
+  last.focus();
+  fireEvent.keyDown(document, { key: 'Tab' });
+  expect(first).toHaveFocus();
+
+  first.focus();
+  fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+  expect(last).toHaveFocus();
+
+  fireEvent.keyDown(window, { key: 'Escape' });
+  for (const el of [rail, top, mobileNav, skipLink]) {
+    expect(el.hasAttribute('inert')).toBe(false);
+  }
+  expect(screen.getByRole('button', { name: 'Enter focus mode' })).toHaveFocus();
+});
+
+test('departure guard activates when timer is running or draft save failed, and stays inactive during normal autosave', async () => {
+  saveState.extra = {
+    sessions: [
+      { id: 's1', questionId: '1', skill: 'writing', type: '2', essay: 'Attempt.', words: 1, date: '2026-10-01T09:00:00.000Z', assessmentId: 'a1' },
+    ],
+  };
+  saveState.status = 'saving';
+  const view = render(
+    <>
+      <a href="/review">Go review</a>
+      <WritingDeskPage />
+    </>,
+  );
+
+  // Normal 'saving' autosave must NOT block beforeunload or link navigation
+  const savingUnload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(savingUnload);
+  expect(savingUnload.defaultPrevented).toBe(false);
+
+  const link = screen.getByRole('link', { name: 'Go review' });
+  const savingLinkClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+  link.dispatchEvent(savingLinkClick);
+  expect(savingLinkClick.defaultPrevented).toBe(false);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  // Failed draft save activates guard
+  saveState.status = 'failed';
+  view.rerender(
+    <>
+      <a href="/review">Go review</a>
+      <WritingDeskPage />
+    </>,
+  );
+  const failedUnload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(failedUnload);
+  expect(failedUnload.defaultPrevented).toBe(true);
+
+  // Running timer activates guard across link, before-navigate, popstate, Another question, Continue, and Score
+  saveState.status = 'saved';
+  view.rerender(
+    <>
+      <a href="/review">Go review</a>
+      <WritingDeskPage />
+    </>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Start timer' }));
+
+  const runningUnload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(runningUnload);
+  expect(runningUnload.defaultPrevented).toBe(true);
+
+  const proceed = vi.fn();
+  const navEvent = new CustomEvent('fieldbook:before-navigate', { cancelable: true, detail: { proceed } });
+  document.dispatchEvent(navEvent);
+  expect(navEvent.defaultPrevented).toBe(true);
+  expect(proceed).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(proceed).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: /Another question/ }));
+  expect(chooseQuestion).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(startTargetedPractice).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+  act(() => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(backSpy).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Score' }));
+  expect(navigate).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: /Leave/i }));
+  expect(flushDraftPersist).toHaveBeenCalled();
+  expect(navigate).toHaveBeenCalledWith('/review/a1');
+});
+
+test('Task 1 chart renders explicit Download chart button without any auto-download timer', async () => {
+  saveState.type = '1';
+  saveState.image = 'question-assets/line-chart.png';
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  render(<WritingDeskPage />);
+
+  const img = screen.getByAltText('Task chart');
+  fireEvent.load(img);
+  expect(clickSpy).not.toHaveBeenCalled();
+
+  const downloadControl =
+    screen.queryByRole('button', { name: /Download chart/i }) ||
+    (await screen.findByRole('link', { name: /Download chart/i }));
+  if (downloadControl.tagName === 'A') {
+    expect(downloadControl).toHaveAttribute('download');
+  } else {
+    await userEvent.setup().click(downloadControl);
+    expect(clickSpy).toHaveBeenCalledOnce();
+  }
 });

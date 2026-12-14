@@ -21,7 +21,7 @@ import { hasVocabularyReadinessNotes, isVocabularyReadingNote } from '../../doma
 import conciseLearningExamples from '../../domain/vocabulary/conciseLearningExamples.json';
 import { VocabularyExampleText } from './VocabularyExampleText';
 import { regionalSpellingNote } from '../../domain/vocabulary/spelling';
-import { getVocabularyMastery } from '../../domain/vocabulary/mastery';
+import { createVocabularyMasteryIndex } from '../../domain/vocabulary/mastery';
 import { getLearnedVocabularyIds, vocabularyGroupProgress } from '../../domain/vocabulary/progress';
 import { normalizeVocabularyPreferences } from '../../domain/vocabulary/preferences';
 import { availableUnitPracticeModes } from '../../domain/vocabulary/selection';
@@ -169,8 +169,14 @@ export function VocabularyGroupLearnPage() {
   originParams.set('word', word?.entry.id || '');
   const origin = `${location.pathname}?${originParams}`;
   useVocabularyPosition(origin, status === 'ready' && Boolean(word));
-  const assessedIds = getLearnedVocabularyIds({ ...state, vocabularyStates: [] });
-  const progress = unit ? vocabularyGroupProgress(state, { ...unit, studyEntryIds: sourceWords.map(row=>row.entry.id) }, assessedIds) : 'Not started';
+  const assessedIds = useMemo(
+    () => getLearnedVocabularyIds(state, { ignoreVocabularyStates: true }),
+    [state.vocabulary, state.vocabularyEvidence, state.vocabularyReviews, state.vocabularySessions, state.wordbookProgress, fb.vocabularyCatalogRevision],
+  );
+  const progress = useMemo(
+    () => (unit ? vocabularyGroupProgress(state, { ...unit, studyEntryIds: sourceWords.map(row => row.entry.id) }, assessedIds) : 'Not started'),
+    [state.vocabulary, state.vocabularyReviews, state.vocabularySessions, state.vocabularyGroupAttempts, state.wordbookProgress, unit, sourceWords, assessedIds],
+  );
   const assessedAt = useMemo(() => (state.vocabularySessions || [])
     .filter(session => session.status === 'submitted' && session.mode !== 'audio' && session.submittedAt
       && ((session.selection && 'bookId' in session.selection ? session.selection.bookId === bookId && session.selection.unitId === unitId : session.filter?.bookId === bookId && session.filter?.unitId === unitId)))
@@ -178,7 +184,14 @@ export function VocabularyGroupLearnPage() {
   const completedTask = exactCards && (fb.state.plans as {id:string;status:string}[] | undefined)?.some(plan => plan.id === planId && plan.status === 'completed');
   const assessmentStatus = completedTask ? 'Task assessment complete' : progress === 'Studied' ? assessedAt ? `Assessed ${formatDate(assessedAt, false)}` : 'Assessed' : progress === 'In progress' ? 'Assessment in progress' : 'Not assessed yet';
   // Mastered counts the effective status, so a word you marked mastered counts here as it does on the word list.
-  const mastery = useMemo(() => words.map(row => getVocabularyMastery(state, row.entry.id, row.resolved.sense?.id)), [state, words]);
+  const masteryIndex = useMemo(
+    () => createVocabularyMasteryIndex(state),
+    [state.vocabulary, state.vocabularyStates, state.vocabularyEvidence, state.vocabularyReviews],
+  );
+  const mastery = useMemo(
+    () => words.map(row => masteryIndex.getMastery(row.entry.id, row.resolved.sense?.id)),
+    [masteryIndex, words],
+  );
   const mastered = mastery.filter(row => row.effective === 'mastered').length;
   const masteredByYou = mastery.filter(row => row.effective === 'mastered' && row.manual).length;
   const assessments = useMemo(() => {
@@ -345,14 +358,14 @@ export function VocabularyGroupLearnPage() {
         <div className="vocabulary-group-learning-progress" aria-label="Group progress"><span>Viewed {viewed.length} / {words.length}</span><span>Mastered {mastered} / {words.length}{masteredByYou ? ` · ${masteredByYou} set by you` : ''}</span><span>{assessmentStatus}</span></div>
       </header>
       {!word ? <p>No active words are available in this group.</p> : <div className="vocabulary-learning-workspace">
-        <div className="vocabulary-learning-batches"><span>Batch {batch+1} of {batches} · Words {batch*BATCH_SIZE+1}–{Math.min((batch+1)*BATCH_SIZE,words.length)}</span>{batches>1&&<div ref={batchNavigation} role="group" aria-label="Learning batches">{Array.from({length:batches},(_,i)=><button key={i} className="btn line" aria-label={`Batch ${i+1}: words ${i*BATCH_SIZE+1}–${Math.min((i+1)*BATCH_SIZE,words.length)}`} aria-current={batch===i?'true':undefined} onClick={()=>{if(batch!==i)navigateTo(i*BATCH_SIZE);}}>{i+1}</button>)}</div>}</div>
+        <div className="vocabulary-learning-batches"><span>Batch {batch+1} of {batches} · Words {batch*BATCH_SIZE+1}–{Math.min((batch+1)*BATCH_SIZE,words.length)}</span>{batches>1&&<div ref={batchNavigation} role="group" aria-label="Learning batches">{Array.from({length:batches},(_,i)=><button key={i} type="button" className="btn line" aria-label={`Batch ${i+1}: words ${i*BATCH_SIZE+1}–${Math.min((i+1)*BATCH_SIZE,words.length)}`} aria-current={batch===i?'true':undefined} onClick={()=>{if(batch!==i)navigateTo(i*BATCH_SIZE);}}>{i+1}</button>)}</div>}</div>
         {meaningUpdate && <aside className="vocabulary-learning-update" aria-label="Batch meaning update">
           <p id="batch-meaning-update">{previewingMeanings ? `Previewing current group meanings for this ${meaningUpdate.batch.cards.length}-word task${planRow?.dateKey ? ` (${formatDateKey(planRow.dateKey)}${planRow.estimatedMinutes ? ` · ${planRow.estimatedMinutes} min` : ''})` : ''}.` : 'Using the original task meanings.'}</p>
           {meaningUpdate.changes.length > 0 && <details className="vocabulary-learning-update-list" open={previewingMeanings || undefined}>
             <summary>{meaningUpdate.changes.length} word {meaningUpdate.changes.length === 1 ? 'meaning' : 'meanings'} to update</summary>
             <ul>{meaningUpdate.changes.map(change => <li key={change.entryId}><strong>{change.term}</strong>: {change.from.definition} → {change.to.definition}{change.reason ? <small> · {change.reason}</small> : null}</li>)}</ul>
           </details>}
-          <div><button className="btn primary" disabled={meaningUpdateBusy} onClick={() => void updateBatchMeanings()}>{meaningUpdateBusy ? 'Updating batch…' : 'Update batch meanings'}</button><button className="btn text" disabled={meaningUpdateBusy} onClick={() => setKeepTaskMeanings(previewingMeanings ? meaningUpdateKey : '')}>{previewingMeanings ? 'Use original task meanings' : 'Preview group meanings'}</button></div>
+          <div><button type="button" className="btn primary" disabled={meaningUpdateBusy} onClick={() => void updateBatchMeanings()}>{meaningUpdateBusy ? 'Updating batch…' : 'Update batch meanings'}</button><button type="button" className="btn text" disabled={meaningUpdateBusy} onClick={() => setKeepTaskMeanings(previewingMeanings ? meaningUpdateKey : '')}>{previewingMeanings ? 'Use original task meanings' : 'Preview group meanings'}</button></div>
           {meaningUpdateError && <p role="alert">{meaningUpdateError}</p>}
         </aside>}
         {!meaningUpdate && savedMeaningUpdate?.key === meaningUpdateKey && savedMeaningUpdate.changes.length > 0 && <aside className="vocabulary-learning-update" role="status" aria-label="Updated batch meanings">
@@ -371,20 +384,20 @@ export function VocabularyGroupLearnPage() {
           const content=resolved.sense?vocabularySensePresentation(resolved.sense):undefined;
           const partOfSpeech=vocabularyPartOfSpeech(resolved.sense?.pos);
           return <li key={row.entry.id} aria-current={row.entry.id===word.entry.id?'true':undefined}>
-            <button type="button" className="vocabulary-learning-list-word" onClick={()=>navigateTo(batch*BATCH_SIZE+offset)}><span>{batch*BATCH_SIZE+offset+1}</span><strong>{row.entry.term}</strong>{viewedSet.has(row.entry.id)?<Check size={15} aria-label="Viewed"/>:null}</button>
+            <button type="button" className="vocabulary-learning-list-word" onClick={()=>navigateTo(batch*BATCH_SIZE+offset)}><span>{batch*BATCH_SIZE+offset+1}</span><strong>{row.entry.term}</strong>{viewedSet.has(row.entry.id)?<Check size={15} role="img" aria-label="Viewed"/>:null}</button>
             <p>{partOfSpeech && <><em className="vocabulary-learning-list-pos">{partOfSpeech}</em>{' '}</>}{content?.definition || 'Selected meaning unavailable'}</p>
             {row.entry.id===word.entry.id?<div className="vocabulary-learning-list-actions"><Pronunciation entry={row.entry} sense={resolved.sense||null} accent={preferences.accent} compact/><button type="button" className="btn text" onClick={()=>{const next=new URLSearchParams(params);next.delete('layout');setParams(next,{replace:true,state:location.state});}}>Open card<ArrowRight size={14} aria-hidden="true"/></button></div>:null}
           </li>;
         })}</ol></div> : <VocabularyLearningCard cardKey={learningCardKey} position={position}>
-          <div className="page-tools"><span className="vocabulary-muted">Word {position+1} of {words.length}</span>{viewed.includes(word.entry.id)?<span className="pill"><Check size={13}/>Viewed</span>:null}</div>
+          <div className="page-tools"><span className="vocabulary-muted">Word {position+1} of {words.length}</span>{viewed.includes(word.entry.id)?<span className="pill"><Check size={13} aria-hidden="true"/>Viewed</span>:null}</div>
           <div className="vocabulary-learning-mode" role="group" aria-label="Learning style">
-            <button className="btn line" aria-pressed={!recallFirst} onClick={() => { setRecallFirst(false); setRevealedKey(''); }}>Read first</button>
-            <button className="btn line" aria-pressed={recallFirst} onClick={() => { setRecallFirst(true); setRevealedKey(''); }}>Recall first</button>
+            <button type="button" className="btn line" aria-pressed={!recallFirst} onClick={() => { setRecallFirst(false); setRevealedKey(''); }}>Read first</button>
+            <button type="button" className="btn line" aria-pressed={recallFirst} onClick={() => { setRecallFirst(true); setRevealedKey(''); }}>Recall first</button>
           </div>
           <h2 id="learning-word" tabIndex={-1}>{word.entry.term}</h2>
           <Pronunciation entry={word.entry} sense={selectedSense || null} accent={preferences.accent}/>
-          {word.resolved.curriculum && word.resolved.curriculum.senses.length>1 ? <section className="vocabulary-learning-meaning-picker" aria-label="Meanings to learn"><p>{boundPlan?'This task uses the selected meaning. Other meanings keep their own review progress.':'Choose the meaning to study. Each meaning keeps its own review progress.'}</p><div className="vocabulary-learning-meanings">{word.resolved.curriculum.senses.map((sense,i)=><button className="btn line" key={sense.id} aria-pressed={selectedSense?.id===sense.id} disabled={Boolean(params.get('planId'))} onClick={()=>{const next=new URLSearchParams(params);next.set('sense',sense.id);if(currentBatch)next.set('batchCards',JSON.stringify(currentBatch.selection.cards.map(ref=>ref.entryId===word.entry.id?{...ref,senseId:sense.id}:ref)));setParams(next,{replace:true, state: location.state});}}><span className="vocabulary-learning-meaning-label">Meaning {i+1} · {vocabularyPartOfSpeech(sense.pos)||'meaning'}{selectedSense?.id===sense.id?<Check size={14} aria-label="Selected"/>:null}</span>{meaningVisible?<span className="vocabulary-learning-meaning-preview">{vocabularySensePresentation(sense).definition}</span>:null}</button>)}</div></section> : null}
-          {!meaningVisible ? <div className="vocabulary-learning-reveal"><p>Recall the meaning and think of a sentence before checking.</p><button className="btn primary" aria-controls="learning-meaning" onClick={() => { setRevealedKey(learningCardKey); requestAnimationFrame(() => document.getElementById('learning-meaning')?.focus({ preventScroll:true })); }}>Reveal meaning<ArrowRight size={15}/></button></div> : null}
+          {word.resolved.curriculum && word.resolved.curriculum.senses.length>1 ? <section className="vocabulary-learning-meaning-picker" aria-label="Meanings to learn"><p>{boundPlan?'This task uses the selected meaning. Other meanings keep their own review progress.':'Choose the meaning to study. Each meaning keeps its own review progress.'}</p><div className="vocabulary-learning-meanings">{word.resolved.curriculum.senses.map((sense,i)=><button type="button" className="btn line" key={sense.id} aria-pressed={selectedSense?.id===sense.id} disabled={Boolean(params.get('planId'))} onClick={()=>{const next=new URLSearchParams(params);next.set('sense',sense.id);if(currentBatch)next.set('batchCards',JSON.stringify(currentBatch.selection.cards.map(ref=>ref.entryId===word.entry.id?{...ref,senseId:sense.id}:ref)));setParams(next,{replace:true, state: location.state});}}><span className="vocabulary-learning-meaning-label">Meaning {i+1} · {vocabularyPartOfSpeech(sense.pos)||'meaning'}{selectedSense?.id===sense.id?<Check size={14} role="img" aria-label="Selected"/>:null}</span>{meaningVisible?<span className="vocabulary-learning-meaning-preview">{vocabularySensePresentation(sense).definition}</span>:null}</button>)}</div></section> : null}
+          {!meaningVisible ? <div className="vocabulary-learning-reveal"><p>Recall the meaning and think of a sentence before checking.</p><button type="button" className="btn primary" aria-controls="learning-meaning" onClick={() => { setRevealedKey(learningCardKey); requestAnimationFrame(() => document.getElementById('learning-meaning')?.focus({ preventScroll:true })); }}>Reveal meaning<ArrowRight size={15} aria-hidden="true"/></button></div> : null}
           {meaningVisible ? <div id="learning-meaning" tabIndex={-1} className={`vocabulary-learning-content${hasVisual ? ' has-visual' : ''}`}><div className="vocabulary-learning-copy"><div className="vocabulary-learning-primary"><div className="vocabulary-learning-definition"><small>{vocabularyPartOfSpeech(selectedSense?.pos) || 'Meaning'}</small>{presentation?.definition ? <p>{presentation.definition}</p> : <StateMessage kind="error" message="This selected meaning could not be loaded. Retry to restore this batch." onRetry={retry} retryLabel="Retry meaning" />}</div>
           {spellingNote && <small className="vocabulary-muted">{spellingNote}</small>}
 
@@ -401,18 +414,18 @@ export function VocabularyGroupLearnPage() {
           {hasVisual && activeResolved ? <VocabularyLearningVisual resolved={activeResolved} /> : null}
           </div><div className="vocabulary-learning-secondary">
           {reliableCollocations && selectedSense?.collocations?.length ? <div className="vocabulary-learning-collocations"><h3>Common combinations</h3><ul>{selectedSense.collocations.map(item=><li key={item}>{item}</li>)}</ul></div> : null}
-          {distinctionTask ? <div className="vocabulary-learning-selected-practice"><Link className="btn line" to={practiceUrl(word.entry.id,selectedSense?.id,{bookId,unitId},origin,'distinction')}>Practise word distinctions<ArrowRight size={14}/></Link><p className="vocabulary-muted">Choose the meaning or construction that fits the context, then check the explanation.</p></div> : null}
+          {distinctionTask ? <div className="vocabulary-learning-selected-practice"><Link className="btn line" to={practiceUrl(word.entry.id,selectedSense?.id,{bookId,unitId},origin,'distinction')}>Practise word distinctions<ArrowRight size={14} aria-hidden="true"/></Link><p className="vocabulary-muted">Choose the meaning or construction that fits the context, then check the explanation.</p></div> : null}
           {visualPresentation === 'supplementary' && activeResolved ? <VocabularyLearningVisual resolved={activeResolved} /> : null}
-          {word.resolved.curriculum?.basis==='multiple' ? <div className="vocabulary-learning-selected-practice"><Link className="btn line" to={practiceUrl(word.entry.id,selectedSense?.id,{bookId,unitId},origin,'definition')}>Practise this meaning<ArrowRight size={14}/></Link><p className="vocabulary-muted">This checks the selected meaning and keeps its own review progress. The whole-group assessment uses the first learning meaning for each word.</p></div> : null}
+          {word.resolved.curriculum?.basis==='multiple' ? <div className="vocabulary-learning-selected-practice"><Link className="btn line" to={practiceUrl(word.entry.id,selectedSense?.id,{bookId,unitId},origin,'definition')}>Practise this meaning<ArrowRight size={14} aria-hidden="true"/></Link><p className="vocabulary-muted">This checks the selected meaning and keeps its own review progress. The whole-group assessment uses the first learning meaning for each word.</p></div> : null}
           </div><footer className="vocabulary-learning-reference">
           {selectedSense ? <VocabularyMeaningNotes entryId={word.entry.id} sense={selectedSense} showDistinctions={reviewedNotes || groupTeachingNotes} expanded={Boolean(distinctionTask && (reviewedNotes || groupTeachingNotes))} /> : null}
           <details className="vocabulary-learning-provenance" key={`${word.entry.id}:${selectedSense?.id}`}><summary>Meaning source</summary><p>{meaningSource} See Word details for references and other meanings.</p></details>
           <div className="vocabulary-learning-reference-actions">
-          <Link className="btn text" to={entryUrl(word.entry.id,{bookId,unitId,senseId:selectedSense?.id,exactMeaning:'true'},origin)} onClick={()=>rememberVocabularyPosition(origin,'learning-word')}>Word details<ArrowRight size={14}/></Link>
+          <Link className="btn text" to={entryUrl(word.entry.id,{bookId,unitId,senseId:selectedSense?.id,exactMeaning:'true'},origin)} onClick={()=>rememberVocabularyPosition(origin,'learning-word')}>Word details<ArrowRight size={14} aria-hidden="true"/></Link>
           </div></footer></div></div> : null}
         </VocabularyLearningCard>}
-        <div className={`vocabulary-learning-controls${batchComplete ? ' is-complete' : ''}`}><button className="btn line" disabled={position===0} onClick={()=>navigateTo(position-1)}><ArrowLeft size={15}/><span>Previous word</span></button>{batchComplete ? <span className="vocabulary-learning-batch-complete"><Check size={16}/>Batch viewed</span> : <button className="btn primary" disabled={viewed.includes(word.entry.id) || !meaningVisible} onClick={()=>navigateTo(Math.min(position+1,batchEnd),true)}><Check size={15}/><span>{viewed.includes(word.entry.id)?'Viewed':position===batchEnd?'Mark viewed':'Mark viewed & next'}</span></button>}<button className="btn line" disabled={position===words.length-1} onClick={()=>navigateTo(position+1)}><span>{batchComplete && position===batchEnd && position<words.length-1 ? 'Next batch' : 'Next word'}</span><ArrowRight size={15}/></button></div>
-        {saveStatus==='failed'?<div role="alert" className="vocabulary-learning-save-error">Progress could not be saved. {savedOnDevice?'Your position is kept on this device.':'Your position is kept while this page is open.'} <button className="btn line" onClick={()=>sync.current?.flush()}>Retry save</button></div>:<p role="status" className="vocabulary-learning-save-status">{saveStatus==='pending'?(savedOnDevice?'Saved on this device':'Pending sync'):saveStatus==='saving'?'Syncing progress…':saveStatus==='saved'?'Progress saved':''}</p>}
+        <div className={`vocabulary-learning-controls${batchComplete ? ' is-complete' : ''}`}><button type="button" className="btn line" disabled={position===0} onClick={()=>navigateTo(position-1)}><ArrowLeft size={15} aria-hidden="true"/><span>Previous word</span></button>{batchComplete ? <span className="vocabulary-learning-batch-complete"><Check size={16} aria-hidden="true"/>Batch viewed</span> : <button type="button" className="btn primary" disabled={viewed.includes(word.entry.id) || !meaningVisible} onClick={()=>navigateTo(Math.min(position+1,batchEnd),true)}><Check size={15} aria-hidden="true"/><span>{viewed.includes(word.entry.id)?'Viewed':position===batchEnd?'Mark viewed':'Mark viewed & next'}</span></button>}<button type="button" className="btn line" disabled={position===words.length-1} onClick={()=>navigateTo(position+1)}><span>{batchComplete && position===batchEnd && position<words.length-1 ? 'Next batch' : 'Next word'}</span><ArrowRight size={15} aria-hidden="true"/></button></div>
+        {saveStatus==='failed'?<div role="alert" className="vocabulary-learning-save-error">Progress could not be saved. {savedOnDevice?'Your position is kept on this device.':'Your position is kept while this page is open.'} <button type="button" className="btn line" onClick={()=>sync.current?.flush()}>Retry save</button></div>:<p role="status" className="vocabulary-learning-save-status">{saveStatus==='pending'?(savedOnDevice?'Saved on this device':'Pending sync'):saveStatus==='saving'?'Syncing progress…':saveStatus==='saved'?'Progress saved':''}</p>}
         </div>
         <section className="vocabulary-learning-assessments" aria-labelledby="learning-assessment-heading">
           <h2 id="learning-assessment-heading">Test your recall</h2>
@@ -420,10 +433,10 @@ export function VocabularyGroupLearnPage() {
             <p>{batchComplete ? `${batchWords.length===1?'1 word':`All ${batchWords.length} words`} viewed. Ready to test your recall?` : `${batchViewed} of ${batchWords.length} words viewed in this batch`}</p>
             <progress className="vocabulary-learning-progress-native" aria-label="Words viewed in this batch" value={batchViewed} max={batchWords.length}/>
             <div className="vocabulary-learning-progress-track" aria-hidden="true"><span style={{transform:`scaleX(${batchWords.length ? batchViewed/batchWords.length : 0})`}}/></div>
-            {firstUnviewedIndex >= 0 && firstUnviewedIndex !== position ? <button className="btn text" onClick={() => navigateTo(firstUnviewedIndex)}>Continue learning this batch<ArrowRight size={14}/></button> : null}
+            {firstUnviewedIndex >= 0 && firstUnviewedIndex !== position ? <button type="button" className="btn text" onClick={() => navigateTo(firstUnviewedIndex)}>Continue learning this batch<ArrowRight size={14} aria-hidden="true"/></button> : null}
           </div>
           <VocabularyLearningAssessment key={`${key}:${batch}:${BATCH_SIZE}`} batch={previewingMeanings ? meaningUpdate!.batch : currentBatch} assessments={assessments} groupWords={sourceWords.length} bound={boundBatch || previewingMeanings} blocked={previewingMeanings || !selectedSense} blockedDescriptionId={previewingMeanings ? 'batch-meaning-update' : undefined} batchUrl={batchAssessmentUrl} groupUrl={assessmentUrl}/>
-          <Link className="btn text" to={`/vocabulary/wordbooks/${encodeURIComponent(bookId)}/groups/${encodeURIComponent(unitId)}/words`}>View group words<ArrowRight size={14}/></Link>
+          <Link className="btn text" to={`/vocabulary/wordbooks/${encodeURIComponent(bookId)}/groups/${encodeURIComponent(unitId)}/words`}>View group words<ArrowRight size={14} aria-hidden="true"/></Link>
         </section>
       </div>}
     </>}

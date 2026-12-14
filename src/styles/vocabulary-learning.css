@@ -69,9 +69,6 @@
 .vocabulary-learning-assessments .vocabulary-learning-availability { margin: 12px 0 16px; min-height: 21px; line-height: 1.6; }
 .vocabulary-learning-assessments > .btn.text { padding-left: 0; }
 .vocabulary-learning-batches, .vocabulary-learning-checkpoint { font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) {
-  .vocabulary-learning-progress-track > span { transition: none; }
-}
 @media (max-width: 600px) {
   .vocabulary-learning-heading { margin: 10px auto 14px; }
   .vocabulary-learning-heading > p:not(.vocabulary-group-path) { display: none; }

@@ -1,7 +1,11 @@
 // @ts-nocheck
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Save } from "lucide-react";
-import { useFieldbook } from "../../context/FieldbookContext";
+import * as FieldbookModule from "../../context/FieldbookContext";
+import { useModal } from "../../context/ModalContext";
+import { useToast } from "../../context/ToastContext";
+import * as remoteModule from "../../storage/remote";
+import { accountId } from "../../storage/remote";
 import { ModalFrame } from "../../components/ModalFrame";
 import { FilterMenu } from "../../components/ui";
 import {
@@ -17,9 +21,47 @@ function editedSenseOf(editing, seed) {
   return displayed?.id ? displayed : editing?.senses?.[0];
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function cloneVocabularyModalScope<T extends Record<string, any>>(state: T): T {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  if (remoteClone) return remoteClone(state, ['vocabulary', 'vocabularyStates', 'vocabularyEvidence', 'wordbookProgress']);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  for (const key of ['vocabulary', 'vocabularyStates', 'vocabularyEvidence', 'wordbookProgress']) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Object.defineProperty(next, key, {
+        value: structuredClone(state[key]),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return next;
+}
+
 export function VocabularyModal() {
-  const fb = useFieldbook();
-  const open = fb.modal === "vocabulary";
+  const modalId = useId();
+  const fb = useCoreFieldbook();
+  const { modal, editingVocabularyId, vocabularySeed, setEditingVocabularyId, setVocabularySeed, closeModal } = useModal();
+  const { toast } = useToast();
+  const open = modal === "vocabulary";
   const [form, setForm] = useState({
     term: "",
     category: "word",
@@ -35,14 +77,22 @@ export function VocabularyModal() {
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const lock = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const editing = (fb.state.vocabulary || []).find(
-    (item) => item.id === fb.editingVocabularyId,
+    (item) => item.id === editingVocabularyId,
   );
-  const sourceQuote = (editing || fb.vocabularySeed)?.sources?.filter(source => source.exam?.quote).map(source => source.exam.quote).join(' ');
+  const sourceQuote = (editing || vocabularySeed)?.sources?.filter(source => source.exam?.quote).map(source => source.exam.quote).join(' ');
   useEffect(() => {
     if (!open) return;
-    const item = editing || fb.vocabularySeed || {};
-    const sense = (editing ? editedSenseOf(editing, fb.vocabularySeed) : item.senses?.[0]) || {};
+    const item = editing || vocabularySeed || {};
+    const sense = (editing ? editedSenseOf(editing, vocabularySeed) : item.senses?.[0]) || {};
     setForm({
       term: item.term || "",
       category: item.category || "word",
@@ -64,8 +114,9 @@ export function VocabularyModal() {
         .join("; "),
     });
     setError("");
+    lock.current = false;
     setSaving(false);
-  }, [open, fb.editingVocabularyId, fb.vocabularySeed]);
+  }, [open, editingVocabularyId, vocabularySeed]);
   const change = (key, value) =>
     setForm((current) => ({ ...current, [key]: value }));
   const split = (value) =>
@@ -75,22 +126,24 @@ export function VocabularyModal() {
       .filter(Boolean);
   const save = async (event) => {
     event.preventDefault();
-    if (saving) return;
+    if (lock.current || saving) return;
     if (!form.term.trim()) {
       setError("Enter a word, phrase, or sentence pattern.");
       return;
     }
+    lock.current = true;
     setSaving(true);
     setError("");
-    const draft = structuredClone(fb.stateRef.current);
-    const original = editing || fb.vocabularySeed || {};
-    const target = editing ? editedSenseOf(editing, fb.vocabularySeed) : undefined;
+    const saveOwner = accountId();
+    const draft = cloneVocabularyModalScope(fb.stateRef.current);
+    const original = editing || vocabularySeed || {};
+    const target = editing ? editedSenseOf(editing, vocabularySeed) : undefined;
     const storedTarget = target ? (original.senses || []).find((sense) => sense.id === target.id) : undefined;
     // A displayed meaning absent from the saved entry is added under its own id.
     const addDisplayed = Boolean(target && !storedTarget);
     const editsFirst = !target || (original.senses || [])[0]?.id === target.id;
     const firstSense = (editing ? storedTarget || target : original.senses?.[0]) || {};
-    const sourceSkill = form.skill || original.skill;
+    const sourceSkill = form.skill;
     const normalizedCollocations = split(form.collocations);
     const normalizedSynonyms = split(form.synonyms);
     const normalizedAntonyms = split(form.antonyms);
@@ -140,16 +193,17 @@ export function VocabularyModal() {
               ...(original.context ? { context: original.context } : {}),
             },
           ],
+      skill: sourceSkill,
     };
-    let result = fb.editingVocabularyId
-      ? updateVocabularyItem(draft, fb.editingVocabularyId, input)
+    let result = editingVocabularyId
+      ? updateVocabularyItem(draft, editingVocabularyId, input)
       : addVocabularyItem(draft, input);
     if (result && !result.invalid && addDisplayed) {
       result = addVocabularyItem(draft, {
         term: form.term.trim(),
         category: form.category,
         senses: [editedSense],
-        sources: original.sources,
+        sources: result.sources || original.sources,
       });
     }
     if (!result || result.invalid) {
@@ -157,16 +211,19 @@ export function VocabularyModal() {
         result?.reason ||
           "This entry could not be saved. Check the word and definition.",
       );
+      lock.current = false;
       setSaving(false);
       return;
     }
     let feedback = '';
     try {
-      if (await fb.persistNow(draft, { collections: ['vocabulary', 'vocabularyStates'], onError: message => { feedback = message; } })) {
-        fb.setEditingVocabularyId(null);
-        fb.setVocabularySeed(null);
-        fb.closeModal();
-        fb.toast(
+      const ok = await fb.persistNow(draft, { collections: ['vocabulary', 'vocabularyStates'], onError: message => { feedback = message; } });
+      if (!mounted.current || accountId() !== saveOwner) return;
+      if (ok) {
+        setEditingVocabularyId(null);
+        setVocabularySeed(null);
+        closeModal();
+        toast(
           result.duplicate
             ? "Existing vocabulary updated."
             : "Vocabulary saved.",
@@ -174,9 +231,13 @@ export function VocabularyModal() {
       } else
         setError(feedback || 'Vocabulary could not be saved. Your changes are still here.');
     } catch {
-      setError("Vocabulary could not be saved. Your changes are still here.");
+      if (mounted.current && accountId() === saveOwner) {
+        setError("Vocabulary could not be saved. Your changes are still here.");
+      }
+    } finally {
+      lock.current = false;
+      if (mounted.current) setSaving(false);
     }
-    setSaving(false);
   };
   const fields = [
     ["term", "Word / phrase / pattern"],
@@ -189,14 +250,14 @@ export function VocabularyModal() {
     ["synonyms", "Synonyms"],
     ["antonyms", "Antonyms"],
   ];
-  if (!editing) return <VocabularyCollectionDialog open={open} seed={fb.vocabularySeed} />;
+  if (!editing) return <VocabularyCollectionDialog open={open} seed={vocabularySeed} />;
   return (
     <ModalFrame
       open={open}
       busy={saving}
       title={editing ? "Edit vocabulary" : "Add vocabulary"}
       onClose={() => {
-        if (!saving) fb.closeModal();
+        if (!saving) closeModal();
       }}
     >
       <form className="modal vocabulary-modal" onSubmit={save}>
@@ -204,8 +265,9 @@ export function VocabularyModal() {
         {sourceQuote && <div className="vocabulary-capture-context"><strong>Original selection</strong><blockquote>{sourceQuote}</blockquote><p>You can edit the term to its dictionary form. The original wording and source link are kept.</p></div>}
         <div className="form">
           <div className="field">
-            <label>Type</label>
+            <label htmlFor={`${modalId}-type`}>Type</label>
             <FilterMenu
+              id={`${modalId}-type`}
               label="Vocabulary type"
               value={form.category}
               onChange={(value) => change("category", value)}
@@ -217,8 +279,9 @@ export function VocabularyModal() {
             />
           </div>
           <div className="field">
-            <label>Source skill</label>
+            <label htmlFor={`${modalId}-skill`}>Source skill</label>
             <FilterMenu
+              id={`${modalId}-skill`}
               label="Source skill"
               value={form.skill}
               onChange={(value) => change("skill", value)}
@@ -267,12 +330,12 @@ export function VocabularyModal() {
             className="btn line"
             type="button"
             disabled={saving}
-            onClick={() => fb.closeModal()}
+            onClick={() => closeModal()}
           >
             Cancel
           </button>
           <button className="btn primary" type="submit" disabled={saving}>
-            <Save size={16} />
+            <Save size={16} aria-hidden="true" />
             {saving ? "Saving..." : "Save vocabulary"}
           </button>
         </div>

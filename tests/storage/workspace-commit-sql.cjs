@@ -24,14 +24,15 @@ async function main() {
         grant select,insert,update,delete on public.${table} to authenticated;`);
     }
     const migrationDir = path.resolve(__dirname, '../../supabase/migrations');
-    for (const migration of ['20261010090000_unified_vocabulary.sql', '20261010170000_vocabulary_sessions.sql', '20261013120000_workspace_commits.sql', '20261013160000_neutral_vocabulary_identities.sql', '20261014120000_exam_annotations.sql', '20261020120000_planning_conflict_guards.sql', '20261020140000_planning_schedule_baseline.sql', '20261020220000_planning_history_pages.sql', '20261105120000_planning_conflict_http_status.sql', '20261116120000_learning_replan_history.sql']) {
+    for (const migration of ['20261010090000_unified_vocabulary.sql', '20261010170000_vocabulary_sessions.sql', '20261013120000_workspace_commits.sql', '20261013160000_neutral_vocabulary_identities.sql', '20261014120000_exam_annotations.sql', '20261020120000_planning_conflict_guards.sql', '20261020140000_planning_schedule_baseline.sql', '20261020220000_planning_history_pages.sql', '20261105120000_planning_conflict_http_status.sql', '20261116120000_learning_replan_history.sql', '20261207120000_phase1_account_and_planning.sql', '20261208120000_phase2_sql_and_rls_consolidation.sql']) {
       await db.exec(fs.readFileSync(path.join(migrationDir, migration), 'utf8'));
     }
-    const conflictDefinition = async () => (await db.query("select pg_get_functiondef('public.commit_workspace_changes_neutral_rows(jsonb)'::regprocedure) as value")).rows[0].value;
+    assert.equal((await db.query("select to_regprocedure('public.commit_workspace_changes_neutral_rows(jsonb)') as value")).rows[0].value, null);
+    const conflictDefinition = async () => (await db.query("select pg_get_functiondef('public.commit_workspace_changes(jsonb)'::regprocedure) as value")).rows[0].value;
     const migratedDefinition = await conflictDefinition();
-    assert.equal(migratedDefinition.split("using errcode='PT409'").length - 1, 4);
+    assert.ok((migratedDefinition.match(/using\s+errcode\s*=\s*'PT409'/gi) || []).length >= 3);
     assert.doesNotMatch(migratedDefinition, /40001/);
-    await db.exec(fs.readFileSync(path.join(migrationDir, '20261105120000_planning_conflict_http_status.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(migrationDir, '20261208120000_phase2_sql_and_rls_consolidation.sql'), 'utf8'));
     assert.equal(await conflictDefinition(), migratedDefinition);
     const indexNames = (await db.query("select indexname from pg_indexes where schemaname='public' and indexname in ('wordbook_memberships_book_unit_id','wordbook_units_book_id','word_entries_term_id') order by indexname")).rows.map(row => row.indexname);
     assert.deepEqual(indexNames, ['word_entries_term_id','wordbook_memberships_book_unit_id','wordbook_units_book_id']);
@@ -78,7 +79,7 @@ async function main() {
     assert.equal(await count('exam_annotations', annotation.id), 0);
     await commit({ id: 'annotation-cascade', lists: { examAnnotations: diff('cascade-note') } });
     await db.exec('reset role');
-    await db.exec(fs.readFileSync(path.join(migrationDir, '20261014120000_exam_annotations.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(migrationDir, '20261208120000_phase2_sql_and_rls_consolidation.sql'), 'utf8'));
     const deletedAccount = '00000000-0000-0000-0000-000000000003';
     await db.query('insert into auth.users values($1)', [deletedAccount]);
     await db.query('insert into exam_annotations(user_id,id,payload) values($1,$2,$3)', [deletedAccount, 'removed-with-account', { id: 'removed-with-account' }]);

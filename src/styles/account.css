@@ -38,9 +38,12 @@
 .settings-group .account .split>.panel{border-top:0;padding-top:4px}
 @media(max-width:900px){.settings-group .account .split>.panel+.panel{border-top:1px solid var(--rule);padding-top:18px}}
 .settings-group .account .account-danger{border:1px solid color-mix(in srgb,var(--red) 40%,var(--rule));border-radius:8px;padding:18px 20px;background:var(--soft-red)}
+.account h2,.account h3,.account-name{font-family:Manrope,Arial,sans-serif}
+.account-section{border-color:var(--rule)}
+.account input{background:var(--sheet);border-color:var(--input-border);color:var(--ink)}
 .account .field input,
 .account .field select,
-.account .field textarea{width:100%;min-height:44px;border:1px solid var(--input-border,var(--rule));border-radius:6px;background:var(--sheet);color:var(--ink);font:inherit;padding:11px 12px;caret-color:var(--blue);box-shadow:none}
+.account .field textarea{width:100%;min-height:44px;border:1px solid var(--input-border);border-radius:6px;background:var(--sheet);color:var(--ink);font:inherit;padding:11px 12px;caret-color:var(--blue);box-shadow:none}
 .account .field input::placeholder,
 .account .field textarea::placeholder{color:var(--muted);opacity:1}
 .account .field input:hover,

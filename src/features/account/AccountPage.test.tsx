@@ -2,10 +2,11 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AccountPage } from './AccountPage';
+import { resetAccountIdentity, setAccountIdentity } from '../../storage/accountIdentity';
 
-const { state, resend, updateUser, rpc, signOut, localSignOut, clearLocal } = vi.hoisted(() => ({
+const { state, resend, updateUser, getSession, storageList, storageRemove, rpc, signOut, localSignOut, clearLocal } = vi.hoisted(() => ({
   state: {
     user: {
       id: 'user-1',
@@ -25,6 +26,9 @@ const { state, resend, updateUser, rpc, signOut, localSignOut, clearLocal } = vi
   },
   resend: vi.fn(),
   updateUser: vi.fn(),
+  getSession: vi.fn(async () => ({ data: { session: { user: { id: 'user-1' } } } })),
+  storageList: vi.fn<() => Promise<{ data: { name: string; id: string; metadata: { size: number } }[] | null; error: Error | null }>>(async () => ({ data: [], error: null })),
+  storageRemove: vi.fn<() => Promise<{ data: unknown[] | null; error: Error | null }>>(async () => ({ data: [], error: null })),
   rpc: vi.fn(),
   signOut: vi.fn(),
   localSignOut: vi.fn().mockResolvedValue({ error: null }),
@@ -44,14 +48,29 @@ vi.mock('../../auth/useAuthUser', () => ({
 }));
 
 vi.mock('../../lib/supabase', () => ({
-  getSupabase: () => ({ auth: { resend, updateUser, signOut: localSignOut }, rpc }),
+  getSupabase: () => ({
+    auth: { resend, updateUser, getSession, signOut: localSignOut },
+    storage: { from: () => ({ list: storageList, remove: storageRemove }) },
+    rpc,
+  }),
   supabaseConfigured: () => true,
 }));
 
+beforeEach(() => {
+  setAccountIdentity('user-1');
+  getSession.mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
+  storageList.mockResolvedValue({ data: [], error: null });
+  storageRemove.mockResolvedValue({ data: [], error: null });
+});
+
 afterEach(() => {
   cleanup();
+  resetAccountIdentity();
   resend.mockReset();
   updateUser.mockReset();
+  getSession.mockReset();
+  storageList.mockReset();
+  storageRemove.mockReset();
   rpc.mockReset();
   signOut.mockReset();
   localSignOut.mockReset().mockResolvedValue({ error: null });
@@ -168,16 +187,64 @@ describe('AccountPage identity', () => {
     expect(screen.getByRole('button', { name: 'Delete account' })).toBeEnabled();
   });
 
-  test('account deletion still clears local Supabase session and local data when remote sign-out fails after server deletion', async () => {
-    rpc.mockResolvedValueOnce({ error: null });
+  test('account deletion removes user audio recordings before calling delete_own_account and still clears local data when remote sign-out fails', async () => {
+    const callOrder: string[] = [];
+    storageList.mockImplementationOnce(async () => {
+      callOrder.push('storage.list');
+      return { data: [{ name: 'rec-1.webm', id: 'obj-1', metadata: { size: 100 } }], error: null };
+    });
+    storageRemove.mockImplementationOnce(async () => {
+      callOrder.push('storage.remove');
+      return { data: [], error: null };
+    });
+    rpc.mockImplementationOnce(async () => {
+      callOrder.push('rpc.delete_own_account');
+      return { error: null };
+    });
     signOut.mockRejectedValueOnce(new Error('Session already revoked'));
     renderPage();
     await userEvent.type(screen.getByLabelText('Type your email'), 'enoselinsa@gmail.com');
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    expect(storageList).toHaveBeenCalledWith('user-1', expect.objectContaining({ limit: expect.any(Number), offset: 0 }));
+    expect(storageRemove).toHaveBeenCalledWith(['user-1/rec-1.webm']);
     expect(rpc).toHaveBeenCalledWith('delete_own_account');
+    expect(callOrder).toEqual(['storage.list', 'storage.remove', 'rpc.delete_own_account']);
     expect(signOut).toHaveBeenCalledWith('user-1');
     expect(localSignOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(clearLocal).toHaveBeenCalledWith('user-1');
+  });
+
+  test('account deletion aborts before delete_own_account when audio cleanup fails', async () => {
+    storageList.mockResolvedValueOnce({ data: null, error: new Error('Storage failure') });
+    renderPage();
+    await userEvent.type(screen.getByLabelText('Type your email'), 'enoselinsa@gmail.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    expect(await screen.findByText('Could not delete this account. Try again.')).toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  test('maps name and password update errors through authError, clears nextEmail on success, and sets autoComplete=off on delete confirmation', async () => {
+    updateUser
+      .mockResolvedValueOnce({ error: { message: 'email rate limit exceeded' }, data: null })
+      .mockResolvedValueOnce({ error: { message: 'Password should be at least 6 characters' }, data: null })
+      .mockResolvedValueOnce({ error: null, data: { user: state.user } });
+    renderPage();
+
+    expect(screen.getByLabelText('Type your email')).toHaveAttribute('autocomplete', 'off');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Too many attempts. Wait a minute, then try again.')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('New password'), 'secret1');
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'secret1');
+    await userEvent.click(screen.getByRole('button', { name: 'Update password' }));
+    expect(await screen.findByText('Use at least 6 characters.')).toBeInTheDocument();
+
+    const emailInput = screen.getByLabelText('New email');
+    await userEvent.type(emailInput, 'updated@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Save email' }));
+    expect(await screen.findByText('Confirmation sent. updated@example.com')).toBeInTheDocument();
+    expect(emailInput).toHaveValue('');
   });
 
   test('ignores concurrent account actions while another mutation is in flight', async () => {

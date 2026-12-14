@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AccountDataBoundary } from './AccountDataBoundary';
 const m = vi.hoisted(() => ({status:'unloaded', booted:undefined as boolean | undefined,load:vi.fn(),bank:vi.fn()}));
-vi.mock('../context/FieldbookContext',()=>({useFieldbook:()=>({booted:m.booted,moduleStatus:{productive:m.status,vocabulary:m.status},bankStatus:{},ensureAccountModule:m.load,ensureQuestionBank:m.bank})}));
+vi.mock('../context/FieldbookContext',()=>({useFieldbook:()=>({booted:m.booted,moduleStatus:{productive:m.status,vocabulary:m.status,vocabularyCore:m.status,planning:m.status},bankStatus:{},ensureAccountModule:m.load,ensureQuestionBank:m.bank})}));
 afterEach(()=>{cleanup();vi.resetAllMocks();m.status='unloaded';m.booted=undefined;});
 
 test('cached ready modules cannot start preparation until account initialization establishes its epoch',async()=>{
@@ -100,4 +100,58 @@ test('a failed word scope retries its own teaching and can render after success'
   expect(screen.getByText('Current word')).toBeTruthy();
   expect(m.load).toHaveBeenCalledTimes(2);
   expect(m.load).toHaveBeenLastCalledWith('vocabulary',{entryIds:['word-a']});
+});
+
+test('ready planning and empty-scope vocabularyCore render synchronously on initial mount without a loading flash', () => {
+  m.status = 'ready';
+  m.booted = true;
+  m.load.mockResolvedValue(undefined);
+  render(
+    <AccountDataBoundary modules={['planning', 'vocabularyCore']} vocabularyEntryIds={[]}>
+      <p>Today workspace</p>
+    </AccountDataBoundary>,
+  );
+  expect(screen.getByText('Today workspace')).toBeTruthy();
+  expect(screen.queryByRole('status')).toBeNull();
+});
+
+test('ready vocabularyCore with empty entry scope renders synchronously while word-a -> word-b -> undefined still gates', async () => {
+  m.status = 'ready';
+  m.booted = true;
+  const finishes: (() => void)[] = [];
+  m.load.mockImplementation(() => new Promise<void>(resolve => { finishes.push(resolve); }));
+  const view = render(
+    <AccountDataBoundary modules={['vocabularyCore']} vocabularyEntryIds={[]}>
+      <p>Scoped content</p>
+    </AccountDataBoundary>,
+  );
+  expect(screen.getByText('Scoped content')).toBeTruthy();
+  expect(screen.queryByRole('status')).toBeNull();
+
+  view.rerender(
+    <AccountDataBoundary modules={['vocabulary']} vocabularyEntryIds={['word-a']}>
+      <p>Scoped content</p>
+    </AccountDataBoundary>,
+  );
+  expect(screen.queryByText('Scoped content')).toBeNull();
+  await act(async () => { finishes[0](); });
+  expect(screen.getByText('Scoped content')).toBeTruthy();
+
+  view.rerender(
+    <AccountDataBoundary modules={['vocabulary']} vocabularyEntryIds={['word-b']}>
+      <p>Scoped content</p>
+    </AccountDataBoundary>,
+  );
+  expect(screen.queryByText('Scoped content')).toBeNull();
+  await act(async () => { finishes[1](); });
+  expect(screen.getByText('Scoped content')).toBeTruthy();
+
+  view.rerender(
+    <AccountDataBoundary modules={['vocabulary']}>
+      <p>Scoped content</p>
+    </AccountDataBoundary>,
+  );
+  expect(screen.queryByText('Scoped content')).toBeNull();
+  await act(async () => { finishes[2](); });
+  expect(screen.getByText('Scoped content')).toBeTruthy();
 });

@@ -1,11 +1,55 @@
-// @ts-nocheck
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { parseVocabularySuggestions, syncProductionVocabularyEvidence } from './vocabulary';
-import { PRACTICE_MODES } from './state';
+import {
+  PRACTICE_MODES,
+  type AssessmentCriterion,
+  type AssessmentEditRow,
+  type AssessmentRecord,
+  type AssessmentVocabularyEvidenceRow,
+  type AssessmentVocabularySuggestion,
+  type Attempt,
+  type ErrorItem,
+  type PracticeMode,
+  type SpeakingTopic,
+  type StudyState,
+  type WritingQuestion,
+} from './state';
 import { recommendationFromAssessment, syncNearestPendingPlan } from './plans';
 import { wordCount, hashText, dateKey, makeId, nowIso } from './utils';
 
-export function headingSection(text, heading) {
+export type CriterionKey = 'TA' | 'TR' | 'CC' | 'LR' | 'GRA' | 'FC' | 'PR';
+
+export type ParsedAssessment = {
+  filename: string;
+  rawText: string;
+  contentHash: string;
+  sessionId: string;
+  questionId: string;
+  skill: 'writing' | 'speaking';
+  part: string;
+  task: string;
+  practiceMode: PracticeMode;
+  targetErrorIds: string[];
+  reviewContractVersion: string;
+  audioAssessed: boolean;
+  inventedPronunciation: boolean;
+  overall: string;
+  candidateResponse: string;
+  criteria: AssessmentCriterion[];
+  summary: string;
+  priorities: string;
+  editNotes: string;
+  rewrittenResponse: string;
+  rewriteWordCount: number;
+  rewriteTooShort: boolean;
+  editRows: AssessmentEditRow[];
+  vocabularySuggestions: string;
+  vocabularySuggestionsList: AssessmentVocabularySuggestion[];
+  vocabularyEvidenceRows: AssessmentVocabularyEvidenceRow[];
+  rewriteExample: string;
+  nextExercise: string;
+};
+
+export function headingSection(text: unknown, heading: unknown): string {
   const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
   const wanted = String(heading).trim().toLowerCase();
   const start = lines.findIndex(line => line.replace(/^##\s*/, '').trim().toLowerCase() === wanted && /^##\s/.test(line));
@@ -17,13 +61,13 @@ export function headingSection(text, heading) {
   return lines.slice(start + 1, end).join('\n').trim();
 }
 
-export function metadata(text, key) {
+export function metadata(text: unknown, key: string): string {
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = String(text || '').match(new RegExp(`^${escaped}:[ \\t]*(.*)$`, 'im'));
   return match ? match[1].trim() : '';
 }
 
-export function isBandScore(value) {
+export function isBandScore(value: unknown): boolean {
   const text = String(value || '').trim();
   if (!/^\d+(?:\.\d+)?$/.test(text)) return false;
   const number = Number(text);
@@ -31,11 +75,11 @@ export function isBandScore(value) {
   return Math.abs(number * 2 - Math.round(number * 2)) < 1e-9;
 }
 
-export function isUnscoredPronunciation(name, score) {
+export function isUnscoredPronunciation(name: unknown, score: unknown): boolean {
   return /pronunciation/i.test(String(name || '')) && /unscored|not scored|transcript only|no audio|not applicable|n\/a/i.test(String(score || ''));
 }
 
-export function parseCriteria(text, focused) {
+export function parseCriteria(text: unknown, focused?: boolean): AssessmentCriterion[] {
   return String(text || '').split(/\r?\n/).map(line => line.trim()).filter(line => line.startsWith('|')).map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).filter(cells => {
     return cells.length >= 3 && !/^(项目|criterion)$/i.test(cells[0]) && !/^[-:]+$/.test(cells[0]) && (focused ? Boolean(cells[1]) : isBandScore(cells[1]) || isUnscoredPronunciation(cells[0], cells[1]));
   }).map(cells => ({
@@ -45,24 +89,24 @@ export function parseCriteria(text, focused) {
   }));
 }
 
-export function parseEditRows(text) {
+export function parseEditRows(text: unknown): AssessmentEditRow[] {
   const rows = String(text || '').split(/\r?\n/).map(line => line.trim()).filter(line => line.startsWith('|'));
   return rows.map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).filter(cells => {
     return cells.length >= 4 && cells[0] && !/^[-:]+$/.test(cells[0]) && !/^(原文问题|original issue)$/i.test(cells[0]);
   }).map(cells => ({ original: cells[0], revised: cells[1], reason: cells[2], tag: cells[3] }));
 }
 
-export function scoredCriteria(assessment) {
-  const criteria = Array.isArray(assessment && assessment.criteria) ? assessment.criteria : [];
+export function scoredCriteria(assessment?: { criteria?: readonly AssessmentCriterion[]; inventedPronunciation?: boolean } | null): AssessmentCriterion[] {
+  const criteria = Array.isArray(assessment?.criteria) ? assessment.criteria : [];
   return criteria.filter(item => {
     if (!isBandScore(item.score)) return false;
-    if (/pronunciation/i.test(item.name) && assessment && assessment.inventedPronunciation) return false;
+    if (/pronunciation/i.test(item.name) && assessment?.inventedPronunciation) return false;
     return true;
   });
 }
 
-export function reconstructAssessmentMarkdown(assessment) {
-  const item = assessment || {};
+export function reconstructAssessmentMarkdown(assessment?: Partial<AssessmentRecord> | null): string {
+  const item: Partial<AssessmentRecord> = assessment || {};
   const rows = (Array.isArray(item.criteria) ? item.criteria : []).map(row => `| ${row.name || ''} | ${row.score || ''} | ${row.evidence || ''} |`).join('\n');
   const blocks = [
     item.sessionId ? `session_id: ${item.sessionId}` : '',
@@ -96,13 +140,13 @@ export function reconstructAssessmentMarkdown(assessment) {
   return blocks.filter((line, index) => line !== '' || blocks[index - 1] !== '').join('\n').trim() + '\n';
 }
 
-export function parseAssessmentFile(text, filename) {
+export function parseAssessmentFile(text: unknown, filename?: string): ParsedAssessment {
   const rawText = String(text || '');
   const candidateResponse = headingSection(rawText, 'Candidate response');
   const nextExercise = headingSection(rawText, 'Next practice') || headingSection(rawText, '下一次 30 分钟练习') || metadata(rawText, 'next step');
   const rewrittenResponse = headingSection(rawText, 'Full rewrite') || headingSection(rawText, '完整改写稿') || headingSection(rawText, '完整修改稿');
   const incomingMode = metadata(rawText, 'practice_mode') || metadata(rawText, 'practiceMode');
-  const practiceMode = PRACTICE_MODES.includes(incomingMode) ? incomingMode : 'unknown';
+  const practiceMode: PracticeMode = (PRACTICE_MODES as readonly string[]).includes(incomingMode) ? incomingMode as PracticeMode : 'unknown';
   const focused = ['overview', 'outline', 'compare', 'body'].includes(practiceMode);
   const targetErrorIds = metadata(rawText, 'target_error_ids').split(/[,;]/).map(value => value.trim()).filter(Boolean);
   const task = metadata(rawText, 'task');
@@ -114,7 +158,10 @@ export function parseAssessmentFile(text, filename) {
   const vocabularyEvidenceRows = headingSection(rawText, 'Vocabulary evidence').split(/\r?\n/).filter(line => line.trim().startsWith('|')).map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).filter(cells => cells.length >= 3 && ['success', 'partial', 'failure'].includes(cells[1])).map(cells => ({ term: cells[0], result: cells[1], evidence: cells[2] }));
   const criteria = parseCriteria(headingSection(rawText, 'Criteria') || headingSection(rawText, '四项评分') || rawText, focused);
   const editNotes = headingSection(rawText, 'Edits') || headingSection(rawText, '原文问题与修改说明') || headingSection(rawText, '修改说明');
-  const inventedPronunciation = criteria.some(item => /pronunciation/i.test(item.name) && isBandScore(item.score));
+  const reviewContractVersion = metadata(rawText, 'review_contract_version');
+  const audioAssessed = /^speaking-3$/i.test(reviewContractVersion) && /^true$/i.test(metadata(rawText, 'audio_assessed'));
+  const hasNumericPronunciation = criteria.some(item => /pronunciation/i.test(item.name) && isBandScore(item.score));
+  const inventedPronunciation = hasNumericPronunciation && !audioAssessed;
   return {
     filename: filename || 'score.md',
     rawText,
@@ -126,7 +173,8 @@ export function parseAssessmentFile(text, filename) {
     task,
     practiceMode,
     targetErrorIds,
-    reviewContractVersion: metadata(rawText, 'review_contract_version'),
+    reviewContractVersion,
+    audioAssessed,
     inventedPronunciation,
     overall: metadata(rawText, 'overall') || metadata(rawText, 'estimated_task_band'),
     candidateResponse,
@@ -148,14 +196,19 @@ export function parseAssessmentFile(text, filename) {
   };
 }
 
-export function buildAssessmentRequest(session, question) {
+type FocusedPracticeMode = 'overview' | 'outline' | 'compare' | 'body' | 'unknown';
+
+export function buildAssessmentRequest(
+  session: Partial<Attempt> & { vocabularyTargets?: { term: string; definition?: string }[] },
+  question?: Partial<WritingQuestion> | null,
+): string {
   const task = String(question && question.type) === '1' ? 'Task 1' : 'Task 2';
-  const mode = PRACTICE_MODES.includes(session.practiceMode) ? session.practiceMode : 'full';
+  const mode = session.practiceMode && (PRACTICE_MODES as readonly string[]).includes(session.practiceMode) ? session.practiceMode : 'full';
   const focused = ['overview', 'outline', 'compare', 'body', 'unknown'].includes(mode);
   const targetErrors = (session.targetErrorIds || []).join(', ');
   const image = String(question && question.image || '');
   const visual = image ? `visual_file: ${image}\nvisual_attachment_required: true\nvisual_filename: ${image.split('/').pop() || ''}\n` : '';
-  const scope = {
+  const scope: Record<FocusedPracticeMode, string> = {
     overview: 'Review the introduction and overview: accurate paraphrase, key trends, and a clear overview.',
     outline: task === 'Task 1'
       ? 'Review the chart outline: the main trends, two useful groups or comparisons, and relevant figures.'
@@ -165,13 +218,13 @@ export function buildAssessmentRequest(session, question) {
     unknown: 'Review the submitted practice only; its original practice scope is unknown.',
   };
   const instructions = focused
-    ? `${scope[mode]} Do not assign an overall IELTS band or numeric criterion bands. Do not penalize missing sections of an entire essay or apply an entire-essay word minimum. Give focused feedback and revise only the submitted practice. Full rewrite is optional and, if supplied, must stay within this practice scope.`
+    ? `${scope[mode as FocusedPracticeMode]} Do not assign an overall IELTS band or numeric criterion bands. Do not penalize missing sections of an entire essay or apply an entire-essay word minimum. Give focused feedback and revise only the submitted practice. Full rewrite is optional and, if supplied, must stay within this practice scope.`
     : 'Assess all four writing criteria using the official IELTS Writing Band Descriptors. For Task 2, check every part of the question, a clear position, developed ideas, and a conclusion. Produce a complete rewritten answer based on the Candidate response. Do not return only an Overview, one paragraph, an outline, a list of replacement sentences, or an unrelated model answer. The rewrite must be ready to submit in an IELTS exam: at least 150 words for Task 1 and at least 250 words for Task 2.';
   return `# IELTS Writing assessment request
 
 review_contract_version: writing3
 session_id: ${session.id}
-question_id: ${question.id}
+question_id: ${question?.id ?? ''}
 skill: writing
 task: ${task}
 practice_mode: ${mode}
@@ -180,7 +233,7 @@ word_count: ${session.words}
 ${visual}
 ## Task prompt
 
-${question.prompt}
+${question?.prompt ?? ''}
 
 ## Candidate response
 
@@ -252,13 +305,20 @@ Official criteria: https://ielts.org/cdn/ielts-guides/ielts-writing-key-assessme
 `;
 }
 
-export function buildAssessmentRequestWithVocabulary(session, question) {
+export function buildAssessmentRequestWithVocabulary(
+  session: Partial<Attempt> & { vocabularyTargets?: { term: string; definition?: string }[] },
+  question?: Partial<WritingQuestion> | null,
+): string {
   const request = buildAssessmentRequest(session, question);
   if (!session.vocabularyTargets?.length) return request;
   return request + `\n## Vocabulary practice targets\n\n${session.vocabularyTargets.map(target => `${target.term}: ${target.definition}`).join('\n')}\n\nAssess only these tracked expressions as used in the Candidate response. Include a Vocabulary evidence section in the returned score file. Quote an exact, unmodified substring of the response that contains the expression. Use success, partial, or failure; do not infer correct usage merely from its presence. All explanations must be English.\n\n| Expression | Result | Evidence |\n|---|---|---|\n`;
 }
 
-export function resolveAssessmentEssay(state, parsed, deps) {
+export function resolveAssessmentEssay(
+  state: { sessions: Attempt[]; questions?: Partial<WritingQuestion>[]; speakingTopics?: Partial<SpeakingTopic>[] },
+  parsed: Partial<ParsedAssessment>,
+  deps?: { id?: () => string; now?: () => string },
+): { session: Attempt | null; created: boolean; reason: string } {
   const services = Object.assign({ id: () => makeId('session'), now: nowIso }, deps || {});
   if (parsed.sessionId) {
     const exact = state.sessions.find(item => item.id === parsed.sessionId);
@@ -275,22 +335,28 @@ export function resolveAssessmentEssay(state, parsed, deps) {
     if (match) return { session: match, created: false, reason: 'content_hash' };
   }
   if (candidate) {
-    const writingQuestion = (state.questions || []).find(item => String(item.id) === String(parsed.questionId)) || {};
-    const speakingTopic = (state.speakingTopics || []).find(item => String(item.id) === String(parsed.questionId)) || {};
-    const question = parsed.skill === 'speaking' ? speakingTopic : writingQuestion;
-    const speakingPart = parsed.skill === 'speaking' && ['1', '2', '3'].includes(String(parsed.part || question.part || '')) ? String(parsed.part || question.part) : '';
-    const session = {
+    const writingQuestion: Partial<WritingQuestion> = (state.questions || []).find(item => String(item.id) === String(parsed.questionId)) || {};
+    const speakingTopic: Partial<SpeakingTopic> = (state.speakingTopics || []).find(item => String(item.id) === String(parsed.questionId)) || {};
+    const isSpeaking = parsed.skill === 'speaking';
+    const speakingPart = isSpeaking && ['1', '2', '3'].includes(String(parsed.part || speakingTopic.part || ''))
+      ? String(parsed.part || speakingTopic.part)
+      : '';
+    const name = isSpeaking
+      ? String(speakingTopic.name || speakingTopic.title || `Question ${parsed.questionId || ''}`.trim())
+      : String(writingQuestion.name || writingQuestion.title || `Question ${parsed.questionId || ''}`.trim());
+    const questionId = String(parsed.questionId || (isSpeaking ? speakingTopic.id : writingQuestion.id) || '');
+    const session: Attempt = {
       id: parsed.sessionId || services.id(),
       date: services.now(),
       planDate: dateKey(services.now()),
-      questionId: String(parsed.questionId || question.id || ''),
-      name: question.name || question.title || `Question ${parsed.questionId || ''}`.trim(),
-      type: parsed.skill === 'speaking' ? (speakingPart || '2') : (question.type || (parsed.task === 'Task 2' ? '2' : '1')),
-      skill: parsed.skill === 'speaking' ? 'speaking' : 'writing',
+      questionId,
+      name,
+      type: isSpeaking ? (speakingPart || '2') : String(writingQuestion.type || (parsed.task === 'Task 2' ? '2' : '1')),
+      skill: isSpeaking ? 'speaking' : 'writing',
       part: speakingPart,
       notes: '',
       words: wordCount(parsed.candidateResponse),
-      essay: parsed.candidateResponse,
+      essay: String(parsed.candidateResponse || ''),
       focus: '',
       next: parsed.nextExercise || '',
       attemptKind: 'original',
@@ -305,8 +371,12 @@ export function resolveAssessmentEssay(state, parsed, deps) {
   return { session: null, created: false, reason: 'missing_essay' };
 }
 
-export function syncAssessmentErrors(state, assessment, linkedSession) {
-  const rows = Array.isArray(assessment && assessment.editRows) ? assessment.editRows : [];
+export function syncAssessmentErrors(
+  state: { errors: ErrorItem[] },
+  assessment: Partial<AssessmentRecord> & { id: string },
+  linkedSession?: { id?: string | null } | null,
+): ErrorItem[] {
+  const rows = Array.isArray(assessment?.editRows) ? assessment.editRows : [];
   const sessionId = linkedSession && linkedSession.id || assessment && assessment.sessionId || null;
   rows.forEach((row, index) => {
     const tagMatch = String(row.tag || '').match(/[A-Z]+(?:-[A-Z]+)?/);
@@ -331,11 +401,16 @@ export function syncAssessmentErrors(state, assessment, linkedSession) {
   return state.errors;
 }
 
-export function importAssessmentText(state, text, filename, deps) {
+export function importAssessmentText(
+  state: StudyState,
+  text: unknown,
+  filename?: string,
+  deps?: { id?: () => string; now?: () => string },
+) {
   const services = Object.assign({ id: () => makeId('assessment'), now: nowIso }, deps || {});
   const parsed = parseAssessmentFile(text, filename);
   if (/^##\s+Review instructions\s*$/im.test(parsed.rawText) || (!parsed.overall && !parsed.criteria.length && !parsed.summary && !parsed.nextExercise)) {
-    return { assessment: null, session: null, duplicate: false, invalid: true, reason: 'This file has no overall score, criteria, or summary. It looks like a request, not a marked script.' };
+    return { assessment: null, session: null, duplicate: false, invalid: true as const, reason: 'This file has no overall score, criteria, or summary. It looks like a request, not a marked script.' };
   }
   const duplicate = state.assessments.find(item => item.contentHash === parsed.contentHash);
   if (duplicate) {
@@ -349,8 +424,13 @@ export function importAssessmentText(state, text, filename, deps) {
       duplicate.missingEssay = false;
       resolution.session.assessmentId = duplicate.id;
     }
+    const duplicateRecord = duplicate as Record<string, unknown>;
+    const parsedRecord = parsed as unknown as Record<string, unknown>;
     Object.keys(parsed).forEach(key => {
-      if (duplicate[key] === undefined || duplicate[key] === null || duplicate[key] === '' || (Array.isArray(duplicate[key]) && !duplicate[key].length)) duplicate[key] = parsed[key];
+      const current = duplicateRecord[key];
+      if (current === undefined || current === null || current === '' || (Array.isArray(current) && !current.length)) {
+        duplicateRecord[key] = parsedRecord[key];
+      }
     });
     duplicate.rawText = duplicate.rawText || parsed.rawText;
     syncAssessmentErrors(state, duplicate, resolution.session);
@@ -358,7 +438,7 @@ export function importAssessmentText(state, text, filename, deps) {
     return { assessment: duplicate, session: resolution.session || null, duplicate: true, resolution: resolution.reason };
   }
   const resolution = resolveAssessmentEssay(state, parsed, services);
-  const assessment = Object.assign({}, parsed, {
+  const assessment: AssessmentRecord = Object.assign({}, parsed, {
     id: services.id(),
     date: services.now(),
     sessionId: resolution.session ? resolution.session.id : null,
@@ -386,29 +466,44 @@ export function importAssessmentText(state, text, filename, deps) {
   return { assessment, session: resolution.session, duplicate: false, resolution: resolution.reason, ...(recommendation ? { recommendation, updatedPlan } : {}) };
 }
 
-export function assessmentSkill(state, assessment) {
+export function assessmentSkill(
+  state: { sessions?: readonly { id?: string; skill?: string }[] },
+  assessment?: { skill?: string; sessionId?: string | null } | null,
+): 'writing' | 'speaking' {
   if (assessment && assessment.skill === 'speaking') return 'speaking';
   const session = assessment && assessment.sessionId ? (state.sessions || []).find(item => item.id === assessment.sessionId) : null;
   return session && session.skill === 'speaking' ? 'speaking' : 'writing';
 }
 
-export function overallIsEstimated(assessment) {
+export function overallIsEstimated(
+  assessment?: { inventedPronunciation?: boolean; criteria?: readonly { name?: string; score?: string }[] } | null,
+): boolean {
   if (!assessment) return false;
   if (assessment.inventedPronunciation) return true;
-  return (assessment.criteria || []).some(item => /pronunciation/i.test(item.name) && /unscored/i.test(String(item.score || '')));
+  return (assessment.criteria || []).some(item => /pronunciation/i.test(item.name || '') && /unscored/i.test(String(item.score || '')));
 }
 
-export function assessmentPracticeMode(state, assessment) {
+export function assessmentPracticeMode(
+  state: { sessions?: readonly { id?: string; practiceMode?: string }[] },
+  assessment?: { sessionId?: string | null; practiceMode?: string } | null,
+): PracticeMode {
   const session = assessment && assessment.sessionId ? (state.sessions || []).find(item => item.id === assessment.sessionId) : null;
-  if (session) return PRACTICE_MODES.includes(session.practiceMode) ? session.practiceMode : 'unknown';
-  return assessment && PRACTICE_MODES.includes(assessment.practiceMode) ? assessment.practiceMode : 'unknown';
+  if (session) return session.practiceMode && (PRACTICE_MODES as readonly string[]).includes(session.practiceMode) ? session.practiceMode as PracticeMode : 'unknown';
+  return assessment && assessment.practiceMode && (PRACTICE_MODES as readonly string[]).includes(assessment.practiceMode) ? assessment.practiceMode as PracticeMode : 'unknown';
 }
 
-export function assessmentIsComparable(state, assessment) {
+export function assessmentIsComparable(
+  state: { sessions?: readonly { id?: string; practiceMode?: string }[] },
+  assessment?: { sessionId?: string | null; practiceMode?: string } | null,
+): boolean {
   return ['full', 'timed'].includes(assessmentPracticeMode(state, assessment));
 }
 
-export function numericOveralls(state, skill, limit) {
+export function numericOveralls(
+  state: { assessments?: Partial<AssessmentRecord>[]; sessions?: readonly { id?: string; skill?: string; practiceMode?: string }[] },
+  skill?: string,
+  limit?: number,
+) {
   const wanted = skill === 'speaking' ? 'speaking' : 'writing';
   return (state.assessments || []).filter(item => assessmentSkill(state, item) === wanted && assessmentIsComparable(state, item) && isBandScore(item.overall))
     .slice()
@@ -417,18 +512,30 @@ export function numericOveralls(state, skill, limit) {
     .map(item => ({ overall: item.overall, estimated: overallIsEstimated(item), date: item.date, id: item.id }));
 }
 
-/** Per-assessment criterion scores for the progress chart. Skips non-numeric and pronunciation. */
-export function criterionSeries(state, skill, limit) {
+/** Per-assessment criterion scores for the progress chart. Skips non-numeric and transcript-only pronunciation. */
+export function criterionSeries(
+  state: { assessments?: Partial<AssessmentRecord>[]; sessions?: readonly { id?: string; skill?: string; practiceMode?: string }[] },
+  skill?: string,
+  limit?: number,
+) {
   const wanted = skill === 'speaking' ? 'speaking' : 'writing';
-  const order = wanted === 'speaking' ? ['FC', 'LR', 'GRA'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
-  return assessmentsForSkill(state, wanted, limit || 8, true).map((assessment) => {
-    const scores = {};
+  const list = assessmentsForSkill(state, wanted, limit || 8, true);
+  const hasAudioPronunciation = wanted === 'speaking' && list.some(assessment =>
+    assessment.audioAssessed && !assessment.inventedPronunciation
+    && (assessment.criteria || []).some(c => /pronunciation/i.test(c.name) && isBandScore(c.score)),
+  );
+  const order: CriterionKey[] = wanted === 'speaking'
+    ? (hasAudioPronunciation ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA'])
+    : ['TA', 'TR', 'CC', 'LR', 'GRA'];
+  return list.map((assessment) => {
+    const scores: Partial<Record<CriterionKey, number | null>> = {};
     order.forEach((key) => {
       scores[key] = null;
     });
+    const allowPronunciation = Boolean(assessment.audioAssessed && !assessment.inventedPronunciation);
     (assessment.criteria || []).forEach((criterion) => {
       if (!isBandScore(criterion.score)) return;
-      const key = criterionBucket(criterion.name);
+      const key = criterionBucket(criterion.name, allowPronunciation);
       if (key && Object.prototype.hasOwnProperty.call(scores, key)) scores[key] = Number(criterion.score);
     });
     return {
@@ -441,7 +548,10 @@ export function criterionSeries(state, skill, limit) {
   });
 }
 
-export function latestCriteriaScores(state, skill) {
+export function latestCriteriaScores(
+  state: { assessments?: Partial<AssessmentRecord>[]; sessions?: readonly { id?: string; skill?: string; practiceMode?: string }[] },
+  skill?: string,
+): Partial<AssessmentRecord> | null {
   const wanted = skill === 'speaking' ? 'speaking' : 'writing';
   const last = (state.assessments || []).filter(item => assessmentSkill(state, item) === wanted && assessmentIsComparable(state, item))
     .slice()
@@ -450,22 +560,23 @@ export function latestCriteriaScores(state, skill) {
   return last || null;
 }
 
-const CRITERION_LABELS = {
+const CRITERION_LABELS: Record<CriterionKey, string> = {
   TA: 'Task achievement',
   TR: 'Task response',
   CC: 'Coherence',
   LR: 'Vocabulary',
   GRA: 'Grammar',
   FC: 'Fluency',
+  PR: 'Pronunciation',
 };
 
-export function criterionLabel(key) {
-  return CRITERION_LABELS[key] || String(key || '');
+export function criterionLabel(key: string): string {
+  return CRITERION_LABELS[key as CriterionKey] || String(key || '');
 }
 
-export function criterionBucket(name) {
+export function criterionBucket(name: unknown, allowPronunciation = false): CriterionKey | null {
   const text = String(name || '');
-  if (/pronunciation/i.test(text)) return null;
+  if (/pronunciation/i.test(text) || /发音/.test(text)) return allowPronunciation ? 'PR' : null;
   if (/fluency/i.test(text) || /流利/.test(text)) return 'FC';
   if (/task achievement/i.test(text) || /任务完成/.test(text)) return 'TA';
   if (/task response/i.test(text) || /任务回应/.test(text)) return 'TR';
@@ -475,7 +586,12 @@ export function criterionBucket(name) {
   return null;
 }
 
-export function assessmentsForSkill(state, skill, limit, comparableOnly) {
+export function assessmentsForSkill(
+  state: { assessments?: Partial<AssessmentRecord>[]; sessions?: readonly { id?: string; skill?: string; practiceMode?: string }[] },
+  skill?: string,
+  limit?: number,
+  comparableOnly?: boolean,
+): Partial<AssessmentRecord>[] {
   const wanted = skill === 'speaking' ? 'speaking' : 'writing';
   return (state.assessments || []).filter(item => assessmentSkill(state, item) === wanted && (!comparableOnly || assessmentIsComparable(state, item)))
     .slice()
@@ -483,32 +599,48 @@ export function assessmentsForSkill(state, skill, limit, comparableOnly) {
     .slice(-(limit || 5));
 }
 
-export function criterionBands(state, skill, limit) {
+export function criterionBands(
+  state: { assessments?: Partial<AssessmentRecord>[]; sessions?: readonly { id?: string; skill?: string; practiceMode?: string }[] },
+  skill?: string,
+  limit?: number,
+): { skill: 'writing' | 'speaking'; count: number; bands: Partial<Record<CriterionKey, number>> } {
   const wanted = skill === 'speaking' ? 'speaking' : 'writing';
-  const order = wanted === 'speaking' ? ['FC', 'LR', 'GRA'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
-  const buckets = {};
-  order.forEach(key => { buckets[key] = []; });
   const recent = assessmentsForSkill(state, wanted, limit || 5, true);
+  const hasAudioPronunciation = wanted === 'speaking' && recent.some(assessment =>
+    assessment.audioAssessed && !assessment.inventedPronunciation
+    && (assessment.criteria || []).some(c => /pronunciation/i.test(c.name) && isBandScore(c.score)),
+  );
+  const order: CriterionKey[] = wanted === 'speaking'
+    ? (hasAudioPronunciation ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA'])
+    : ['TA', 'TR', 'CC', 'LR', 'GRA'];
+  const buckets: Partial<Record<CriterionKey, number[]>> = {};
+  order.forEach(key => { buckets[key] = []; });
   recent.forEach(assessment => {
+    const allowPronunciation = Boolean(assessment.audioAssessed && !assessment.inventedPronunciation);
     (assessment.criteria || []).forEach(criterion => {
       if (!isBandScore(criterion.score)) return;
-      const key = criterionBucket(criterion.name);
-      if (key && buckets[key]) buckets[key].push(Number(criterion.score));
+      const key = criterionBucket(criterion.name, allowPronunciation);
+      if (key && buckets[key]) buckets[key]!.push(Number(criterion.score));
     });
   });
-  const bands = {};
+  const bands: Partial<Record<CriterionKey, number>> = {};
   order.forEach(key => {
-    const values = buckets[key];
+    const values = buckets[key] || [];
     if (!values.length) return;
     bands[key] = Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100;
   });
   return { skill: wanted, count: recent.length, bands };
 }
 
-export function weakestCriterion(state, skill) {
+export function weakestCriterion(
+  state: { assessments?: Partial<AssessmentRecord>[]; sessions?: readonly { id?: string; skill?: string; practiceMode?: string }[] },
+  skill?: string,
+): { key: CriterionKey; score: number; skill: 'writing' | 'speaking'; bands: Partial<Record<CriterionKey, number>> } | null {
   const report = criterionBands(state, skill, 5);
-  const order = report.skill === 'speaking' ? ['FC', 'LR', 'GRA'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
-  const entries = Object.keys(report.bands).map(key => [key, report.bands[key]]);
+  const order: CriterionKey[] = report.skill === 'speaking' ? ['FC', 'LR', 'GRA', 'PR'] : ['TA', 'TR', 'CC', 'LR', 'GRA'];
+  const entries = (Object.keys(report.bands) as CriterionKey[])
+    .filter((key): key is CriterionKey => typeof report.bands[key] === 'number')
+    .map(key => [key, report.bands[key] as number] as const);
   if (!entries.length) return null;
   entries.sort((left, right) => left[1] - right[1] || order.indexOf(left[0]) - order.indexOf(right[0]));
   return { key: entries[0][0], score: entries[0][1], skill: report.skill, bands: report.bands };

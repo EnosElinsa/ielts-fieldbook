@@ -15,9 +15,12 @@ import { FilterMenu } from "../../components/ui";
 import { formatDateTime } from "../../lib/format";
 import {
   addVocabularyItem,
+  deriveProductiveUseStatus,
   getVocabularyReviewQueue,
+  isVocabularyLeech,
   removeVocabularyItem,
   setVocabularyManualStatus,
+  supportsMode,
 } from "../../domain/vocabulary";
 import type {
   VocabularySense,
@@ -690,6 +693,20 @@ export function VocabularyEntryPage() {
               busy={saving || savingPractice} /> : null}
             {(primary ? [primary] : []).map((sense) => {
               const mastery = getVocabularyMastery(state, entry.id, sense.id);
+              const senseState = (state.vocabularyStates || []).find(
+                (item) => item.entryId === entry.id && item.senseId === sense.id,
+              );
+              const productive = deriveProductiveUseStatus(senseState, mastery);
+              const isLeech = senseState ? isVocabularyLeech(senseState, state) : false;
+              const confusionNotes = [
+                ...(sense.distinctions || []),
+                ...(sense.distinctionTask?.explanation ? [sense.distinctionTask.explanation] : []),
+              ].filter((note, idx, arr) => Boolean(note?.trim()) && arr.indexOf(note) === idx);
+              const leechMode: VocabularyMode | null = supportsMode(entry, sense, 'distinction')
+                ? 'distinction'
+                : supportsMode(entry, sense, 'cloze')
+                  ? 'cloze'
+                  : null;
               return (
                 <section className="vocabulary-mastery-sense" key={sense.id}>
                   <h3>
@@ -698,7 +715,17 @@ export function VocabularyEntryPage() {
                   <dl className="vocabulary-mastery-status">
                     <div>
                       <dt>Familiarity</dt>
-                      <dd><strong>{label(mastery.effective)}</strong>{mastery.manual ? " · set by you" : " · automatic"}</dd>
+                      <dd>
+                        <strong>{label(mastery.effective)}</strong>{mastery.manual ? " · set by you" : " · automatic"}
+                        {productive !== 'none' ? (
+                          <>
+                            {' '}
+                            <span className={`badge ${productive === 'verified' ? 'green' : ''}`}>
+                              {productive === 'verified' ? 'Productive: Verified' : 'Productive: Building'}
+                            </span>
+                          </>
+                        ) : null}
+                      </dd>
                     </div>
                     {mastery.manual ? (
                       <div>
@@ -707,6 +734,37 @@ export function VocabularyEntryPage() {
                       </div>
                     ) : null}
                   </dl>
+                  {isLeech ? (
+                    <aside className="vocabulary-leech-callout" role="note" aria-label="Leech confusion check">
+                      <span className="badge">Leech · Confusion check</span>
+                      {confusionNotes.length ? (
+                        confusionNotes.map((note, idx) => <p key={idx}>{note}</p>)
+                      ) : (
+                        <p>This meaning has repeated lapses. Practise distinction or cloze to clear the leech flag.</p>
+                      )}
+                      {leechMode && !entry.tags.includes('archived') && !isVocabularyPracticeReference(entry.id, sense) ? (
+                        dictionaryPreview ? (
+                          <button
+                            type="button"
+                            className="btn line"
+                            disabled={saving || savingPractice}
+                            onClick={() => void practiseDictionaryMeaning(leechMode)}
+                          >
+                            {leechMode === 'distinction' ? 'Practice distinction' : 'Practice cloze'}
+                            <ArrowRight size={14} aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <Link
+                            className="btn line"
+                            to={practiceUrl(entry.id, sense.id, context, origin, leechMode)}
+                          >
+                            {leechMode === 'distinction' ? 'Practice distinction' : 'Practice cloze'}
+                            <ArrowRight size={14} aria-hidden="true" />
+                          </Link>
+                        )
+                      ) : null}
+                    </aside>
+                  ) : null}
                   {saved ? (
                     <details className="vocabulary-mastery-adjustment">
                       <summary>Adjust familiarity</summary>

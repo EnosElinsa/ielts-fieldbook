@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { useFieldbook } from '../../context/FieldbookContext';
 import { attemptLabel, displayName, formatDate, sessionSkill } from '../../lib/format';
 import { ModalFrame } from '../../components/ModalFrame';

@@ -1,3 +1,14 @@
 name = "ielts-fieldbook"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-09-25"
+
+# Historical vocabulary resource R2 offload binding.
+# Keep this block commented until the R2 bucket is created and historical packs
+# are uploaded via `node scripts/offload-vocabulary-resources.mjs --upload`
+# (see docs/deployment.md) so Cloudflare Pages / wrangler pages builds do not
+# fail when R2 is not yet provisioned.
+#
+# [[r2_buckets]]
+# binding = "VOCABULARY_RESOURCES"
+# bucket_name = "ielts-fieldbook-vocabulary-resources"
+# preview_bucket_name = "ielts-fieldbook-vocabulary-resources"

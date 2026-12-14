@@ -46,12 +46,18 @@ test('today retains wrong-only retry scope when resuming an existing part', () =
   expect(screen.getByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/reading/s?attempt=retry&retry=original&returnTo=%2F%23exam-attempt-retry');
 });
 
-test('progress keeps assisted practice and mock marks out of unassisted practice by default', async () => {
+test('progress defaults View to all unassisted attempts and supports switching between practice, answers checked, and mock', async () => {
   const data = state();
   const base = { skill: 'reading', sectionIds: ['s'], status: 'completed', startedAt: stamp, completedAt: stamp, updatedAt: stamp, total: 2, elapsedSeconds: 120, errorReasons: {}, results: {}, earnedPoints: {}, questionTypes: {} };
   data.examAttempts = [{ ...base, id: 'practice', mode: 'practice', score: 1 }, { ...base, id: 'supported', mode: 'practice', answerRevealed: true, score: 2 }, { ...base, id: 'mock', mode: 'mock', score: 0 }];
   render(<MemoryRouter initialEntries={['/progress?category=reading']}><ProgressPage /></MemoryRouter>);
+  expect(screen.getByRole('combobox', { name: 'View' })).toHaveTextContent('All attempts');
+  expect(screen.getAllByText('1 / 2').length).toBeGreaterThanOrEqual(1);
+  expect(screen.getAllByText('0 / 2').length).toBeGreaterThanOrEqual(1);
+  expect(screen.queryByText('2 / 2')).not.toBeInTheDocument();
+  await selectChoice(screen.getByRole('combobox', { name: 'View' }), 'Practice only');
   expect(screen.getAllByText('1 / 2')).toHaveLength(2);
+  expect(screen.queryByText('0 / 2')).not.toBeInTheDocument();
   await selectChoice(screen.getByRole('combobox', { name: 'Answer support' }), 'Answers checked');
   expect(screen.getAllByText('2 / 2')).toHaveLength(2);
   await selectChoice(screen.getByRole('combobox', { name: 'Answer support' }), 'Unassisted');

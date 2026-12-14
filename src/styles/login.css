@@ -1,0 +1,46 @@
+/* Minimal entry styles for unauthenticated Login, session check, and standalone error boundary. */
+@import './tokens.css';
+@import './auth.css';
+@import './async-state.css';
+
+html,body{background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font-family:Manrope,Arial,sans-serif}
+button{touch-action:manipulation}
+button:disabled{cursor:not-allowed;opacity:.55}
+a{color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+[hidden]{display:none!important}
+
+.mark-box{width:34px;height:34px;border:0;border-radius:8px;background:var(--blue-fill);color:#fff;display:grid;place-items:center;font:700 21px Manrope,Arial,sans-serif}
+.mark-box img{display:block;width:34px;height:34px;border-radius:8px}
+.kicker{font:12px/1.5 Manrope,Arial,sans-serif;text-transform:none;color:var(--muted);margin:0 0 4px}
+:is(h1,h2,h3){text-wrap:balance}
+
+.btn,.btn:visited{display:inline-flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;max-inline-size:100%;min-height:38px;padding:8px 13px;border-radius:8px;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);font:600 13px/1.4 Manrope,Arial,sans-serif;text-decoration:none;transition:background-color 140ms,color 140ms,border-color 140ms,box-shadow 140ms}
+.btn svg{flex-shrink:0}
+.btn:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.btn.primary,.btn.primary:visited{background:var(--blue-fill);border-color:var(--blue-fill);color:#fff}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.line{background:var(--sheet)}
+.btn.text{border-color:transparent;background:transparent;color:var(--muted)}
+@media(hover:hover){
+  .btn.line:hover,.btn:not(.primary):not(.text):hover{background:var(--surface-hover);border-color:color-mix(in srgb,var(--muted) 45%,var(--rule))}
+  .btn.text:hover{color:var(--ink);background:var(--surface-hover)}
+  .btn:disabled:not(.primary):hover{background:var(--sheet);border-color:var(--rule)}
+}
+.btn:not(:disabled):active{box-shadow:inset 0 1px 3px #0002}
+.btn.primary:disabled{background:var(--surface-hover);border-color:var(--rule);color:var(--muted);opacity:1;filter:none;box-shadow:none}
+.btn.line:disabled{color:var(--muted)}
+@media(max-width:740px),(pointer:coarse){
+  .btn,.btn:visited{min-height:44px}
+}
+
+.workspace-error-screen{min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink)}
+.workspace-error-screen>.async-state{width:min(100%,560px);border:1px solid var(--rule);border-radius:10px;background:var(--sheet);color:var(--ink)}
+.workspace-error-screen .async-state-actions>button{background:var(--blue-fill);border-color:var(--blue-fill);color:#fff}
+.workspace-error-screen [role=alert][tabindex="-1"]:focus{outline:none}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

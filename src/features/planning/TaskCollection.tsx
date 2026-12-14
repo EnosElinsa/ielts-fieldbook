@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useLocation } from 'react-router-dom';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { planTaskIdFromHash, studyPlanTitle } from '../../lib/planTargets';
 import { needsCarryoverConfirmation, previewBacklogChange, suggestWaitingTaskDate } from '../../lib/planTemplates';
 import { dateKey } from '../../domain/utils';
@@ -18,8 +18,18 @@ import { ScheduleChanges, scheduleChangeReason, scheduleChangeWhen } from './Sch
 const PAGE_SIZE=20;
 const SYSTEM_REASONS=['merged-review','no-longer-due','replanned-learning'];
 const DEFAULT_FILTERS={status:'all',skill:'all',origin:'all',reason:'all',from:'',to:''};
+function useCoreFieldbook(){
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try{
+    hook='useFieldbookCore' in FieldbookModule?FieldbookModule.useFieldbookCore:undefined;
+  }catch{
+    hook=undefined;
+  }
+  return (hook??FieldbookModule.useFieldbook)();
+}
+
 export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'waiting'|'history';renderTask:(plan:StudyPlan)=>ReactNode}){
-  const fb=useFieldbook(),location=useLocation();
+  const fb=useCoreFieldbook(),location=useLocation();
   const fieldId=useId();
   const [filters,setFilters]=useState(DEFAULT_FILTERS);
   const [includeStarted,setIncludeStarted]=useState(false),[selected,setSelected]=useState<string[]>([]);
@@ -41,11 +51,12 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
     if(!server)return;let active=true;setLoading(true);setError('');
     readHistory({...filters,offset:page*PAGE_SIZE,limit:PAGE_SIZE,...(targetId&&located.current!==targetId?{targetId}:{})}).then(result=>{
       if(!active)return;
+      if(result.targetArchived&&filters.status!=='archived'){setFilters(value=>value.status==='archived'?value:{...value,status:'archived'});setPage(0);return;}
       if(result.plans.some((plan:StudyPlan)=>plan.id===targetId))located.current=targetId;
       setRemote(result);const actual=Math.floor(result.offset/PAGE_SIZE);if(actual!==page)setPage(actual);
     }).catch(cause=>{if(active)setError(cause instanceof Error?cause.message:'History could not load. Retry.');}).finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
-  },[server,readHistory,filters,page,reload,targetId,archivedTarget,fb.saveStatus]);
+  },[server,readHistory,filters,page,reload,targetId,archivedTarget,fb.plansRevision]);
   const total=server?remote.total:filtered.length;
   const pages=Math.max(1,Math.ceil(total/PAGE_SIZE)),current=server?Math.floor(remote.offset/PAGE_SIZE):Math.min(page,pages-1),visible=server?remote.plans.map(plan=>tasks.find(row=>row.id===plan.id)||plan):filtered.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE);
   useVocabularyPosition(location.pathname+location.search+location.hash,!loading&&(!targetId||visible.some(plan=>plan.id===targetId)));
@@ -119,6 +130,6 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
     })}</div>}
     {!loading&&!preparing&&!error&&!total&&<div className="study-collection-empty">{!filtersActive&&kind==='waiting'?<CheckCircle2 size={26} aria-hidden="true"/>:<ListFilter size={26} aria-hidden="true"/>}<h4>{filtersActive?'No tasks match these filters':kind==='waiting'?'All caught up':'No visible history'}</h4><p>{filtersActive?'Change a filter or use Reset filters to see more tasks.':kind==='waiting'?'There are no unfinished tasks waiting for a date. Continue with your schedule.':'Completed and skipped tasks appear here. Use Status to view archived tasks.'}</p></div>}
     {pages>1&&<nav className="study-pagination" aria-label={`${kind} pages`}><button type="button" className="btn line" disabled={!current||loading||preparing} onClick={()=>setPage(current-1)}>Previous page</button><span>Page {current+1} of {pages} · {total} tasks · {PAGE_SIZE} per page</span><button type="button" className="btn line" disabled={current+1>=pages||loading||preparing} onClick={()=>setPage(current+1)}>Next page</button></nav>}
-    <Dialog.Root open={Boolean(preview)} onOpenChange={open=>{if(!open&&!saving)setPreview(null);}}><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content study-backlog-preview"><Dialog.Title>Review task changes</Dialog.Title><Dialog.Description>{preview?.changes.filter(change=>change.selected).length} selected tasks · {preview?.changes.filter(change=>!change.selected).length} related schedule changes. Tasks that cannot fit remain waiting. Unarchiving restores visibility; choose a date separately to run a skipped task again.</Dialog.Description><ul>{preview?.changes.map(change=><li key={String(change.id)}><strong>{change.title}</strong><small>{change.selected?'Selected task':'Related schedule change'}</small>{change.previousTitle&&change.previousTitle!==change.title&&<p>Previously: {change.previousTitle}</p>}<span>{scheduleChangeWhen(change)}</span>{change.requirementsChanged&&<p>Task requirements updated.</p>}<p>{change.reason||scheduleChangeReason(change)}</p></li>)}</ul>{preview?.overBudget?.map(item=><label key={item.dateKey} className="check-field task-overage-confirm"><input type="checkbox" checked={Boolean(pending?.extra.allowOverBudget)} disabled={saving||preparing} onChange={event=>{if(pending)void prepare(pending.type,pending.ids,{...pending.extra,allowOverBudget:event.target.checked});}}/>Keep extra {item.minutes} minutes on {formatDateKey(item.dateKey)}</label>)}{error&&<p role="alert">{error}</p>}<div className="btn-row"><button type="button" className="btn line" disabled={saving} onClick={()=>setPreview(null)}>Back to selection</button><button type="button" className="btn primary" disabled={saving} onClick={()=>void save()}>{saving?'Saving…':'Save task changes'}</button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
+    <Dialog.Root open={Boolean(preview)} onOpenChange={open=>{if(!open&&!saving)setPreview(null);}}><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content study-backlog-preview"><Dialog.Title>Review task changes</Dialog.Title><Dialog.Description>{preview?.changes.filter(change=>change.selected).length} selected tasks · {preview?.changes.filter(change=>!change.selected).length} related schedule changes. Tasks that cannot fit remain waiting. Unarchiving restores visibility; choose a date separately to run a skipped task again.</Dialog.Description><ul>{preview?.changes.map(change=><li key={String(change.id)}><strong>{change.title}</strong><small>{change.selected?'Selected task':'Related schedule change'}</small>{change.previousTitle&&change.previousTitle!==change.title&&<p>Previously: {change.previousTitle}</p>}<span>{scheduleChangeWhen(change)}</span>{change.requirementsChanged&&<p>Task requirements updated.</p>}<p>{change.reason||scheduleChangeReason(change)}</p></li>)}</ul>{preview?.overBudget?.map(item=>{const allowedDates=(pending?.extra.allowOverBudgetDates as Record<string,boolean>|undefined)||{};return <label key={item.dateKey} className="check-field task-overage-confirm"><input type="checkbox" checked={Boolean(allowedDates[item.dateKey])} disabled={saving||preparing} onChange={event=>{if(!pending)return;const nextDates={...allowedDates,[item.dateKey]:event.target.checked};void prepare(pending.type,pending.ids,{...pending.extra,allowOverBudgetDates:nextDates});}}/>Keep extra {item.minutes} minutes on {formatDateKey(item.dateKey)}</label>;})}{error&&<p role="alert">{error}</p>}<div className="btn-row"><button type="button" className="btn line" disabled={saving} onClick={()=>setPreview(null)}>Back to selection</button><button type="button" className="btn primary" disabled={saving} onClick={()=>void save()}>{saving?'Saving…':'Save task changes'}</button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
   </section>;
 }

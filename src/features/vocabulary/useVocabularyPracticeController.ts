@@ -25,7 +25,7 @@ import { historicalCatalogRequests } from '../../domain/vocabulary/sessionHydrat
 import type { VocabularyRecording } from '../../domain/vocabulary/media';
 import { MODES, senseFor } from "./practicePresentation";
 import { loadReleasedVocabularyTeaching } from '../../storage/vocabularyCatalog';
-import { type PracticeNavigationRequest } from '../../lib/practiceNavigation';
+import { type PracticeNavigationRequest, usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 import type { VocabularySubmissionOutcome } from '../../domain/vocabulary/submissionOutcome';
 import { orderReviewCards, oneQuestionPerWord } from '../../domain/vocabulary/reviewOrder';
 import { vocabularyReviewTeaching } from '../../domain/vocabulary/reviewTeaching';
@@ -66,7 +66,8 @@ export function useVocabularyPracticeController() {
   const [sourceType, setSource] = useState(params.get("sourceType") || "all");
   const [skill, setSkill] = useState(params.get("skill") || "all");
   const [dimension, setDimension] = useState(params.get("dimension") || "all");
-  const [dueOnly, setDue] = useState(params.get("dueOnly") !== "false");
+  const earlyReview = params.get("early") === "1" && !study && !plannedReview;
+  const [dueOnly, setDue] = useState(params.get("dueOnly") !== "false" && !earlyReview);
   const [wrongOnly, setWrong] = useState(params.get("wrongOnly") === "true");
   const [customCardIds,setCustomCardIds]=useState<string[]|null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -90,7 +91,7 @@ export function useVocabularyPracticeController() {
   const [retryPreparing, setRetryPreparing] = useState(false);
   const [error, setError] = useState("");
   const [modeRecovery, setModeRecovery] = useState<{ owner: string | null; bookId: string; unitId: string; message: string } | null>(null);
-  const modeNotice = modeRecovery?.owner === accountId() && modeRecovery?.bookId === bookId && modeRecovery?.unitId === unitId ? modeRecovery.message : '';
+  const modeRecoveryNotice = modeRecovery?.owner === accountId() && modeRecovery?.bookId === bookId && modeRecovery?.unitId === unitId ? modeRecovery.message : '';
   const [audioStatus, setAudioStatus] = useState("");
   const [audioBusy, setAudioBusy] = useState(false);
   const [audioNeedsChoice, setAudioNeedsChoice] = useState(false);
@@ -123,6 +124,12 @@ export function useVocabularyPracticeController() {
   const loopGap = useRef<{ timer: number; resolve: () => void } | null>(null);
   const playedIndex = useRef(-1);
   const startedAt = useRef(Date.now());
+  const cardShownAtRef = useRef(Date.now());
+  const navigationBypassRef = useRef(false);
+  const getBoundedCardDurationMs = useCallback(
+    () => Math.max(0, Math.min(120_000, Date.now() - cardShownAtRef.current)),
+    [],
+  );
   const mounted = useRef(true);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDraft = useRef<Session | null>(null);
@@ -158,7 +165,7 @@ export function useVocabularyPracticeController() {
     setBook(boundVocabularyPlan?.target.bookId || params.get('bookId') || 'all'); setUnit(boundVocabularyPlan?.target.unitId || params.get('unitId') || 'all');
     setSource(params.get('sourceType') || 'all'); setSkill(params.get('skill') || 'all');
     setDimension(params.get('dimension') || 'all');
-    setDue(params.get('dueOnly') !== 'false'); setWrong(params.get('wrongOnly') === 'true');
+    setDue(params.get('dueOnly') !== 'false' && params.get('early') !== '1'); setWrong(params.get('wrongOnly') === 'true');
     if (boundAssessmentMode) setMode(boundAssessmentMode);
     else if (params.get('mode') && MODES.some(item => item.value === params.get('mode'))) setMode(params.get('mode') as VocabularyPracticeMode);
   }, [location.pathname, params.toString(), session === null, boundAssessmentMode]);
@@ -372,7 +379,11 @@ export function useVocabularyPracticeController() {
             Boolean(item.wrong.modes?.[card.mode]?.active),
         )),
     );
-    if (preferences.order === "source") {
+    if (earlyReview && !wrongOnly) {
+      available = available
+        .filter(card => Boolean(card.scheduledDueAt) && (learned.has(card.entryId) || Boolean(card.scheduledDueAt)))
+        .sort((a, b) => (a.scheduledDueAt || a.dueAt).localeCompare(b.scheduledDueAt || b.dueAt) || a.id.localeCompare(b.id));
+    } else if (preferences.order === "source") {
       available=orderReviewCards(available,fb.state,filter);
     }
     if ((mode === "audio" || mode === "dictation")&&(dueOnly||wrongOnly)) available=oneQuestionPerWord(available);
@@ -403,6 +414,7 @@ export function useVocabularyPracticeController() {
     };
   }, [catalogBooks, catalogBooks.length, catalogUnits, catalogUnits.length, bookId, unitId, catalogStatus, fb.vocabularyCatalogRevision]);
   const catalogReady = catalogStatus.key===catalogPreparationKey && catalogStatus.status === 'ready';
+  const modeNotice = modeRecoveryNotice || (earlyReview && !wrongOnly && catalogReady && localDrafts.ready ? 'Early review · Practicing soonest-due learned cards ahead of schedule.' : '');
   const studyReady = (!params.has('planId') || Boolean(boundVocabularyPlan)) && (!boundAssessmentMode || mode === boundAssessmentMode) && (!study ? catalogReady && (!plannedReview || plannedReview.length > 0 && plannedReview.length === queue.length) : (catalogReady && Boolean(selectedUnit && leafUnits.includes(selectedUnit)) && Boolean(unitQueue?.complete) && (!batchRequest || Boolean(learningBatch.batch && (!boundAssessmentMode || learningBatch.batch.mode === boundAssessmentMode)))));
   const groupModes = useMemo(()=>study && !hasSession && !hasResults && catalogReady && selectedUnit ? availableUnitPracticeModes(fb.state,bookId,unitId) : null,[study,hasSession,hasResults,catalogReady,selectedUnit,fb.state,bookId,unitId]);
   useEffect(()=>{
@@ -559,7 +571,7 @@ export function useVocabularyPracticeController() {
   }
   function setReviewPreset(value: string) {
     setDue(value === 'due'); setWrong(value === 'wrong');
-    const next = new URLSearchParams(params); next.set('dueOnly',String(value === 'due')); next.set('wrongOnly',String(value === 'wrong')); next.delete('unitId'); setParams(next,{replace:true, state: location.state});
+    const next = new URLSearchParams(params); next.delete('early'); next.set('dueOnly',String(value === 'due')); next.set('wrongOnly',String(value === 'wrong')); next.delete('unitId'); setParams(next,{replace:true, state: location.state});
   }
   function changeMode(value: string) {
     if (boundAssessmentMode && value !== boundAssessmentMode) return;
@@ -621,7 +633,7 @@ export function useVocabularyPracticeController() {
         sessionRef.current,
         card.id,
         "Listened",
-        { durationMs: Date.now() - startedAt.current },
+        { durationMs: getBoundedCardDurationMs() },
       );
       replaceSession(next);
     }
@@ -654,6 +666,8 @@ export function useVocabularyPracticeController() {
         !sessionRef.current
       )
         return;
+      startedAt.current = Date.now();
+      cardShownAtRef.current = startedAt.current;
       replaceSession({ ...sessionRef.current, index: cursor });
       const ok = await playCardRef.current(cursor);
       if (!ok || generation !== loopGeneration.current) { completed = false; break; }
@@ -709,6 +723,9 @@ export function useVocabularyPracticeController() {
     const chosenSelection = selection || (plannedReview && boundVocabularyPlan ? {kind:'planned-review' as const,planId:boundVocabularyPlan.id,cards:plannedReview} : undefined) || learningBatch.batch?.selection || (study ? { kind: (unitQueue && unitQueue.unavailableWords > 0 ? 'specialist' : 'unit') as 'specialist' | 'unit', bookId, unitId } : { kind: 'batch' as const });
     const chosenPreferences = { ...normalizeVocabularyPreferences(options.preferences || preferences), ...((study && chosenSelection.kind === 'unit') || chosenSelection.kind === 'learning-batch' || chosenSelection.kind === 'planned-review' ? { order: 'source' as const } : {}), ...(!selection && plannedReview ? { sessionSize: plannedReview.length } : {}), mode: chosenMode };
     if (chosenSelection.kind === 'planned-review') { /* The account target defines the order. */ }
+    else if (earlyReview && !selection && !wrongOnly) {
+      ordered.sort((a, b) => (a.scheduledDueAt || a.dueAt).localeCompare(b.scheduledDueAt || b.dueAt) || a.id.localeCompare(b.id));
+    }
     else if (chosenPreferences.order === "source" && chosenSelection.kind !== 'unit') {
       ordered=orderReviewCards(ordered,fb.state,filter);
     } else if (chosenPreferences.order === "due")
@@ -732,7 +749,9 @@ export function useVocabularyPracticeController() {
     const frozen = next.cardIds.map((identity) =>
       (next.cardSnapshots || candidates).find((card) => card.id === identity.id)!,
     );
+    navigationBypassRef.current = false;
     startedAt.current = Date.now();
+    cardShownAtRef.current = startedAt.current;
     cardsRef.current = frozen;
     setCards(frozen);
     setResults(null);
@@ -807,7 +826,9 @@ export function useVocabularyPracticeController() {
     }
     playedIndex.current = -1;
     pendingCommit.current = null;
+    navigationBypassRef.current = false;
     startedAt.current = Date.now();
+    cardShownAtRef.current = startedAt.current;
     const next = {
       ...resume,
       status: "active" as const,
@@ -865,11 +886,11 @@ export function useVocabularyPracticeController() {
         sessionRef.current,
         card.id,
         response,
-        { durationMs: Date.now() - startedAt.current },
+        { durationMs: getBoundedCardDurationMs() },
       ),
       true,
     );
-  }, [owned, replaceSession]);
+  }, [getBoundedCardDurationMs, owned, replaceSession]);
   const finalizeAnswer = useCallback((index: number, flush = true) => {
     if (flush) flushDraft();
     const current = sessionRef.current;
@@ -909,6 +930,8 @@ export function useVocabularyPracticeController() {
     if (index !== sessionRef.current.index) {
       finalizeAnswer(sessionRef.current.index, false);
       stopAudio();
+      startedAt.current = Date.now();
+      cardShownAtRef.current = startedAt.current;
       replaceSession({ ...sessionRef.current!, index });
     }
     if (forcePlayback) {
@@ -1016,6 +1039,7 @@ export function useVocabularyPracticeController() {
       resultParams.set('sessionId', prepared.sessionRecord.id);
       resultParams.delete('resultFilter');
       resultParams.delete("sessionId");
+      navigationBypassRef.current = true;
       navigate(`/vocabulary/history/${encodeURIComponent(prepared.sessionRecord.id)}?${resultParams}`, { replace: true, state: location.state });
       sessionRef.current = null;
       setSession(null);
@@ -1045,31 +1069,22 @@ export function useVocabularyPracticeController() {
     return true;
   }
   useEffect(() => {
-    if (!hasSession) return;
-    const requested = (event: Event) => {
-      if (savingRef.current) { event.preventDefault(); return; }
-      const request = (event as CustomEvent<PracticeNavigationRequest>).detail;
-      if (!request || typeof request.proceed !== 'function') return;
-      event.preventDefault();
-      departure.current = request;
+    if (!hasSession) navigationBypassRef.current = false;
+  }, [hasSession]);
+
+  usePracticeNavigationGuard({
+    active: hasSession,
+    bypassRef: navigationBypassRef,
+    onBeforeUnload: () => {
+      void flushDraft();
+    },
+    onConfirmLeave: (proceed, destination) => {
+      if (savingRef.current) return;
+      departure.current = { path: destination || '', proceed };
       stopAudio();
       setExitOpen(true);
-    };
-    const leave = (event: MouseEvent) => {
-      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || savingRef.current) return;
-      const anchor = (event.target as HTMLElement)?.closest<HTMLAnchorElement>('a[href]');
-      if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
-      if (anchor.hasAttribute('data-practice-navigation')) return;
-      const url = new URL(anchor.href, window.location.href);
-      if (url.origin !== window.location.origin || !url.pathname.startsWith('/')) return;
-      event.preventDefault(); event.stopPropagation();
-      const path = url.pathname + url.search + url.hash;
-      departure.current = { path, proceed: () => navigate(path, {state: vocabularyForwardState(location)}) }; stopAudio(); setExitOpen(true);
-    };
-    document.addEventListener('fieldbook:before-navigate', requested);
-    document.addEventListener('click', leave, true);
-    return () => { document.removeEventListener('fieldbook:before-navigate', requested); document.removeEventListener('click',leave,true); };
-  }, [hasSession,stopAudio,navigate,location]);
+    },
+  });
   async function exit(keep: boolean) {
     if (!owned() || saving) return;
     stopAudio();
@@ -1238,6 +1253,7 @@ export function useVocabularyPracticeController() {
     handleWorkbenchKeyDown, retryMistakes, resultsPlanStatus, retryResultsPlan,
     vocabularyCatalogRevision: fb.vocabularyCatalogRevision,
     submissionPending: Boolean(pendingCommit.current),
+    earlyReview,
   };
 }
 

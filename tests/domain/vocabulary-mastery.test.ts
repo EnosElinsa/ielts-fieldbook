@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import * as vocabulary from '../../src/domain/vocabulary';
+import { deriveAutomaticStatusFromState, deriveProductiveUseStatus } from '../../src/domain/vocabulary/mastery';
 import type { VocabularyDimension, VocabularyEvidence, VocabularyStore } from '../../src/domain/vocabulary';
 
 function fixture() {
@@ -57,7 +58,7 @@ describe('evidence-based vocabulary mastery', () => {
     ['meaning', 'listening', 'spelling'].forEach(dimension => [0,1,2,3,4].forEach(day => evidence(store, entry.id, senseId, dimension as VocabularyDimension, day)));
     vocabulary.recordVocabularyReview(store, {entryId:entry.id,senseId,mode:'production',result:'failure',verification:'assessed',occurredAt:'2026-10-15T00:00:00Z'});
     expect(vocabulary.getVocabularyMastery(store,entry.id)).toMatchObject({automatic:'mastered',productionSuccesses:0,missing:[]});
-    expect(vocabulary.deriveVocabularyStatus(store.vocabularyStates[0])).toBe('mastered');
+    expect(deriveAutomaticStatusFromState(store.vocabularyStates[0])).toBe('mastered');
     expect(store.vocabularyStates[0].wrong.modes.production?.active).toBe(true);
     vocabulary.recordVocabularyReview(store, {entryId:entry.id,senseId,mode:'dictation',result:'failure',occurredAt:'2026-10-16T00:00:00Z'});
     expect(vocabulary.getVocabularyMastery(store,entry.id).automatic).toBe('unstable');
@@ -126,5 +127,21 @@ describe('evidence-based vocabulary mastery', () => {
     vocabulary.recordVocabularyReview(store, { entryId: entry.id, senseId, mode: 'dictation', result: 'failure', occurredAt: '2026-10-10T00:00:00Z' });
     evidence(store, entry.id, entry.senses[1].id, 'usage', 0, { result: 'pending', verification: 'pending', mode: 'production' });
     expect(vocabulary.getVocabularyMastery(store, entry.id)).toMatchObject({ automatic: 'unstable', effective: 'unstable', manual: false });
+  });
+
+  test('deriveProductiveUseStatus classifies none, building, and verified independently of foundation mastery', () => {
+    const { store, entry, senseId } = fixture();
+    expect(deriveProductiveUseStatus(store.vocabularyStates[0], vocabulary.getVocabularyMastery(store, entry.id, senseId))).toBe('none');
+
+    // Single usage partial or success moves productive status to 'building'
+    evidence(store, entry.id, senseId, 'usage', 0, { mode: 'production', verification: 'assessed' });
+    expect(deriveProductiveUseStatus(store.vocabularyStates[0], vocabulary.getVocabularyMastery(store, entry.id, senseId))).toBe('building');
+
+    // Two spaced assessed usage successes or usage mastered moves productive status to 'verified'
+    evidence(store, entry.id, senseId, 'usage', 1, { mode: 'production', verification: 'assessed' });
+    expect(deriveProductiveUseStatus(store.vocabularyStates[0], vocabulary.getVocabularyMastery(store, entry.id, senseId))).toBe('verified');
+
+    // vocabulary/index.ts re-exports canonical deriveAutomaticStatusFromState
+    expect(deriveAutomaticStatusFromState(store.vocabularyStates[0])).toBe(vocabulary.deriveAutomaticStatusFromState(store.vocabularyStates[0]));
   });
 });

@@ -36,7 +36,9 @@ test('source failure preserves saved review navigation and can retry metadata', 
   mocks.load.mockRejectedValueOnce(new Error('Offline'));
   render(<MemoryRouter><ExamReviewQueuePage skill="reading" /></MemoryRouter>);
   expect(await screen.findByRole('alert')).toHaveTextContent('Your saved reviews remain available');
-  expect(screen.getByRole('link', { name: 'Review attempt wrong' })).toHaveAttribute('href', '/reading/review/wrong');
+  const retryReviewLink = screen.getByRole('link', { name: /^Review attempt: Saved passage practice · 1 Oct$/ });
+  expect(retryReviewLink).toHaveAttribute('href', '/reading/review/wrong');
+  expect(retryReviewLink.getAttribute('aria-label')).not.toContain('wrong');
   await userEvent.setup().click(screen.getByRole('button', { name: 'Retry source details' }));
   expect(await screen.findByText('Garden')).toBeInTheDocument();
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
@@ -88,5 +90,73 @@ test('a completed attempt without results is never described as all correct', as
   expect(screen.getByText('Results unavailable')).toBeInTheDocument();
   expect(screen.queryByText('All correct')).not.toBeInTheDocument();
   expect(screen.queryByText(/— \/ —/)).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Review attempt listen' })).toHaveAttribute('href', '/listening/review/listen');
+  const listenReviewLink = screen.getByRole('link', { name: /^Review attempt: Part 1 · Cambridge 8 \/ Test 1 · 2 Oct$/ });
+  expect(listenReviewLink).toHaveAttribute('href', '/listening/review/listen');
+  expect(listenReviewLink.getAttribute('aria-label')).not.toContain('listen');
+});
+
+test('paginates completed practice attempts over 12 per page without raw UUID aria-labels', async () => {
+  const user = userEvent.setup();
+  mocks.state.examAttempts = Array.from({ length: 14 }, (_, index) => ({
+    id: `attempt-uuid-${index + 1}`,
+    skill: 'reading',
+    sourceId: 'part',
+    sectionIds: ['part'],
+    mode: 'practice',
+    status: 'completed',
+    score: 1,
+    total: 2,
+    results: { q1: true, q2: false },
+    updatedAt: `2026-10-${String(20 - index).padStart(2, '0')}`,
+  }));
+  render(<MemoryRouter><ExamReviewQueuePage skill="reading" /></MemoryRouter>);
+  const attemptsRegion = await screen.findByRole('region', { name: 'Practice attempts' });
+  const nav = within(attemptsRegion).getByRole('navigation', { name: 'Practice attempt pages' });
+  expect(within(attemptsRegion).getAllByRole('article')).toHaveLength(12);
+  expect(within(nav).getByText('Page 1 of 2')).toBeInTheDocument();
+  for (const link of within(attemptsRegion).getAllByRole('link', { name: /^Review attempt:/ })) {
+    expect(link.getAttribute('aria-label')).not.toMatch(/attempt-uuid-/);
+  }
+  await user.click(within(nav).getByRole('button', { name: 'Next page' }));
+  expect(within(attemptsRegion).getAllByRole('article')).toHaveLength(2);
+  expect(within(nav).getByText('Page 2 of 2')).toBeInTheDocument();
+});
+
+test('paginates due listening sentence reviews and only loads sections on the active page', async () => {
+  const user = userEvent.setup();
+  const sections = Array.from({ length: 14 }, (_, index) => ({
+    id: `audio-${index + 1}`,
+    paperId: 'paper',
+    title: `Part ${index + 1}`,
+    skill: 'listening',
+    sentences: [{ id: `s-${index + 1}` }],
+  }));
+  mocks.catalog = { ...mocks.catalog, sections };
+  mocks.state.examAttempts = [];
+  mocks.state.intensiveSessions = sections.map((section, index) => ({
+    id: `due-${index + 1}`,
+    sectionId: section.id,
+    sentenceId: `s-${index + 1}`,
+    completedAt: '2026-01-01',
+    nextReviewAt: `2026-01-${String(index + 2).padStart(2, '0')}`,
+    errorReasons: [],
+  }));
+  render(<MemoryRouter><ExamReviewQueuePage skill="listening" /></MemoryRouter>);
+  const sentencesRegion = await screen.findByRole('region', { name: 'Sentence reviews' });
+  const nav = within(sentencesRegion).getByRole('navigation', { name: 'Sentence review pages' });
+  expect(within(nav).getByText('Page 1 of 2')).toBeInTheDocument();
+  expect(within(sentencesRegion).getAllByRole('link')).toHaveLength(12);
+
+  const firstPageIds = mocks.loadSections.mock.calls.at(-1)?.[0] as string[];
+  expect(firstPageIds).toHaveLength(12);
+  expect(firstPageIds).not.toContain('audio-13');
+  expect(firstPageIds).not.toContain('audio-14');
+
+  await user.click(within(nav).getByRole('button', { name: 'Next page' }));
+  await waitFor(() => {
+    const secondPageIds = mocks.loadSections.mock.calls.at(-1)?.[0] as string[];
+    expect(secondPageIds).toEqual(['audio-13', 'audio-14']);
+  });
+  expect(within(sentencesRegion).getAllByRole('link')).toHaveLength(2);
+  expect(within(nav).getByText('Page 2 of 2')).toBeInTheDocument();
 });

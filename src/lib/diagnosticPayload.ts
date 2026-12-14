@@ -13,21 +13,51 @@ export function diagnosticEvent(input: unknown): DiagnosticEvent | null {
 }
 
 function cspEvent(input: unknown): DiagnosticEvent | null {
-  if (!input || typeof input !== 'object') return null;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const body = input as Record<string, unknown>;
-  const directive = body['effective-directive'];
-  if (typeof directive !== 'string' || !directive) return null;
-  const name = directive.startsWith('script-src') ? 'csp-script' : directive.startsWith('style-src') ? 'csp-style' : directive === 'connect-src' ? 'csp-connect' : 'csp-other';
+  const directive =
+    (typeof body['effective-directive'] === 'string' && body['effective-directive']) ||
+    (typeof body['violated-directive'] === 'string' && body['violated-directive']) ||
+    (typeof body.effectiveDirective === 'string' && body.effectiveDirective) ||
+    (typeof body.violatedDirective === 'string' && body.violatedDirective) ||
+    '';
+  if (!directive) return null;
+  const name = directive.startsWith('script-src')
+    ? 'csp-script'
+    : directive.startsWith('style-src')
+      ? 'csp-style'
+      : directive === 'connect-src' || directive.startsWith('connect-src ')
+        ? 'csp-connect'
+        : 'csp-other';
   return { name, value: 1 };
+}
+
+function reportingCspEvent(input: unknown): DiagnosticEvent | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const report = input as Record<string, unknown>;
+  if (report.type !== 'csp-violation') return null;
+  return cspEvent(report.body);
 }
 
 /** Never forward messages, stack traces, URLs, account IDs or arbitrary labels. */
 export function diagnosticPayload(input: unknown): DiagnosticPayload | null {
+  if (Array.isArray(input)) {
+    const events: DiagnosticEvent[] = [];
+    for (const entry of input.slice(0, 20)) {
+      const event = reportingCspEvent(entry);
+      if (event) events.push(event);
+    }
+    return events.length ? { version: 1, release: 'unknown', events } : null;
+  }
   if (!input || typeof input !== 'object') return null;
   const body = input as Record<string, unknown>;
   const csp = body['csp-report'];
   if (csp) {
     const event = cspEvent(csp);
+    return event ? { version: 1, release: 'unknown', events: [event] } : null;
+  }
+  if (body.type === 'csp-violation') {
+    const event = reportingCspEvent(body);
     return event ? { version: 1, release: 'unknown', events: [event] } : null;
   }
   if (body.version !== 1 || !Array.isArray(body.events)) return null;

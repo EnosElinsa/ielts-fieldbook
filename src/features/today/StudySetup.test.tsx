@@ -1,15 +1,40 @@
+import { selectChoice } from '../../../tests/selectChoice';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { emptyState } from '../../domain';
+import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { needsStudySetup, StudySetup } from './StudySetup';
 
-const mock = vi.hoisted(() => ({ state: null as any, save: vi.fn() }));
-vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => ({ state: mock.state, saveStudySettings: mock.save }) }));
+const mock = vi.hoisted(() => ({
+  state: null as any,
+  save: vi.fn(),
+  persistNow: vi.fn(),
+  ensureAccountModule: vi.fn(),
+  loadVocabularyCatalog: vi.fn(),
+  order: [] as string[],
+}));
+vi.mock('../../context/FieldbookContext', () => ({
+  useFieldbook: () => ({
+    state: mock.state,
+    stateRef: { current: mock.state },
+    saveStudySettings: mock.save,
+    persistNow: mock.persistNow,
+    ensureAccountModule: mock.ensureAccountModule,
+    loadVocabularyCatalog: mock.loadVocabularyCatalog,
+  }),
+}));
 vi.mock('../../storage/remote', () => ({ accountId: () => 'test-account' }));
-beforeEach(() => { mock.state = emptyState(); mock.save.mockReset().mockResolvedValue(true); });
+beforeEach(() => {
+  mock.state = emptyState();
+  mock.order = [];
+  mock.save.mockReset().mockImplementation(async () => { mock.order.push('saveStudySettings'); return true; });
+  mock.persistNow.mockReset().mockImplementation(async () => { mock.order.push('persistNow'); return true; });
+  mock.ensureAccountModule.mockReset().mockImplementation(async () => { mock.order.push('ensureAccountModule'); return true; });
+  mock.loadVocabularyCatalog.mockReset().mockImplementation(async () => { mock.order.push('loadVocabularyCatalog'); return true; });
+});
 afterEach(cleanup);
 const mount = () => render(<MemoryRouter><StudySetup /></MemoryRouter>);
 
@@ -62,4 +87,75 @@ test('needsStudySetup stays false when remote planningEvidence exists or skills 
   const vocabOnly: { settings: Record<string, any> } & ReturnType<typeof emptyState> = emptyState();
   vocabOnly.settings.skills = [];
   expect(needsStudySetup(vocabOnly)).toBe(false);
+});
+
+test('allows saving a vocabulary-only plan with 100% auto ratio, restores 20% when re-selecting a skill, and sets min=today on exam date', async () => {
+  mount();
+  const user = userEvent.setup();
+  for (const label of ['Writing', 'Speaking', 'Reading', 'Listening']) {
+    await user.click(screen.getByRole('checkbox', { name: label }));
+  }
+  await user.click(screen.getByRole('button', { name: 'Save study plan' }));
+  await waitFor(() => expect(mock.save).toHaveBeenCalledOnce());
+  expect(mock.save.mock.calls[0][0]).toMatchObject({
+    skills: [],
+    planning: expect.objectContaining({ vocabularyMode: 'ratio', vocabularyPercent: 100 }),
+  });
+
+  cleanup();
+  mock.save.mockReset().mockResolvedValue(true);
+  mount();
+  for (const label of ['Writing', 'Speaking', 'Reading', 'Listening']) {
+    await user.click(screen.getByRole('checkbox', { name: label }));
+  }
+  await user.click(screen.getByRole('checkbox', { name: 'Reading' }));
+  await user.click(screen.getByRole('button', { name: 'Save study plan' }));
+  await waitFor(() => expect(mock.save).toHaveBeenCalledOnce());
+  expect(mock.save.mock.calls[0][0]).toMatchObject({
+    skills: ['reading'],
+  });
+  expect(mock.save.mock.calls[0][0].planning?.vocabularyPercent).not.toBe(100);
+
+  cleanup();
+  mount();
+  await user.click(screen.getByText('Exam target (optional)'));
+  const examDateInput = screen.getByLabelText('Exam date');
+  const today = new Date().toLocaleDateString('en-CA');
+  await user.type(examDateInput, '2020-01-01');
+  await user.tab();
+  expect(screen.getByText(new RegExp(`on or after ${today}`))).toBeInTheDocument();
+  expect(examDateInput).toHaveValue('');
+});
+
+test('selecting a Wordbook focus enrolls and persists wordbook collections before saveStudySettings', async () => {
+  const originalBooks = [...VOCABULARY_CATALOG.books];
+  VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, {
+    id: 'ielts-core',
+    title: 'IELTS Core Vocabulary',
+    contentStatus: 'available',
+  } as any);
+  try {
+    mount();
+    const user = userEvent.setup();
+    const picker = screen.getByRole('combobox', { name: /Wordbook focus/i });
+    expect(picker).toHaveTextContent(/Decide later/i);
+    await selectChoice(picker, 'IELTS Core Vocabulary');
+    await user.click(screen.getByRole('button', { name: 'Save study plan' }));
+    await waitFor(() => expect(mock.save).toHaveBeenCalledOnce());
+
+    expect(mock.ensureAccountModule).toHaveBeenCalledWith('vocabularyCore');
+    expect(mock.loadVocabularyCatalog).toHaveBeenCalledWith('ielts-core');
+    expect(mock.persistNow).toHaveBeenCalledWith(
+      expect.objectContaining({ wordbookEnrollments: expect.arrayContaining([expect.objectContaining({ bookId: 'ielts-core' })]) }),
+      { collections: ['wordbookEnrollments', 'vocabulary', 'vocabularyStates'] },
+    );
+    expect(mock.order.indexOf('persistNow')).toBeGreaterThan(-1);
+    expect(mock.order.indexOf('persistNow')).toBeLessThan(mock.order.indexOf('saveStudySettings'));
+    expect(mock.save.mock.calls[0][0]).toMatchObject({
+      planning: expect.objectContaining({ wordbookOrder: ['ielts-core'] }),
+      vocabulary: expect.objectContaining({ preferredBookId: 'ielts-core' }),
+    });
+  } finally {
+    VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, ...originalBooks);
+  }
 });

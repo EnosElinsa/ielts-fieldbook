@@ -25,11 +25,13 @@ export type VocabularyEntry = {
   pronunciation?: { uk?: string; us?: string; ipa?: string }; enrichmentPending?: boolean;
 };
 export type DimensionState = { successes: number; failures: number; partials: number; nextReviewAt?: string; firstSuccessAt?: string; lastSuccessAt?: string };
-export type WrongModeState = { active: boolean; successesSinceFailure: number; firstRecoveryAt?: string; lastFailureAt?: string; resolvedAt?: string };
+export type WrongModeState = { active: boolean; successesSinceFailure: number; firstRecoveryAt?: string; lastCountedRecoveryAt?: string; lastFailureAt?: string; resolvedAt?: string };
+export type VocabularyLeechState = { active: boolean; lapses: number; detectedAt?: string; remediatedAt?: string };
 export type VocabularyState = {
   id: string; entryId: string; senseId: string; manualStatus: VocabularyStatus; statusSource?: 'automatic' | 'manual';
   dimensions: Record<VocabularyDimension, DimensionState>; cards: Partial<Record<VocabularyMode, CardInput>>;
   wrong: WrongModeState & { modes: Partial<Record<VocabularyMode, WrongModeState>>; reason?: string };
+  leech?: VocabularyLeechState;
   reviewCount: number; lastReviewedAt?: string; nextReviewAt?: string; updatedAt: string;
   legacyProgress?: Record<string, unknown>;
   verifiedProduction?: { successes: number; firstSuccessAt?: string; lastSuccessAt?: string };

@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Star, ArrowRight, RotateCcw } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { ExamBankFilters } from './ExamBankFilters';
 import type { ExamAttempt, ExamSkill, QuestionType } from '../../domain/exam/types';
 import { genericSectionTitle, QUESTION_TYPE_NAMES, useExamCatalog } from './useExamCatalog';
 import '../../styles/exam.css';
 import { ExamSessionHistory } from './ExamSessionHistory';
 import { recoveredExamSessions } from './sessionRecovery';
+import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { examSessionUrl, unfinishedExamSession } from '../../domain/exam/sessions';
 import { dateKey } from '../../domain/utils';
@@ -20,14 +21,52 @@ const paperNamesItself = (paper: { title: string; book: number; test: number }) 
 const latestCompleted = (history: ExamAttempt[]) => history.filter(attempt => attempt.status === 'completed').sort((a, b) => String(b.completedAt || b.updatedAt || '').localeCompare(String(a.completedAt || a.updatedAt || '')))[0];
 const savedOn = (value?: string) => value && !Number.isNaN(Date.parse(value)) ? ` · Saved ${formatDateKey(dateKey(value))}` : '';
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function cloneProfileScope<T extends Record<string, any>>(state: T): T {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  if (remoteClone) return remoteClone(state, ['settings']);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  if (Object.prototype.hasOwnProperty.call(state, 'settings')) {
+    Object.defineProperty(next, 'settings', {
+      value: structuredClone(state.settings),
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  return next;
+}
+
 export function ExamBankPage({ skill }: { skill: ExamSkill }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [params, setParams] = useSearchParams();
   const [saveError, setSaveError] = useState('');
   const [failedFavorite, setFailedFavorite] = useState<{ id: string; wanted: boolean } | null>(null);
   const [savingFavorite, setSavingFavorite] = useState(false);
   const favoriteLock = useRef(false);
+  const mounted = useRef(true);
   const results = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(() => {
     if (skill !== 'listening' || params.get('mode') !== 'intensive') return;
     setParams(current => { const next = new URLSearchParams(current); next.delete('mode'); return next; }, { replace: true });
@@ -75,17 +114,27 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
   };
   const toggleFavorite = async (id: string, wanted = !favorites.has(id)) => {
     if (favoriteLock.current) return;
+    const actionOwner = accountId();
     favoriteLock.current = true;
     setSavingFavorite(true);
     try {
-      const draft = structuredClone(fb.stateRef.current);
+      const draft = cloneProfileScope(fb.stateRef.current);
       const next = new Set<string>(draft.settings.favoriteExamSectionIds || []);
       if (wanted) next.add(id); else next.delete(id);
       draft.settings.favoriteExamSectionIds = [...next];
-      if (await fb.persistNow(draft)) { setSaveError(''); setFailedFavorite(null); }
+      const saved = await fb.persistNow(draft, { collections: ['profile'] });
+      if (!mounted.current || accountId() !== actionOwner) return;
+      if (saved) { setSaveError(''); setFailedFavorite(null); }
       else { setSaveError('Could not save your favourite.'); setFailedFavorite({ id, wanted }); }
-    } catch { setSaveError('Could not save your favourite.'); setFailedFavorite({ id, wanted }); }
-    finally { favoriteLock.current = false; setSavingFavorite(false); }
+    } catch {
+      if (mounted.current && accountId() === actionOwner) {
+        setSaveError('Could not save your favourite.');
+        setFailedFavorite({ id, wanted });
+      }
+    } finally {
+      favoriteLock.current = false;
+      if (mounted.current) setSavingFavorite(false);
+    }
   };
   const recent = attempts.filter(attempt => attempt.skill === skill && attempt.status !== 'discarded').sort((a, b) => Number(a.status === 'completed') - Number(b.status === 'completed') || b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4);
   return <section className="view active exam-bank">

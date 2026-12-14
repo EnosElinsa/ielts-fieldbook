@@ -19,6 +19,24 @@ it('normalizes old vocabulary URLs while preserving batch filters and anchors',a
   await waitFor(()=>expect(screen.getByLabelText('Current route').textContent).toBe('/vocabulary/wordbooks/ielts-vocabulary/groups/ielts-vocabulary-chapter-01-group-01/learn?batch=5&batchSize=10#word'));
 });
 
+it('redirects /vocabulary/wrong to wrong-word review while preserving source filters and dropping unitId', async () => {
+  render(
+    <MemoryRouter initialEntries={['/vocabulary/wrong?bookId=ielts-vocabulary&unitId=old-unit']}>
+      <AppRoutes />
+      <RouteLocation />
+    </MemoryRouter>,
+  );
+  await waitFor(() => {
+    const route = screen.getByLabelText('Current route').textContent || '';
+    const target = new URL(route, 'https://fieldbook.invalid');
+    expect(target.pathname).toBe('/vocabulary/review');
+    expect(target.searchParams.get('wrongOnly')).toBe('true');
+    expect(target.searchParams.get('dueOnly')).toBe('false');
+    expect(target.searchParams.get('bookId')).toBe('ielts-vocabulary');
+    expect(target.searchParams.has('unitId')).toBe(false);
+  });
+});
+
 vi.mock('./storage', async () => {
   const actual = await vi.importActual<typeof import('./storage')>('./storage');
   const loadState = () => ({
@@ -201,16 +219,18 @@ describe('Fieldbook UI', () => {
     for (const label of ['Today', 'Planning', 'Writing', 'Speaking', 'Vocabulary', 'Progress', 'Settings']) {
       expect(within(rail).getByRole('link', { name: label })).toBeTruthy();
     }
-    expect(within(rail).getByRole('navigation', { name: 'Writing study' })).toBeTruthy();
+    expect(within(rail).getByRole('group', { name: 'Writing study' })).toBeTruthy();
+    expect(within(rail).getByRole('navigation', { name: 'Main navigation' }).querySelector('nav')).toBeNull();
     const modules = rail.querySelectorAll('.nav-group');
     expect(Array.from(modules).map(group => group.querySelector('a')?.getAttribute('aria-label'))).toEqual(['Today', 'Planning', 'Listening', 'Reading', 'Writing', 'Speaking', 'Vocabulary', 'Progress', 'Settings']);
-    expect(within(rail).getByRole('navigation', { name: 'Writing study' }).parentElement?.querySelector('a')?.getAttribute('aria-label')).toBe('Writing');
+    expect(within(rail).getByRole('group', { name: 'Writing study' }).parentElement?.querySelector('a')?.getAttribute('aria-label')).toBe('Writing');
     await screen.findByRole('textbox', { name: 'Writing answer' });
     await user.click(within(rail).getByRole('link', { name: 'Speaking' }));
-    const speakingStudy = await within(rail).findByRole('navigation', { name: 'Speaking study' });
+    const speakingStudy = await within(rail).findByRole('group', { name: 'Speaking study' });
+    expect(within(rail).getByRole('navigation', { name: 'Main navigation' }).querySelector('nav')).toBeNull();
     expect(within(speakingStudy).getByRole('link', { name: 'Stories' })).toBeTruthy();
     expect(within(speakingStudy).getByRole('link', { name: 'Practice' })).toBeTruthy();
-    expect(within(rail).queryByRole('navigation', { name: 'Writing study' })).toBeNull();
+    expect(within(rail).queryByRole('group', { name: 'Writing study' })).toBeNull();
   });
 
   it('More keeps current study actions without repeating mobile module entries', async () => {
@@ -232,7 +252,8 @@ describe('Fieldbook UI', () => {
     expect(review.getAttribute('href')).toBe('/review?skill=speaking');
     await user.click(review);
     expect(screen.getByRole('heading', { level: 1, name: 'Attempts and scores' })).toBeTruthy();
-    expect(within(rail).getByRole('navigation', { name: 'Speaking study' })).toBeTruthy();
+    expect(within(rail).getByRole('group', { name: 'Speaking study' })).toBeTruthy();
+    expect(within(rail).getByRole('navigation', { name: 'Main navigation' }).querySelector('nav')).toBeNull();
   });
 
   it('keeps the sidebar open until the user collapses it', async () => {
@@ -265,8 +286,31 @@ describe('Fieldbook UI', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('shows Import score on Today after a visit to Reading', async () => {
+  it('hides Import score when zero productive attempts await feedback, and shows it on Today (hidden on Reading) when unassessed attempts exist', async () => {
     const user = userEvent.setup();
+    // 1. With sessions: [] (no unassessed productive attempts), Import score stays hidden even on Today.
+    renderAt('/today');
+    await screen.findAllByRole('heading', { level: 2, name: 'Today' });
+    expect(screen.queryByRole('button', { name: 'Import score' })).toBeNull();
+    cleanup();
+
+    // 2. With an unassessed writing/speaking session, Import score is hidden on Reading and visible on Today.
+    const storageMod = await import('./storage');
+    vi.mocked(hydrateState).mockResolvedValueOnce({
+      ...storageMod.loadState(),
+      sessions: [
+        {
+          id: 'unassessed-w1',
+          skill: 'writing',
+          type: '1',
+          questionId: '1',
+          name: 'Sample Task 1',
+          date: '2026-09-25T10:00:00.000Z',
+          essay: 'The line graph shows trends.',
+          words: 155,
+        },
+      ],
+    } as any);
     renderAt('/reading');
     const rail = document.querySelector('.rail') as HTMLElement;
     expect(within(rail).getByRole('link', { name: 'Reading' }).getAttribute('aria-current')).toBe('page');
@@ -294,7 +338,8 @@ describe('Fieldbook UI', () => {
   it('listening sidebar and mobile More contain only Questions and Review study entries', async () => {
     renderAt('/listening/intensive/part1');
     const rail = document.querySelector('.rail') as HTMLElement;
-    const study = within(rail).getByRole('navigation', { name: 'Listening study' });
+    const study = within(rail).getByRole('group', { name: 'Listening study' });
+    expect(within(rail).getByRole('navigation', { name: 'Main navigation' }).querySelector('nav')).toBeNull();
     expect(within(study).getAllByRole('link').map(link => link.textContent)).toEqual(['Questions', 'Review']);
     expect(within(study).getByRole('link', { name: 'Questions' }).getAttribute('aria-current')).toBe('page');
     await userEvent.setup().click(screen.getByRole('button', { name: 'More' }));

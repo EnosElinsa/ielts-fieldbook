@@ -1,12 +1,24 @@
-// @ts-nocheck
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { migrateState } from '../../domain';
 import { ModalFrame } from '../../components/ModalFrame';
 import { SaveFailure } from '../../components/SaveFailure';
 import { formatCount } from '../../lib/format';
+import { accountId } from '../../storage/remote';
+import { ensureLegacyVocabularyIdentities } from '../../domain/vocabulary/identities';
 
-const COUNT_LABELS = [['sessions', 'Attempts'], ['assessments', 'Scores'], ['vocabulary', 'Vocabulary'], ['stories', 'Stories'], ['errors', 'Mistakes'], ['plans', 'Plans']];
+const COUNT_LABELS: readonly [string, string][] = [
+  ['sessions', 'Attempts'],
+  ['assessments', 'Scores'],
+  ['examAttempts', 'Exam attempts'],
+  ['intensiveSessions', 'Intensive sessions'],
+  ['vocabulary', 'Vocabulary'],
+  ['vocabularySessions', 'Vocabulary sessions'],
+  ['stories', 'Stories'],
+  ['errors', 'Mistakes'],
+  ['plans', 'Plans'],
+  ['examAnnotations', 'Exam annotations'],
+];
 
 export function BackupModal() {
   const fb = useFieldbook();
@@ -14,39 +26,90 @@ export function BackupModal() {
   const [importSettings, setImportSettings] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const lock = useRef(false);
+  const mounted = useRef(true);
+  const rollbackDownloadedFor = useRef<unknown>(null);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const [legacyReady, setLegacyReady] = useState(0);
+  useEffect(() => {
+    if (!open || !fb.pendingBackup) return;
+    let active = true;
+    void ensureLegacyVocabularyIdentities(fb.pendingBackup).then(() => {
+      if (active) setLegacyReady(value => value + 1);
+    });
+    return () => { active = false; };
+  }, [open, fb.pendingBackup]);
+
+  useEffect(() => {
+    setError('');
+    rollbackDownloadedFor.current = null;
+  }, [open, fb.pendingBackup]);
+
   const preview = useMemo(() => {
     if (!fb.pendingBackup) return null;
-    const validation = fb.validateBackup(fb.pendingBackup);
-    if (!validation.valid) return null;
+    const validation = fb.validateBackup(fb.pendingBackup) as { valid: boolean; counts?: Record<string, number> };
+    if (!validation.valid || !validation.counts) return null;
+    const meta = fb.pendingBackup.backupMeta as { origin?: string } | undefined;
     return {
       counts: validation.counts,
-      origin: fb.pendingBackup.backupMeta && fb.pendingBackup.backupMeta.origin,
+      origin: meta && meta.origin,
     };
-  }, [fb.pendingBackup, fb]);
+  }, [fb.pendingBackup, fb, legacyReady]);
+
+  const close = () => {
+    if (saving || lock.current) return;
+    fb.setPendingBackup(null);
+    fb.closeModal();
+  };
 
   const importBackup = async () => {
-    if (!fb.pendingBackup || saving) return;
-    setSaving(true); setError('');
+    const pending = fb.pendingBackup;
+    if (!pending || lock.current) return;
+    lock.current = true;
+    const importOwner = accountId();
+    setSaving(true);
+    setError('');
     try {
       if (fb.ensureCompleteAccount) await fb.ensureCompleteAccount();
-      fb.downloadFile(
-        `ielts-fieldbook-rollback-${fb.dateKey(new Date())}.json`,
-        JSON.stringify(fb.persistShape(fb.stateRef.current), null, 2),
-        'application/json',
-      );
-      const questions = fb.state.questions;
-      const draft = fb.mergeBackup(structuredClone(fb.stateRef.current), migrateState(fb.pendingBackup), {
+      await ensureLegacyVocabularyIdentities(pending);
+      if (!mounted.current || accountId() !== importOwner) return;
+      if (rollbackDownloadedFor.current !== pending) {
+        fb.downloadFile(
+          `ielts-fieldbook-rollback-${fb.dateKey(new Date())}.json`,
+          JSON.stringify(fb.persistShape(fb.stateRef.current), null, 2),
+          'application/json',
+        );
+        rollbackDownloadedFor.current = pending;
+      }
+      const questions = fb.stateRef.current.questions;
+      const draft = fb.mergeBackup(structuredClone(fb.stateRef.current), migrateState(pending), {
         includeSettings: importSettings,
       });
       if (questions.length) draft.questions = questions;
       let feedback = '';
-      if (!await fb.persistNow(draft, { onError: message => { feedback = message; } })) { setError(feedback || 'Backup could not be saved. Retry the merge.'); return; }
+      const saved = await fb.persistNow(draft, { onError: (message: string) => { feedback = message; } });
+      if (!mounted.current || accountId() !== importOwner) return;
+      if (!saved) {
+        setError(feedback || 'Backup could not be saved. Retry the merge.');
+        return;
+      }
       fb.setPendingBackup(null);
       fb.closeModal();
       if (draft.questions[0]) fb.setSelectedQuestionId(String(draft.questions[0].id));
       fb.toast('Backup imported. Existing records were kept.');
-    } catch { setError('Could not load or save the complete account. Your backup is still here. Try again.'); }
-    finally { setSaving(false); }
+    } catch {
+      if (mounted.current && accountId() === importOwner) {
+        setError('Could not load or save the complete account. Your backup is still here. Try again.');
+      }
+    } finally {
+      lock.current = false;
+      if (mounted.current) setSaving(false);
+    }
   };
 
   return (
@@ -54,10 +117,10 @@ export function BackupModal() {
       open={open}
       title="Import a backup"
       description="Import study records into your account without deleting existing records."
-      onClose={() => fb.closeModal()}
+      onClose={close}
       busy={saving}
       footer={<>
-        <button className="btn line" type="button" disabled={saving} onClick={() => { fb.setPendingBackup(null); fb.closeModal(); }}>Cancel</button>
+        <button className="btn line" type="button" disabled={saving} onClick={close}>Cancel</button>
         <button className="btn primary" type="button" disabled={saving} onClick={() => void importBackup()}>{saving ? 'Saving...' : 'Back up and import'}</button>
       </>}
     >

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkspacePageState } from '../../lib/workspacePageState';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { formatDate, plural } from '../../lib/format';
@@ -8,7 +8,20 @@ import { FilterMenu } from '../../components/ui';
 import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { IconButton } from '../../components/IconButton';
+import { SaveFailure } from '../../components/SaveFailure';
 import { accountId } from '../../storage/remote';
+import * as RemoteModule from '../../storage/remote';
+
+function cloneStateCollections(state, collections) {
+  try {
+    if (typeof RemoteModule.cloneCollections === 'function') {
+      return RemoteModule.cloneCollections(state, collections);
+    }
+  } catch {
+    // Fallback for unit tests that partially mock storage/remote with only accountId.
+  }
+  return structuredClone(state);
+}
 
 function storySummary(story) {
   return [
@@ -28,8 +41,38 @@ export function StoriesPage() {
   const [search, setSearch] = useWorkspacePageState('stories:search', '');
   const [tag, setTag] = useWorkspacePageState('stories:tag', 'all');
   const [topic, setTopic] = useWorkspacePageState('stories:topic', 'all');
-  const tags = [...new Set((fb.state.stories || []).flatMap((story) => story.tags || []))].sort();
-  const linkedTopics = fb.state.speakingTopics.filter((entry) => fb.state.stories.some((story) => (story.topicIds || []).map(String).includes(String(entry.id))));
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const deleteLock = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const { tags, linkedStoryTopicIds } = useMemo(() => {
+    const tagSet = new Set();
+    const linked = new Set();
+    for (const story of fb.state.stories || []) {
+      for (const value of story.tags || []) tagSet.add(value);
+      for (const id of story.topicIds || []) linked.add(String(id));
+    }
+    return { tags: [...tagSet].sort(), linkedStoryTopicIds: linked };
+  }, [fb.state.stories]);
+  const topicById = useMemo(() => {
+    const map = new Map();
+    for (const entry of fb.state.speakingTopics || []) {
+      map.set(String(entry.id), entry);
+    }
+    return map;
+  }, [fb.state.speakingTopics]);
+  const isPart2TopicId = (topicId) => {
+    const match = topicById.get(String(topicId));
+    return !match || Number(match.part) === 2;
+  };
+  const linkedTopics = useMemo(
+    () => (fb.state.speakingTopics || []).filter((entry) => Number(entry.part) === 2 && linkedStoryTopicIds.has(String(entry.id))),
+    [fb.state.speakingTopics, linkedStoryTopicIds],
+  );
   const items = useMemo(() => {
     const q = search.toLowerCase();
     return (fb.state.stories || []).filter((story) => {
@@ -66,18 +109,20 @@ export function StoriesPage() {
         <FilterMenu label="Story theme" value={tag} onChange={setTag} options={[{ value: 'all', label: 'All themes' }, ...tags.map((value) => ({ value, label: value }))]} />
         <FilterMenu label="Linked topic" value={topic} onChange={setTopic} options={[{ value: 'all', label: 'All topics' }, ...linkedTopics.map((entry) => ({ value: String(entry.id), label: entry.title }))]} />
       </div>
+      <SaveFailure failed={Boolean(deleteError)} role="alert" message={deleteError} />
       <div className="story-list">
         {items.length ? (
           items.map((story) => {
-            const names = (story.topicIds || []).map((id) => {
-              const topic = fb.state.speakingTopics.find((t) => String(t.id) === String(id));
-              return topic ? topic.title : id;
+            const part2TopicIds = (story.topicIds || []).filter(isPart2TopicId);
+            const names = part2TopicIds.map((id) => {
+              const topicRow = topicById.get(String(id));
+              return topicRow ? topicRow.title : id;
             });
             return (
               <article className="story-card" key={story.id}>
                 <div className="story-card-head">
                   <div>
-                    <span className="pill blue">Fits {plural((story.topicIds || []).length, 'topic')}</span>
+                    <span className="pill blue">Fits {plural(part2TopicIds.length, 'topic')}</span>
                     <h2 className="story-term">{story.title || 'Untitled story'}</h2>
                     <p className="story-meaning">{storySummary(story) || 'No notes yet'}</p>
                   </div>
@@ -85,7 +130,7 @@ export function StoriesPage() {
                 {story.event ? <p className="story-example">{story.event}</p> : null}
                 <div className="story-tags">
                   {names.map((name, index) => (
-                    <button type="button" className="story-topic-link" key={`${name}-${index}`} onClick={() => fb.startSpeakingPractice(story.topicIds[index], '2', story.id)}>{name}<ArrowRight size={13} /></button>
+                    <button type="button" className="story-topic-link" key={`${name}-${index}`} onClick={() => fb.startSpeakingPractice(part2TopicIds[index], '2', story.id)}>{name}<ArrowRight size={13} /></button>
                   ))}
                 </div>
                 <div className="story-card-foot">
@@ -95,7 +140,7 @@ export function StoriesPage() {
                       className="btn primary"
                       type="button"
                       onClick={() => {
-                        const topicId = (story.topicIds || [])[0];
+                        const topicId = part2TopicIds[0];
                         if (!topicId) {
                           fb.setEditingStoryId(story.id);
                           fb.openModal('story');
@@ -121,11 +166,49 @@ export function StoriesPage() {
                     <IconButton
                       label={`Delete ${story.title || 'Untitled story'}`}
                       className="story-icon-action story-delete"
+                      disabled={Boolean(deletingId)}
                       onClick={async () => {
-                        if (await confirm({ title: 'Delete this story?', description: story.title, confirmLabel: 'Delete story', destructive: true }) && accountId() === owner) {
-                          const draft = structuredClone(fb.stateRef.current);
+                        if (deleteLock.current) return;
+                        const deleteOwner = accountId();
+                        if (!await confirm({ title: 'Delete this story?', description: story.title, confirmLabel: 'Delete story', destructive: true })) return;
+                        if (!mounted.current || accountId() !== deleteOwner) return;
+                        deleteLock.current = true;
+                        setDeletingId(story.id);
+                        setDeleteError('');
+                        const priorStory = structuredClone(story);
+                        let feedback = '';
+                        try {
+                          const draft = cloneStateCollections(fb.stateRef.current, ['stories']);
                           fb.removeStory(draft, story.id);
-                          if (await fb.persistNow(draft, { collections: ['stories'] })) fb.toast('Story deleted.');
+                          const saved = await fb.persistNow(draft, {
+                            collections: ['stories'],
+                            onError: (message) => { feedback = message; },
+                          });
+                          if (!mounted.current || accountId() !== deleteOwner) return;
+                          if (saved) {
+                            fb.toast('Story deleted.');
+                          } else {
+                            const live = fb.stateRef.current;
+                            if (!(live.stories || []).some((item) => item.id === priorStory.id)) {
+                              const restored = { ...live, stories: [...(live.stories || []), priorStory] };
+                              fb.stateRef.current = restored;
+                              fb.setState(restored);
+                            }
+                            setDeleteError(feedback || 'Could not delete this story. Try again.');
+                          }
+                        } catch {
+                          if (mounted.current && accountId() === deleteOwner) {
+                            const live = fb.stateRef.current;
+                            if (!(live.stories || []).some((item) => item.id === priorStory.id)) {
+                              const restored = { ...live, stories: [...(live.stories || []), priorStory] };
+                              fb.stateRef.current = restored;
+                              fb.setState(restored);
+                            }
+                            setDeleteError('Could not delete this story. Try again.');
+                          }
+                        } finally {
+                          deleteLock.current = false;
+                          if (mounted.current) setDeletingId(null);
                         }
                       }}
                     >

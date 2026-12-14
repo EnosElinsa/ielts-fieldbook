@@ -137,3 +137,86 @@ Retell the cue card in two minutes.`;
   assert.equal(imported.assessment.overall, '6');
   assert.equal(imported.assessment.criteria.filter(item => /^[0-9](?:\.5)?$/.test(item.score)).length, 3);
 });
+
+test('speaking-3 opt-in with audio_assessed=true requests and accepts real Pronunciation scoring while transcript-only still rejects it', () => {
+  const req = core.buildSpeakingAssessmentRequest(
+    { id: 'sp-3', questionId: topic.id, part: '2', essay: 'I planned ahead.', audioId: 'audio-1' },
+    topic,
+    { audioAssessed: true },
+  );
+  assert.match(req, /review_contract_version:\s*speaking-3/i);
+  assert.match(req, /audio_assessed:\s*true/i);
+
+  const fourCriteriaBody = `skill: speaking
+part: 2
+session_id: sp-3
+question_id: 2026q4-p2-save-time
+overall: 7
+
+## Candidate response
+
+I planned ahead.
+
+## Criteria
+
+| Criterion | Score | Evidence |
+|---|---:|---|
+| Fluency and Coherence | 7 | Fluent delivery. |
+| Lexical Resource | 7 | Natural collocations. |
+| Grammatical Range and Accuracy | 6.5 | Minor slips. |
+| Pronunciation | 7.5 | Clear intonation. |
+
+## Summary
+
+Strong speaking sample.`;
+
+  // Default speaking-2 without audio_assessed=true rejects invented numeric Pronunciation
+  const transcriptOnly = core.parseAssessmentFile(`review_contract_version: speaking-2\naudio_assessed: false\n${fourCriteriaBody}`, 'sp2.md');
+  assert.equal(transcriptOnly.inventedPronunciation, true);
+  assert.equal(core.scoredCriteria(transcriptOnly).length, 3);
+
+  // speaking-3 + audio_assessed=true accepts numeric Pronunciation
+  const audioAssessed = core.parseAssessmentFile(`review_contract_version: speaking-3\naudio_assessed: true\n${fourCriteriaBody}`, 'sp3.md');
+  assert.equal(audioAssessed.inventedPronunciation, false);
+  assert.equal(core.scoredCriteria(audioAssessed).length, 4);
+  assert.equal(core.scoredCriteria(audioAssessed).some(c => /pronunciation/i.test(c.name) && c.score === '7.5'), true);
+});
+
+test('speaking analytics helpers compute WPM, filler counts, and saved vocabulary matches', () => {
+  assert.equal(core.calculateSpeakingWpm('one two three', 4), null);
+  assert.equal(core.calculateSpeakingWpm('', 30), null);
+  assert.equal(core.calculateSpeakingWpm(Array.from({ length: 60 }, () => 'word').join(' '), 30), 120);
+
+  const fillers = core.analyzeSpeakingFillers('Um, I actually think, you know, like it is basically fine, er, sort of.');
+  assert.equal(fillers.total, 7);
+  assert.equal(fillers.counts.um, 1);
+  assert.equal(fillers.counts.actually, 1);
+  assert.equal(fillers.counts['you know'], 1);
+
+  const entries = [
+    { id: 'v1', term: 'resilient' },
+    { id: 'v2', term: 'in advance' },
+    { id: 'v3', term: 'ephemeral' },
+  ] as any[];
+  const used = core.findSavedVocabularyInTranscript('People are resilient when they plan in advance.', entries);
+  assert.deepEqual(used.map((e: any) => e.id), ['v1', 'v2']);
+});
+
+test('speaking-2 with audio_assessed:true and speaking-3 with audio_assessed:false or missing both reject Pronunciation', () => {
+  const fourCriteriaBody = `skill: speaking\npart: 2\nsession_id: sp-edge\nquestion_id: 2026q4-p2-save-time\noverall: 7\n\n## Candidate response\n\nI planned ahead.\n\n## Criteria\n\n| Criterion | Score | Evidence |\n|---|---:|---|\n| Fluency and Coherence | 7 | Fluent. |\n| Lexical Resource | 7 | Natural. |\n| Grammatical Range and Accuracy | 7 | Accurate. |\n| Pronunciation | 8 | Clear. |\n\n## Summary\n\nEdge case check.`;
+
+  const sp2Spoofed = core.parseAssessmentFile(`review_contract_version: speaking-2\naudio_assessed: true\n${fourCriteriaBody}`, 'sp2-spoof.md');
+  assert.equal(sp2Spoofed.audioAssessed, false);
+  assert.equal(sp2Spoofed.inventedPronunciation, true);
+  assert.equal(core.scoredCriteria(sp2Spoofed).length, 3);
+
+  const sp3False = core.parseAssessmentFile(`review_contract_version: speaking-3\naudio_assessed: false\n${fourCriteriaBody}`, 'sp3-false.md');
+  assert.equal(sp3False.audioAssessed, false);
+  assert.equal(sp3False.inventedPronunciation, true);
+  assert.equal(core.scoredCriteria(sp3False).length, 3);
+
+  const sp3Missing = core.parseAssessmentFile(`review_contract_version: speaking-3\n${fourCriteriaBody}`, 'sp3-missing.md');
+  assert.equal(sp3Missing.audioAssessed, false);
+  assert.equal(sp3Missing.inventedPronunciation, true);
+  assert.equal(core.scoredCriteria(sp3Missing).length, 3);
+});

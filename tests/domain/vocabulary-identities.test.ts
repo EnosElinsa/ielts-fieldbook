@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { emptyState, migrateState, persistShape, STATE_VERSION } from '../../src/domain/state';
 import { mergeBackup } from '../../src/domain/backup';
-import { VOCABULARY_IDENTITIES, normalizeVocabularyIdentities, normalizeVocabularyRoute } from '../../src/domain/vocabulary/identities';
+import { VOCABULARY_IDENTITIES, ensureLegacyVocabularyIdentities, normalizeVocabularyIdentities, normalizeVocabularyRoute } from '../../src/domain/vocabulary/identities';
 import { getLearnedVocabularyIds, vocabularyGroupProgress } from '../../src/domain/vocabulary/progress';
 import { migrateVocabularyRecovery } from '../../src/storage/vocabularyRecovery';
 import { readVocabularyDraft } from '../../src/storage/vocabularyDrafts';
@@ -11,8 +11,19 @@ import { createVocabularySession } from '../../src/domain/vocabulary/session';
 import { buildLearningBatch } from '../../src/domain/vocabulary/learningBatch';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 
-test('runtime identities reproduce every authoring row and normalize all legacy memberships', () => {
+test('runtime identities reproduce every authoring row and normalize all legacy memberships', async () => {
   const authoring = JSON.parse(readFileSync('src/domain/vocabulary/identityMapping.json', 'utf8'));
+  expect(statSync('src/domain/vocabulary/identityScopeRuntime.json').size).toBeLessThan(10 * 1024);
+  expect(VOCABULARY_IDENTITIES.books).toEqual(authoring.books);
+  expect(VOCABULARY_IDENTITIES.units).toEqual(authoring.units);
+  for (const unit of VOCABULARY_IDENTITIES.units) {
+    expect(Object.keys(unit).sort()).toEqual(['bookId', 'id', 'oldId', 'oldStorageId', 'sourceUnitId']);
+  }
+  await ensureLegacyVocabularyIdentities('starter:ielts-vocabulary');
+  await ensureLegacyVocabularyIdentities('import-enrollment:guixue:10174');
+  await ensureLegacyVocabularyIdentities({ unitId: '21795' });
+  await ensureLegacyVocabularyIdentities('/vocabulary/wordbooks/guixue%3A10174/groups/21795/learn');
+  await ensureLegacyVocabularyIdentities('guixue:10174');
   expect(VOCABULARY_IDENTITIES).toEqual(authoring);
   for (const row of authoring.memberships) expect(normalizeVocabularyIdentities({ id: row.oldId, bookId: 'guixue:10174' }).id).toBe(row.id);
   execFileSync(process.execPath, ['scripts/compact-vocabulary-identities.mjs', '--check']);
@@ -20,11 +31,12 @@ test('runtime identities reproduce every authoring row and normalize all legacy 
 
 const bookId = 'ielts-vocabulary';
 const unitId = 'ielts-vocabulary-chapter-01-group-01';
-test('fixed mapping covers released identities and preserves every entry and sense byte for byte', () => {
+test('fixed mapping covers released identities and preserves every entry and sense byte for byte', async () => {
   const original = JSON.parse(execFileSync('git',['show','HEAD:public/vocabulary-catalog.json'],{encoding:'utf8',maxBuffer:30*1024*1024}));
   const current = JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
   expect(VOCABULARY_IDENTITIES.books).toHaveLength(6);
   expect(VOCABULARY_IDENTITIES.units).toHaveLength(206);
+  await ensureLegacyVocabularyIdentities('guixue:10174');
   expect(VOCABULARY_IDENTITIES.memberships).toHaveLength(9205);
   expect(new Set(VOCABULARY_IDENTITIES.memberships.map(row=>row.id)).size).toBe(9205);
   expect(current.entries).toEqual(original.entries);

@@ -1044,7 +1044,7 @@ test.each([
   const hint=screen.queryByText('1 word remains in mistake review.');
   if(shown) {
     expect(hint).toBeInTheDocument();
-    expect(screen.getByText(/at least 24 hours between the first and last/)).toBeInTheDocument();
+    expect(screen.getByText(/each spaced at least 24 hours apart/)).toBeInTheDocument();
     expect(screen.getByRole('link',{name:'Open mistake review'})).toHaveAttribute('href','/vocabulary/review?wrongOnly=true&dueOnly=false&mode=definition');
   } else expect(hint).not.toBeInTheDocument();
 });
