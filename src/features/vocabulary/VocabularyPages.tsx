@@ -14,7 +14,6 @@ import {
   ChevronDown,
   Pencil,
   Plus,
-  RotateCcw,
   Upload,
 } from "lucide-react";
 import { useFieldbook } from "../../context/FieldbookContext";
@@ -22,14 +21,11 @@ import { FilterMenu } from "../../components/ui";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import {
   deriveProductiveUseStatus,
-  deriveVocabularyStatus,
   enrollWordbook,
   getActiveWrongWords,
   isVocabularyLeech,
   removeVocabularyItem,
-  resolveWrongWord,
   setVocabularyManualStatus,
-  supportsMode,
 } from "../../domain/vocabulary";
 import { accountId } from '../../storage/remote';
 import * as RemoteModule from '../../storage/remote';
@@ -907,204 +903,6 @@ export function VocabularyWordbooksPage() {
 }
 
 export { VocabularyEntryPage } from './VocabularyEntryPage';
-
-export function VocabularyWrongPage() {
-  const fb = useFieldbook();
-  const location = useLocation();
-  const [source, setSource] = useState("all");
-  const [bookId, setBook] = useState("all");
-  const [skill, setSkill] = useState("all");
-  const [dimension, setDimension] = useState("all");
-  const [reason, setReason] = useState("");
-  const [resolving, setResolving] = useState(null);
-  const wrong = getActiveWrongWords(fb.state, {
-    ...(source !== "all" ? { sourceType: source } : {}),
-    ...(bookId !== "all" ? { bookId } : {}),
-    ...(skill !== "all" ? { skill } : {}),
-    ...(dimension !== "all" ? { dimension } : {}),
-  });
-  const clear = async (item) => {
-    if (!reason.trim()) return;
-    const draft = cloneStateCollections(fb.stateRef.current, ['vocabularyStates']);
-    const state = item.learningState || item;
-    resolveWrongWord(
-      draft,
-      item.entry?.id || state.entryId,
-      reason.trim(),
-      state.senseId,
-    );
-    if (await fb.persistNow(draft)) {
-      setResolving(null);
-      setReason("");
-      fb.toast("Wrong word resolved manually.");
-    }
-  };
-  return (
-    <VocabularyLayout>
-      <div className="page-tools"><h1>Words to retry</h1></div>
-      <div className="vocabulary-recovery"><div><span className="vocabulary-eyebrow">Mistake review</span><h2>{wrong.length ? `${wrong.length} words to retry` : "Your retry queue"}</h2><p>Review words you answered incorrectly. Recovery needs 3 correct retries in each affected mode, with at least 24 hours between the first and last.</p></div>
-        <Link className="btn primary" to={`/vocabulary/review?${new URLSearchParams({ wrongOnly: 'true', dueOnly: 'false', ...(source !== 'all' ? { sourceType: source } : {}), ...(bookId !== 'all' ? { bookId } : {}), ...(skill !== 'all' ? { skill } : {}), ...(dimension !== 'all' ? { dimension } : {}) }).toString()}`}><RotateCcw size={16} />Retry words<ArrowRight size={15} /></Link>
-      </div>
-      <div className="toolbar">
-        <SelectField
-          label="Wrong word source"
-          value={source}
-          onChange={setSource}
-          options={[
-            "all",
-            "personal",
-            "wordbook",
-            "writing",
-            "speaking",
-            "listening",
-            "reading",
-            "assessment",
-          ].map((value) => ({
-            value,
-            label: value === "all" ? "All sources" : label(value),
-          }))}
-        />
-        <SelectField
-          label="Wrong word book"
-          value={bookId}
-          onChange={setBook}
-          options={[
-            { value: "all", label: "All wordbooks" },
-            ...books(fb.state).map((book) => ({
-              value: book.id,
-              label: book.title,
-            })),
-          ]}
-        />
-        <SelectField
-          label="Wrong word skill"
-          value={skill}
-          onChange={setSkill}
-          options={["all", "listening", "reading", "writing", "speaking"].map(
-            (value) => ({
-              value,
-              label: value === "all" ? "All skills" : label(value),
-            }),
-          )}
-        />
-        <SelectField
-          label="Wrong word dimension"
-          value={dimension}
-          onChange={setDimension}
-          options={[
-            { value: "all", label: "All dimensions" },
-            ...DIMENSIONS.map((value) => ({ value, label: label(value) })),
-          ]}
-        />
-      </div>
-      {wrong.length ? (
-        <div className="vocabulary-table">
-          {wrong.map((item, index) => {
-            const state = item.learningState || item;
-            const entry =
-              item.entry ||
-              (fb.state.vocabulary || []).find(
-                (entry) => entry.id === state.entryId,
-              );
-            if (!entry) return null;
-            const key = state.id || `${entry.id}:${index}`;
-            const wrongSense = entry.senses?.find((sense) => sense.id === state.senseId);
-            const leech = isVocabularyLeech(state, fb.state);
-            const confusionNotes = [
-              ...(wrongSense?.distinctions || []),
-              ...(wrongSense?.distinctionTask?.explanation ? [wrongSense.distinctionTask.explanation] : []),
-            ].filter((note, noteIndex, arr) => Boolean(note?.trim()) && arr.indexOf(note) === noteIndex);
-            const leechMode = wrongSense
-              ? (supportsMode(entry, wrongSense, 'distinction')
-                  ? 'distinction'
-                  : supportsMode(entry, wrongSense, 'cloze')
-                    ? 'cloze'
-                    : null)
-              : null;
-            return (
-              <article className="vocabulary-wrong-row" key={key}>
-                <div>
-                  <Link
-                    className="vocabulary-term"
-                    to={`/vocabulary/entry/${entry.id}?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
-                  >
-                    {entry.term}
-                  </Link>
-                  {leech ? (
-                    <span className="badge vocabulary-leech-badge">Leech · Confusion check</span>
-                  ) : null}
-                  <p>
-                    {wrongSense?.definition || entry.meaning}
-                  </p>
-                  {leech && confusionNotes.length ? (
-                    <p className="vocabulary-muted">{confusionNotes[0]}</p>
-                  ) : null}
-                  {leech && leechMode ? (
-                    <Link
-                      className="btn text"
-                      to={practiceUrl(entry.id, state.senseId, {}, location.pathname + location.search, leechMode)}
-                    >
-                      {leechMode === 'distinction' ? 'Practice distinction' : 'Practice cloze'}
-                      <ArrowRight size={14} aria-hidden="true" />
-                    </Link>
-                  ) : null}
-                  <Pronunciation compact entry={entry} sense={wrongSense || null} accent={normalizeVocabularyPreferences(fb.state.settings?.vocabulary).accent} />
-                  <span className="vocabulary-muted">
-                    Last failure {dateLabel(state.wrong?.lastFailureAt)} |{" "}
-                    {state.wrong?.successesSinceFailure || 0} correct reviews since the last mistake
-                  </span>
-                </div>
-                {resolving === key ? (
-                  <div className="vocabulary-resolve">
-                    <label htmlFor={`resolve-${index}`}>
-                      Resolution reason
-                    </label>
-                    <input
-                      id={`resolve-${index}`}
-                      value={reason}
-                      onChange={(event) => setReason(event.target.value)}
-                    />
-                    <div className="actions">
-                      <button
-                        type="button"
-                        className="btn primary"
-                        disabled={!reason.trim()}
-                        onClick={() => clear(item)}
-                      >
-                        <Check size={15} />
-                        Resolve manually
-                      </button>
-                      <button
-                        type="button"
-                        className="btn line"
-                        onClick={() => setResolving(null)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn line"
-                    onClick={() => {
-                      setResolving(key);
-                      setReason("");
-                    }}
-                  >
-                    Resolve manually
-                  </button>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      ) : (
-        <StateMessage message="No words to retry." />
-      )}
-    </VocabularyLayout>
-  );
-}
 
 export function VocabularyProgressPage({ since: selectedSince, embedded = false }: { since?: number; embedded?: boolean } = {}) {
   const Heading = embedded ? 'h2' : 'h1';

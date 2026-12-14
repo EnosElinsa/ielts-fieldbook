@@ -1,4 +1,5 @@
 import { test as base, expect } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const user = { id: '00000000-0000-4000-8000-000000000099', aud: 'authenticated', role: 'authenticated', email: 'audit@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: { display_name: 'Audit learner' }, created_at: '2026-01-01T00:00:00Z', identities: [] };
@@ -10,6 +11,45 @@ const speaking = JSON.parse(readFileSync('public/sample/speaking-questions.json'
 const headerBlock = readFileSync('public/_headers', 'utf8').split(/\r?\n\r?\n/)[0];
 const securityHeaders = Object.fromEntries(headerBlock.split(/\r?\n/).slice(1).filter(line => /^\s+[^:]+:/.test(line)).map(line => { const at = line.indexOf(':'); return [line.slice(0, at).trim(), line.slice(at + 1).trim()]; }));
 const oldPlan = { id: 'audit-history-task', title: 'Completed historical overview', skill: 'writing', kind: '1', dateKey: '2026-11-10', status: 'completed', origin: 'manual', estimatedMinutes: 10, completedAt: '2026-11-10T18:00:00Z' };
+
+function buildDevDocumentHeaders(responseHeaders: Record<string, string>, html: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const overriddenNames = new Set(Object.keys(securityHeaders).map(name => name.toLowerCase()));
+  for (const [key, value] of Object.entries(responseHeaders)) {
+    const lower = key.toLowerCase();
+    if (lower === 'content-length' || lower === 'content-encoding' || overriddenNames.has(lower)) continue;
+    headers[key] = value;
+  }
+  for (const [key, value] of Object.entries(securityHeaders)) {
+    if (key.toLowerCase() !== 'content-security-policy') {
+      headers[key] = value;
+    }
+  }
+  const baseCsp = securityHeaders['Content-Security-Policy'];
+  if (baseCsp) {
+    const refreshMatch = [...html.matchAll(/<script\b(?![^>]*\bsrc\b)[^>]*>([\s\S]*?)<\/script>/gi)]
+      .find(match => match[1].includes('/@react-refresh'));
+    const refreshHash = refreshMatch
+      ? `'sha256-${createHash('sha256').update(refreshMatch[1], 'utf8').digest('base64')}'`
+      : null;
+    const directives = baseCsp
+      .split(';')
+      .map(part => part.trim())
+      .filter(Boolean)
+      .map(directive => {
+        const lower = directive.toLowerCase();
+        if (refreshHash && (lower === 'script-src' || lower.startsWith('script-src '))) {
+          return `${directive} ${refreshHash}`;
+        }
+        if (lower === 'connect-src' || lower.startsWith('connect-src ')) {
+          return `${directive} ws://127.0.0.1:5191`;
+        }
+        return directive;
+      });
+    headers['Content-Security-Policy'] = directives.join('; ');
+  }
+  return headers;
+}
 
 export const test = base.extend({
   page: async ({ page, context }, use) => {
@@ -25,7 +65,12 @@ export const test = base.extend({
         if (url.pathname === '/api/diagnostics') return route.fulfill({ status: 204 });
         if (req.resourceType() === 'document') {
           const response = await route.fetch();
-          return route.fulfill({ response, headers: { ...response.headers(), ...securityHeaders } });
+          const html = await response.text();
+          return route.fulfill({
+            status: response.status(),
+            headers: buildDevDocumentHeaders(response.headers(), html),
+            body: html,
+          });
         }
         return route.continue();
       }

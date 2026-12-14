@@ -4,7 +4,6 @@ import { useFieldbook } from './FieldbookContext';
 const EMPTY_TOPIC_IDS: string[] = [];
 
 export type ModalName =
-  | 'settings'
   | 'save'
   | 'history'
   | 'vocabulary'

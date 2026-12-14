@@ -1,10 +1,45 @@
-// @ts-nocheck
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { splitList, makeId, nowIso } from './utils';
 
-export function normalizeStory(item, index) {
-  const source = item && typeof item === 'object' ? item : {};
-  const createdAt = source.createdAt || nowIso();
+export type Story = {
+  id: string;
+  title: string;
+  people: string;
+  place: string;
+  time: string;
+  event: string;
+  feeling: string;
+  tags: string[];
+  topicIds: string[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StoryInput = {
+  id?: string;
+  title?: unknown;
+  people?: unknown;
+  place?: unknown;
+  time?: unknown;
+  event?: unknown;
+  feeling?: unknown;
+  tags?: unknown;
+  topicIds?: unknown;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type StoryDeps = {
+  id?: () => string;
+  now?: () => string;
+};
+
+type StoryTextKey = 'title' | 'people' | 'place' | 'time' | 'event' | 'feeling';
+const STORY_TEXT_KEYS: readonly StoryTextKey[] = ['title', 'people', 'place', 'time', 'event', 'feeling'];
+
+export function normalizeStory(item: unknown, index = 0): Story {
+  const source = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+  const createdAt = typeof source.createdAt === 'string' && source.createdAt ? source.createdAt : nowIso();
+  const updatedAt = typeof source.updatedAt === 'string' && source.updatedAt ? source.updatedAt : createdAt;
   return {
     id: String(source.id || `legacy-story-${index}`),
     title: String(source.title || '').trim(),
@@ -16,12 +51,12 @@ export function normalizeStory(item, index) {
     tags: splitList(source.tags),
     topicIds: splitList(source.topicIds),
     createdAt,
-    updatedAt: source.updatedAt || createdAt,
+    updatedAt,
   };
 }
 
-export function dedupeStories(stories) {
-  const byId = new Map();
+export function dedupeStories(stories: Story[]): Story[] {
+  const byId = new Map<string, Story>();
   stories.forEach(story => {
     const existing = byId.get(story.id);
     if (!existing) {
@@ -32,7 +67,7 @@ export function dedupeStories(stories) {
     const nextAt = String(story.updatedAt || story.createdAt || '');
     const newer = nextAt > existingAt ? story : existing;
     const older = newer === story ? existing : story;
-    ['title', 'people', 'place', 'time', 'event', 'feeling'].forEach(key => {
+    STORY_TEXT_KEYS.forEach(key => {
       if (!newer[key] && older[key]) newer[key] = older[key];
     });
     newer.tags = Array.from(new Set((newer.tags || []).concat(older.tags || [])));
@@ -43,9 +78,9 @@ export function dedupeStories(stories) {
   return Array.from(byId.values());
 }
 
-export function addStory(state, input, deps) {
+export function addStory(state: { stories?: Story[] }, input?: StoryInput | null, deps?: StoryDeps): { item: Story | null; duplicate: boolean } {
   const services = Object.assign({ id: () => makeId('story'), now: nowIso }, deps || {});
-  const payload = input || {};
+  const payload: StoryInput = input || {};
   if (!Array.isArray(state.stories)) state.stories = [];
   if (payload.id) {
     const existing = state.stories.find(item => item.id === payload.id);
@@ -61,11 +96,11 @@ export function addStory(state, input, deps) {
   return { item, duplicate: false };
 }
 
-export function updateStory(state, storyId, changes, deps) {
+export function updateStory(state: { stories?: Story[] }, storyId: string, changes?: StoryInput | null, deps?: { now?: () => string }): Story | null {
   const item = (state.stories || []).find(entry => entry.id === storyId);
   if (!item) return null;
-  const payload = changes || {};
-  ['title', 'people', 'place', 'time', 'event', 'feeling'].forEach(key => {
+  const payload: StoryInput = changes || {};
+  STORY_TEXT_KEYS.forEach(key => {
     if (payload[key] !== undefined) item[key] = String(payload[key] || '').trim();
   });
   if (payload.tags !== undefined) item.tags = splitList(payload.tags);
@@ -74,7 +109,7 @@ export function updateStory(state, storyId, changes, deps) {
   return item;
 }
 
-export function removeStory(state, storyId) {
+export function removeStory(state: { stories?: Story[] }, storyId: string): boolean {
   if (!Array.isArray(state.stories)) return false;
   const index = state.stories.findIndex(item => item.id === storyId);
   if (index < 0) return false;

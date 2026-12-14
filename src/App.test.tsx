@@ -19,6 +19,24 @@ it('normalizes old vocabulary URLs while preserving batch filters and anchors',a
   await waitFor(()=>expect(screen.getByLabelText('Current route').textContent).toBe('/vocabulary/wordbooks/ielts-vocabulary/groups/ielts-vocabulary-chapter-01-group-01/learn?batch=5&batchSize=10#word'));
 });
 
+it('redirects /vocabulary/wrong to wrong-word review while preserving source filters and dropping unitId', async () => {
+  render(
+    <MemoryRouter initialEntries={['/vocabulary/wrong?bookId=ielts-vocabulary&unitId=old-unit']}>
+      <AppRoutes />
+      <RouteLocation />
+    </MemoryRouter>,
+  );
+  await waitFor(() => {
+    const route = screen.getByLabelText('Current route').textContent || '';
+    const target = new URL(route, 'https://fieldbook.invalid');
+    expect(target.pathname).toBe('/vocabulary/review');
+    expect(target.searchParams.get('wrongOnly')).toBe('true');
+    expect(target.searchParams.get('dueOnly')).toBe('false');
+    expect(target.searchParams.get('bookId')).toBe('ielts-vocabulary');
+    expect(target.searchParams.has('unitId')).toBe(false);
+  });
+});
+
 vi.mock('./storage', async () => {
   const actual = await vi.importActual<typeof import('./storage')>('./storage');
   const loadState = () => ({

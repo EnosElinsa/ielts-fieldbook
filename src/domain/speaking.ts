@@ -1,29 +1,43 @@
-// @ts-nocheck
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { normalizeDraft } from './state';
+import { normalizeDraft, type Attempt, type Draft, type SpeakingTopic } from './state';
 import { hashText, splitList } from './utils';
 import { termOccurs } from './vocabulary';
 
-export function speakingPrompts(topic, part) {
+export type SpeakingPrompt = {
+  part: string;
+  promptKey: string;
+  promptText: string;
+  promptIndex: number;
+};
+
+export type SpeakingCoverageStatus = 'unseen' | 'prepared' | 'practiced' | 'assessed';
+
+export type SpeakingSessionInput = Partial<Attempt> & {
+  vocabularyTargets?: { term: string; definition?: string }[];
+};
+
+export function speakingPrompts(topic?: Partial<SpeakingTopic> | null, part?: string | number): SpeakingPrompt[] {
   if (!topic) return [];
   const resolved = String(part || topic.part || '2');
-  const texts = resolved === '1' ? splitList(topic.questions).length ? splitList(topic.questions) : [topic.title]
-    : resolved === '3' ? splitList(topic.part3 || topic.questions).length ? splitList(topic.part3 || topic.questions) : ['Take the long turn a step further.']
+  const texts = resolved === '1'
+    ? (splitList(topic.questions).length ? splitList(topic.questions) : [topic.title])
+    : resolved === '3'
+      ? (splitList(topic.part3 || topic.questions).length ? splitList(topic.part3 || topic.questions) : ['Take the long turn a step further.'])
       : [[topic.cueCard || topic.title, ...splitList(topic.bullets)].filter(Boolean).join('\n')];
-  const seen = new Map();
-  return texts.filter(Boolean).map((promptText, promptIndex) => {
+  const seen = new Map<string, number>();
+  return texts.filter((value): value is string => Boolean(value)).map((promptText, promptIndex) => {
     const identity = String(promptText).trim();
-    const occurrence = seen.get(identity) || 0; seen.set(identity, occurrence + 1);
+    const occurrence = seen.get(identity) || 0;
+    seen.set(identity, occurrence + 1);
     return { part: resolved, promptKey: `${resolved}:${hashText(identity)}:${occurrence}`, promptText: identity, promptIndex };
   });
 }
 
-export function speakingResponseDraft(raw, promptKey) {
+export function speakingResponseDraft(raw: unknown, promptKey?: string): Draft {
   const topicDraft = normalizeDraft(raw);
   return promptKey ? normalizeDraft(topicDraft.responses?.[promptKey]) : topicDraft;
 }
 
-export function updateSpeakingResponse(raw, patch) {
+export function updateSpeakingResponse(raw: unknown, patch?: Partial<Draft> | null): Draft {
   const topicDraft = normalizeDraft(raw);
   if (!patch?.promptKey) return normalizeDraft({ ...topicDraft, ...patch });
   const current = speakingResponseDraft(topicDraft, patch.promptKey);
@@ -31,18 +45,18 @@ export function updateSpeakingResponse(raw, patch) {
   return normalizeDraft({ ...topicDraft, responses: { ...topicDraft.responses, [patch.promptKey]: response } });
 }
 
-export function numberedList(items) {
+export function numberedList(items: unknown): string {
   return splitList(items).map((item, index) => `${index + 1}. ${item}`).join('\n');
 }
 
-export function bulletList(items) {
+export function bulletList(items: unknown): string {
   return splitList(items).map(item => `- ${item}`).join('\n');
 }
 
-export function speakingTopicPrompt(topic, part) {
-  const card = topic && typeof topic === 'object' ? topic : {};
+export function speakingTopicPrompt(topic?: Partial<SpeakingTopic> | null, part?: string | number): string {
+  const card: Partial<SpeakingTopic> = topic && typeof topic === 'object' ? topic : {};
   const resolved = String(part || card.part || '');
-  const blocks = [];
+  const blocks: string[] = [];
   if (card.title) blocks.push(String(card.title).trim());
   if (resolved === '1') {
     const questions = numberedList(card.questions);
@@ -65,9 +79,13 @@ export function speakingTopicPrompt(topic, part) {
   return blocks.filter(Boolean).join('\n\n');
 }
 
-export function buildSpeakingAssessmentRequest(session, topic, options) {
-  const source = session && typeof session === 'object' ? session : {};
-  const card = topic && typeof topic === 'object' ? topic : {};
+export function buildSpeakingAssessmentRequest(
+  session?: SpeakingSessionInput | null,
+  topic?: Partial<SpeakingTopic> | null,
+  options?: { audioAssessed?: boolean },
+): string {
+  const source: SpeakingSessionInput = session && typeof session === 'object' ? session : {};
+  const card: Partial<SpeakingTopic> = topic && typeof topic === 'object' ? topic : {};
   const part = ['1', '2', '3'].includes(String(source.part ?? card.part ?? '')) ? String(source.part ?? card.part) : String(source.part || card.part || '');
   const questionId = source.questionId != null && String(source.questionId) !== '' ? source.questionId : (card.id || '');
   const mode = source.practiceMode || 'full';
@@ -178,7 +196,7 @@ Select 3-8 reusable words, phrases, or sentence patterns from the corrections an
 Give one 30-minute speaking practice task for this part.
 
 Official criteria: https://ielts.org/cdn/ielts-guides/ielts-speaking-band-descriptors.pdf
-${session.vocabularyTargets?.length ? `\n## Vocabulary practice targets\n\n${session.vocabularyTargets.map(target => `${target.term}: ${target.definition}`).join('\n')}\n\nReturn a Vocabulary evidence section for these tracked expressions. Quote an exact substring of the Candidate response containing each expression. Use success, partial or failure only when the use is supported by that evidence.\n\n| Expression | Result | Evidence |\n|---|---|---|\n` : ''}
+${source.vocabularyTargets?.length ? `\n## Vocabulary practice targets\n\n${source.vocabularyTargets.map(target => `${target.term}: ${target.definition}`).join('\n')}\n\nReturn a Vocabulary evidence section for these tracked expressions. Quote an exact substring of the Candidate response containing each expression. Use success, partial or failure only when the use is supported by that evidence.\n\n| Expression | Result | Evidence |\n|---|---|---|\n` : ''}
 `;
 }
 
@@ -196,16 +214,16 @@ const SPEAKING_FILLERS = [
   'like',
 ];
 
-export function calculateSpeakingWpm(transcript, durationSec) {
+export function calculateSpeakingWpm(transcript: unknown, durationSec: number): number | null {
   if (!Number.isFinite(durationSec) || durationSec < 5) return null;
   const words = String(transcript || '').trim().split(/\s+/).filter(Boolean).length;
   if (words <= 0) return null;
   return Math.round((words / durationSec) * 60);
 }
 
-export function analyzeSpeakingFillers(transcript) {
+export function analyzeSpeakingFillers(transcript: unknown): { total: number; counts: Record<string, number> } {
   const text = String(transcript || '').toLowerCase();
-  const counts = {};
+  const counts: Record<string, number> = {};
   let total = 0;
   if (!text.trim()) return { total, counts };
   for (const filler of SPEAKING_FILLERS) {
@@ -219,18 +237,28 @@ export function analyzeSpeakingFillers(transcript) {
   return { total, counts };
 }
 
-export function findSavedVocabularyInTranscript(transcript, entries) {
+export function findSavedVocabularyInTranscript<T extends { term?: string; tags?: string[]; senses?: { pos?: string }[] }>(
+  transcript: unknown,
+  entries?: readonly T[] | null,
+): T[] {
   const text = String(transcript || '');
   if (!text.trim() || !Array.isArray(entries) || !entries.length) return [];
   return entries.filter(entry => entry && entry.term && !entry.tags?.includes('archived') && termOccurs(text, entry.term, entry.senses?.[0]?.pos));
 }
 
-export function draftIsPrepared(value) {
+export function draftIsPrepared(value: unknown): boolean {
   const draft = normalizeDraft(value);
   return Boolean(String(draft.text || '').trim() || String(draft.transcript || '').trim() || String(draft.notes || '').trim() || Object.values(draft.responses || {}).some(draftIsPrepared));
 }
 
-export function speakingCoverage(state, topicId) {
+export function speakingCoverage(
+  state: {
+    stories?: { topicIds?: unknown }[];
+    sessions?: { skill?: string; questionId?: unknown; assessmentId?: unknown }[];
+    drafts?: Record<string, unknown>;
+  } | null | undefined,
+  topicId: string | number,
+): SpeakingCoverageStatus {
   const id = String(topicId ?? '');
   const source = state && typeof state === 'object' ? state : {};
   const stories = Array.isArray(source.stories) ? source.stories : [];
@@ -245,8 +273,11 @@ export function speakingCoverage(state, topicId) {
   return 'unseen';
 }
 
-export function speakingCoverageCounts(state, topics) {
-  const counts = { unseen: 0, prepared: 0, practiced: 0, assessed: 0 };
+export function speakingCoverageCounts(
+  state: Parameters<typeof speakingCoverage>[0],
+  topics?: readonly { id: string | number }[] | null,
+): Record<SpeakingCoverageStatus, number> {
+  const counts: Record<SpeakingCoverageStatus, number> = { unseen: 0, prepared: 0, practiced: 0, assessed: 0 };
   (topics || []).forEach(topic => {
     const status = speakingCoverage(state, topic.id);
     if (counts[status] != null) counts[status] += 1;

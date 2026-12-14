@@ -1,10 +1,9 @@
 /*
-  Content-Security-Policy: frame-ancestors 'none'; base-uri 'none'; object-src 'none'
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-jOSArlYjZB6j470LDdfAEQujxai5sfD+rlz9P20RaMI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; report-uri /api/diagnostics
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-jOSArlYjZB6j470LDdfAEQujxai5sfD+rlz9P20RaMI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self' blob: https:; connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; report-uri /api/diagnostics
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Strict-Transport-Security: max-age=300
+  Strict-Transport-Security: max-age=2592000
   Permissions-Policy: camera=(), geolocation=(), microphone=(self)
 
 /

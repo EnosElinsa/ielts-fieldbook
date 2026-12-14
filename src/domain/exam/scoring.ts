@@ -1,4 +1,5 @@
 import { matchesDictationSpelling } from '../vocabulary/spelling';
+import { alignWordLcs, splitLcsWords } from './lcs';
 import type { ExamTrack } from '../state';
 import type { ExamAttempt, ExamQuestion, ExamSkill } from './types';
 
@@ -155,29 +156,29 @@ export type DictationToken = { kind: 'equal' | 'omission' | 'extra' | 'replaceme
 
 /** Word LCS keeps repeated words aligned. Pair unmatched runs to show substitutions. */
 export function diffDictation(expected: string, actual: string): DictationToken[] {
-  const words = (text: string) => text.trim().split(/\s+/).filter(Boolean);
-  const left = words(expected), right = words(actual);
-  const lcs = Array.from({ length: left.length + 1 }, () => new Uint32Array(right.length + 1));
-  for (let i = left.length - 1; i >= 0; i--) for (let j = right.length - 1; j >= 0; j--) {
-    lcs[i][j] = normalizeAnswer(left[i]) === normalizeAnswer(right[j]) ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-  }
+  const steps = alignWordLcs(splitLcsWords(expected), splitLcsWords(actual), normalizeAnswer, 'left');
   const result: DictationToken[] = [];
-  let i = 0, j = 0;
-  const omitted: string[] = [], added: string[] = [];
+  const omitted: string[] = [];
+  const added: string[] = [];
   const flush = () => {
     const count = Math.max(omitted.length, added.length);
-    for (let k = 0; k < count; k++) {
+    for (let k = 0; k < count; k += 1) {
       if (omitted[k] !== undefined && added[k] !== undefined) result.push({ kind: 'replacement', expected: omitted[k], actual: added[k] });
       else if (omitted[k] !== undefined) result.push({ kind: 'omission', expected: omitted[k] });
       else result.push({ kind: 'extra', actual: added[k] });
     }
-    omitted.length = added.length = 0;
+    omitted.length = 0;
+    added.length = 0;
   };
-  while (i < left.length || j < right.length) {
-    if (i < left.length && j < right.length && normalizeAnswer(left[i]) === normalizeAnswer(right[j])) {
-      flush(); result.push({ kind: 'equal', expected: left[i++], actual: right[j++] });
-    } else if (i < left.length && (j === right.length || lcs[i + 1][j] >= lcs[i][j + 1])) omitted.push(left[i++]);
-    else added.push(right[j++]);
+  for (const step of steps) {
+    if (step.kind === 'match') {
+      flush();
+      result.push({ kind: 'equal', expected: step.left, actual: step.right });
+    } else if (step.kind === 'left') {
+      omitted.push(step.left);
+    } else {
+      added.push(step.right);
+    }
   }
   flush();
   return result;

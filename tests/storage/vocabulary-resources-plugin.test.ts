@@ -100,3 +100,68 @@ test('vocabularyResourcesPlugin serves current resources in dev mode and lazily 
   expect(missingNext).toBe(true);
   expect(buildSpy).toHaveBeenCalledTimes(2);
 }, 30_000);
+
+test('vocabularyResourcesPlugin build emits only current active packs (< 600) by default and emits historical packs when FIELDBOOK_INCLUDE_RESOURCE_HISTORY=true', () => {
+  const historicUrl = '/vocabulary-resources/manifest.3ce90c4c5b58aa11.json';
+  const historicPayload = Buffer.from(JSON.stringify({ version: 1, books: [], units: [] }), 'utf8');
+
+  const createBuildSpy = () => vi.fn((_root: string, options?: { includeHistory?: boolean }) => {
+    if (!options?.includeHistory) return currentOnly;
+    return {
+      ...currentOnly,
+      resources: {
+        ...currentOnly.resources,
+        getBytes: (url: string) => (url === historicUrl ? historicPayload : currentOnly.resources.getBytes(url)),
+        byteEntries: () => [
+          ...currentOnly.resources.byteEntries(),
+          [historicUrl, historicPayload] as [string, Buffer],
+        ],
+      },
+    } as unknown as ReturnType<typeof buildVocabularyResources>;
+  });
+
+  const runBuildPlugin = (buildFn: typeof buildVocabularyResources) => {
+    const emitted: { fileName: string; source: unknown }[] = [];
+    const plugin = vocabularyResourcesPlugin(process.cwd(), buildFn);
+    (plugin.configResolved as (config: { command: string }) => void)({ command: 'build' });
+    (plugin.buildStart as () => void)();
+    const virtualModule = (plugin.load as (id: string) => string)('\0virtual:vocabulary-manifest');
+    expect(virtualModule).toContain(currentOnly.manifestUrl);
+    (plugin.generateBundle as (this: { emitFile: (asset: { type: 'asset'; fileName: string; source: unknown }) => void }) => void).call({
+      emitFile(asset) {
+        emitted.push({ fileName: asset.fileName, source: asset.source });
+      },
+    });
+    return emitted;
+  };
+
+  const prevEnv = process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY;
+  try {
+    delete process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY;
+    const defaultSpy = createBuildSpy();
+    const defaultEmitted = runBuildPlugin(defaultSpy);
+    const defaultResourceFiles = defaultEmitted.filter(item => item.fileName.startsWith('vocabulary-resources/'));
+    expect(defaultSpy).toHaveBeenCalledWith(process.cwd(), { includeHistory: false });
+    expect(defaultSpy).not.toHaveBeenCalledWith(process.cwd(), { includeHistory: true });
+    expect(defaultResourceFiles.length).toBeLessThan(600);
+    expect(defaultResourceFiles.length).toBe(currentOnly.resources.size);
+    expect(defaultResourceFiles.some(item => item.fileName === historicUrl.slice(1))).toBe(false);
+    expect(defaultEmitted.some(item => item.fileName === '_headers')).toBe(true);
+
+    // Also verify the real default build without a spy stays under 600 files
+    const realDefaultFiles = runBuildPlugin(buildVocabularyResources).filter(item => item.fileName.startsWith('vocabulary-resources/'));
+    expect(realDefaultFiles.length).toBeLessThan(600);
+    expect(realDefaultFiles.some(item => item.fileName === historicUrl.slice(1))).toBe(false);
+
+    process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY = 'true';
+    const historySpy = createBuildSpy();
+    const historyEmitted = runBuildPlugin(historySpy);
+    const historyResourceFiles = historyEmitted.filter(item => item.fileName.startsWith('vocabulary-resources/'));
+    expect(historySpy).toHaveBeenCalledWith(process.cwd(), { includeHistory: true });
+    expect(historyResourceFiles.some(item => item.fileName === historicUrl.slice(1))).toBe(true);
+    expect(historyResourceFiles.length).toBe(currentOnly.resources.size + 1);
+  } finally {
+    if (prevEnv === undefined) delete process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY;
+    else process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY = prevEnv;
+  }
+}, 30_000);

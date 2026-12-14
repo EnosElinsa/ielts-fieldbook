@@ -187,7 +187,6 @@ export default defineConfig({
           if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/')) return 'react';
           if (id.includes('node_modules/wavesurfer.js')) return 'audio';
           if (id.includes('node_modules/@supabase/')) return 'supabase';
-          if (id.includes('node_modules/motion') || id.includes('node_modules/framer-motion')) return 'motion';
           if (id.includes('node_modules/@radix-ui/')) return 'radix';
           if (id.includes('node_modules/recharts') || id.includes('node_modules/d3-') || id.includes('node_modules/victory-vendor')) return 'charts';
         },

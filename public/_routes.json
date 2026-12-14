@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/diagnostics"],
+  "include": ["/api/diagnostics", "/vocabulary-resources/*"],
   "exclude": []
 }

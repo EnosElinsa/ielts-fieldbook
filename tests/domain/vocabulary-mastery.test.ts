@@ -58,7 +58,7 @@ describe('evidence-based vocabulary mastery', () => {
     ['meaning', 'listening', 'spelling'].forEach(dimension => [0,1,2,3,4].forEach(day => evidence(store, entry.id, senseId, dimension as VocabularyDimension, day)));
     vocabulary.recordVocabularyReview(store, {entryId:entry.id,senseId,mode:'production',result:'failure',verification:'assessed',occurredAt:'2026-10-15T00:00:00Z'});
     expect(vocabulary.getVocabularyMastery(store,entry.id)).toMatchObject({automatic:'mastered',productionSuccesses:0,missing:[]});
-    expect(vocabulary.deriveVocabularyStatus(store.vocabularyStates[0])).toBe('mastered');
+    expect(deriveAutomaticStatusFromState(store.vocabularyStates[0])).toBe('mastered');
     expect(store.vocabularyStates[0].wrong.modes.production?.active).toBe(true);
     vocabulary.recordVocabularyReview(store, {entryId:entry.id,senseId,mode:'dictation',result:'failure',occurredAt:'2026-10-16T00:00:00Z'});
     expect(vocabulary.getVocabularyMastery(store,entry.id).automatic).toBe('unstable');
@@ -141,7 +141,7 @@ describe('evidence-based vocabulary mastery', () => {
     evidence(store, entry.id, senseId, 'usage', 1, { mode: 'production', verification: 'assessed' });
     expect(deriveProductiveUseStatus(store.vocabularyStates[0], vocabulary.getVocabularyMastery(store, entry.id, senseId))).toBe('verified');
 
-    // deriveAutomaticStatusFromState matches deriveVocabularyStatus
-    expect(deriveAutomaticStatusFromState(store.vocabularyStates[0])).toBe(vocabulary.deriveVocabularyStatus(store.vocabularyStates[0]));
+    // vocabulary/index.ts re-exports canonical deriveAutomaticStatusFromState
+    expect(deriveAutomaticStatusFromState(store.vocabularyStates[0])).toBe(vocabulary.deriveAutomaticStatusFromState(store.vocabularyStates[0]));
   });
 });

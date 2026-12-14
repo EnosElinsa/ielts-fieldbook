@@ -1,7 +1,7 @@
 import { learningTask } from './content';
 import { isVocabularyPracticeReference } from './readiness';
 import { resolveVocabularyLearningContext } from './context';
-import { createVocabularyMasteryIndex, deriveAutomaticStatusFromState, getVocabularySliceVersion, touchVocabularySlice, vocabularyStatusSource } from './mastery';
+import { createVocabularyMasteryIndex, getVocabularySliceVersion, touchVocabularySlice, vocabularyStatusSource } from './mastery';
 import { matchesVocabularySource, vocabularySourceKey, normalizeVocabularySource, normalizeVocabularySources } from './sources';
 import { matchesDictationSpelling } from './spelling';
 import { regularWordForms } from './wordForms';
@@ -273,10 +273,6 @@ export function setVocabularyManualStatus(state: VocabularyStore, entryId: strin
   learning.updatedAt = nowIso();
   touchVocabularySlice(state.vocabularyStates);
   return learning;
-}
-
-export function deriveVocabularyStatus(state: Partial<VocabularyState>): VocabularyStatus {
-  return deriveAutomaticStatusFromState(state);
 }
 
 export function recordVocabularyEvidence(state: Partial<VocabularyStore>, input: VocabularyEvidence) {

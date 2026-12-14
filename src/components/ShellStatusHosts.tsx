@@ -10,7 +10,6 @@ import { PageErrorBoundary } from './PageErrorBoundary';
 import { SaveFailure } from './SaveFailure';
 import { Toast } from './ui';
 
-const SettingsModal = lazy(() => import('../features/modals/SettingsModal').then(m => ({ default: m.SettingsModal })));
 const SaveModal = lazy(() => import('../features/modals/SaveModal').then(m => ({ default: m.SaveModal })));
 const HistoryModal = lazy(() => import('../features/modals/HistoryModal').then(m => ({ default: m.HistoryModal })));
 const VocabularyModal = lazy(() => import('../features/vocabulary/VocabularyModal').then(m => ({ default: m.VocabularyModal })));
@@ -75,7 +74,6 @@ export function ShellModalHost({
           </ModalDataBoundary>
         )}
         {legalView && <LegalModal view={legalView} onClose={onCloseLegal} />}
-        {modal === 'settings' && <SettingsModal />}
         {modal === 'save' && <SaveModal />}
         {modal === 'history' && (
           <ModalDataBoundary modules={['productive']} title="Attempt" onClose={() => closeModal()}>

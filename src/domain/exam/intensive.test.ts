@@ -20,6 +20,28 @@ describe('intensive listening learning loop', () => {
       { text: 'very', kind: 'extra' }, { text: 'fast', kind: 'same' }, { text: 'train', kind: 'same' },
     ]);
   });
+  it('handles empty transcripts, punctuation normalization, equal scores, and consistent tie-breaking in lcsDiff', () => {
+    expect(lcsDiff('', 'word')).toEqual([{ text: 'word', kind: 'missing' }]);
+    expect(lcsDiff('word', '')).toEqual([{ text: 'word', kind: 'extra' }]);
+    expect(lcsDiff('', '')).toEqual([]);
+    // Equal-length LCS candidates ('a' vs 'b'): strict > tie-break emits expected 'b' as missing before matching 'a'
+    expect(lcsDiff('a b', 'b a')).toEqual([
+      { text: 'b', kind: 'missing' },
+      { text: 'a', kind: 'same' },
+      { text: 'b', kind: 'extra' },
+    ]);
+    // Equal zero-match scores emit expected missing tokens before actual extra tokens
+    expect(lcsDiff('x y', 'p q')).toEqual([
+      { text: 'p', kind: 'missing' },
+      { text: 'q', kind: 'missing' },
+      { text: 'x', kind: 'extra' },
+      { text: 'y', kind: 'extra' },
+    ]);
+    expect(lcsDiff('hello, world!', 'Hello world')).toEqual([
+      { text: 'Hello', kind: 'same' },
+      { text: 'world', kind: 'same' },
+    ]);
+  });
   it('requires the completed learning steps before scheduling a sentence', () => {
     let session = createIntensiveSession('part-1', 'sentence-1', now);
     expect(applyIntensiveStage(session, 'complete', now)).toEqual(session);

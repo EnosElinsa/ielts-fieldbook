@@ -76,6 +76,22 @@ test('word alignment distinguishes omissions, extras, replacements and repeated 
     { kind: 'equal', expected: 'bus', actual: 'bus' }, { kind: 'extra', actual: 'right' }, { kind: 'equal', expected: 'now', actual: 'now' },
   ]);
   expect(diffDictation('go go now', 'go now').filter(token => token.kind === 'omission')).toHaveLength(1);
+  expect(diffDictation('', 'word')).toEqual([{ kind: 'extra', actual: 'word' }]);
+  expect(diffDictation('word', '')).toEqual([{ kind: 'omission', expected: 'word' }]);
+  expect(diffDictation('', '')).toEqual([]);
+  // Equal-score LCS tie-breaking (>= prefers omitting left before matching 'b')
+  expect(diffDictation('a b', 'b a')).toEqual([
+    { kind: 'omission', expected: 'a' },
+    { kind: 'equal', expected: 'b', actual: 'b' },
+    { kind: 'extra', actual: 'a' },
+  ]);
+  expect(diffDictation('x y', 'p q')).toEqual([
+    { kind: 'replacement', expected: 'x', actual: 'p' },
+    { kind: 'replacement', expected: 'y', actual: 'q' },
+  ]);
+  expect(diffDictation('mother-in-law', 'Mother-in-law!')).toEqual([
+    { kind: 'equal', expected: 'mother-in-law', actual: 'Mother-in-law!' },
+  ]);
 });
 
 test('v10 migration preserves exam work separately and backup merges newer records', () => {

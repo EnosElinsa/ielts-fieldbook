@@ -71,7 +71,7 @@ describe('unified vocabulary', () => {
     expect(state.vocabularyActivities).toHaveLength(1);
     expect(state.vocabularyStates[0].dimensions.usage.successes).toBe(0);
     expect(state.vocabularyStates[0].cards.production).toBeUndefined();
-    expect(vocabulary.deriveVocabularyStatus(state.vocabularyStates[0])).toBe('new');
+    expect(deriveAutomaticStatusFromState(state.vocabularyStates[0])).toBe('new');
   });
 
   test('cross-source queue deduplicates cards and respects source filters', () => {
@@ -162,7 +162,7 @@ describe('unified vocabulary', () => {
       vocabulary.recordVocabularyReview(state,{entryId:entry.id,mode:'dictation',result:'success',occurredAt:`2026-10-10T00:00:0${n}Z`});
       vocabulary.recordVocabularyReview(state,{entryId:entry.id,mode:'cloze',result:'success',occurredAt:`2026-10-10T00:01:0${n}Z`});
     }
-    expect(vocabulary.deriveVocabularyStatus(state.vocabularyStates[0])).not.toBe('mastered');
+    expect(deriveAutomaticStatusFromState(state.vocabularyStates[0])).not.toBe('mastered');
   });
 
   test('updateVocabularyItem persists source skill and explicit sources without breaking existing callers', () => {
@@ -305,16 +305,16 @@ describe('unified vocabulary', () => {
     expect(vocabulary.isVocabularyLeech(learning)).toBe(false);
   });
 
-  test('deriveVocabularyStatus matches canonical deriveAutomaticStatusFromState across states', () => {
+  test('deriveAutomaticStatusFromState classifies new, unstable, and familiar states and matches vocabulary re-export', () => {
     const state = fresh();
     const entry = add(state);
     const learning = state.vocabularyStates[0];
-    expect(vocabulary.deriveVocabularyStatus(learning)).toBe(deriveAutomaticStatusFromState(learning));
-    expect(vocabulary.deriveVocabularyStatus(learning)).toBe('new');
+    expect(vocabulary.deriveAutomaticStatusFromState(learning)).toBe(deriveAutomaticStatusFromState(learning));
+    expect(deriveAutomaticStatusFromState(learning)).toBe('new');
 
     vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'dictation', result: 'failure', occurredAt: '2026-10-01T10:00:00Z' });
-    expect(vocabulary.deriveVocabularyStatus(learning)).toBe(deriveAutomaticStatusFromState(learning));
-    expect(vocabulary.deriveVocabularyStatus(learning)).toBe('unstable');
+    expect(vocabulary.deriveAutomaticStatusFromState(learning)).toBe(deriveAutomaticStatusFromState(learning));
+    expect(deriveAutomaticStatusFromState(learning)).toBe('unstable');
 
     learning.wrong = { active: false, successesSinceFailure: 0, modes: {} };
     learning.dimensions = {
@@ -323,8 +323,8 @@ describe('unified vocabulary', () => {
       spelling: { successes: 3, failures: 0, partials: 0, firstSuccessAt: '2026-10-01T00:00:00Z', lastSuccessAt: '2026-10-03T00:00:00Z' },
       usage: { successes: 0, failures: 0, partials: 0 },
     };
-    expect(vocabulary.deriveVocabularyStatus(learning)).toBe(deriveAutomaticStatusFromState(learning));
-    expect(vocabulary.deriveVocabularyStatus(learning)).toBe('familiar');
+    expect(vocabulary.deriveAutomaticStatusFromState(learning)).toBe(deriveAutomaticStatusFromState(learning));
+    expect(deriveAutomaticStatusFromState(learning)).toBe('familiar');
   });
 
   test('boundary: seeded FSRS fuzz never invokes Math.random and remains deterministic across 200 permutations', () => {

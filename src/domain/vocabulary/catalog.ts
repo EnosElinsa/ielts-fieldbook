@@ -1,7 +1,56 @@
-// @ts-nocheck
 import { normalizeVocabularyIdentities } from './identities';
+import type { VocabularyEntry, VocabularySense, VocabularySource } from './types';
+
+export type CatalogBook = {
+  id: string;
+  sourceBookId: string;
+  title: string;
+  totalSourceWords: number;
+  chapterCount: number;
+  contentStatus: string;
+  importedEntryCount: number;
+  starterEntryCount: number;
+  description: string;
+  source: string;
+  metadataVerifiedAt: string;
+  skill: 'reading' | 'writing' | 'listening';
+};
+
+export type CatalogUnit = {
+  id: string;
+  bookId: string;
+  sourceUnitId?: string;
+  parentId: string | null;
+  title: string;
+  order: number;
+  kind: 'chapter' | 'group' | 'starter' | string;
+  totalSourceWords?: number;
+  entryCount?: number;
+  contentStatus: string;
+  entryIds?: string[];
+  archivedEntryIds?: string[];
+};
+
+export type CatalogMembership = {
+  id: string;
+  entryId: string;
+  bookId: string;
+  unitId: string;
+  order: number;
+  source: string;
+  verifiedSourceMembership: boolean;
+};
+
+export type CatalogEntry = Omit<VocabularyEntry, 'createdAt' | 'updatedAt'> & {
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+type MetadataGroupTuple = [chapterId: string, chapterTitle: string, groups: string];
+type MetadataBookTuple = [sourceBookId: string, title: string, totalSourceWords: number, chapters: MetadataGroupTuple[]];
+
 // Source hierarchy verified from the public Guixue metadata API on 2026-10-10.
-const metadata = [
+const metadata: MetadataBookTuple[] = [
   ['10174', 'IELTS Vocabulary', 3632, [
     ['21794','Natural geography','21795:55 21796:47 21797:52 21798:50 21799:37'],['21800','Plant research','21801:65 21802:65'],['21803','Animal protection','21804:55 21805:53 21806:60'],['21807','Space exploration','21808:50 21809:26'],['21810','School education','21811:52 21812:51 21813:50 21814:52 21815:48 21816:49 21817:51 21818:46'],['21819','Technology and invention','21820:61 21821:53'],['21822','Culture and history','21823:51 21824:28'],['21825','Language evolution','21826:68'],['21827','Entertainment and sport','21828:52 21829:49 21830:74'],['21831','Objects and materials','21832:50 21833:53 21834:49'],['21835','Fashion and trends','21836:58 21837:55'],['21838','Food and health','21839:57 21840:55 21841:61'],['21842','Buildings and places','21843:67 21844:65'],['21845','Transport and travel','21846:68 21847:66'],['21848','Nations and government','21849:74 21850:75'],['21851','Society and economy','21852:56 21853:58 21854:57'],['21855','Law and regulation','21856:58 21857:59'],['21858','Conflict and competition','21859:52 21860:51 21861:53 21862:57'],['21863','Social roles','21864:60 21865:60'],['21866','Actions and behaviour','21867:52 21868:53 21869:55 21870:46 21871:61'],['21872','Physical and mental health','21873:53 21874:52 21875:52 21876:52 21877:50 21878:47 21879:28 21880:55'],['21881','Time and dates','21882:52'],
   ]],
@@ -88,7 +137,7 @@ const rows = [
  ['on balance','phrase','After considering the advantages and disadvantages.','On balance, the benefits of the new service outweigh its costs.','on balance beneficial;on balance positive;on balance preferable'],
 ];
 
-const distinctions = {
+const distinctions: Record<string, string[]> = {
  affect: ['Affect is usually a verb meaning influence; effect is usually a noun meaning result.'],
  effect: ['An effect is a result; to affect something is to influence it.'],
  economic: ['Economic relates to the economy; economical describes efficient use of resources.'],
@@ -103,7 +152,7 @@ const distinctions = {
  significant: ['A statistically significant result need not have a large practical effect.'],
  'account for': ['Account for can explain a cause or describe a share of a total; these uses need different contexts.'],
 };
-const relations = {
+const relations: Record<string, { synonyms?: string[]; antonyms?: string[]; usage: string }> = {
  significant:{synonyms:['substantial','notable'],antonyms:['negligible'],usage:'Use significant with difference, increase, improvement or impact; it does not always mean statistically significant.'},
  affect:{synonyms:['influence'],usage:'Affect takes a direct object: affect attendance. Avoid adding on after affect.'},
  effect:{synonyms:['impact','consequence'],usage:'Use have an effect on, or the effect of a policy on a group.'},
@@ -128,12 +177,12 @@ const relations = {
  approximately:{synonyms:['roughly','about'],usage:'Place approximately before a number; avoid combining it with an exact claim.'},
 };
 
-const entries = rows.map(([term,pos,definition,example,collocations]) => ({
+const entries: CatalogEntry[] = rows.map(([term, pos, definition, example, collocations]): CatalogEntry => ({
  id: `vocab:${term.replace(/\s+/g,'-')}`, term, category: term.includes(' ') ? 'phrase' : 'word', meaning: definition, example,
- tags: ['ielts','editorial-starter'], sources: [{type:'personal',id:'fieldbook-starter',context:'Original editorial starter; source-book membership is unverified.'}],
- senses: [{id:'general',definition,example,pos,collocations:collocations.split(';'),usage:relations[term]?.usage || `Typical combinations: ${collocations.split(';').join(', ')}.`,synonyms:relations[term]?.synonyms || [],antonyms:relations[term]?.antonyms || [],distinctions:distinctions[term] || [],source:'Fieldbook editorial',license:'CC-BY-4.0'}], enrichmentPending:false,
+ tags: ['ielts','editorial-starter'], sources: [{type:'personal',id:'fieldbook-starter',context:'Original editorial starter; source-book membership is unverified.'}] as VocabularySource[],
+ senses: [{id:'general',definition,example,pos,collocations:collocations.split(';'),usage:relations[term]?.usage || `Typical combinations: ${collocations.split(';').join(', ')}.`,synonyms:relations[term]?.synonyms || [],antonyms:relations[term]?.antonyms || [],distinctions:distinctions[term] || [],source:'Fieldbook editorial',license:'CC-BY-4.0'}] as VocabularySense[], enrichmentPending:false,
 }));
-const confusionTasks = {
+const confusionTasks: Record<string, NonNullable<VocabularySense['distinctionTask']>> = {
   affect: {prompt:'Noise from nearby construction may _____ concentration.',options:['affect','effect'],answer:'affect',explanation:'Affect is the verb meaning influence; effect is usually the noun meaning result.'},
   effect: {prompt:'The new timetable had a positive _____ on attendance.',options:['affect','effect'],answer:'effect',explanation:'An effect is a result. The noun phrase is have an effect on.'},
   economic: {prompt:'The city has experienced rapid _____ growth.',options:['economic','economical'],answer:'economic',explanation:'Economic growth concerns production and trade; economical means using few resources.'},
@@ -146,13 +195,13 @@ const confusionTasks = {
   principle: {prompt:'Equal access is a central _____ of the policy.',options:['principal','principle'],answer:'principle',explanation:'A principle is a basic rule or belief.'},
 };
 entries.forEach(entry => { if(confusionTasks[entry.term]) entry.senses[0].distinctionTask = confusionTasks[entry.term]; });
-const wordFamilies = { significant:['significance','significantly','insignificant'], economic:['economy','economist','economics'], economical:['economically','economize'], affect:['affected','affecting'], effect:['effective','effectively','effectiveness'], adapt:['adaptation','adaptable'], adopt:['adoption','adopted'], sustainable:['sustainability','sustainably','sustain'] };
+const wordFamilies: Record<string, string[]> = { significant:['significance','significantly','insignificant'], economic:['economy','economist','economics'], economical:['economically','economize'], affect:['affected','affecting'], effect:['effective','effectively','effectiveness'], adapt:['adaptation','adaptable'], adopt:['adoption','adopted'], sustainable:['sustainability','sustainably','sustain'] };
 entries.forEach(entry=> { entry.senses[0].register = 'General or academic English'; entry.senses[0].wordFamily = wordFamilies[entry.term] || []; });
-entries.find(entry => entry.term === 'significant').senses.push({id:'statistical',definition:'Unlikely under a specified statistical model and significance threshold.',example:'The measured difference was statistically significant at the five per cent level.',pos:'adjective',collocations:['statistically significant','significant association'],usage:'Name the test or threshold when interpreting a statistical result.',synonyms:[],antonyms:['statistically insignificant'],distinctions:distinctions.significant,source:'Fieldbook editorial',license:'CC-BY-4.0'});
-entries.find(entry => entry.term === 'account for').senses.push({id:'explain',definition:'Provide an explanation for something.',example:'Differences in prior experience may account for the variation in scores.',pos:'verb',collocations:['account for variation','account for a discrepancy'],usage:'Use account for plus the outcome that is being explained.',source:'Fieldbook editorial',license:'CC-BY-4.0',distinctions:distinctions['account for']});
+entries.find(entry => entry.term === 'significant')!.senses.push({id:'statistical',definition:'Unlikely under a specified statistical model and significance threshold.',example:'The measured difference was statistically significant at the five per cent level.',pos:'adjective',collocations:['statistically significant','significant association'],usage:'Name the test or threshold when interpreting a statistical result.',synonyms:[],antonyms:['statistically insignificant'],distinctions:distinctions.significant,source:'Fieldbook editorial',license:'CC-BY-4.0'});
+entries.find(entry => entry.term === 'account for')!.senses.push({id:'explain',definition:'Provide an explanation for something.',example:'Differences in prior experience may account for the variation in scores.',pos:'verb',collocations:['account for variation','account for a discrepancy'],usage:'Use account for plus the outcome that is being explained.',source:'Fieldbook editorial',license:'CC-BY-4.0',distinctions:distinctions['account for']});
 
-const units = [];
-const books = metadata.map(([sourceBookId,title,totalSourceWords,chapters], bookIndex) => {
+const units: CatalogUnit[] = [];
+const books: CatalogBook[] = metadata.map(([sourceBookId,title,totalSourceWords,chapters], bookIndex) => {
  const id = `guixue:${sourceBookId}`;
  chapters.forEach(([chapterId,chapterTitle,groups], chapterIndex) => {
   units.push({id:chapterId,bookId:id,sourceUnitId:chapterId,parentId:null,title:chapterTitle,order:chapterIndex,kind:'chapter',contentStatus:'pending'});
@@ -164,7 +213,7 @@ const books = metadata.map(([sourceBookId,title,totalSourceWords,chapters], book
  units.push({id:`starter:${sourceBookId}`,bookId:id,parentId:null,title:'Editorial starter selection',order:-1,kind:'starter',contentStatus:'starter'});
  return {id,sourceBookId,title,totalSourceWords,chapterCount:chapters.length,contentStatus:'starter',importedEntryCount:0,starterEntryCount:12,description:'Public hierarchy verified. Full source words await an authorised personal import. Included practice is an original editorial starter selection.',source:'Guixue public book metadata',metadataVerifiedAt:'2026-10-10',skill:bookIndex===1?'reading':bookIndex===0?'writing':'listening'};
 });
-const memberships = books.flatMap((book,index) => entries.slice(index*12,index*12+12).map((entry,order) => ({id:`${book.id}:starter:${entry.id}`,entryId:entry.id,bookId:book.id,unitId:`starter:${book.sourceBookId}`,order,source:'Fieldbook editorial starter selection',verifiedSourceMembership:false})));
+const memberships: CatalogMembership[] = books.flatMap((book,index) => entries.slice(index*12,index*12+12).map((entry,order) => ({id:`${book.id}:starter:${entry.id}`,entryId:entry.id,bookId:book.id,unitId:`starter:${book.sourceBookId}`,order,source:'Fieldbook editorial starter selection',verifiedSourceMembership:false})));
 books.forEach(book => { book.starterEntryCount = memberships.filter(member => member.bookId === book.id).length; });
 
 export const VOCABULARY_CATALOG = normalizeVocabularyIdentities({ entries, books, units, memberships });

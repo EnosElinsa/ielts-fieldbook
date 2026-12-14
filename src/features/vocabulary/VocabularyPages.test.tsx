@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-li
 import { MemoryRouter, Route, Routes, useNavigate, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { VocabularyEntryPage, VocabularyPage, VocabularyProgressPage, VocabularyWordbooksPage, VocabularyWrongPage, VocabularyNavigation, VocabularyWordsPage, VocabularyHistoryPage } from "./VocabularyPages";
+import { VocabularyEntryPage, VocabularyPage, VocabularyProgressPage, VocabularyWordbooksPage, VocabularyNavigation, VocabularyWordsPage, VocabularyHistoryPage } from "./VocabularyPages";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 
 const { fb } = vi.hoisted(() => ({ fb: { current: null as any } }));
@@ -295,14 +295,6 @@ test("entry details omit raw source context and retain review history", async ()
   expect(screen.getByText("Learning history (0)").closest("details")).not.toHaveAttribute("open");
   await screen.findByText("No additional dictionary senses available.");
   fetchStub.mockRestore();
-});
-
-test("wrong word recovery preserves active source filters in its practice link", () => {
-  fixture();
-  render(<MemoryRouter><VocabularyWrongPage /></MemoryRouter>);
-  fireEvent.click(screen.getByRole("combobox", { name: "Wrong word book" }));
-  fireEvent.click(screen.getByRole("option", { name: "IELTS source book" }));
-  expect(screen.getByRole("link", { name: /Retry words/ })).toHaveAttribute("href", "/vocabulary/review?wrongOnly=true&dueOnly=false&bookId=book");
 });
 
 test.each([

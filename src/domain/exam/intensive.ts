@@ -1,4 +1,5 @@
 import { createEmptyCard, fsrs, Rating, type CardInput, type Grade } from 'ts-fsrs';
+import { alignWordLcs, splitLcsWords } from './lcs';
 import type { IntensiveListeningReview, IntensiveSession } from './types';
 
 const intensiveScheduler = fsrs({
@@ -10,30 +11,18 @@ const intensiveScheduler = fsrs({
 });
 
 export type DictationToken = { text: string; kind: 'same' | 'missing' | 'extra' };
-const words = (text: string) => text.trim().split(/\s+/).filter(Boolean);
 const normalized = (word: string) => word.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}]/gu, '');
 
 /** A word-level LCS keeps omissions from shifting the rest of the transcript. */
 export function lcsDiff(actual: string, expected: string): DictationToken[] {
-  const a = words(actual), e = words(expected);
-  const table: number[][] = Array.from({ length: a.length + 1 }, () => Array(e.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = e.length - 1; j >= 0; j--) {
-      table[i][j] = normalized(a[i]) === normalized(e[j]) ? 1 + table[i + 1][j + 1] : Math.max(table[i + 1][j], table[i][j + 1]);
-    }
-  }
-  const tokens: DictationToken[] = [];
-  let i = 0, j = 0;
-  while (i < a.length || j < e.length) {
-    if (i < a.length && j < e.length && normalized(a[i]) === normalized(e[j])) {
-      tokens.push({ text: e[j++], kind: 'same' }); i++;
-    } else if (i < a.length && (j === e.length || table[i + 1][j] > table[i][j + 1])) {
-      tokens.push({ text: a[i++], kind: 'extra' });
-    } else {
-      tokens.push({ text: e[j++], kind: 'missing' });
-    }
-  }
-  return tokens;
+  const steps = alignWordLcs(splitLcsWords(actual), splitLcsWords(expected), normalized, 'right');
+  return steps.map(step =>
+    step.kind === 'match'
+      ? { text: step.right, kind: 'same' }
+      : step.kind === 'left'
+        ? { text: step.left, kind: 'extra' }
+        : { text: step.right, kind: 'missing' },
+  );
 }
 
 export function calculateDictationResult(actual: string, expected: string): IntensiveSession['dictationResult'] {
@@ -41,7 +30,7 @@ export function calculateDictationResult(actual: string, expected: string): Inte
   const tokens = lcsDiff(actual, expected);
   const matches = tokens.filter(token => token.kind === 'same').length;
   if (tokens.every(token => token.kind === 'same')) return 'correct';
-  return matches / Math.max(words(actual).length, words(expected).length) >= 0.5 ? 'partial' : 'wrong';
+  return matches / Math.max(splitLcsWords(actual).length, splitLcsWords(expected).length) >= 0.5 ? 'partial' : 'wrong';
 }
 
 export function createIntensiveSession(sectionId: string, sentenceId: string, now = new Date().toISOString()): IntensiveSession {

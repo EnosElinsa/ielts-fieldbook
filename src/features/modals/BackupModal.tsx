@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { migrateState } from '../../domain';
@@ -8,7 +7,7 @@ import { formatCount } from '../../lib/format';
 import { accountId } from '../../storage/remote';
 import { ensureLegacyVocabularyIdentities } from '../../domain/vocabulary/identities';
 
-const COUNT_LABELS = [
+const COUNT_LABELS: readonly [string, string][] = [
   ['sessions', 'Attempts'],
   ['assessments', 'Scores'],
   ['examAttempts', 'Exam attempts'],
@@ -53,11 +52,12 @@ export function BackupModal() {
 
   const preview = useMemo(() => {
     if (!fb.pendingBackup) return null;
-    const validation = fb.validateBackup(fb.pendingBackup);
-    if (!validation.valid) return null;
+    const validation = fb.validateBackup(fb.pendingBackup) as { valid: boolean; counts?: Record<string, number> };
+    if (!validation.valid || !validation.counts) return null;
+    const meta = fb.pendingBackup.backupMeta as { origin?: string } | undefined;
     return {
       counts: validation.counts,
-      origin: fb.pendingBackup.backupMeta && fb.pendingBackup.backupMeta.origin,
+      origin: meta && meta.origin,
     };
   }, [fb.pendingBackup, fb, legacyReady]);
 
@@ -92,7 +92,7 @@ export function BackupModal() {
       });
       if (questions.length) draft.questions = questions;
       let feedback = '';
-      const saved = await fb.persistNow(draft, { onError: message => { feedback = message; } });
+      const saved = await fb.persistNow(draft, { onError: (message: string) => { feedback = message; } });
       if (!mounted.current || accountId() !== importOwner) return;
       if (!saved) {
         setError(feedback || 'Backup could not be saved. Retry the merge.');

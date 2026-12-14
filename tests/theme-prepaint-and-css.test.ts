@@ -115,7 +115,7 @@ describe('Phase 3A: pre-paint theme script, CSP hash, and CSS architecture', () 
     }
   });
 
-  test('public/_headers Content-Security-Policy-Report-Only script-src includes exact SHA-256 of index.html inline script', () => {
+  test('public/_headers Content-Security-Policy script-src includes exact SHA-256 of index.html inline script', () => {
     const html = readText('index.html');
     const scriptBody = extractPrePaintScript(html);
     const expectedHash = `'sha256-${createHash('sha256').update(scriptBody, 'utf8').digest('base64')}'`;
@@ -123,8 +123,8 @@ describe('Phase 3A: pre-paint theme script, CSP hash, and CSS architecture', () 
     const headers = readText('public/_headers');
     const cspLine = headers
       .split(/\r?\n/)
-      .find(line => line.trim().startsWith('Content-Security-Policy-Report-Only:'));
-    expect(cspLine, 'Content-Security-Policy-Report-Only header must exist').toBeDefined();
+      .find(line => line.trim().startsWith('Content-Security-Policy:'));
+    expect(cspLine, 'Content-Security-Policy header must exist').toBeDefined();
 
     const scriptSrc = cspLine!
       .split(';')
