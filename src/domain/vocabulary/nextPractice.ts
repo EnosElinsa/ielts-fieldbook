@@ -78,7 +78,7 @@ export function getVocabularyNextPracticeFromCards(store: Partial<VocabularyStor
     if (mode && (!request.foundationMode || request.foundationMode===mode)) return {...response(mode,'error'),error};
   }
   if (!request.foundationMode && learning && isVocabularyLeech(learning, store)) {
-    const sense = entry.senses.find(item => item.id === request.senseId);
+    const sense = cards[0].entry.senses.find(item => item.id === request.senseId) || entry.senses.find(item => item.id === request.senseId);
     const preferDistinction = Boolean(sense?.distinctionTask || sense?.distinctions?.length);
     const leechOrder: VocabularyMode[] = preferDistinction ? ['distinction', 'cloze'] : ['cloze', 'distinction'];
     const leechCard = leechOrder.map(mode => available.find(card => card.mode === mode)).find(Boolean);

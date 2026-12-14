@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { RecordingPlayer, SessionAudioPlayer } from '../../components/SessionAudioPlayer';
+import { resetAccountIdentity, setAccountIdentity } from '../../storage/accountIdentity';
 
 const { events, player, create, getAudio } = vi.hoisted(() => {
   const events: Record<string, (...args: any[]) => void> = {};
@@ -12,7 +13,7 @@ const { events, player, create, getAudio } = vi.hoisted(() => {
 });
 vi.mock('wavesurfer.js', () => ({ default: { create } }));
 vi.mock('../../storage/audio', () => ({ getAudio }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); resetAccountIdentity(); });
 
 test('waveform decodes the actual source and playback controls use decoded timing', async () => {
   const view = render(<RecordingPlayer src="blob:actual-recording" />);
@@ -41,6 +42,23 @@ test('a missing account recording offers a working retry', async () => {
   expect(await screen.findByText('Recording unavailable on this account.')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Retry recording' }));
   await waitFor(() => expect(getAudio).toHaveBeenCalledTimes(2));
+});
+
+test('SessionAudioPlayer passes accountId to getAudio and ignores stale blobs resolved after an account switch', async () => {
+  setAccountIdentity('owner-a');
+  let release!: (blob: Blob | null) => void;
+  getAudio.mockImplementationOnce(() => new Promise<Blob | null>(resolve => { release = resolve; }));
+
+  render(<SessionAudioPlayer audioId="attempt-1" />);
+  expect(getAudio).toHaveBeenCalledWith('attempt-1', 'owner-a');
+
+  setAccountIdentity('owner-b');
+  await act(async () => {
+    release(new Blob(['owner-a-audio'], { type: 'audio/webm' }));
+  });
+
+  expect(screen.queryByRole('link', { name: 'Download' })).not.toBeInTheDocument();
+  expect(screen.getByText('Loading account recording…')).toBeInTheDocument();
 });
 test('only native fallback is visible while loading or after decode failure, and retry restores custom controls',async()=>{
   const playback=vi.fn();const {container}=render(<RecordingPlayer src="blob:playable-recording" onPlaybackChange={playback}/>);

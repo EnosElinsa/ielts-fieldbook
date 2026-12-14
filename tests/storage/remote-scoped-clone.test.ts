@@ -39,9 +39,22 @@ vi.mock('../../src/lib/supabase', () => ({
         });
       }
       if (name === 'commit_workspace_changes') {
-        const batch = args.batch as { id: string };
+        const batch = args.batch as {
+          id: string;
+          lists?: { plans?: { upserts?: unknown[]; deletes?: unknown[] } };
+          baseline?: { planStamp?: string };
+        };
+        const plans = batch.lists?.plans;
+        const plansMutated = Boolean(plans && ((plans.upserts?.length ?? 0) > 0 || (plans.deletes?.length ?? 0) > 0));
+        const nextStamp = plansMutated
+          ? 'fedcba9876543210fedcba9876543210'
+          : batch.baseline?.planStamp;
         return Promise.resolve({
-          data: { id: batch.id, alreadyCommitted: false, planStamp: 'fedcba9876543210fedcba9876543210' },
+          data: {
+            id: batch.id,
+            alreadyCommitted: false,
+            ...(nextStamp ? { planStamp: nextStamp } : {}),
+          },
           error: null,
         });
       }
@@ -127,6 +140,20 @@ test('scoped saveState, saveVocabularySession, and saveVocabularyImport do not s
   expect(plansState.accessed).toEqual([]);
   const planRpc = rpcCalls.filter(call => call.name === 'commit_workspace_changes').at(-1)!;
   expect((planRpc.args.batch as any).baseline.planStamp).toBe('0123456789abcdef0123456789abcdef');
+
+  // Verify the returned planStamp from step 2 is synced for the next plan save.
+  const nextPlansState = buildTrappedState(
+    {
+      plans: [{ id: 'plan-1', status: 'completed', dateKey: '2026-12-08' }],
+      vocabulary: [{ id: 'w1', term: 'mitigate' }],
+      sessions: [{ id: 's1' }],
+    },
+    ['plans'],
+  );
+  expect(await remote.saveState(nextPlansState.state, undefined, { collections: ['plans'] })).toBe(true);
+  expect(nextPlansState.accessed).toEqual([]);
+  const followUpPlanRpc = rpcCalls.filter(call => call.name === 'commit_workspace_changes').at(-1)!;
+  expect((followUpPlanRpc.args.batch as any).baseline.planStamp).toBe('fedcba9876543210fedcba9876543210');
 
   // 3. saveVocabularySession must not touch non-vocabulary collections or vocabularyImportBatches.
   const sessionRow = {

@@ -27,7 +27,7 @@ vi.mock('../../src/lib/supabase', () => ({
           if (diff.upserts.length) mocks.upserts.push({ table, rows: structuredClone(diff.upserts.map(row => ({ ...row, user_id: mocks.user }))) });
           if (diff.deletes.length) mocks.deletes.push({ table, userId: mocks.user, ids: [...diff.deletes] });
         }
-        return { error: mocks.rpcError || (mocks.failTable ? new Error('Rejected transaction') : null), data: mocks.workspaceResult || { id: args.batch.id, alreadyCommitted: false, ...(args.batch.baseline?.planStamp?{planStamp:mocks.planStamp}:{}) } };
+        return { error: mocks.rpcError || (mocks.failTable ? new Error('Rejected transaction') : null), data: (typeof mocks.workspaceResult === 'function' ? mocks.workspaceResult(args.batch) : mocks.workspaceResult) || { id: args.batch.id, alreadyCommitted: false, ...(args.batch.baseline?.planStamp?{planStamp:mocks.planStamp}:{}) } };
       }
       return { error: mocks.rpcError, data: mocks.rpcResult };
       })();
@@ -950,4 +950,53 @@ test('ensureSpeakingSample times out hung reads at 15s and honors force: true on
   const fresh = await ensureSpeakingSample('t1', { force: true });
   expect(fresh).toEqual({ id: 't1', sampleAnswer: 'Cached sample' });
   expect(mocks.reads.filter(table => table === 'speaking_samples')).toHaveLength(2);
+});
+
+test('classifySaveError treats PT409 and HTTP 409 as PLANNING_CONFLICT', async () => {
+  const { classifySaveError } = await import('../../src/storage/remote');
+  expect(classifySaveError({ code: 'PT409', message: 'Conflict' }).code).toBe('PLANNING_CONFLICT');
+  expect(classifySaveError({ status: 409, message: 'Conflict' }).code).toBe('PLANNING_CONFLICT');
+});
+
+test('saveState syncs planStamp on valid 32-hex receipts and preserves existing stamp on profile-only saves', async () => {
+  const { hydrateState, saveState } = await import('../../src/storage/remote');
+  const state = await hydrateState({ modules: [] });
+
+  // 1. Profile-only save omitting planStamp retains the hydrated planStamp ('a'.repeat(32))
+  state.settings.dailyMinutes = 45;
+  expect(await saveState(state)).toBe(true);
+  expect(mocks.rpcCalls.at(-1).args.batch.baseline).not.toHaveProperty('planStamp');
+
+  // 2. Non-plans save returning a valid 32-hex planStamp updates cached planStamp
+  const stampB = 'b'.repeat(32);
+  mocks.workspaceResult = batch => ({ id: batch.id, alreadyCommitted: false, planStamp: stampB });
+  state.settings.dailyMinutes = 50;
+  expect(await saveState(state)).toBe(true);
+
+  // 3. Subsequent plan save sends the synced stampB in baseline.planStamp
+  const stampC = 'c'.repeat(32);
+  mocks.workspaceResult = batch => ({ id: batch.id, alreadyCommitted: false, planStamp: stampC });
+  state.plans[0].title = 'Updated after non-plans planStamp sync';
+  expect(await saveState(state)).toBe(true);
+  expect(mocks.rpcCalls.at(-1).args.batch.baseline.planStamp).toBe(stampB);
+
+  // 4. Subsequent plan save receives stampC
+  state.plans[0].title = 'Updated again';
+  expect(await saveState(state)).toBe(true);
+  expect(mocks.rpcCalls.at(-1).args.batch.baseline.planStamp).toBe(stampC);
+});
+
+test('saveState ignores invalid planStamp on non-plans commits', async () => {
+  const { hydrateState, saveState } = await import('../../src/storage/remote');
+  mocks.planStamp = 'a'.repeat(32);
+  const state = await hydrateState({ modules: [] });
+
+  mocks.workspaceResult = batch => ({ id: batch.id, alreadyCommitted: false, planStamp: 'not-a-hex-stamp' });
+  state.settings.dailyMinutes = 55;
+  expect(await saveState(state)).toBe(true);
+
+  mocks.workspaceResult = null;
+  state.plans[0].title = 'After invalid non-plans stamp';
+  expect(await saveState(state)).toBe(true);
+  expect(mocks.rpcCalls.at(-1).args.batch.baseline.planStamp).toBe('a'.repeat(32));
 });

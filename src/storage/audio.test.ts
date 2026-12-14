@@ -1,9 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { beginAccountLoad, resetAccountIdentity, setAccountIdentity } from './accountIdentity';
-import { deleteAllUserAudio, putAudio } from './audio';
+import { deleteAllUserAudio, deleteAudio, getAudio, hasAudio, putAudio } from './audio';
 const mocks = vi.hoisted(() => ({
   session: null as Promise<any> | null,
   upload: vi.fn().mockResolvedValue({ error: null }),
+  download: vi.fn().mockResolvedValue({ data: new Blob(['ok']), error: null }),
   list: vi.fn().mockResolvedValue({ data: [], error: null }),
   remove: vi.fn().mockResolvedValue({ data: [], error: null }),
 }));
@@ -11,12 +12,13 @@ vi.mock('../lib/supabase', () => ({
   supabaseConfigured: () => true,
   getSupabase: () => ({
     auth: { getSession: () => mocks.session },
-    storage: { from: () => ({ upload: mocks.upload, list: mocks.list, remove: mocks.remove }) },
+    storage: { from: () => ({ upload: mocks.upload, download: mocks.download, list: mocks.list, remove: mocks.remove }) },
   }),
 }));
 afterEach(() => {
   vi.useRealTimers();
   mocks.upload.mockReset().mockResolvedValue({ error: null });
+  mocks.download.mockReset().mockResolvedValue({ data: new Blob(['ok']), error: null });
   mocks.list.mockReset().mockResolvedValue({ data: [], error: null });
   mocks.remove.mockReset().mockResolvedValue({ data: [], error: null });
   resetAccountIdentity();
@@ -74,4 +76,36 @@ test('deleteAllUserAudio throws on list or remove error and rejects mismatched o
 
   setAccountIdentity('owner-b');
   await expect(deleteAllUserAudio('owner-a')).rejects.toThrow('Account changed');
+});
+
+test('getAudio, hasAudio, and deleteAudio reject on expectedOwner mismatch or mid-flight account switch', async () => {
+  setAccountIdentity('owner-a');
+  beginAccountLoad();
+  mocks.session = Promise.resolve({ data: { session: { user: { id: 'owner-a' } } } });
+
+  await expect(getAudio('clip-1', 'owner-b')).rejects.toThrow('Account changed');
+  await expect(deleteAudio('clip-1', 'owner-b')).rejects.toThrow('Account changed');
+  await expect(hasAudio('clip-1', 'owner-b')).rejects.toThrow('Account changed');
+  expect(mocks.download).not.toHaveBeenCalled();
+  expect(mocks.remove).not.toHaveBeenCalled();
+
+  let releaseDownload!: (result: any) => void;
+  mocks.download.mockImplementationOnce(() => new Promise(resolve => { releaseDownload = resolve; }));
+  const pendingRead = getAudio('clip-1', 'owner-a');
+  await vi.waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(1));
+  setAccountIdentity('owner-b');
+  beginAccountLoad();
+  releaseDownload({ data: new Blob(['private']), error: null });
+  await expect(pendingRead).rejects.toThrow('Account changed');
+
+  setAccountIdentity('owner-a');
+  beginAccountLoad();
+  let releaseRemove!: (result: any) => void;
+  mocks.remove.mockImplementationOnce(() => new Promise(resolve => { releaseRemove = resolve; }));
+  const pendingDelete = deleteAudio('clip-1', 'owner-a');
+  await vi.waitFor(() => expect(mocks.remove).toHaveBeenCalledTimes(1));
+  setAccountIdentity('owner-b');
+  beginAccountLoad();
+  releaseRemove({ data: [], error: null });
+  await expect(pendingDelete).rejects.toThrow('Account changed');
 });

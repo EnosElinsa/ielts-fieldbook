@@ -89,4 +89,60 @@ describe('vocabulary migration', () => {
     for (const field of ['usage', 'synonyms', 'antonyms', 'collocations', 'distinctions']) expect(Object.hasOwn(missing, field)).toBe(false);
     for (const field of ['synonyms', 'antonyms', 'collocations', 'distinctions']) expect(legacy[field]).toEqual([]);
   });
+
+  it('merges completedEntryIds and stores unit-scoped sourceReports when updating an existing wordbookProgress row', () => {
+    const state = empty();
+    const bookMeta = (recordsCount: number) => ({
+      sourceBookId: '10174',
+      title: 'Writing Book',
+      totalSourceWords: 10,
+      importedEntryCount: recordsCount,
+      coverage: 'partial',
+      units: [
+        { id: '21795', parentId: null, title: 'Unit 1', order: 1, level: 1, totalSourceWords: 10, record: { done: recordsCount } },
+      ],
+      unitCoverage: [{ unitId: '21795', expected: 10, imported: recordsCount, complete: false }],
+      reports: {
+        hierarchy: { table: [{ id: '21795', accuracy: 80 }, { id: 'other-unit', accuracy: 50 }] },
+        allCount: { table: [{ id: '21795', count: recordsCount }, { id: 'other-unit', count: 99 }] },
+      },
+    });
+
+    const first = parseVocabularyImport(JSON.stringify({
+      schemaVersion: 1,
+      provider: 'guixue',
+      accountId: '83722298',
+      books: [bookMeta(1)],
+      records: [word],
+    }));
+    mergeVocabularyImport(state, first);
+    const firstEntryId = state.vocabulary[0].id;
+    expect(state.wordbookProgress).toHaveLength(1);
+    expect(state.wordbookProgress[0].completedEntryIds).toEqual([firstEntryId]);
+    expect((state.wordbookProgress[0] as any).sourceReports).toEqual({
+      hierarchy: { id: '21795', accuracy: 80 },
+      allCount: { id: '21795', count: 1 },
+    });
+
+    const second = parseVocabularyImport(JSON.stringify({
+      schemaVersion: 1,
+      provider: 'guixue',
+      accountId: '83722298',
+      books: [bookMeta(2)],
+      records: [{
+        ...word,
+        sourceWordId: 'w2',
+        term: 'coherent',
+        history: [{ id: 'h2', date: '2026-10-10T10:00:00Z', response: 'coherent', correct: true }],
+      }],
+    }));
+    mergeVocabularyImport(state, second);
+    const secondEntryId = state.vocabulary[1].id;
+    expect(state.wordbookProgress).toHaveLength(1);
+    expect(state.wordbookProgress[0].completedEntryIds).toEqual([firstEntryId, secondEntryId]);
+    expect((state.wordbookProgress[0] as any).sourceReports).toEqual({
+      hierarchy: { id: '21795', accuracy: 80 },
+      allCount: { id: '21795', count: 2 },
+    });
+  });
 });

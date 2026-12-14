@@ -17,7 +17,7 @@ export type { VocabularySessionSelection } from './selection';
 
 export type VocabularySessionAnswer = {
   response: string; result?: VocabularyResult; verification?: 'self-reported' | 'pending';
-  answeredAt: string; durationMs: number; flagged?: boolean; revealed?: boolean; checked?: boolean;
+  answeredAt: string; durationMs: number; flagged?: boolean; revealed?: boolean; checked?: boolean; usedHint?: boolean;
 };
 export type VocabularyPracticeSession = {
   planId?: string;
@@ -94,15 +94,17 @@ export function createVocabularySession(cards: ReviewCard[], mode: VocabularyPra
     ...(selected.every(card => card.entry?.id === card.entryId && Array.isArray(card.entry.senses)) ? {contentVersion: selected[0]?.contentVersion || VOCABULARY_CONTENT_VERSION, cardSnapshots: structuredClone(selected)} : {}), answers: {}, index: 0, status: 'active', startedAt, ...(selection ? { selection: structuredClone(selection) } : {}),
   };
 }
-export function updateVocabularySessionAnswer(session: VocabularyPracticeSession, cardId: string, response: string, options: Partial<Pick<VocabularySessionAnswer, 'durationMs' | 'result' | 'verification'>> = {}): VocabularyPracticeSession {
+export function updateVocabularySessionAnswer(session: VocabularyPracticeSession, cardId: string, response: string, options: Partial<Pick<VocabularySessionAnswer, 'durationMs' | 'result' | 'verification' | 'usedHint'>> = {}): VocabularyPracticeSession {
   if (session.status === 'submitted') throw new Error('Submitted vocabulary sessions cannot be edited.');
   if (!session.cardIds.some(card => card.id === cardId)) throw new Error('Vocabulary card is not in this session.');
   const previous = session.answers[cardId];
+  const usedHint = options.usedHint ?? previous?.usedHint;
   const answer: VocabularySessionAnswer = {
     response: typeof response === 'string' ? response.slice(0, 10000) : String(response || '').slice(0, 10000),
     answeredAt: nowIso(), durationMs: typeof options.durationMs === 'number' && Number.isFinite(options.durationMs) ? Math.max(0, Math.min(120_000, options.durationMs)) : 0,
     ...(options.result ? { result: options.result } : {}), ...(options.verification ? { verification: options.verification } : {}),
     ...(typeof previous?.flagged === 'boolean' ? { flagged: previous.flagged } : {}),
+    ...(typeof usedHint === 'boolean' ? { usedHint } : {}),
   };
   return { ...session, answers: { ...session.answers, [cardId]: answer } };
 }
@@ -196,7 +198,7 @@ export function buildVocabularySessionCommit<S extends VocabularyStore>(state: S
       const source = (selection ? card.sources?.find(source => source.bookId === selection.bookId && source.unitId === selection.unitId) : undefined) || card.sources?.find(source => matchesVocabularySource(source, session.filter, ref.senseId));
       const reviewId = `${session.id}:${ref.id}`;
       const requestRetention = (targetState as VocabularyStore & { settings?: { vocabulary?: { targetRetention?: number } } }).settings?.vocabulary?.targetRetention ?? session.preferences.targetRetention;
-      recordVocabularyReview(targetState, { id: reviewId, entryId: ref.entryId, senseId: ref.senseId, mode: card.mode, result: result.result, response: result.response, occurredAt: submittedAt, durationMs: answer?.durationMs, usedHint: Boolean(answer?.revealed), requestRetention, verification: result.result === 'pending' ? 'pending' : card.mode === 'production' ? 'self-reported' : 'objective',
+      recordVocabularyReview(targetState, { id: reviewId, entryId: ref.entryId, senseId: ref.senseId, mode: card.mode, result: result.result, response: result.response, occurredAt: submittedAt, durationMs: answer?.durationMs, usedHint: Boolean(answer?.usedHint), requestRetention, verification: result.result === 'pending' ? 'pending' : card.mode === 'production' ? 'self-reported' : 'objective',
         sourceType: source?.type, sourceId: source?.id, bookId: selection?.bookId || session.filter.bookId || source?.bookId, unitId: selection?.unitId || session.filter.unitId || source?.unitId, skill: session.filter.skill || source?.skill,
       });
       const review = targetState.vocabularyReviews.find(item => item.id === `${session.id}:${ref.id}`) as unknown as Record<string, unknown> | undefined;

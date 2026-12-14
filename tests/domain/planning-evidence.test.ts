@@ -48,3 +48,9 @@ test.each([
   expect(state.plans.some(plan => plan.status !== 'skipped' && plan.target?.reviewMode === 'listening-check')).toBe(expected);
   expect(legacyPlan.status).toBe(expected ? 'pending' : 'skipped');
 });
+
+test('PLANNING_FIELDS preserves audioAssessed, receptive score/total/answerRevealed, and graduated', () => {
+  expect(PLANNING_FIELDS.assessments).toContain('audioAssessed');
+  expect(PLANNING_FIELDS.examAttempts).toEqual(expect.arrayContaining(['score', 'total', 'answerRevealed']));
+  expect(PLANNING_FIELDS.intensiveSessions).toContain('graduated');
+});

@@ -86,17 +86,28 @@ export function isVocabularyLeech(state?: Partial<VocabularyState>, snapshot?: P
   }
   if (maxCardLapses >= LEECH_LAPSE_THRESHOLD) return true;
   const dimFailures = Object.values(state.dimensions || {}).reduce(
-    (sum, dim) => sum + Number(dim?.failures || 0),
+    (max, dim) => Math.max(max, Number(dim?.failures || 0)),
     0,
   );
-  const evidenceFailures = snapshot?.vocabularyEvidence && state.entryId
-    ? snapshot.vocabularyEvidence.filter(
-        event =>
-          event.entryId === state.entryId
-          && (!event.senseId || !state.senseId || event.senseId === state.senseId)
-          && event.result === 'failure',
-      ).length
-    : 0;
+  let evidenceFailures = 0;
+  if (snapshot?.vocabularyEvidence && state.entryId) {
+    const seenEvidenceReviews = new Set<string>();
+    for (const event of snapshot.vocabularyEvidence) {
+      if (
+        event.entryId !== state.entryId
+        || (event.senseId && state.senseId && event.senseId !== state.senseId)
+        || event.result !== 'failure'
+      ) {
+        continue;
+      }
+      const suffix = `:${event.dimension}`;
+      const reviewKey = event.id
+        ? (event.id.endsWith(suffix) ? event.id.slice(0, -suffix.length) : event.id)
+        : `${event.sessionId || event.sourceId || ''}:${event.mode}:${event.occurredAt}`;
+      seenEvidenceReviews.add(reviewKey);
+    }
+    evidenceFailures = seenEvidenceReviews.size;
+  }
   const reviewFailures = snapshot?.vocabularyReviews && state.entryId
     ? snapshot.vocabularyReviews.filter(
         review =>
@@ -366,7 +377,7 @@ export function recordVocabularyReview(
       0,
     );
     const dimFailures = Object.values(learning.dimensions || {}).reduce(
-      (sum, dim) => sum + Number(dim?.failures || 0),
+      (max, dim) => Math.max(max, Number(dim?.failures || 0)),
       0,
     );
     const reviewFailures = state.vocabularyReviews.filter(

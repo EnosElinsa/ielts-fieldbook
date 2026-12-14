@@ -127,7 +127,7 @@ const classifyError = (error: unknown): remoteModule.SaveErrorDetail => {
   const status = Number(source.status || 0);
   const message = error instanceof Error ? error.message : String(source.message ?? (typeof error === 'string' ? error : ''));
   if (code === 'SETTINGS_CONFLICT') return { code: 'SETTINGS_CONFLICT', message };
-  if (code === '40001' || code === 'PLANNING_CONFLICT' || /Planning baseline conflict|changed on another device|baseline conflict/i.test(message)) {
+  if (code === 'PT409' || code === '40001' || status === 409 || code === 'PLANNING_CONFLICT' || /Planning baseline conflict|changed on another device|baseline conflict/i.test(message)) {
     return { code: 'PLANNING_CONFLICT', message };
   }
   if (/Sign in|not loaded|session.*expired|jwt/i.test(message) || ['PGRST301', 'PGRST302', 'PGRST303'].includes(code) || status === 401 || code === '42501' || status === 403) {
@@ -472,6 +472,10 @@ function useFieldbookValue() {
       } catch (error) {
         saved = false;
         capturedDetail = classifyError(error);
+        if (alive.current && accountId() === owner && epoch === loadEpoch.current) {
+          if (capturedDetail.message) reportFeedback(capturedDetail.message);
+          options?.onErrorDetail?.(capturedDetail);
+        }
       }
       finally { finishSave(!saved); }
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
@@ -2186,7 +2190,7 @@ function useFieldbookValue() {
       try { await ensureAccountModule('productive'); await ensureAccountModule('vocabulary'); } catch {
         completingAttempt.current = false; saveFeedback(options)('Could not load your study data. Your response is still here.'); return false;
       }
-      if (!alive.current || completionOwner !== accountId()) { completingAttempt.current = false; return; }
+      if (!alive.current || completionOwner !== accountId() || loadEpoch.current !== completionEpoch) { completingAttempt.current = false; return false; }
       if (draftTimer.current) { window.clearTimeout(draftTimer.current); draftTimer.current = null; }
       const draft = structuredClone(stateRef.current);
       const speaking = currentPending.skill === 'speaking';
@@ -2238,11 +2242,11 @@ function useFieldbookValue() {
             resolved: false,
           });
         });
-      const matchedPlan = currentPending.planId ? completePlanIfMatched(draft, currentPending.planId, attempt) : null;
+      let matchedPlan = currentPending.planId ? completePlanIfMatched(draft, currentPending.planId, attempt) : null;
       if (!speaking && currentPending.reviewErrorId) reviewError(draft, currentPending.reviewErrorId);
       // Reviewing the exact mistakes a bound task targets finishes that task, even from a rewrite.
       const finishReviewTasks = (target) => (target.plans || []).filter(plan => plan.kind === 'review' && plan.status === 'in_progress' && plan.target?.type === 'error-review' && errorReviewSatisfied(target, plan))
-        .forEach(plan => completePlan(target, plan.id, { planId: plan.id, completedAt: submittedAt }));
+        .forEach(plan => completePlan(target, plan.id, { completedAt: submittedAt }));
       if (!speaking) finishReviewTasks(draft);
       if (speaking) {
         if (currentPending.promptKey) draft.drafts[question.id] = updateSpeakingResponse(draft.drafts[question.id], { ...currentPending, transcript: '', notes: '', parentSessionId: null });
@@ -2276,7 +2280,7 @@ function useFieldbookValue() {
               if (!alive.current || accountId() !== completionOwner || loadEpoch.current !== completionEpoch) { completingAttempt.current = false; return false; }
               const latest = stateRef.current;
               const rebuilt = { ...committed, plans: structuredClone(latest.plans), activePlanId: latest.activePlanId, settings: structuredClone(latest.settings) };
-              if (currentPending.planId) completePlanIfMatched(rebuilt, currentPending.planId, attempt);
+              matchedPlan = currentPending.planId ? completePlanIfMatched(rebuilt, currentPending.planId, attempt) : null;
               if (!speaking) finishReviewTasks(rebuilt);
               committed = rebuilt;
               continue;
@@ -2340,7 +2344,7 @@ function useFieldbookValue() {
       }
 
       const activePlan = matchedPlan && currentPending.planId
-        ? draft.plans.find((item) => item.id === currentPending.planId)
+        ? committed.plans.find((item) => item.id === currentPending.planId)
         : null;
       if (speaking && currentPending.promptKey) {
         const target = normalizeDraft(committed.drafts[question.id]).targetPrompt;
@@ -2352,10 +2356,10 @@ function useFieldbookValue() {
       }
       if (activePlan && activePlan.kind === 'writing-mock' && activePlan.status === 'in_progress' && activePlan.stage === 'task2') {
         setActiveDeskMode('timed');
-        const next = activePlan.target?.questionId ? draft.questions.find(question=>String(question.id)===activePlan.target.questionId) :
-          selectWritingQuestion(draft, '2', draft.questions) ||
-          draft.questions.find((item) => item.type === '2') ||
-          draft.questions[0];
+        const next = activePlan.target?.questionId ? committed.questions.find(question=>String(question.id)===activePlan.target.questionId) :
+          selectWritingQuestion(committed, '2', committed.questions) ||
+          committed.questions.find((item) => item.type === '2') ||
+          committed.questions[0];
         chooseQuestion(next.id, { planned: true });
         toast('Task 1 is saved. Task 2 is next, 40 minutes.');
         return;
@@ -2509,6 +2513,14 @@ function useFieldbookValue() {
         let idHasLocal = wholeChoice === 'local';
         let idHasCloud = wholeChoice === 'cloud';
 
+        const hasContent = (d: ReturnType<typeof normalizeDraft>) =>
+          Boolean(
+            d.text?.trim() ||
+              d.transcript?.trim() ||
+              d.notes?.trim() ||
+              Object.values(d.sections || {}).some((v) => String(v || '').trim()),
+          );
+
         for (const pk of responseKeys) {
           const explicitPkChoice =
             typeof resolution === 'object' && resolution !== null ? resolution[`${id}::${pk}`] : undefined;
@@ -2521,7 +2533,14 @@ function useFieldbookValue() {
             idHasCloud = true;
             hasCloud = true;
           } else {
-            unresolvedResponses[pk] = localResponses![pk];
+            const localResp = normalizeDraft(localResponses![pk]);
+            const cloudResp = normalizeDraft(cloudDraft.responses?.[pk]);
+            if (JSON.stringify(localResp) === JSON.stringify(cloudResp) || (!hasContent(localResp) && !hasContent(cloudResp))) {
+              idHasCloud = true;
+              hasCloud = true;
+            } else {
+              unresolvedResponses[pk] = localResponses![pk];
+            }
           }
         }
 

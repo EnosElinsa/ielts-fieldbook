@@ -152,7 +152,7 @@ const ShadowingRecorder = memo(function ShadowingRecorder({ owner, sectionId, se
     try {
       await writePendingAudio(owner, pendingKey, sentenceId, blob);
       if (accountId() !== owner) return;
-      await putAudio(id, blob);
+      await putAudio(id, blob, owner);
       if (!mounted.current || accountId() !== owner) return;
       const saved = await onSaved(id);
       if (!saved) { setError('Recording uploaded but progress could not save. Retry saving this recording.'); return; }

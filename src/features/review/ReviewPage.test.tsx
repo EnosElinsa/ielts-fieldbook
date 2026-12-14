@@ -1,10 +1,10 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ReviewPage } from './ReviewPage';
-import { completeReview } from '../../domain';
+import { completeReview, reviewError } from '../../domain';
 
 const { mockFieldbook } = vi.hoisted(() => ({ mockFieldbook: { current: null as any } }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mockFieldbook.current }));
@@ -176,7 +176,7 @@ test('pasted search text ignores surrounding whitespace', async () => {
 test('markReviewDone alerts on unreviewed mistakes and completes bound error-review once satisfied', async () => {
   const fb = mockFieldbook.current;
   fb.stateRef = { current: fb.state };
-  fb.completeReview = completeReview;
+  fb.completeReview = vi.fn(completeReview);
   fb.refreshPlanningState = vi.fn();
   fb.setState = vi.fn((next: any) => { fb.state = next; });
   fb.state.plans = [{
@@ -199,6 +199,7 @@ test('markReviewDone alerts on unreviewed mistakes and completes bound error-rev
   fb.state.errors[0].resolved = true;
   await user.click(screen.getByRole('button', { name: 'Mark review done' }));
   await waitFor(() => expect(fb.persistNow).toHaveBeenCalledTimes(1));
+  expect(fb.completeReview).toHaveBeenCalledWith(expect.any(Object), { planId: 'rev-plan' });
   expect(fb.persistNow).toHaveBeenCalledWith(
     expect.objectContaining({ activePlanId: null }),
     { collections: ['errors', 'plans', 'profile'], onError: expect.any(Function) },
@@ -213,7 +214,7 @@ test('toggleResolved rolls back error and plan completion on failure and retries
     const item = draft.errors.find((row: any) => row.id === id);
     if (item) item.resolved = resolved;
   };
-  fb.completeReview = completeReview;
+  fb.completeReview = vi.fn(completeReview);
   fb.refreshPlanningState = vi.fn().mockResolvedValue(undefined);
   fb.setState = vi.fn((next: any) => { fb.state = next; });
   fb.state.plans = [{
@@ -316,6 +317,101 @@ test('active-recall rewrite check compares typed correction against saved fix an
   await user.click(screen.getByRole('button', { name: /Check|Confirm/i }));
   await waitFor(() => expect(fb.persistNow).toHaveBeenCalled());
   expect(fb.persistNow).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({ collections: ['errors'] }));
+  expect(fb.toast).toHaveBeenCalledWith('Exact recall confirmed. Next review scheduled.');
+});
+
+test('active-recall drawer masks corrected half before submission, submits via form Enter (ignoring IME), and resets interval on mismatch', async () => {
+  const fb = mockFieldbook.current;
+  fb.stateRef = { current: fb.state };
+  fb.reviewError = vi.fn((draft: any, id: string, reviewedAt?: any, options?: { matched?: boolean }) =>
+    reviewError(draft, id, reviewedAt || '2026-10-10T12:00:00Z', options));
+  fb.completeReview = vi.fn(completeReview);
+  fb.persistNow = vi.fn(async (draft: any) => { fb.stateRef.current = draft; fb.state = draft; return true; });
+  fb.state.errors = [
+    {
+      id: 'e1',
+      code: 'LR-COL',
+      text: 'do a mistake → make a mistake: natural collocation',
+      next: 'make a mistake',
+      reviewCount: 3,
+      sourceSessionId: 'assessed',
+      date: '2026-10-09T12:00:00Z',
+    },
+    {
+      id: 'e2',
+      code: 'GRA-TNS',
+      text: 'Recall the passive form',
+      sourceSessionId: 'assessed',
+      date: '2026-10-09T12:00:00Z',
+    },
+  ];
+  fb.state.plans = [{
+    id: 'rev-plan',
+    kind: 'review',
+    skill: 'writing',
+    status: 'in_progress',
+    startedAt: '2026-10-09T00:00:00Z',
+    target: { type: 'error-review', errorIds: ['e1'] },
+  }];
+  fb.state.activePlanId = 'rev-plan';
+
+  const view = mount();
+  const user = userEvent.setup();
+  const e1Row = screen.getByText('LR-COL').closest('li')!;
+  const e2Row = screen.getByText('GRA-TNS').closest('li')!;
+
+  await user.click(within(e2Row).getByRole('button', { name: /Rewrite from memory/i }));
+  expect(within(e2Row).getByText(/•••• \(recall from memory\)/)).toBeInTheDocument();
+  expect(within(e2Row).queryByText(/Recall the passive form/)).not.toBeInTheDocument();
+
+  await user.click(within(e1Row).getByRole('button', { name: /Rewrite from memory/i }));
+  expect(within(e1Row).getByText(/do a mistake → ••••: natural collocation/)).toBeInTheDocument();
+  expect(within(e1Row).queryByText(/make a mistake/)).not.toBeInTheDocument();
+
+  const recallForm = e1Row.querySelector('form.review-recall-drawer');
+  expect(recallForm).not.toBeNull();
+  const recallInput = within(e1Row).getByRole('textbox', { name: /Rewrite from memory/i });
+  await user.type(recallInput, 'do a wrong guess');
+
+  fireEvent.keyDown(recallInput, { key: 'Enter', isComposing: true });
+  expect(fb.persistNow).not.toHaveBeenCalled();
+
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(fb.persistNow).toHaveBeenCalledTimes(1));
+  expect(fb.reviewError).toHaveBeenCalledWith(expect.any(Object), 'e1', undefined, { matched: false });
+  expect(fb.stateRef.current.errors.find((e: any) => e.id === 'e1').reviewCount).toBe(0);
+  expect(Date.parse(fb.stateRef.current.errors.find((e: any) => e.id === 'e1').nextReviewAt)).toBe(Date.parse('2026-10-11T12:00:00.000Z'));
+  expect(within(e1Row).getByText(/do a mistake → make a mistake: natural collocation/)).toBeInTheDocument();
+  expect(within(e1Row).getByRole('status')).toHaveTextContent('Compare with saved fix: make a mistake');
+  expect(fb.toast).toHaveBeenCalledWith('Review task complete.');
+
+  view.unmount();
+});
+
+test('failed active-recall outside a review task shows the tomorrow retry toast', async () => {
+  const fb = mockFieldbook.current;
+  fb.stateRef = { current: fb.state };
+  fb.reviewError = vi.fn((draft: any, id: string, reviewedAt?: any, options?: { matched?: boolean }) =>
+    reviewError(draft, id, reviewedAt || '2026-10-10T12:00:00Z', options));
+  fb.persistNow = vi.fn(async (draft: any) => { fb.stateRef.current = draft; fb.state = draft; return true; });
+  fb.state.errors = [{
+    id: 'e1',
+    code: 'LR-COL',
+    text: 'do a mistake -> make a mistake',
+    next: 'make a mistake',
+    sourceSessionId: 'assessed',
+    date: '2026-10-09T12:00:00Z',
+  }];
+
+  mount();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /Rewrite from memory/i }));
+  expect(screen.getByText(/do a mistake → ••••/)).toBeInTheDocument();
+  const recallInput = screen.getByRole('textbox', { name: /Rewrite from memory/i });
+  await user.type(recallInput, 'wrong answer');
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(fb.persistNow).toHaveBeenCalledTimes(1));
+  expect(fb.toast).toHaveBeenCalledWith('Not an exact match yet. Compare the saved fix and review again tomorrow.');
 });
 
 test('speaking feedback export threads audioAssessed flag to buildSpeakingAssessmentRequest', async () => {

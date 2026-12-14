@@ -462,12 +462,18 @@ export function reviewError(
   state: { errors: ErrorItem[] },
   errorId: string,
   reviewedAt?: string | Date | number,
+  options?: { matched?: boolean },
 ): ErrorItem | null {
   const error = state.errors.find(item => item.id === errorId);
   if (!error) return null;
   const at = new Date(reviewedAt || nowIso());
-  error.reviewCount = Number(error.reviewCount || 0) + 1;
   error.lastReviewedAt = at.toISOString();
+  if (options?.matched === false) {
+    error.reviewCount = 0;
+    error.nextReviewAt = addLocalDays(at, 1).toISOString();
+    return error;
+  }
+  error.reviewCount = Number(error.reviewCount || 0) + 1;
   const intervals = [1, 3, 7, 14, 30];
   const interval = intervals[Math.min(Math.max(error.reviewCount - 1, 0), intervals.length - 1)];
   error.nextReviewAt = addLocalDays(at, interval).toISOString();

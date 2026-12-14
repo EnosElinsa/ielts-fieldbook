@@ -24,7 +24,7 @@ async function main() {
         grant select,insert,update,delete on public.${table} to authenticated;`);
     }
     const migrationDir = path.resolve(__dirname, '../../supabase/migrations');
-    for (const migration of ['20261010090000_unified_vocabulary.sql', '20261010170000_vocabulary_sessions.sql', '20261013120000_workspace_commits.sql', '20261013160000_neutral_vocabulary_identities.sql', '20261014120000_exam_annotations.sql', '20261020120000_planning_conflict_guards.sql', '20261020140000_planning_schedule_baseline.sql', '20261020220000_planning_history_pages.sql', '20261105120000_planning_conflict_http_status.sql', '20261116120000_learning_replan_history.sql', '20261207120000_phase1_account_and_planning.sql', '20261208120000_phase2_sql_and_rls_consolidation.sql']) {
+    for (const migration of ['20261010090000_unified_vocabulary.sql', '20261010170000_vocabulary_sessions.sql', '20261013120000_workspace_commits.sql', '20261013160000_neutral_vocabulary_identities.sql', '20261014120000_exam_annotations.sql', '20261020120000_planning_conflict_guards.sql', '20261020140000_planning_schedule_baseline.sql', '20261020220000_planning_history_pages.sql', '20261105120000_planning_conflict_http_status.sql', '20261116120000_learning_replan_history.sql', '20261207120000_phase1_account_and_planning.sql', '20261208120000_phase2_sql_and_rls_consolidation.sql', '20261215120000_plan_revision_and_trigger_hardening.sql']) {
       await db.exec(fs.readFileSync(path.join(migrationDir, migration), 'utf8'));
     }
     assert.equal((await db.query("select to_regprocedure('public.commit_workspace_changes_neutral_rows(jsonb)') as value")).rows[0].value, null);
@@ -32,7 +32,7 @@ async function main() {
     const migratedDefinition = await conflictDefinition();
     assert.ok((migratedDefinition.match(/using\s+errcode\s*=\s*'PT409'/gi) || []).length >= 3);
     assert.doesNotMatch(migratedDefinition, /40001/);
-    await db.exec(fs.readFileSync(path.join(migrationDir, '20261208120000_phase2_sql_and_rls_consolidation.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(migrationDir, '20261215120000_plan_revision_and_trigger_hardening.sql'), 'utf8'));
     assert.equal(await conflictDefinition(), migratedDefinition);
     const indexNames = (await db.query("select indexname from pg_indexes where schemaname='public' and indexname in ('wordbook_memberships_book_unit_id','wordbook_units_book_id','word_entries_term_id') order by indexname")).rows.map(row => row.indexname);
     assert.deepEqual(indexNames, ['word_entries_term_id','wordbook_memberships_book_unit_id','wordbook_units_book_id']);
@@ -45,7 +45,10 @@ async function main() {
     const conflict = pattern => error => { assert.equal(error.code, 'PT409'); assert.match(error.message, pattern); return true; };
 
     const batch = { id: 'save-1', lists: { sessions: diff('session'), plans: diff('plan'), examAttempts: diff('exam') }, drafts: diff('question', { text: 'Response' }), profile: { settings: { activeSkill: 'reading' }, activePlanId: 'plan', reviewedAt: null } };
-    assert.deepEqual((await commit(batch)).rows[0].result, { id: 'save-1', alreadyCommitted: false });
+    const batchResult = (await commit(batch)).rows[0].result;
+    assert.equal(batchResult.id, 'save-1');
+    assert.equal(batchResult.alreadyCommitted, false);
+    assert.match(batchResult.planStamp || '', /^[a-f0-9]{32}$/);
     assert.equal(await count('sessions', 'session'), 1);
     const profileBefore=(await db.query("select jsonb_build_object('settings',settings,'activePlanId',active_plan_id,'reviewedAt',reviewed_at) as value from profiles where id=$1",[account])).rows[0].value;
     const guarded={id:'guarded-task',lists:{plans:diff('guarded',{id:'guarded',status:'pending'})},baseline:{plans:{guarded:null},profile:profileBefore},profile:{settings:{activeSkill:'writing'},activePlanId:null,reviewedAt:null}};
@@ -79,7 +82,7 @@ async function main() {
     assert.equal(await count('exam_annotations', annotation.id), 0);
     await commit({ id: 'annotation-cascade', lists: { examAnnotations: diff('cascade-note') } });
     await db.exec('reset role');
-    await db.exec(fs.readFileSync(path.join(migrationDir, '20261208120000_phase2_sql_and_rls_consolidation.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(migrationDir, '20261215120000_plan_revision_and_trigger_hardening.sql'), 'utf8'));
     const deletedAccount = '00000000-0000-0000-0000-000000000003';
     await db.query('insert into auth.users values($1)', [deletedAccount]);
     await db.query('insert into exam_annotations(user_id,id,payload) values($1,$2,$3)', [deletedAccount, 'removed-with-account', { id: 'removed-with-account' }]);
@@ -89,7 +92,7 @@ async function main() {
     assert.equal(await count('drafts', 'question'), 1);
     assert.equal((await db.query("select updated_at > clock_timestamp()-interval '1 minute' as recent from sessions where id='session'")).rows[0].recent, true);
     assert.equal((await db.query('select settings from profiles')).rows[0].settings.activeSkill, 'reading');
-    assert.deepEqual((await commit(batch)).rows[0].result, { id: 'save-1', alreadyCommitted: true });
+    assert.deepEqual((await commit(batch)).rows[0].result, { id: 'save-1', alreadyCommitted: true, planStamp: batchResult.planStamp });
     await assert.rejects(() => commit({ ...batch, lists: { sessions: diff('changed') } }), /different content/);
     assert.equal(await count('sessions', 'changed'), 0);
 
@@ -172,7 +175,10 @@ async function main() {
     assert.equal((await workspace()).historyCount,0);
     assert.equal(await count('sessions', 'session'), 0);
     assert.equal(await count('workspace_commit_receipts', 'save-1'), 0);
-    assert.deepEqual((await commit(batch)).rows[0].result, { id: 'save-1', alreadyCommitted: false });
+    const otherBatchResult = (await commit(batch)).rows[0].result;
+    assert.equal(otherBatchResult.id, 'save-1');
+    assert.equal(otherBatchResult.alreadyCommitted, false);
+    assert.match(otherBatchResult.planStamp || '', /^[a-f0-9]{32}$/);
     assert.equal(await count('sessions', 'session'), 1);
     await db.exec("set request.jwt.claim.sub='';");
     await assert.rejects(() => commit({ id: 'anonymous', lists: {} }), /Sign in/);

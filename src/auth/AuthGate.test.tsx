@@ -354,3 +354,69 @@ test('password recovery form clears error on edit and exposes a cancel/sign-out 
   await waitFor(() => expect(signOutMock).toHaveBeenCalled());
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
 });
+
+test('PASSWORD_RECOVERY from signed-out opens New password, while SIGNED_OUT, null session, or account switch resets recovery state', async () => {
+  render(<AuthGate><p>Notebook</p></AuthGate>);
+  await screen.findByRole('heading', { name: 'Sign in' });
+  const listener = onAuthStateChange.mock.calls[0][0];
+
+  // PASSWORD_RECOVERY arriving while signed out (previousOwner === null -> 'account-a') still opens recovery form
+  await act(async () => {
+    listener('PASSWORD_RECOVERY', { user: { id: 'account-a' } });
+  });
+  expect(await screen.findByRole('heading', { name: 'New password' })).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText('New password'), 'secret-a');
+  await userEvent.type(screen.getByLabelText('Confirm password'), 'secret-a');
+
+  // Account switch during recovery clears prior user's password inputs and exits recovery on SIGNED_IN
+  await act(async () => {
+    listener('PASSWORD_RECOVERY', { user: { id: 'account-b' } });
+  });
+  expect(screen.getByLabelText('New password')).toHaveValue('');
+  expect(screen.getByLabelText('Confirm password')).toHaveValue('');
+
+  await userEvent.type(screen.getByLabelText('New password'), 'secret-b');
+  await userEvent.type(screen.getByLabelText('Confirm password'), 'secret-b');
+
+  // SIGNED_OUT resets recovery and clears password inputs
+  await act(async () => {
+    listener('SIGNED_OUT', null);
+  });
+  expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+
+  // Subsequent sign-in must enter Notebook rather than remaining trapped in recovery
+  await act(async () => {
+    listener('SIGNED_IN', { user: { id: 'account-b' } });
+  });
+  expect(await screen.findByText('Notebook')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'New password' })).not.toBeInTheDocument();
+
+  // Re-entering PASSWORD_RECOVERY shows empty inputs, not stale 'secret-b'
+  await act(async () => {
+    listener('PASSWORD_RECOVERY', { user: { id: 'account-b' } });
+  });
+  expect(await screen.findByRole('heading', { name: 'New password' })).toBeInTheDocument();
+  expect(screen.getByLabelText('New password')).toHaveValue('');
+  expect(screen.getByLabelText('Confirm password')).toHaveValue('');
+
+  // Account switch via SIGNED_IN (previousOwner !== nextOwner) also clears recovery trap
+  await act(async () => {
+    listener('SIGNED_IN', { user: { id: 'account-c' } });
+  });
+  expect(await screen.findByText('Notebook')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'New password' })).not.toBeInTheDocument();
+
+  // Null session on TOKEN_REFRESHED / USER_UPDATED also clears recovery
+  await act(async () => {
+    listener('PASSWORD_RECOVERY', { user: { id: 'account-c' } });
+  });
+  expect(await screen.findByRole('heading', { name: 'New password' })).toBeInTheDocument();
+  await act(async () => {
+    listener('TOKEN_REFRESHED', null);
+  });
+  expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  await act(async () => {
+    listener('SIGNED_IN', { user: { id: 'account-c' } });
+  });
+  expect(await screen.findByText('Notebook')).toBeInTheDocument();
+});

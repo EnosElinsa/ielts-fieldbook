@@ -19,9 +19,27 @@ const bandLabel = (assessment) => (assessment && isBandScore(assessment.overall)
 const expectedCorrectionFor = (error) => {
   const next = String(error?.next || '').trim();
   if (next) return next;
-  const parts = String(error?.text || '').split('→');
+  const parts = String(error?.text || '').split(/→|->/);
   if (parts.length > 1) return parts[1].split(':')[0].trim();
   return String(error?.text || '').trim();
+};
+const maskRecallErrorText = (error) => {
+  const raw = String(error?.text || '');
+  const arrowMatch = raw.match(/^(.*?)\s*(?:→|->)\s*(.*)$/);
+  if (arrowMatch) {
+    const [, before, after] = arrowMatch;
+    const colonIdx = after.indexOf(':');
+    const suffix = colonIdx >= 0 ? after.slice(colonIdx) : '';
+    return `${before} → ••••${suffix}`;
+  }
+  const next = String(error?.next || '').trim();
+  if (next && raw.includes(next)) {
+    return raw.split(next).join('••••');
+  }
+  if (!next) {
+    return '•••• (recall from memory)';
+  }
+  return raw;
 };
 const normalizeRecall = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -144,7 +162,7 @@ export function ReviewPage() {
   /** Complete every bound mistake task whose exact mistakes are now reviewed or fixed. */
   const finishReviewTasks = (draft) => {
     const finished = (draft.plans || []).filter((plan) => plan.kind === 'review' && plan.status === 'in_progress' && plan.target?.type === 'error-review' && errorReviewSatisfied(draft, plan));
-    finished.forEach((plan) => completePlan(draft, plan.id, { planId: plan.id }));
+    finished.forEach((plan) => completePlan(draft, plan.id));
     return finished.map((plan) => plan.id);
   };
   const CONFLICT = /changed on another device|baseline conflict|refresh.*preview/i;
@@ -217,19 +235,19 @@ export function ReviewPage() {
       const item = draft.errors.find((e) => e.id === error.id);
       if (!item) return null;
       const applyReview = fb.reviewError || domainReviewError;
-      applyReview(draft, item.id);
+      applyReview(draft, item.id, undefined, { matched });
       return { errorIds: [item.id], collections: ['errors'], completed: finishReviewTasks(draft) };
     });
     if (!saved) return;
     setRecallResults((current) => ({ ...current, [error.id]: { typed, expected, matched } }));
     if (saved.completed.length) fb.toast('Review task complete.');
-    else fb.toast(matched ? 'Exact recall confirmed. Next review scheduled.' : 'Review recorded with adaptive interval.');
+    else fb.toast(matched ? 'Exact recall confirmed. Next review scheduled.' : 'Not an exact match yet. Compare the saved fix and review again tomorrow.');
   };
 
   const markReviewDone = async () => {
     let missing = '';
     const saved = await commitReview((draft) => {
-      const completed = fb.completeReview(draft);
+      const completed = fb.completeReview(draft, reviewTask ? { planId: reviewTask.id } : undefined);
       if (!completed) {
         const open = (draft.plans || []).find((plan) => plan.kind === 'review' && plan.status === 'in_progress' && plan.target?.type === 'error-review');
         const waiting = open ? pendingErrorReviewIds(draft, open).length : 0;
@@ -327,22 +345,30 @@ export function ReviewPage() {
           <ul className="review-list review-mistakes">
             {pagedErrors.map((error) => {
               const source = error.sourceSessionId ? sessionById.get(error.sourceSessionId) || null : null;
-              const showNext = error.next && !String(error.text || '').includes(error.next);
               const validDate = Boolean(error.date && !Number.isNaN(Date.parse(error.date)));
               const metaTail = [validDate ? formatDate(error.date) : '', source ? displayName(source.name) : ''].filter(Boolean).join(' · ');
               const recallOpen = openRecallId === error.id;
               const recallOutcome = recallResults[error.id];
+              const maskRecall = recallOpen && !error.resolved && !recallOutcome;
+              const showNext = !maskRecall && Boolean(error.next && !String(error.text || '').includes(error.next));
+              const displayErrorText = maskRecall ? maskRecallErrorText(error) : error.text;
               return (
                 <li className="review-row review-mistake" key={error.id}>
                   <div className="review-row-main">
-                    <p><span className="error-code">{error.code}</span> · {error.text}</p>
+                    <p><span className="error-code">{error.code}</span> · {displayErrorText}</p>
                     {showNext ? <p className="review-mistake-next">Next: {error.next}</p> : null}
                     <small>
                       <span className={`pill ${error.resolved ? 'green' : 'red'}`}>{error.resolved ? 'Fixed' : `Reviewed ${error.reviewCount || 0}`}</span>
                       {metaTail}
                     </small>
                     {recallOpen && !error.resolved ? (
-                      <div className="review-recall-drawer">
+                      <form
+                        className="review-recall-drawer"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void submitRecallCheck(error);
+                        }}
+                      >
                         <label>
                           Rewrite from memory
                           <input
@@ -350,14 +376,18 @@ export function ReviewPage() {
                             aria-label="Rewrite from memory"
                             value={recallInputs[error.id] || ''}
                             onChange={(event) => setRecallInputs((current) => ({ ...current, [error.id]: event.target.value }))}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+                                event.preventDefault();
+                              }
+                            }}
                             placeholder="Type the corrected phrase from memory…"
                           />
                         </label>
                         <button
-                          type="button"
+                          type="submit"
                           className="btn line"
                           disabled={!String(recallInputs[error.id] || '').trim()}
-                          onClick={() => void submitRecallCheck(error)}
                         >
                           Check &amp; confirm
                         </button>
@@ -366,7 +396,7 @@ export function ReviewPage() {
                             {recallOutcome.matched ? 'Exact match!' : `Compare with saved fix: ${recallOutcome.expected}`}
                           </p>
                         ) : null}
-                      </div>
+                      </form>
                     ) : null}
                   </div>
                   <div className="review-row-actions">

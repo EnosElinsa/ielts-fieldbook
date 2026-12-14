@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { afterEach, expect, test } from 'vitest';
 import { emptyState } from '../domain';
-import { completePlanIfMatched, completeReview, completeVocabularyPlan, startPlan } from '../domain/plans';
+import { completePlanIfMatched, completeReview, completeVocabularyPlan, reviewError, startPlan } from '../domain/plans';
 import { applyBacklogPreview, ensureUnifiedPlans, nextUnifiedPlan, previewScheduleReview, studyBudget, mutateStudyPlan } from './planTemplates';
 import { addVocabularyItem, recordVocabularyReview } from '../domain/vocabulary';
 import { VOCABULARY_CATALOG } from '../domain/vocabulary/catalog';
@@ -330,4 +330,28 @@ test('completeReview requires an exact matching planId when details.planId is su
 
   expect(completeReview(state, { planId: 'review-1' })?.status).toBe('completed');
   expect(state.activePlanId).toBeNull();
+});
+
+test('reviewError resets reviewCount and sets a 1-day interval when active recall does not match', () => {
+  const state = setup();
+  state.errors = [{
+    id: 'e1',
+    code: 'LR-COL',
+    text: 'do a mistake → make a mistake',
+    reviewCount: 3,
+    nextReviewAt: '2026-10-13T00:00:00.000Z',
+  }];
+  const reviewedAt = '2026-10-13T12:00:00.000Z';
+  const failed = reviewError(state, 'e1', reviewedAt, { matched: false });
+  expect(failed?.reviewCount).toBe(0);
+  expect(failed?.lastReviewedAt).toBe(reviewedAt);
+  expect(Date.parse(failed?.nextReviewAt || '')).toBe(Date.parse('2026-10-14T12:00:00.000Z'));
+
+  const passed = reviewError(state, 'e1', reviewedAt, { matched: true });
+  expect(passed?.reviewCount).toBe(1);
+  expect(Date.parse(passed?.nextReviewAt || '')).toBe(Date.parse('2026-10-14T12:00:00.000Z'));
+
+  const secondPass = reviewError(state, 'e1', reviewedAt);
+  expect(secondPass?.reviewCount).toBe(2);
+  expect(Date.parse(secondPass?.nextReviewAt || '')).toBe(Date.parse('2026-10-16T12:00:00.000Z'));
 });

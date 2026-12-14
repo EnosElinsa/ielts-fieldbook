@@ -2515,3 +2515,216 @@ test('Phase 4 boundary: failed resolveDraftRecovery with mixed cloud/local choic
   expect(fieldbook.speakingDraft('sp2', prompts[1].promptKey).transcript).toBe('Cloud p2');
   expect(fieldbook.speakingDraft('sp2').notes).toBe('Cloud note');
 });
+
+test('M4: resolveDraftRecovery treats unchanged and empty speaking prompt responses as resolved instead of trapping banner', async () => {
+  const topic = { id: 'sp2', part: '1', title: 'Home', questions: ['Where?', 'Why?', 'How long?'] };
+  mocks.initial.speakingTopics = [topic];
+  const prompts = speakingPrompts(topic, '1');
+  mocks.initial.drafts.sp2 = normalizeDraft({
+    responses: {
+      [prompts[0].promptKey]: { ...prompts[0], transcript: 'Cloud p1' },
+      [prompts[1].promptKey]: { ...prompts[1], transcript: '' },
+      [prompts[2].promptKey]: { ...prompts[2], transcript: 'Same p3' },
+    },
+  });
+  writeRecovery('account-1', {
+    sp2: normalizeDraft({
+      responses: {
+        [prompts[0].promptKey]: { ...prompts[0], transcript: 'Local p1' },
+        [prompts[1].promptKey]: { ...prompts[1], transcript: '   ' },
+        [prompts[2].promptKey]: { ...prompts[2], transcript: 'Same p3' },
+      },
+    }),
+  });
+
+  await mount();
+  expect(fieldbook.recoveryDrafts?.sp2).toBeDefined();
+
+  let ok = false;
+  await act(async () => {
+    ok = await fieldbook.resolveDraftRecovery({
+      [`sp2::${prompts[0].promptKey}`]: 'local',
+    });
+  });
+
+  expect(ok).toBe(true);
+  expect(fieldbook.recoveryDrafts).toBeNull();
+  expect(readDraftRecovery('account-1')).toBeNull();
+  expect(fieldbook.speakingDraft('sp2', prompts[0].promptKey).transcript).toBe('Local p1');
+  expect(fieldbook.speakingDraft('sp2', prompts[2].promptKey).transcript).toBe('Same p3');
+});
+
+test.each([
+  { label: 'PT409', error: { code: 'PT409', message: 'Conflict' } },
+  { label: 'HTTP 409', error: { status: 409, message: 'Conflict' } },
+])('M4: saveAttempt classifies $label conflict, updates matchedPlan on rebuild, and reads activePlan/questions from committed', async ({ error }) => {
+  const startedAt = '2026-10-20T09:00:00Z';
+  const task1Question = mocks.initial.questions[0];
+  const task2Question = mocks.initial.questions[1];
+  // Start with pending status locally so initial matchedPlan is null before conflict refresh
+  mocks.initial.plans = [{
+    id: 'wmock',
+    kind: 'writing-mock',
+    skill: 'writing',
+    origin: 'manual',
+    status: 'pending',
+    stage: 'task1',
+    dateKey: '2026-10-20',
+    target: { type: 'question', skill: 'writing', questionId: task1Question.id, mode: 'timed' },
+  }];
+  mocks.statuses = { plans: 'ready', profile: 'ready', drafts: 'ready', sessions: 'ready', errors: 'ready' };
+  await mount('/write');
+  await act(async () => {
+    fieldbook.setPendingAttempt({
+      id: 'attempt-mock-1',
+      question: task1Question,
+      essay: 'Task 1 chart summary',
+      skill: 'writing',
+      planId: 'wmock',
+      practiceMode: 'timed',
+    });
+  });
+
+  mocks.saveState.mockClear();
+  mocks.saveState
+    .mockRejectedValueOnce(error)
+    .mockResolvedValueOnce(true);
+  mocks.planningRead.mockResolvedValueOnce({
+    settings: fieldbook.state.settings,
+    activePlanId: 'wmock',
+    plans: [{
+      id: 'wmock',
+      kind: 'writing-mock',
+      skill: 'writing',
+      origin: 'manual',
+      status: 'in_progress',
+      stage: 'task1',
+      startedAt,
+      dateKey: '2026-10-20',
+      target: { type: 'question', skill: 'writing', questionId: task1Question.id, mode: 'timed' },
+    }],
+  });
+
+  await act(async () => {
+    await fieldbook.saveAttempt(false, { focus: '', next: '', errors: '' });
+  });
+
+  expect(mocks.planningRead).toHaveBeenCalledTimes(1);
+  expect(mocks.saveState).toHaveBeenCalledTimes(2);
+  expect(fieldbook.state.plans[0]).toMatchObject({ id: 'wmock', status: 'in_progress', stage: 'task2' });
+  expect(fieldbook.selectedQuestion.id).toBe(task2Question.id);
+  expect(currentPath).toBe('/write');
+  expect(fieldbook.toastMessage).toBe('Task 1 is saved. Task 2 is next, 40 minutes.');
+});
+
+test('M4: saveAttempt aborts cleanly when loadEpoch changes while awaiting ensureAccountModule', async () => {
+  mocks.statuses = {
+    ...emptyCollectionStatuses(),
+    profile: 'ready',
+    plans: 'ready',
+    drafts: 'ready',
+    sessions: 'unloaded',
+    assessments: 'unloaded',
+    errors: 'unloaded',
+    stories: 'unloaded',
+    vocabulary: 'ready',
+    vocabularyStates: 'ready',
+    vocabularyEvidence: 'ready',
+    vocabularyReviews: 'ready',
+    vocabularyActivities: 'ready',
+    vocabularySessions: 'ready',
+    vocabularyImportBatches: 'ready',
+  };
+  await mount('/write');
+  await act(async () => {
+    fieldbook.setPendingAttempt({
+      id: 'attempt-epoch',
+      question: mocks.initial.questions[0],
+      essay: 'Epoch test essay',
+      skill: 'writing',
+      practiceMode: 'full',
+    });
+  });
+
+  const pendingModule = defer();
+  mocks.moduleRead.mockReturnValueOnce(pendingModule.promise);
+  mocks.saveState.mockClear();
+
+  let saving;
+  await act(async () => {
+    saving = fieldbook.saveAttempt(false, { focus: '', next: '', errors: '' });
+  });
+  await waitFor(() => expect(mocks.moduleRead).toHaveBeenCalledTimes(1));
+
+  // Trigger workspace reload, bumping loadEpoch.current while ensureAccountModule is in-flight
+  await act(async () => {
+    fieldbook.retryLoad();
+  });
+
+  await act(async () => {
+    pendingModule.resolve({ data: {}, statuses: {} });
+    await saving;
+  });
+
+  expect(mocks.saveState).not.toHaveBeenCalled();
+  expect(fieldbook.state.sessions).toHaveLength(0);
+});
+
+test('M4: saveAttempt reads activePlan from committed rather than pre-conflict draft when plan was already completed on conflict', async () => {
+  const startedAt = '2026-10-20T09:00:00Z';
+  const task1Question = mocks.initial.questions[0];
+  mocks.initial.plans = [{
+    id: 'wmock-done',
+    kind: 'writing-mock',
+    skill: 'writing',
+    origin: 'manual',
+    status: 'in_progress',
+    stage: 'task1',
+    startedAt,
+    dateKey: '2026-10-20',
+    target: { type: 'question', skill: 'writing', questionId: task1Question.id, mode: 'timed' },
+  }];
+  mocks.initial.activePlanId = 'wmock-done';
+  mocks.statuses = { plans: 'ready', profile: 'ready', drafts: 'ready', sessions: 'ready', errors: 'ready' };
+  await mount('/write');
+  await act(async () => {
+    fieldbook.setPendingAttempt({
+      id: 'attempt-mock-done',
+      question: task1Question,
+      essay: 'Task 1 essay',
+      skill: 'writing',
+      planId: 'wmock-done',
+      practiceMode: 'timed',
+    });
+  });
+
+  mocks.saveState.mockClear();
+  mocks.saveState
+    .mockRejectedValueOnce({ code: 'PT409', message: 'Conflict' })
+    .mockResolvedValueOnce(true);
+  mocks.planningRead.mockResolvedValueOnce({
+    settings: fieldbook.state.settings,
+    activePlanId: null,
+    plans: [{
+      id: 'wmock-done',
+      kind: 'writing-mock',
+      skill: 'writing',
+      origin: 'manual',
+      status: 'completed',
+      stage: 'task2',
+      startedAt,
+      completedAt: '2026-10-20T09:30:00Z',
+      dateKey: '2026-10-20',
+      target: { type: 'question', skill: 'writing', questionId: task1Question.id, mode: 'timed' },
+    }],
+  });
+
+  await act(async () => {
+    await fieldbook.saveAttempt(false, { focus: '', next: '', errors: '' });
+  });
+
+  expect(mocks.planningRead).toHaveBeenCalledTimes(1);
+  expect(mocks.saveState).toHaveBeenCalledTimes(2);
+  expect(fieldbook.state.plans[0].status).toBe('completed');
+  expect(currentPath).toBe('/review');
+});

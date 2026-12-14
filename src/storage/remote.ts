@@ -669,7 +669,7 @@ export function classifySaveError(error: unknown): SaveErrorDetail {
       message: 'Settings or tasks changed on another device. Reload the latest account state and review the updated plan before saving again. Your local changes are retained.',
     };
   }
-  if (code === '40001' || code === 'PLANNING_CONFLICT' || /Planning baseline conflict|changed on another device|baseline conflict/i.test(message)) {
+  if (code === 'PT409' || code === '40001' || status === 409 || code === 'PLANNING_CONFLICT' || /Planning baseline conflict|changed on another device|baseline conflict/i.test(message)) {
     return {
       code: 'PLANNING_CONFLICT',
       message: 'Settings or tasks changed on another device. Reload the latest account state and review the updated plan before saving again. Your local changes are retained.',
@@ -798,8 +798,12 @@ export async function saveState(
       updated.profile = next.profile;
       Object.assign(accountState, changes.profile);
     }
+    if (typeof receipt.planStamp === 'string' && /^[a-f0-9]{32}$/.test(receipt.planStamp)) {
+      planStamp = receipt.planStamp;
+    } else if (changes.lists.plans) {
+      planStamp = null;
+    }
     if (changes.lists.plans) {
-      planStamp = receipt.planStamp || null;
       for (const row of changes.lists.plans.upserts) planBaselines.set(row.id, structuredClone(row.payload));
       for (const id of changes.lists.plans.deletes) planBaselines.delete(id);
     }

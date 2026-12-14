@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import * as vocabulary from '../../src/domain/vocabulary';
-import { getVocabularyNextPractice } from '../../src/domain/vocabulary/nextPractice';
+import { getVocabularyNextPractice, getVocabularyNextPracticeFromCards } from '../../src/domain/vocabulary/nextPractice';
 import { recommendedTargetRetention } from '../../src/domain/vocabulary/preferences';
 import { deriveAutomaticStatusFromState } from '../../src/domain/vocabulary/mastery';
 
@@ -455,5 +455,160 @@ describe('unified vocabulary', () => {
     vocabulary.recordVocabularyReview(state, { entryId: entry.id, senseId: 's1', mode: 'definition', result: 'failure', occurredAt: '2026-10-07T10:00:00Z' });
     expect(learning.leech?.active).toBe(true);
     expect(vocabulary.isVocabularyLeech(learning, state)).toBe(true);
+  });
+
+  test.each(['dictation', 'cloze', 'distinction'] as const)(
+    '2-dimension mode %s does not activate leech status at 3 or 4 failures and activates at 5',
+    mode => {
+      const state = fresh();
+      const entry = vocabulary.addVocabularyItem(state, {
+        term: 'affect',
+        senses: [{
+          id: 's1',
+          definition: 'To influence or change something.',
+          example: 'Noise can affect sleep.',
+          pos: 'verb',
+          synonyms: ['influence'],
+          distinctions: ['Affect is usually a verb; effect is usually a noun.'],
+          distinctionTask: { prompt: 'Noise can ___ sleep.', answer: 'affect', options: ['affect', 'effect'], explanation: 'Verb needed after can.' },
+        }],
+      }).item;
+
+      for (let i = 0; i < 4; i += 1) {
+        vocabulary.recordVocabularyReview(state, {
+          entryId: entry.id,
+          senseId: 's1',
+          mode,
+          result: 'failure',
+          occurredAt: `2026-10-0${i + 1}T10:00:00Z`,
+        });
+        const learning = state.vocabularyStates[0];
+        if (i >= 2) {
+          expect(vocabulary.isVocabularyLeech(learning, state)).toBe(false);
+          expect(learning.leech?.active).not.toBe(true);
+        }
+      }
+
+      vocabulary.recordVocabularyReview(state, {
+        entryId: entry.id,
+        senseId: 's1',
+        mode,
+        result: 'failure',
+        occurredAt: '2026-10-05T10:00:00Z',
+      });
+      const learning = state.vocabularyStates[0];
+      expect(vocabulary.isVocabularyLeech(learning, state)).toBe(true);
+      expect(learning.leech?.active).toBe(true);
+    },
+  );
+
+  test('isVocabularyLeech deduplicates multi-dimension evidence rows sharing a review identity', () => {
+    const state = fresh();
+    const entry = vocabulary.addVocabularyItem(state, {
+      term: 'coherent',
+      senses: [{ id: 's1', definition: 'Logical and consistent.', example: 'A coherent plan.', pos: 'adjective' }],
+    }).item;
+    const learning = state.vocabularyStates[0];
+    learning.wrong = {
+      active: true,
+      successesSinceFailure: 0,
+      modes: { dictation: { active: true, successesSinceFailure: 0 } },
+    };
+    learning.dimensions.listening.failures = 3;
+    learning.dimensions.spelling.failures = 3;
+    state.vocabularyEvidence = [1, 2, 3].flatMap(n => ([
+      {
+        id: `rev-${n}:listening`,
+        entryId: entry.id,
+        senseId: 's1',
+        sourceType: 'personal',
+        sourceId: 'personal',
+        mode: 'dictation',
+        dimension: 'listening',
+        result: 'failure',
+        occurredAt: `2026-10-0${n}T10:00:00Z`,
+      },
+      {
+        id: `rev-${n}:spelling`,
+        entryId: entry.id,
+        senseId: 's1',
+        sourceType: 'personal',
+        sourceId: 'personal',
+        mode: 'dictation',
+        dimension: 'spelling',
+        result: 'failure',
+        occurredAt: `2026-10-0${n}T10:00:00Z`,
+      },
+    ]));
+    // Also include undated/id-less duplicate evidence sharing session/mode/occurredAt
+    state.vocabularyEvidence.push(
+      {
+        sessionId: 'sess-4',
+        entryId: entry.id,
+        senseId: 's1',
+        sourceType: 'personal',
+        sourceId: 'personal',
+        mode: 'dictation',
+        dimension: 'listening',
+        result: 'failure',
+        occurredAt: '2026-10-04T10:00:00Z',
+      },
+      {
+        sessionId: 'sess-4',
+        entryId: entry.id,
+        senseId: 's1',
+        sourceType: 'personal',
+        sourceId: 'personal',
+        mode: 'dictation',
+        dimension: 'spelling',
+        result: 'failure',
+        occurredAt: '2026-10-04T10:00:00Z',
+      },
+    );
+    expect(vocabulary.isVocabularyLeech(learning, state)).toBe(false);
+
+    state.vocabularyEvidence.push({
+      id: 'rev-5:listening',
+      entryId: entry.id,
+      senseId: 's1',
+      sourceType: 'personal',
+      sourceId: 'personal',
+      mode: 'dictation',
+      dimension: 'listening',
+      result: 'failure',
+      occurredAt: '2026-10-05T10:00:00Z',
+    });
+    expect(vocabulary.isVocabularyLeech(learning, state)).toBe(true);
+  });
+
+  test('getVocabularyNextPracticeFromCards reads distinctionTask/distinctions from resolved card senses', () => {
+    const state = fresh();
+    const bareEntry = vocabulary.addVocabularyItem(state, {
+      term: 'complement',
+      senses: [{ id: 's1', definition: 'Add to something to improve it.', example: 'Her skills complement mine.', pos: 'verb' }],
+    }).item;
+    state.vocabularyStates[0].leech = { active: true, lapses: 5, detectedAt: '2026-10-10T00:00:00Z' };
+
+    const resolvedEntry = {
+      ...bareEntry,
+      senses: [{
+        ...bareEntry.senses[0],
+        distinctions: ['Complement adds completeness; compliment praises.'],
+        distinctionTask: {
+          prompt: 'Select the verb meaning to complete well.',
+          options: ['complement', 'compliment'],
+          answer: 'complement',
+          explanation: 'Complement means complete or enhance.',
+        },
+      }],
+    };
+    const prepared = vocabulary.getVocabularyReviewQueue({ ...state, vocabulary: [resolvedEntry] }, {
+      entryId: bareEntry.id,
+      senseId: 's1',
+      dueOnly: false,
+    });
+
+    const next = getVocabularyNextPracticeFromCards(state, bareEntry, { senseId: 's1', now: '2026-10-15T12:00:00Z' }, prepared);
+    expect(next).toMatchObject({ status: 'ready', reason: 'leech', mode: 'distinction' });
   });
 });

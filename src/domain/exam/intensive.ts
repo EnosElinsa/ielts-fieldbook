@@ -138,8 +138,7 @@ export function recordIntensiveListeningReview(session: IntensiveSession, review
     && scheduled.reps >= 4
     && scheduled.scheduled_days >= 21
     && review.selfRating >= 4
-    && session.stage >= 3
-    && session.dictationResult !== 'wrong',
+    && session.stage >= 3,
   );
   const nextReviewAt = enabled && !graduated ? scheduled.due.toISOString() : undefined;
   return {
@@ -149,7 +148,7 @@ export function recordIntensiveListeningReview(session: IntensiveSession, review
     ...(graduated ? { graduated: true, graduatedAt: review.reviewedAt } : session.graduated ? { graduated: false, graduatedAt: undefined } : {}),
     nextReviewAt,
     updatedAt: review.reviewedAt,
-    listeningReviews: [...history, { ...review, ...(!enabled ? { reviewEnabled: false } : {}), nextReviewAt }],
+    listeningReviews: [...history, { ...review, ...(!enabled ? { reviewEnabled: false } : {}), ...(graduated ? { graduated: true } : {}), nextReviewAt }],
   };
 }
 

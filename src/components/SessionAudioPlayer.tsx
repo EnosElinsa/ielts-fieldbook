@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import WaveSurfer from 'wavesurfer.js';
 import { Download, Pause, Play } from 'lucide-react';
 import { getAudio } from '../storage/audio';
+import { accountId } from '../storage/accountIdentity';
 import { InlineLoadingState, StateMessage } from './AsyncState';
 import '../styles/recording-player.css';
 
@@ -81,6 +82,7 @@ export function SessionAudioPlayer({
   audioId?: string | null;
   label?: string;
 }) {
+  const owner = accountId();
   const [url, setUrl] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -94,9 +96,9 @@ export function SessionAudioPlayer({
       setMissing(true);
       return undefined;
     }
-    getAudio(audioId)
+    getAudio(audioId, owner)
       .then((blob) => {
-        if (revoked) return;
+        if (revoked || accountId() !== owner) return;
         if (!blob) {
           setMissing(true);
           return;
@@ -105,13 +107,13 @@ export function SessionAudioPlayer({
         setUrl(objectUrl);
       })
       .catch(() => {
-        if (!revoked) setMissing(true);
+        if (!revoked && accountId() === owner) setMissing(true);
       });
     return () => {
       revoked = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [audioId, retry]);
+  }, [audioId, owner, retry]);
 
   if (!audioId) return null;
   if (missing) {

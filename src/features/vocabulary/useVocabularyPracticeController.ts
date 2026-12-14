@@ -966,6 +966,26 @@ export function useVocabularyPracticeController() {
       },
     });
   }, [owned, replaceSession]);
+  const revealHint = useCallback((index: number) => {
+    const current = sessionRef.current;
+    const card = cardsRef.current[index];
+    if (!current || !card || lockedRef.current || !owned()) return;
+    const existing = current.answers[card.id];
+    replaceSession({
+      ...current,
+      answers: {
+        ...current.answers,
+        [card.id]: {
+          ...(existing || {
+            response: '',
+            answeredAt: new Date().toISOString(),
+            durationMs: 0,
+          }),
+          usedHint: true,
+        },
+      },
+    });
+  }, [owned, replaceSession]);
   const reportProduction = useCallback((index: number, result: VocabularyResult) => {
     const current = sessionRef.current;
     const card = cardsRef.current[index];
@@ -1179,11 +1199,19 @@ export function useVocabularyPracticeController() {
   }
   function handleWorkbenchKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!session || locked || settingsOpen || exitOpen || incompleteOpen) return;
+    const currentCard = cards[currentIndex];
+    const currentAnswer = currentCard ? session.answers[currentCard.id] : undefined;
     practiceKeyboard(event, {
       index: currentIndex, count, pageStart,
       autoAdvance: session.preferences.autoAdvance,
+      layout: session.preferences.layout,
+      feedback: session.preferences.feedback,
+      mode: session.mode,
+      revealed: Boolean(currentAnswer?.revealed),
+      hasResponse: Boolean(currentAnswer?.response.trim()),
       move: focusCard, finalize: finalizeAnswer,
       play: () => replayCard(), pause: pauseSession,
+      submit: () => void submit(),
     });
   }
   async function retryMistakes() {
@@ -1247,7 +1275,7 @@ export function useVocabularyPracticeController() {
     selectedBook, chapter, catalogReady, leafUnits, studyReady, answered, flagged,
     count, locked, currentIndex, pageStart, visibleCards, resultRows, nextGroup, nextBatch, batchRequest, learningBatch, plannedReview, recent, boundAssessmentMode,
     setReviewPreset, changeFilter, changeMode, playCard, begin, recover, reloadSavedSession, retryLocalDraft, updateAnswer, finalizeAnswer,
-    focusCard, advance, toggleFlag, reportProduction, submit, savePreferences, exit,
+    focusCard, advance, toggleFlag, revealHint, reportProduction, submit, savePreferences, exit,
     resetResults, discardResume, showRecentSession, retryCatalog,
     registerAnswerField, pauseSession, replayCard, toggleCurrentAudio, toggleAudioLoop,
     handleWorkbenchKeyDown, retryMistakes, resultsPlanStatus, retryResultsPlan,

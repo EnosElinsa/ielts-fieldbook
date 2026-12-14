@@ -130,10 +130,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
     })();
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       authStateChanged = true;
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       const nextOwner = session?.user.id || null;
       const previousOwner = previousOwnerRef.current;
       previousOwnerRef.current = nextOwner;
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecovery(true);
+        if (previousOwner && previousOwner !== nextOwner) {
+          setNextPassword('');
+          setConfirmPassword('');
+        }
+      } else if (!session || event === 'SIGNED_OUT' || previousOwner !== nextOwner) {
+        setRecovery(false);
+        setNextPassword('');
+        setConfirmPassword('');
+      }
       if (previousOwner && previousOwner !== nextOwner) {
         const stillInactive = () => !cancelled && previousOwnerRef.current !== previousOwner;
         void import('../storage/accountCleanup')

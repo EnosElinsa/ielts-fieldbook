@@ -94,7 +94,48 @@ test('repeated strong reviews expand FSRS intervals, graduate mastered sentences
   expect(current.nextReviewAt).toBeUndefined();
   const reloaded = normalizeExamStore(JSON.parse(JSON.stringify({ intensiveSessions: [current] }))).intensiveSessions;
   expect(reloaded[0]).toMatchObject({ graduated: true, graduatedAt: current.graduatedAt });
+  expect(reloaded[0].listeningReviews?.at(-1)).toMatchObject({ graduated: true });
   expect(dueIntensive(reloaded, '2099-01-01T00:00:00Z')).toEqual([]);
+});
+
+test('sentences starting with wrong dictation can graduate after sustained high-rated reviews and survive normalization', () => {
+  let current = { ...completed, stage: 6, dictationResult: 'wrong' as const };
+  let timestamp = Date.parse('2026-11-08T20:00:00Z');
+  for (let cycle = 0; cycle < 8 && !current.graduated; cycle++) {
+    const reviewedAt = new Date(timestamp).toISOString();
+    current = recordIntensiveListeningReview(current, { reviewedAt, selfRating: 5 });
+    if (current.nextReviewAt) {
+      timestamp = Date.parse(current.nextReviewAt) + 60_000;
+    }
+  }
+  expect(current.graduated).toBe(true);
+  expect(current.graduatedAt).toBeTruthy();
+  expect(current.nextReviewAt).toBeUndefined();
+  expect(current.listeningReviews?.at(-1)).toMatchObject({
+    reviewedAt: current.graduatedAt,
+    graduated: true,
+  });
+
+  const reloaded = normalizeExamStore(JSON.parse(JSON.stringify({ intensiveSessions: [current] }))).intensiveSessions;
+  expect(reloaded[0].listeningReviews).toHaveLength(current.listeningReviews!.length);
+  expect(reloaded[0].listeningReviews?.at(-1)).toMatchObject({ graduated: true });
+  expect(dueIntensive(reloaded, '2099-01-01T00:00:00Z')).toEqual([]);
+});
+
+test('normalizeExamStore preserves legacy graduated reviews matching graduatedAt without nextReviewAt', () => {
+  const legacyGraduated = {
+    ...completed,
+    graduated: true,
+    graduatedAt: '2026-12-20T12:00:00Z',
+    nextReviewAt: undefined,
+    listeningReviews: [
+      { reviewedAt: '2026-11-08T20:00:00Z', selfRating: 5, nextReviewAt: '2026-11-12T20:00:00Z' },
+      { reviewedAt: '2026-12-20T12:00:00Z', selfRating: 5 },
+    ],
+  };
+  const reloaded = normalizeExamStore(JSON.parse(JSON.stringify({ intensiveSessions: [legacyGraduated] }))).intensiveSessions;
+  expect(reloaded[0].listeningReviews).toHaveLength(2);
+  expect(reloaded[0].listeningReviews?.[1]).toEqual({ reviewedAt: '2026-12-20T12:00:00Z', selfRating: 5 });
 });
 
 test('malformed listening review history is filtered during account normalization', () => {

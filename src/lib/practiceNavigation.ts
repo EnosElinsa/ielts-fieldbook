@@ -41,6 +41,7 @@ export function usePracticeNavigationGuard({
   const internalBypassRef = useRef(false);
   const restoringHistoryRef = useRef(false);
   const confirmingSyncRef = useRef(false);
+  const bypassTimerRef = useRef<number | null>(null);
   const historySnapshotRef = useRef({
     state: typeof window !== 'undefined' ? window.history.state : null,
     url: typeof window !== 'undefined' ? window.location.pathname + window.location.search + window.location.hash : '/',
@@ -58,6 +59,11 @@ export function usePracticeNavigationGuard({
     if (!active) {
       internalBypassRef.current = false;
       confirmingSyncRef.current = false;
+      restoringHistoryRef.current = false;
+      if (bypassTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(bypassTimerRef.current);
+        bypassTimerRef.current = null;
+      }
     }
   }, [active]);
 
@@ -71,7 +77,11 @@ export function usePracticeNavigationGuard({
       const runProceed = () => {
         restoringHistoryRef.current = false;
         internalBypassRef.current = true;
-        window.setTimeout(() => {
+        if (bypassTimerRef.current !== null) {
+          window.clearTimeout(bypassTimerRef.current);
+        }
+        bypassTimerRef.current = window.setTimeout(() => {
+          bypassTimerRef.current = null;
           internalBypassRef.current = false;
         }, 150);
         proceed();
@@ -204,6 +214,11 @@ export function usePracticeNavigationGuard({
       document.removeEventListener('fieldbook:before-navigate', handleBeforeNavigate);
       document.removeEventListener('click', handleLinkClick, true);
       unregisterPopState();
+      restoringHistoryRef.current = false;
+      if (bypassTimerRef.current !== null) {
+        window.clearTimeout(bypassTimerRef.current);
+        bypassTimerRef.current = null;
+      }
     };
   }, [active]);
 }

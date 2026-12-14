@@ -1732,3 +1732,73 @@ test('results preserve first-match and any-active mistake recovery counts when d
   mount(`?sessionId=${sessionId}`);
   expect(await screen.findByText(/1 word remains in mistake review\./)).toBeInTheDocument();
 });
+
+test.each([true, false])('focus layout with immediate feedback uses 2-beat Enter with inline diff and UK/US badge (autoAdvance=%s)', async autoAdvance => {
+  const user = userEvent.setup();
+  fb.current.state.vocabulary[0].term = 'colour';
+  fb.current.state.vocabulary[1].term = 'sustainable';
+  fb.current.state.settings.vocabulary = { layout: 'cards', feedback: 'immediate', autoAdvance, autoPlay: false };
+
+  mount('?mode=dictation&dueOnly=false');
+  await user.click(await readyStart());
+
+  // Card 1: UK/US variant ("color" for "colour")
+  const input1 = screen.getByRole('textbox', { name: 'Answer 1' });
+  await user.type(input1, 'color');
+  // 1st Enter reveals inline feedback with UK/US badge and stays on card 1
+  fireEvent.keyDown(input1, { key: 'Enter' });
+  expect(await screen.findByText('Correct')).toBeInTheDocument();
+  expect(screen.getByText('UK/US spelling accepted')).toBeInTheDocument();
+  expect(screen.getByText('colour', { selector: 'strong' })).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Answer 1' })).toHaveAttribute('readonly');
+  expect(screen.queryByRole('textbox', { name: 'Answer 2' })).not.toBeInTheDocument();
+
+  // Empty Enter while unrevealed would not advance; now revealed, 2nd Enter advances to card 2
+  fireEvent.keyDown(input1, { key: 'Enter' });
+  const input2 = await screen.findByRole('textbox', { name: 'Answer 2' });
+  expect(input2).toBeInTheDocument();
+
+  // Card 2: Wrong answer shows inline VocabularyAnswerDiff on 1st Enter
+  await user.type(input2, 'sustainabel');
+  fireEvent.keyDown(input2, { key: 'Enter' });
+  expect(await screen.findByText('Incorrect')).toBeInTheDocument();
+  expect(document.querySelector('.practice-feedback-diff')).not.toBeNull();
+  expect(document.querySelectorAll('.practice-answer-difference').length).toBeGreaterThan(0);
+  expect(fb.current.persistVocabularySession).not.toHaveBeenCalled();
+
+  // 2nd Enter on last card submits the session
+  fireEvent.keyDown(input2, { key: 'Enter' });
+  await waitFor(() => expect(fb.current.persistVocabularySession).toHaveBeenCalledTimes(1));
+});
+
+test('focus layout with immediate feedback advances on 2nd Enter after DistinctionOptions radio selection', async () => {
+  const user = userEvent.setup();
+  fb.current.state.vocabulary.forEach((entry: any, i: number) => {
+    entry.senses[0].distinctionTask = {
+      prompt: `Choose option ${i + 1}`,
+      options: ['alpha', 'beta'],
+      answer: 'alpha',
+      explanation: 'Alpha is right.',
+    };
+  });
+  fb.current.state.settings.vocabulary = { layout: 'cards', feedback: 'immediate', autoAdvance: true, autoPlay: false };
+
+  mount('?mode=distinction&dueOnly=false');
+  await user.click(await readyStart());
+
+  const radio1 = screen.getByRole('radio', { name: 'alpha' });
+  radio1.focus();
+  fireEvent.keyDown(radio1, { key: 'ArrowDown' });
+  fireEvent.click(screen.getByRole('radio', { name: 'beta' }));
+  expect(screen.queryByText('Incorrect')).not.toBeInTheDocument();
+  // Keyboard selection keeps Check unrevealed until 1st Enter
+  fireEvent.keyDown(screen.getByRole('radio', { name: 'beta' }), { key: 'Enter' });
+
+  expect(await screen.findByText('Incorrect')).toBeInTheDocument();
+  // Focus moved to workspace so 2nd Enter works even though fieldset is disabled
+  const workspace = document.querySelector('.practice-workspace') as HTMLElement;
+  expect(workspace).toHaveFocus();
+
+  fireEvent.keyDown(workspace, { key: 'Enter' });
+  expect(await screen.findByText('Choose option 2')).toBeInTheDocument();
+});

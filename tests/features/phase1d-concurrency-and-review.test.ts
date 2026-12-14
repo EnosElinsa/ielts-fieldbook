@@ -403,6 +403,11 @@ describe('Phase 1D concurrency, modals, speaking/stories consistency, recorders,
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
     expect(navigateWithPracticeGuard('/today', vi.fn())).toBe(false);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    mocks.writePendingAudio.mockResolvedValue(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Save shadowing recording' }));
+    await waitFor(() => expect(mocks.putAudio).toHaveBeenCalledWith(expect.any(String), expect.any(Blob), 'owner-1'));
   });
 
   test('ReviewPage classifies unlinked speaking errors, deduplicates review toasts, and omits missing dates', async () => {

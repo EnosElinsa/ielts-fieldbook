@@ -426,8 +426,9 @@ export function mergeVocabularyImport(state: Partial<VocabularyStore>, batch: Vo
       };
       const existing = next.wordbookProgress.find(progress => progress.id === id) as (typeof next.wordbookProgress[number] & { sourceRecord?: unknown; sourceReports?: unknown }) | undefined;
       if (existing) {
+        existing.completedEntryIds = [...new Set([...(existing.completedEntryIds || []), ...completedEntryIds])];
         existing.sourceRecord = unit.record;
-        existing.sourceReports = book.reports;
+        existing.sourceReports = sourceReports;
       } else {
         next.wordbookProgress.push(summary);
       }

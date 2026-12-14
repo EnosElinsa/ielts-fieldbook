@@ -2,11 +2,11 @@
 // They cannot participate in workspace diffs or replace a full history row.
 export const PLANNING_FIELDS = {
   sessions: ['skill','type','part','practiceMode','date','assessmentId','questionId','question_id','targetErrorIds','planId','promptKey'],
-  assessments: ['sessionId','skill','date','criteria','overall','practiceMode','questionId','part','task','nextExercise','inventedPronunciation'],
+  assessments: ['sessionId','skill','date','criteria','overall','practiceMode','questionId','part','task','nextExercise','inventedPronunciation','audioAssessed'],
   errors: ['code','text','resolved','nextReviewAt','sourceSessionId','sourceAssessmentId','lastReviewedAt','reviewCount'],
   stories: ['topicIds'],
-  examAttempts: ['skill','status','sectionIds','results','responses','errorReasons','evidence','completedAt','mode','sourceId','planId','retryOfAttemptId','updatedAt','startedAt','elapsedSeconds','timeLimitSeconds'],
-  intensiveSessions: ['nextReviewAt','sectionId','sentenceId','stage','completedAt','dictationResult','reviewEnabled','planId','listeningReviews'],
+  examAttempts: ['skill','status','sectionIds','results','responses','errorReasons','evidence','completedAt','mode','sourceId','planId','retryOfAttemptId','updatedAt','startedAt','elapsedSeconds','timeLimitSeconds','score','total','answerRevealed'],
+  intensiveSessions: ['nextReviewAt','sectionId','sentenceId','stage','completedAt','dictationResult','reviewEnabled','planId','listeningReviews','graduated'],
   vocabularySessions: ['planId','mode','status','startedAt','submittedAt','selection','results'],
 } as const;
 

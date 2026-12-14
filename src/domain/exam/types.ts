@@ -16,4 +16,4 @@ export type IntensiveSession = { planId?: string; id: string; sectionId: string;
 export type ExamStore = { examAttempts: ExamAttempt[]; intensiveSessions: IntensiveSession[]; examAnnotations: import('./annotations').ExamAnnotation[] };
 export type IntensiveReviewCycle = Pick<IntensiveSession, 'gist' | 'transcriptInput' | 'dictationResult' | 'errorReasons' | 'errorNote' | 'shadowingAudioId' | 'selfRating' | 'completedAt' | 'nextReviewAt'>;
 
-export type IntensiveListeningReview = { reviewedAt: string; selfRating: 1 | 2 | 3 | 4 | 5; nextReviewAt?: string; reviewEnabled?: boolean; planId?: string };
+export type IntensiveListeningReview = { reviewedAt: string; selfRating: 1 | 2 | 3 | 4 | 5; nextReviewAt?: string; reviewEnabled?: boolean; planId?: string; graduated?: boolean };
