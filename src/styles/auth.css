@@ -18,8 +18,8 @@
 .auth-address{margin:0;font:600 16px Manrope,Arial,sans-serif;color:var(--blue-ink);word-break:break-all}
 .auth-steps{margin:4px 0 8px;padding-left:18px;color:var(--ink);font-size:14px;line-height:1.55}
 .auth-steps li{margin:4px 0}
-.auth-error{color:var(--red)!important;margin:0}
-.auth-notice{color:var(--blue)!important}
+.auth-card .auth-error,.account .auth-error{color:var(--red);margin:0}
+.auth-card .auth-notice,.account .auth-notice{color:var(--blue)}
 .auth-footer{display:flex;align-items:center;gap:20px}
 .auth-footer button{border:0;background:transparent;color:var(--muted);font-size:12px;min-height:36px;padding:4px}
 .auth-footer button:hover{color:var(--ink)}

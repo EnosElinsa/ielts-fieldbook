@@ -139,8 +139,8 @@ export function VocabularyGroupWordsPage() {
               </p>
             </div>
             {words.some((row) => !row.entry.tags.includes("archived")) ? <div className="actions">
-              <Link className="btn primary" to={`/vocabulary/wordbooks/${encodeURIComponent(bookId)}/groups/${encodeURIComponent(unitId)}/learn`}>Learn words <ArrowRight size={16} /></Link>
-              <Link className="btn line" to={`/vocabulary/study?bookId=${encodeURIComponent(bookId)}&unitId=${encodeURIComponent(unitId)}&dueOnly=false`}>Start assessment <ArrowRight size={16} /></Link>
+              <Link className="btn primary" to={`/vocabulary/wordbooks/${encodeURIComponent(bookId)}/groups/${encodeURIComponent(unitId)}/learn`}>Learn words <ArrowRight size={16} aria-hidden="true" /></Link>
+              <Link className="btn line" to={`/vocabulary/study?bookId=${encodeURIComponent(bookId)}&unitId=${encodeURIComponent(unitId)}&dueOnly=false`}>Start assessment <ArrowRight size={16} aria-hidden="true" /></Link>
             </div> : null}
           </div>
           {rows.length > words.length ? (
@@ -238,11 +238,12 @@ export function VocabularyGroupWordsPage() {
           {!shown.length ? <StateMessage message="No words match your search." /> : null}
           <div className="vocabulary-pagination">
             <button
+              type="button"
               className="btn line"
               disabled={page === 0}
               onClick={() => setParam("page", String(page - 1))}
             >
-              <ArrowLeft size={15} />
+              <ArrowLeft size={15} aria-hidden="true" />
               Previous
             </button>
             <span>
@@ -252,12 +253,13 @@ export function VocabularyGroupWordsPage() {
               · 50 per page
             </span>
             <button
+              type="button"
               className="btn line"
               disabled={page === maxPage}
               onClick={() => setParam("page", String(page + 1))}
             >
               Next
-              <ArrowRight size={15} />
+              <ArrowRight size={15} aria-hidden="true" />
             </button>
           </div>
         </>

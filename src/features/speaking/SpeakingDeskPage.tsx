@@ -695,9 +695,9 @@ export function SpeakingDeskPage() {
               </button>
             </div>
           </div>
-          <div className={`rec-strip${recording ? ' is-live' : ''}${audioBlob ? ' is-ready' : ''}`} role="status">
+          <div className={`rec-strip${recording ? ' is-live' : ''}${audioBlob ? ' is-ready' : ''}`}>
             <span className="rec-dot" aria-hidden="true" />
-            <span className="rec-label">
+            <span className="rec-label" role="status">
               {recording ? 'Recording' : requestingMicrophone ? 'Waiting for microphone' : audioBlob ? 'Recording ready' : 'Microphone off'}
             </span>
             <div className="btn-row">
@@ -824,7 +824,7 @@ export function SpeakingDeskPage() {
           </div>
           {micError ? <p className="file-hint warn-note" role="alert">{micError}</p> : null}
           {SpeechRecognitionCtor ? (
-            <div className="btn-row">
+            <div className="btn-row speaking-transcript-bar">
               <button
                 type="button"
                 className="btn line"
@@ -931,7 +931,7 @@ export function SpeakingDeskPage() {
                   </div>
                 ) : null}
                 {audioBlob ? (
-                  <label className="intensive-review-choice">
+                  <label className="check-field">
                     <input
                       type="checkbox"
                       checked={audioAssessed}

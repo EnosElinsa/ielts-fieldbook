@@ -71,7 +71,7 @@ export function AccountDataBoundary({ children, modules, banks, vocabularyEntryI
   const detail = refreshError && refreshError !== GENERIC_LOAD_ERROR ? refreshError : '';
   if (!ready && refreshError) return <StateMessage kind="error" title={`Your ${area} could not load`} message={<>{GUIDANCE}{detail ? <small className="async-state-detail">{detail}</small> : null}</>} onRetry={retry} retryLabel="Retry" />;
   if (!ready) return <PageLoadingState title={title} message={`Loading your ${area}…`} variant={variant} onRetry={retry} retryLabel="Retry" />;
-  return <>{refreshError && <p className="async-refresh-error"><StateMessage inline kind="error" title={`Some ${area} could not refresh. `} message={detail ? `${detail} ` : 'Showing what is already saved. '} onRetry={retry} retryLabel="Retry" /></p>}{children}</>;
+  return <>{refreshError && <div className="async-refresh-error"><StateMessage inline kind="error" title={`Some ${area} could not refresh. `} message={detail ? `${detail} ` : 'Showing what is already saved. '} onRetry={retry} retryLabel="Retry" /></div>}{children}</>;
 }
 
 /**

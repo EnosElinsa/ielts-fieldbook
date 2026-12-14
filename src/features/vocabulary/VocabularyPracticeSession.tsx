@@ -84,13 +84,13 @@ function LeechPracticeCallout({
   return (
     <div className="practice-card-badges">
       {productive !== 'none' ? (
-        <span className={`badge ${productive === 'verified' ? 'green' : ''}`}>
+        <span className={productive === 'verified' ? 'pill green' : 'pill'}>
           {productive === 'verified' ? 'Productive: Verified' : 'Productive: Building'}
         </span>
       ) : null}
       {isLeech ? (
         <aside className="practice-leech-callout" role="note" aria-label="Leech confusion check">
-          <span className="badge">Leech · Confusion check</span>
+          <span className="pill red">Leech · Confusion check</span>
           {showDetails ? (
             <>
               {notes.length ? notes.map((note, idx) => <p key={idx}>{note}</p>) : (
@@ -743,11 +743,11 @@ export function VocabularyPracticeSession({ controller, session }: {
         })}
       </nav>
       <div className="practice-navigation-tools">
-        {count > 50 ? <div className="practice-pagination" aria-label="Session pages">
+        {count > 50 ? <nav className="practice-pagination" aria-label="Session pages">
           <button type="button" className="btn line" disabled={locked || pageStart === 0} onClick={() => focusCard(Math.max(0, pageStart - 50))}>Previous page</button>
           <span>{pageStart + 1}–{Math.min(pageStart + 50, count)} of {count}</span>
           <button type="button" className="btn line" disabled={locked || pageStart + 50 >= count} onClick={() => focusCard(pageStart + 50)}>Next page</button>
-        </div> : null}
+        </nav> : null}
         <div className="actions">
           <button type="button" className="btn text" disabled={locked || answered >= cards.length} onClick={() => {
             const index = cards.findIndex((card, index) => index > currentIndex && !session.answers[card.id]?.response.trim());

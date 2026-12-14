@@ -142,7 +142,7 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
       <span className="exam-eyebrow">Cambridge 8–21 · {skill}</span>
       <h2>{skill === 'reading' ? 'Reading questions' : 'Listening questions'}</h2>
       {skill === 'reading' && <p>Reading passages and full mock tests.</p>}
-      <div className="exam-bank-actions"><Link className="btn line" to={`/${skill}/review`}><RotateCcw size={15} />Review mistakes</Link></div>
+      <div className="exam-bank-actions"><Link className="btn line" to={`/${skill}/review`}><RotateCcw size={15} aria-hidden="true" />Review mistakes</Link></div>
     </div>
     {(loading || hasCatalogSections || hasFilters) && <div className="toolbar exam-toolbar">
       <input className="search" value={search} onChange={event => update('q', event.target.value)} aria-label={`Search ${skill} sections`} placeholder="Search a title, book or test…" />
@@ -154,21 +154,21 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
         {key:'status',label:'Practice status',value:status,options:[{value:'all',label:'Any status'},{value:'ready',label:'Ready'},{value:'incomplete',label:'Source incomplete'},{value:'new',label:'Not practised'},{value:'practised',label:'Practised'},{value:'favorites',label:'Favourites'}]},
       ]}/>
     </div>}
-    {saveError && <div role="alert" className="exam-notice">{saveError} {failedFavorite && <button className="btn line" disabled={savingFavorite} onClick={() => void toggleFavorite(failedFavorite.id, failedFavorite.wanted)}>Retry favourite save</button>}</div>}
+    {saveError && <div role="alert" className="exam-notice">{saveError} {failedFavorite && <button type="button" className="btn line" disabled={savingFavorite} onClick={() => void toggleFavorite(failedFavorite.id, failedFavorite.wanted)}>Retry favourite save</button>}</div>}
     {recent.length > 0 && <aside className="exam-recent" aria-label="Your recent work"><span className="exam-eyebrow">Your recent work</span><div className="exam-recent-list">{recent.map(attempt => { const section = catalog.sections.find(row => row.id === attempt.sectionIds[0]); const paper = catalog.papers.find(row => row.id === (attempt.mode === 'mock' ? attempt.sourceId : section?.paperId)); const mock = attempt.mode === 'mock'; return <Link key={attempt.id} to={examSessionUrl(attempt)}>
       <span className="exam-eyebrow">{paper ? [`Cambridge ${paper.book}`, `Test ${paper.test}`, !mock && section ? `${sectionLabel} ${section.part}` : ''].filter(Boolean).join(' · ') : skill === 'reading' ? 'Reading' : 'Listening'}</span><strong>{mock ? 'Full mock' : section && !genericSectionTitle(section.title, sectionLabel, section.part) ? section.title : `${sectionLabel} practice`}</strong>
-      <span className="exam-recent-meta">{attempt.status === 'completed' ? `${attempt.score ?? '—'} / ${attempt.total ?? '—'} marks` : attempt.status === 'paused' ? 'Paused' : 'In progress'}{savedOn(attempt.updatedAt)}</span><b>{attempt.status === 'completed' ? 'Review' : 'Resume'} <ArrowRight size={14} /></b>
+      <span className="exam-recent-meta">{attempt.status === 'completed' ? `${attempt.score ?? '—'} / ${attempt.total ?? '—'} marks` : attempt.status === 'paused' ? 'Paused' : 'In progress'}{savedOn(attempt.updatedAt)}</span><b>{attempt.status === 'completed' ? 'Review' : 'Resume'} <ArrowRight size={14} aria-hidden="true" /></b>
     </Link>; })}</div></aside>}
     {loading ? <PageLoadingState variant="bank" message="Loading questions…" onRetry={reload} /> : error && !hasCatalogSections ? <StateMessage kind="error" message={error} onRetry={reload} /> : !hasCatalogSections && hasFilters ? <StateMessage title={`No ${skill} questions match these filters`} message="Clear the filters to see every book."><button type="button" className="btn line" onClick={clearFilters}>Clear filters</button></StateMessage> : !hasCatalogSections ? <StateMessage title={`${skill === 'reading' ? 'Reading' : 'Listening'} questions are unavailable`} message="Check your connection, then retry." onRetry={reload} /> : <>
       {error && <StateMessage kind="error" message={error} onRetry={reload} />}
-      <div className="exam-results-bar" ref={results}><span role="status">{plural(matchingPapers.length, 'test')} · {plural(sections.length, sectionLabel.toLowerCase())}</span>{hasFilters && <button className="btn text" onClick={clearFilters}>Clear filters</button>}</div>
+      <div className="exam-results-bar" ref={results}><span role="status">{plural(matchingPapers.length, 'test')} · {plural(sections.length, sectionLabel.toLowerCase())}</span>{hasFilters && <button type="button" className="btn text" onClick={clearFilters}>Clear filters</button>}</div>
       {sections.length === 0 ? <StateMessage message="No sections match these filters." /> : <div className="exam-paper-list">{visiblePapers.map(paper => {
         const all = catalog.sections.filter(section => section.paperId === paper.id && section.skill === skill);
         const complete = all.length === (skill === 'reading' ? 3 : 4) && all.every(section => section.status === 'ready' && section.questionCount > 0);
         const mockHistory = attempts.filter(attempt => attempt.mode === 'mock' && attempt.sourceId === paper.id);
         const pendingMock = mockHistory.find(attempt => unfinishedExamSession(attempt) && !attempt.planId && !attempt.retryOfAttemptId);
         return <article className="exam-paper" key={paper.id}>
-          <header><div className="exam-paper-title">{!paperNamesItself(paper) && <span className="exam-eyebrow">Cambridge {paper.book} · Test {paper.test}</span>}<h3>{paper.title}</h3></div>{complete ? <div className="exam-paper-actions"><Link className="btn line" to={pendingMock ? examSessionUrl(pendingMock) : `/${skill}/mock/${paper.id}`}>{pendingMock ? 'Resume mock' : 'Full mock'} <ArrowRight size={15} /></Link>{pendingMock && <Link className="btn text" to={`/${skill}/mock/${paper.id}?new=1`}>New mock session</Link>}</div> : <button className="btn line" disabled aria-label="Full mock unavailable">Full mock unavailable</button>}</header>
+          <header><div className="exam-paper-title">{!paperNamesItself(paper) && <span className="exam-eyebrow">Cambridge {paper.book} · Test {paper.test}</span>}<h3>{paper.title}</h3></div>{complete ? <div className="exam-paper-actions"><Link className="btn line" to={pendingMock ? examSessionUrl(pendingMock) : `/${skill}/mock/${paper.id}`}>{pendingMock ? 'Resume mock' : 'Full mock'} <ArrowRight size={15} aria-hidden="true" /></Link>{pendingMock && <Link className="btn text" to={`/${skill}/mock/${paper.id}?new=1`}>New mock session</Link>}</div> : <button type="button" className="btn line" disabled aria-label="Full mock unavailable">Full mock unavailable</button>}</header>
           <ExamSessionHistory sessions={mockHistory} />
           <ul className="exam-part-rows">{sections.filter(section => section.paperId === paper.id).sort((a, b) => a.part - b.part).map(section => {
             const history = attempts.filter(attempt => attempt.mode === 'practice' && attempt.sectionIds.includes(section.id));
@@ -180,11 +180,11 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
               <p className="exam-part-meta">{[plural(section.questionCount, 'question'), ...section.questionTypes.map(value => QUESTION_TYPE_NAMES[value])].join(' · ')}</p>
               <div className="exam-part-actions">
                 {pending ? <span className="exam-part-status is-active">{pending.status === 'paused' ? 'Paused' : 'In progress'}</span> : latest ? <span className="exam-part-status is-scored"><span className="sr-only">Latest score </span>{latest.score ?? '—'} / {latest.total ?? '—'}</span> : <span className="exam-part-status">Not practised</span>}
-                <button className="btn text icon-btn exam-part-favourite" aria-label={`${favorites.has(section.id) ? 'Remove' : 'Add'} favourite: ${section.title}`} aria-pressed={favorites.has(section.id)} disabled={savingFavorite} onClick={() => void toggleFavorite(section.id)}><Star size={17} fill={favorites.has(section.id) ? 'currentColor' : 'none'} /></button>
+                <button type="button" className="btn text icon-btn exam-part-favourite" aria-label={`${favorites.has(section.id) ? 'Remove' : 'Add'} favourite: ${section.title}`} aria-pressed={favorites.has(section.id)} disabled={savingFavorite} onClick={() => void toggleFavorite(section.id)}><Star size={17} fill={favorites.has(section.id) ? 'currentColor' : 'none'} aria-hidden="true" /></button>
                 {section.status === 'ready' ? <>
                   {pending && <Link className="btn text" to={`/${skill}/${encodeURIComponent(section.id)}?new=1`}>New session</Link>}
                   {skill === 'listening' && <Link className="btn text" aria-label={`Open intensive part ${section.part}`} to={`/listening/intensive/${section.id}`}>Intensive</Link>}
-                  <Link className={`btn ${pending?'primary':'line'} exam-part-practise`} aria-label={pending ? 'Resume session' : `Practise ${sectionLabel.toLowerCase()} ${section.part}`} to={pending ? examSessionUrl(pending) : `/${skill}/${encodeURIComponent(section.id)}`}>{pending ? 'Resume' : 'Practise'} <ArrowRight size={15} /></Link>
+                  <Link className={`btn ${pending?'primary':'line'} exam-part-practise`} aria-label={pending ? 'Resume session' : `Practise ${sectionLabel.toLowerCase()} ${section.part}`} to={pending ? examSessionUrl(pending) : `/${skill}/${encodeURIComponent(section.id)}`}>{pending ? 'Resume' : 'Practise'} <ArrowRight size={15} aria-hidden="true" /></Link>
                 </> : <span className="exam-source-status">Source incomplete · practice unavailable</span>}
               </div>
               <ExamSessionHistory sessions={history} />
@@ -193,7 +193,7 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
           {!complete && <p className="exam-source-foot">A full mock requires {skill === 'reading' ? 'all passages and question materials' : 'all parts and audio recordings'}.</p>}
         </article>;
       })}</div>}
-      {pageCount > 1 && <nav className="exam-pagination" aria-label="Question bank pages"><span>Page {page} of {pageCount}</span><button className="btn line" disabled={page === 1} onClick={() => changePage(page - 1)}>Previous tests</button><button className="btn line" disabled={page === pageCount} onClick={() => changePage(page + 1)}>Next tests</button></nav>}
+      {pageCount > 1 && <nav className="exam-pagination" aria-label="Question bank pages"><span>Page {page} of {pageCount}</span><button type="button" className="btn line" disabled={page === 1} onClick={() => changePage(page - 1)}>Previous tests</button><button type="button" className="btn line" disabled={page === pageCount} onClick={() => changePage(page + 1)}>Next tests</button></nav>}
     </>}
   </section>;
 }

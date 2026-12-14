@@ -213,7 +213,7 @@ export function VocabularyImportModal() {
           disabled={!preview || saving}
           onClick={commit}
         >
-          <Upload size={16} />
+          <Upload size={16} aria-hidden="true" />
           {saving
             ? "Saving import..."
             : error && pending.current
@@ -251,7 +251,7 @@ export function VocabularyImportModal() {
             disabled={saving}
             onChange={readFile}
           />
-          <div className="vocabulary-file-picker"><button type="button" className="btn line" disabled={saving} onClick={()=>fileInput.current?.click()}><Upload size={15}/>{text ? 'Change file' : 'Choose file'}</button><span aria-live="polite">{text ? filename : 'No file selected'}</span></div>
+          <div className="vocabulary-file-picker"><button type="button" className="btn line" disabled={saving} onClick={()=>fileInput.current?.click()}><Upload size={15} aria-hidden="true" />{text ? 'Change file' : 'Choose file'}</button><span aria-live="polite">{text ? filename : 'No file selected'}</span></div>
         </div>
         <label htmlFor="vocabulary-import-text" className="vocabulary-import-label">CSV contents</label>
         <textarea
@@ -272,7 +272,7 @@ export function VocabularyImportModal() {
             disabled={!text.trim() || saving}
             onClick={inspect}
           >
-            <Eye size={16} />
+            <Eye size={16} aria-hidden="true" />
             Preview import
           </button>
         </div>

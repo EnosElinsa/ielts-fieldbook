@@ -36,14 +36,14 @@ export function Empty({
 export { Toast } from './Toast';
 
 export const NavIcons = {
-  today: <House size={18} />,
-  questions: <Library size={18} />,
-  write: <PencilLine size={18} />,
-  speaking: <Mic2 size={18} />,
-  settings: <Settings2 size={18} />,
-  review: <RotateCcw size={18} />,
-  vocabulary: <NotebookTabs size={18} />,
-  progress: <ChartNoAxesCombined size={18} />,
-  stories: <NotebookTabs size={18} />,
-  account: <CircleUserRound size={18} />,
+  today: <House size={18} aria-hidden="true" />,
+  questions: <Library size={18} aria-hidden="true" />,
+  write: <PencilLine size={18} aria-hidden="true" />,
+  speaking: <Mic2 size={18} aria-hidden="true" />,
+  settings: <Settings2 size={18} aria-hidden="true" />,
+  review: <RotateCcw size={18} aria-hidden="true" />,
+  vocabulary: <NotebookTabs size={18} aria-hidden="true" />,
+  progress: <ChartNoAxesCombined size={18} aria-hidden="true" />,
+  stories: <NotebookTabs size={18} aria-hidden="true" />,
+  account: <CircleUserRound size={18} aria-hidden="true" />,
 };

@@ -505,7 +505,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
             className="btn line"
             onClick={() => fb.openModal("vocabularyImport")}
           >
-            <Upload size={16} />
+            <Upload size={16} aria-hidden="true" />
             Import
           </button>
           <button
@@ -513,7 +513,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
             className="btn primary"
             onClick={() => editEntry(fb)}
           >
-            <Plus size={16} />
+            <Plus size={16} aria-hidden="true" />
             Add vocabulary
           </button>
         </div>
@@ -584,7 +584,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
           )}
         />
       </div>
-      {bulkError && <div className="vocabulary-error" role="alert">{bulkError}<button className="btn line" disabled={bulkSaving} onClick={() => applyBulk(true)}>Retry familiarity save</button></div>}
+      {bulkError && <div className="vocabulary-error" role="alert">{bulkError}<button type="button" className="btn line" disabled={bulkSaving} onClick={() => applyBulk(true)}>Retry familiarity save</button></div>}
       {filtered.length ? (
         <>
           <div className="vocabulary-selection">
@@ -615,7 +615,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
                   }))}
                 />
                 <button className="btn line" type="button" disabled={bulkSaving || Boolean(pendingBulk && bulkError)} onClick={() => applyBulk()}>
-                  <Check size={15} />
+                  <Check size={15} aria-hidden="true" />
                   {bulkSaving ? 'Saving…' : 'Apply'}
                 </button>
               </>
@@ -687,12 +687,12 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
                     {label(mastery.effective)}{mastery.manual ? " · set by you" : ""}
                   </span>
                   {productive !== 'none' ? (
-                    <span className={`badge ${productive === 'verified' ? 'green' : ''}`}>
+                    <span className={productive === 'verified' ? 'pill green' : 'pill'}>
                       {productive === 'verified' ? 'Productive: Verified' : 'Productive: Building'}
                     </span>
                   ) : null}
                   {leech ? (
-                    <span className="badge vocabulary-leech-badge">Leech</span>
+                    <span className="pill red vocabulary-leech-badge">Leech</span>
                   ) : null}
                   {wrong ? (
                     <Link className="vocabulary-wrong-link" to="/vocabulary/wrong">
@@ -711,13 +711,13 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
                   title={pendingDefinition ? 'Add a meaning before practice' : 'Edit vocabulary'}
                   onClick={() => editEntry(fb, entry)}
                 >
-                  <Pencil size={16} />
+                  <Pencil size={16} aria-hidden="true" />
                 </button>
               </article>
               );
             })}
           </div>
-          {filtered.length > 100 ? <div className="vocabulary-selection"><button type="button" className="btn line" disabled={page === 0} onClick={() => setPage(page-1)}><ArrowLeft size={15}/>Previous</button><span>{formatCount(page*100+1)}–{formatCount(Math.min((page+1)*100,filtered.length))} of {formatCount(filtered.length)}</span><button type="button" className="btn line" disabled={(page+1)*100>=filtered.length} onClick={() => setPage(page+1)}>Next<ArrowRight size={15}/></button></div> : null}
+          {filtered.length > 100 ? <div className="vocabulary-selection"><button type="button" className="btn line" disabled={page === 0} onClick={() => setPage(page-1)}><ArrowLeft size={15} aria-hidden="true" />Previous</button><span>{formatCount(page*100+1)}–{formatCount(Math.min((page+1)*100,filtered.length))} of {formatCount(filtered.length)}</span><button type="button" className="btn line" disabled={(page+1)*100>=filtered.length} onClick={() => setPage(page+1)}>Next<ArrowRight size={15} aria-hidden="true" /></button></div> : null}
         </>
       ) : (
         <StateMessage
@@ -848,7 +848,7 @@ export function VocabularyWordbooksPage() {
         {unit.entryIds.length ? <><p>{plural(unit.entryIds.length, 'word')} · {unit.studyEntryIds.length ? `${groupStatus} · ${formatCount(mastered)} mastered` : "Archived · Excluded from study"}</p>{unit.archivedCount && unit.studyEntryIds.length ? <p className="vocabulary-muted">{formatCount(unit.archivedCount)} archived {unit.archivedCount === 1 ? "word" : "words"} excluded from study</p> : null}</>
           : <p className="vocabulary-muted">{unit.totalSourceWords ? `${plural(unit.totalSourceWords, 'source word')} | ` : ""}Content pending</p>}
       </div>
-      <div className="actions"><Link className="btn text" to={`/vocabulary/wordbooks/${encodeURIComponent(book.id)}/groups/${encodeURIComponent(unit.id)}/words`}>View words</Link>{unit.studyEntryIds.length && enrolled(book.id) ? <Link className="btn text" to={assessmentLink(unit)}>Start assessment</Link> : null}{unit.studyEntryIds.length && enrolled(book.id) ? <Link className="btn primary" to={studyLink(unit)} aria-label={`Learn words: ${unitPath(book, unit, study.hierarchy)}`}>Learn words<ArrowRight size={15} /></Link> : null}</div>
+      <div className="actions"><Link className="btn text" to={`/vocabulary/wordbooks/${encodeURIComponent(book.id)}/groups/${encodeURIComponent(unit.id)}/words`}>View words</Link>{unit.studyEntryIds.length && enrolled(book.id) ? <Link className="btn text" to={assessmentLink(unit)}>Start assessment</Link> : null}{unit.studyEntryIds.length && enrolled(book.id) ? <Link className="btn primary" to={studyLink(unit)} aria-label={`Learn words: ${unitPath(book, unit, study.hierarchy)}`}>Learn words<ArrowRight size={15} aria-hidden="true" /></Link> : null}</div>
     </article>;
   };
   const chapter = (unit) => {
@@ -863,7 +863,7 @@ export function VocabularyWordbooksPage() {
     return <details className="vocabulary-study-chapter" id={`chapter-${encodeURIComponent(unit.id)}`} key={unit.id} open={nextInside || undefined}>
       <summary><span><strong>{unit.title}</strong><small>{ids.size ? `${plural(ids.size, 'word')} · ${formatCount(completed)}/${formatCount(groups.length)} groups studied` : `${unit.totalSourceWords ? `${plural(unit.totalSourceWords, 'source word')} | ` : ""}Content pending`}</small></span><ChevronDown className="vocabulary-chapter-chevron" size={20} aria-hidden="true" /></summary>
       <div className="vocabulary-chapter-body">
-        {next && enrolled(book.id) ? <Link className="btn text" to={studyLink(next)}>Continue chapter <ArrowRight size={15} /></Link> : null}
+        {next && enrolled(book.id) ? <Link className="btn text" to={studyLink(next)}>Continue chapter <ArrowRight size={15} aria-hidden="true" /></Link> : null}
         {children.map(chapter)}
       </div>
     </details>;
@@ -879,8 +879,8 @@ export function VocabularyWordbooksPage() {
         <p className="vocabulary-muted">{plural(wordbookWordCount(study), 'word')} · {plural(study.hierarchy.filter(unit => unit.kind === "chapter").length, 'chapter')} · {plural(study.groups.length, 'group')}</p>
         <p>{formatCount(study.studied.length)}/{formatCount(study.available.length)} available groups studied</p>
       </div><div className="vocabulary-continue">
-        {enrolled(book.id) ? study.next ? <><p className="vocabulary-group-path">{unitPath(book, study.next, study.hierarchy)}</p><Link className="btn primary" to={studyLink(study.next)}>{study.studied.length === study.available.length ? "Study again" : study.studied.length ? "Continue study" : "Start first group"}<ArrowRight size={16} /></Link><small>{plural(study.next.studyEntryIds.length, 'word')} · Learn, then assess</small></> : study.studied.length ? <><p>All groups studied.</p><Link className="btn line" to={studyLink(study.available[0])}>Study again</Link></> : <p className="vocabulary-muted">{study.groups.some(group => group.entryIds.length) ? "All available words are archived. Restore a word to study this book." : "Study will be available when group content is loaded."}</p>
-          : <button type="button" className="btn primary" disabled={Boolean(joining) || catalogBusy || !study.available.length} onClick={() => join(book.id)}><Plus size={15} />Add wordbook</button>}
+        {enrolled(book.id) ? study.next ? <><p className="vocabulary-group-path">{unitPath(book, study.next, study.hierarchy)}</p><Link className="btn primary" to={studyLink(study.next)}>{study.studied.length === study.available.length ? "Study again" : study.studied.length ? "Continue study" : "Start first group"}<ArrowRight size={16} aria-hidden="true" /></Link><small>{plural(study.next.studyEntryIds.length, 'word')} · Learn, then assess</small></> : study.studied.length ? <><p>All groups studied.</p><Link className="btn line" to={studyLink(study.available[0])}>Study again</Link></> : <p className="vocabulary-muted">{study.groups.some(group => group.entryIds.length) ? "All available words are archived. Restore a word to study this book." : "Study will be available when group content is loaded."}</p>
+          : <button type="button" className="btn primary" disabled={Boolean(joining) || catalogBusy || !study.available.length} onClick={() => join(book.id)}><Plus size={15} aria-hidden="true" />Add wordbook</button>}
       </div></div>
       <p className="vocabulary-muted">Studied means you submitted an answer for every active word, not necessarily a correct answer. Foundation mastery tracks spaced meaning, listening and spelling successes separately.</p>
       <div className="vocabulary-study-chapters">{study.hierarchy.filter(unit => !unit.parentId || !study.hierarchy.some(parent => parent.id === unit.parentId)).map(chapter)}</div>
@@ -892,9 +892,9 @@ export function VocabularyWordbooksPage() {
         return <article className="vocabulary-book" key={item.id}><header><BookOpen size={22} aria-hidden="true"/><h2>{item.title}</h2></header><div className="vocabulary-book-content"><p>{wordbookDescription(item)}</p>
           <div className="vocabulary-muted">{plural(wordbookWordCount(progress), 'word')} · {plural(progress.hierarchy.filter(unit => unit.kind === "chapter").length, 'chapter')} · {plural(progress.groups.length, 'group')}</div>
           {enrolled(item.id) ? <div className="vocabulary-muted">{formatCount(progress.studied.length)}/{formatCount(progress.available.length)} groups studied</div> : null}
-          </div><footer className="actions"><Link className="btn line" aria-label={`Open chapters: ${item.title}`} to={`/vocabulary/wordbooks/${encodeURIComponent(item.id)}`}>Open chapters<ArrowRight size={15} /></Link>
-            {!enrolled(item.id) ? <button type="button" className="btn primary" disabled={!item.entryIds.length || Boolean(joining) || catalogBusy} onClick={() => join(item.id)}><Plus size={15} />Add</button>
-              : progress.next ? <Link className="btn primary" to={studyLink(progress.next)}>{progress.studied.length ? "Continue study" : "Start study"}<ArrowRight size={15} /></Link> : progress.studied.length ? <span className="pill green">All groups studied</span> : <span className="pill">{progress.groups.some(group => group.entryIds.length) ? "Words archived" : "Content pending"}</span>}
+          </div><footer className="actions"><Link className="btn line" aria-label={`Open chapters: ${item.title}`} to={`/vocabulary/wordbooks/${encodeURIComponent(item.id)}`}>Open chapters<ArrowRight size={15} aria-hidden="true" /></Link>
+            {!enrolled(item.id) ? <button type="button" className="btn primary" disabled={!item.entryIds.length || Boolean(joining) || catalogBusy} onClick={() => join(item.id)}><Plus size={15} aria-hidden="true" />Add</button>
+              : progress.next ? <Link className="btn primary" to={studyLink(progress.next)}>{progress.studied.length ? "Continue study" : "Start study"}<ArrowRight size={15} aria-hidden="true" /></Link> : progress.studied.length ? <span className="pill green">All groups studied</span> : <span className="pill">{progress.groups.some(group => group.entryIds.length) ? "Words archived" : "Content pending"}</span>}
           </footer></article>;
       })}</div>
       {!allBooks.length && !catalogBusy && !catalogError ? <StateMessage message="No wordbooks available yet." /> : null}
@@ -1141,9 +1141,9 @@ export function VocabularyHistoryPage() {
       const validDate = log.submittedAt && Number.isFinite(Date.parse(log.submittedAt));
       return <Link className="vocabulary-history-row" key={log.id} to={`/vocabulary/history/${encodeURIComponent(log.id)}`}>
         <div className="vocabulary-history-main"><strong>{label(log.mode)} · {bookId && unitId ? groupPath(bookId,unitId) || 'Wordbook assessment' : log.selection?.kind === 'retry' ? 'Mistake retry' : 'Vocabulary review'}</strong><span>{log.sourceSnapshot?.origin==='manual'?'User arranged':log.sourceSnapshot?.origin==='automatic'?'System arranged':log.planId?'Planned review':'Self-directed'} · <time dateTime={validDate ? log.submittedAt : undefined}>{validDate ? new Date(log.submittedAt).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : 'Submission date unavailable'}</time></span></div>
-        <div className="vocabulary-history-summary"><strong>{total} {total===1?'word':'words'}</strong><small>{log.mode === 'audio' ? 'Listening activity · No mastery assessment' : `${summary.correct || 0} correct · ${summary.incorrect || 0} incorrect`}</small>{log.mode !== 'audio' && summary.pending ? <small>{summary.pending} awaiting feedback</small> : null}</div><ArrowRight size={16} />
+        <div className="vocabulary-history-summary"><strong>{total} {total===1?'word':'words'}</strong><small>{log.mode === 'audio' ? 'Listening activity · No mastery assessment' : `${summary.correct || 0} correct · ${summary.incorrect || 0} incorrect`}</small>{log.mode !== 'audio' && summary.pending ? <small>{summary.pending} awaiting feedback</small> : null}</div><ArrowRight size={16} aria-hidden="true" />
       </Link>;
     })}</div> : <StateMessage message="Your submitted vocabulary sessions will appear here." />}
-    {ready&&!error&&pages>1&&<nav className="vocabulary-history-pagination" aria-label="Vocabulary history pages"><button className="btn line" disabled={!page} onClick={()=>setPage(value=>value-1)}>Previous page</button><span>Page {page+1} of {pages} · {plural(total,'session')}</span><button className="btn line" disabled={page+1>=pages} onClick={()=>setPage(value=>value+1)}>Next page</button></nav>}
+    {ready&&!error&&pages>1&&<nav className="vocabulary-history-pagination" aria-label="Vocabulary history pages"><button type="button" className="btn line" disabled={!page} onClick={()=>setPage(value=>value-1)}>Previous page</button><span>Page {page+1} of {pages} · {plural(total,'session')}</span><button type="button" className="btn line" disabled={page+1>=pages} onClick={()=>setPage(value=>value+1)}>Next page</button></nav>}
   </VocabularyLayout>;
 }

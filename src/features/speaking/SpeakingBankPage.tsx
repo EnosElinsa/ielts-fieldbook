@@ -145,8 +145,8 @@ export function SpeakingBankPage() {
         />
         <FilterMenu label="Sort topics" value={sort} onChange={(value) => update('sort', value)} options={[{ value: 'catalog', label: 'Catalog order' }, { value: 'title', label: 'Title A-Z' }]} />
         <div className="bank-view-toggle" role="group" aria-label="Topic layout">
-          <button type="button" className="btn line icon-btn" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'} onClick={() => update('view', 'grid')}><LayoutGrid size={16} /></button>
-          <button type="button" className="btn line icon-btn" aria-label="List view" title="List view" aria-pressed={view === 'list'} onClick={() => update('view', 'list')}><List size={16} /></button>
+          <button type="button" className="btn line icon-btn" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'} onClick={() => update('view', 'grid')}><LayoutGrid size={16} aria-hidden="true" /></button>
+          <button type="button" className="btn line icon-btn" aria-label="List view" title="List view" aria-pressed={view === 'list'} onClick={() => update('view', 'list')}><List size={16} aria-hidden="true" /></button>
         </div>
       </div>
       <BankPagination total={ordered.length} page={page} onChange={changePage} label="Speaking topics, top pagination" />
@@ -168,7 +168,7 @@ export function SpeakingBankPage() {
                             Part {topic.part}
                           </span>
                           <span className={`pill ${coverageClass(statusValue)}`}>{coverageLabel(statusValue)}</span>
-                          <button type="button" className="btn text icon-btn" aria-label={`${favorites.has(`speaking:${topic.id}`) ? 'Remove' : 'Add'} favourite: ${topic.title}`} title="Favourite topic" aria-pressed={favorites.has(`speaking:${topic.id}`)} onClick={() => fb.toggleFavorite(topic.id, 'speaking')}><Star size={17} fill={favorites.has(`speaking:${topic.id}`) ? 'currentColor' : 'none'} /></button>
+                          <button type="button" className="btn text icon-btn" aria-label={`${favorites.has(`speaking:${topic.id}`) ? 'Remove' : 'Add'} favourite: ${topic.title}`} title="Favourite topic" aria-pressed={favorites.has(`speaking:${topic.id}`)} onClick={() => fb.toggleFavorite(topic.id, 'speaking')}><Star size={17} aria-hidden="true" fill={favorites.has(`speaking:${topic.id}`) ? 'currentColor' : 'none'} /></button>
                         </div>
                         <h3>{topic.title}</h3>
                         <p>{topicPreview(topic)}</p>
@@ -183,7 +183,7 @@ export function SpeakingBankPage() {
                               navigate(`/speak/topics/${topic.id}`);
                             }}
                           >
-                            Open <ArrowRight size={15} />
+                            Open <ArrowRight size={15} aria-hidden="true" />
                           </button>
                         </div>
                       </article>

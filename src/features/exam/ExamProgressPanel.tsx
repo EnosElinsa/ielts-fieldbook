@@ -60,7 +60,7 @@ export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; sinc
       { label: 'Marks earned', value: `${stats.correct} / ${stats.total}`, icon: Target },
       { label: 'Practice minutes', value: minutes, icon: Clock3 },
       { label: 'Retries', value: completed.filter(attempt => attempt.retryOfAttemptId).length, icon: RotateCcw },
-    ].map(({ label, value, icon: Icon }) => <div className="progress-metric" key={label}><Icon size={18} /><strong>{value}</strong><span>{label}</span></div>)}</div>
+    ].map(({ label, value, icon: Icon }) => <div className="progress-metric" key={label}><Icon size={18} aria-hidden="true" /><strong>{value}</strong><span>{label}</span></div>)}</div>
     <section className="progress-score-section"><h3>Accuracy by question type</h3>{typeRows.length ? <div className="progress-score-table" tabIndex={0} role="region" aria-label="Accuracy by question type"><table><caption className="sr-only">Accuracy by question type</caption><thead><tr><th scope="col">Question type</th><th scope="col">Marks</th><th scope="col">Accuracy</th></tr></thead><tbody>{typeRows.map(([type, row]) => <tr key={type}><td>{QUESTION_TYPE_NAMES[type as QuestionType] || type}</td><td>{row.correct} / {row.total}</td><td>{percent(row.correct, row.total)}</td></tr>)}</tbody></table></div> : <Empty message="Complete a part to see which question types need work." />}
       <p className="rule-note">Pooled multiple-choice questions contribute their individual marks. Supported practice and mocks are recorded separately below.</p>
     </section>

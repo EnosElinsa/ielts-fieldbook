@@ -278,16 +278,6 @@
 .vocabulary-book .actions .pill {
   white-space: nowrap;
 }
-.vocabulary-book-heading {
-  border-bottom: 1px solid var(--rule);
-  padding: 10px 0 24px;
-}
-.vocabulary-book-heading .pill {
-  margin-right: 7px;
-}
-.vocabulary-book-heading .actions {
-  margin-top: 18px;
-}
 .vocabulary-unit {
   display: flex;
   align-items: center;
@@ -299,16 +289,6 @@
 .vocabulary-unit h4 {
   margin: 0;
   font-size: 15px;
-}
-.vocabulary-unit-child {
-  padding-left: 20px;
-}
-.vocabulary-catalog-error {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding-bottom: 18px;
 }
 .vocabulary-unit p {
   font-size: 12px;
@@ -374,35 +354,6 @@
 .vocabulary-section-title {
   margin: 30px 0 16px;
 }
-.vocabulary-source-context {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--rule);
-  font-size: 13px;
-}
-.vocabulary-source-context p {
-  margin: 6px 0;
-}
-.vocabulary-review-controls {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-  padding: 0 0 22px;
-  border-bottom: 1px solid var(--rule);
-}
-.vocabulary-review-controls .filter-trigger {
-  max-width: 250px;
-}
-.vocabulary-session-start {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  flex-wrap: wrap;
-  padding: 30px 0;
-}
-.vocabulary-session-start strong {
-  font-size: 17px;
-}
 .vocabulary-resume {
   display: flex;
   align-items: center;
@@ -412,61 +363,6 @@
   border-bottom: 1px solid var(--rule);
   font-size: 13px;
 }
-.vocabulary-review-card {
-  max-width: 780px;
-  min-height: 400px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--sheet);
-  padding: 30px;
-  margin: 24px auto;
-}
-.vocabulary-review-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  align-items: center;
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 30px;
-}
-.vocabulary-review-top progress {
-  width: 160px;
-  max-width: 35%;
-  height: 5px;
-  accent-color: var(--blue);
-}
-.vocabulary-review-card h3 {
-  font-size: 20px;
-  margin: 0 0 20px;
-}
-.vocabulary-prompt {
-  font-size: 17px;
-  line-height: 1.8;
-  margin-bottom: 24px;
-}
-.vocabulary-review-card > input,
-.vocabulary-review-card > textarea {
-  display: block;
-  width: 100%;
-  padding: 12px;
-  border: 1px solid var(--input-border);
-  border-radius: 6px;
-  background: var(--sheet);
-  color: var(--ink);
-  margin: 20px 0 16px;
-  resize: vertical;
-}
-.vocabulary-answer {
-  border-top: 1px solid var(--rule);
-  padding-top: 20px;
-  margin-top: 24px;
-}
-.vocabulary-answer h4 {
-  font-size: 22px;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
 .vocabulary-success {
   color: var(--success);
   font-size: 13px;
@@ -475,70 +371,6 @@
   color: var(--red);
   font-size: 13px;
   line-height: 1.7;
-}
-.vocabulary-choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.vocabulary-choices label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid var(--rule);
-  padding: 12px;
-  border-radius: 6px;
-  overflow-wrap: anywhere;
-}
-.vocabulary-complete {
-  padding: 48px 0;
-  max-width: 700px;
-  margin: auto;
-  text-align: center;
-}
-.vocabulary-complete .btn {
-  margin: 10px 5px;
-}
-.vocabulary-audio-loop {
-  padding: 30px 0;
-}
-.vocabulary-audio-loop h3 {
-  font-size: 24px;
-}
-.vocabulary-wrong-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 24px 0;
-  border-bottom: 1px solid var(--rule);
-  align-items: flex-start;
-}
-.vocabulary-wrong-row > div:first-child {
-  flex: 1;
-  min-width: 0;
-}
-.vocabulary-wrong-row p {
-  margin: 8px 0;
-  font-size: 14px;
-}
-.vocabulary-wrong-row .vocabulary-muted {
-  display: block;
-  margin-top: 10px;
-}
-.vocabulary-resolve {
-  width: 320px;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 12px;
-}
-.vocabulary-resolve input {
-  border: 1px solid var(--input-border);
-  padding: 10px;
-  background: var(--sheet);
-  color: var(--ink);
-  border-radius: 5px;
 }
 .vocabulary-status-breakdown {
   display: grid;
@@ -555,6 +387,7 @@
 .vocabulary-status-breakdown strong {
   font-size: 22px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .vocabulary-progress-table > div {
   display: grid;
@@ -563,6 +396,7 @@
   padding: 14px 0;
   border-bottom: 1px solid var(--rule);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 .vocabulary-progress-head {
   color: var(--muted);
@@ -586,7 +420,7 @@
 }
 .vocabulary-modal {
   width: min(680px, 100%);
-  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
   overflow-y: auto;
 }
 .vocabulary-import-report {
@@ -604,6 +438,7 @@
 .vocabulary-import-report strong {
   display: block;
   font-size: 22px;
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
   margin-top: 5px;
 }
@@ -668,7 +503,6 @@
     font-size: 23px;
   }
   .vocabulary-unit,
-  .vocabulary-wrong-row,
   .vocabulary-resume {
     align-items: flex-start;
     flex-direction: column;
@@ -683,36 +517,27 @@
   .vocabulary-status-breakdown {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .vocabulary-review-card {
-    padding: 20px;
-    margin: 16px 0;
-    min-height: 420px;
-  }
-  .vocabulary-review-card h3 {
-    font-size: 18px;
-  }
-  .vocabulary-review-top {
-    gap: 10px;
-    margin-bottom: 24px;
-  }
-  .vocabulary-choices {
-    grid-template-columns: 1fr;
-  }
   .vocabulary-books {
     grid-template-columns: 1fr;
-  }
-  .vocabulary-review-controls .filter-menu {
-    max-width: 100%;
   }
   .vocabulary-import-report {
     grid-template-columns: 1fr 1fr;
   }
   .vocabulary-view .btn {
-    min-height: 40px;
+    min-height: 44px;
   }
   .vocabulary-view .icon-button {
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 740px), (pointer: coarse) {
+  .vocabulary-view .btn {
+    min-height: 44px;
+  }
+  .vocabulary-view .icon-button {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 .vocabulary-capture-context{padding:12px;border:1px solid var(--rule);border-radius:6px;margin:0 0 16px;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
@@ -726,7 +551,7 @@
 .vocabulary-history-tools .vocabulary-history-source { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; max-width: none; }
 .vocabulary-history-tools .vocabulary-history-source .select-field { width: auto; }
 .vocabulary-history-main > strong { font-size: 14px; line-height: 1.5; }
-.vocabulary-view .vocabulary-book-progress { display: grid; grid-template-columns: minmax(180px,1fr) auto; align-items: center; gap: 4px 20px; padding: 10px 0 16px; }
+.vocabulary-view .vocabulary-book-progress { display: grid; grid-template-columns: minmax(180px,1fr) auto; align-items: center; gap: 4px 20px; padding: 10px 0 16px; font-variant-numeric: tabular-nums; }
 .vocabulary-book-progress > a { display: flex; align-items: center; min-height: 44px; font-weight: 700; }
 .vocabulary-book-progress > span { color: var(--muted); font-size: 12px; }
 .vocabulary-book-progress > span:nth-of-type(2) { grid-column: 2; }
@@ -748,8 +573,6 @@
   .vocabulary-book-progress > span:nth-of-type(2) { grid-column: 1; }
 }
 .vocabulary-view .vocabulary-history-row { align-items: center; gap: 16px; padding-block: 14px; }
-.lexicon-card { border-radius: 8px; }
-.lexicon-stat { border-radius: 6px; }
 @media(max-width:600px) {
   .vocabulary-history-pagination { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   .vocabulary-history-pagination > span { grid-column: 1 / -1; grid-row: 1; text-align: center; }
@@ -767,7 +590,7 @@
 
 .vocabulary-view h2.vocabulary-section-title { font: 600 18px/1.4 Manrope,Arial,sans-serif; }
 .vocabulary-view .vocabulary-book h2 { font-size: 18px; }
-.vocabulary-view .vocabulary-entryway h2, .vocabulary-view .vocabulary-recovery h2, .vocabulary-view .vocabulary-sense-head h2, .vocabulary-learning-progress > :is(h2,h3) { font-size: 18px; }
+.vocabulary-view .vocabulary-sense-head h2, .vocabulary-learning-progress > :is(h2,h3) { font-size: 18px; }
 
 @media (max-width: 480px) {
   .vocabulary-progress-table > div { grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 12px; overflow-wrap: anywhere; }

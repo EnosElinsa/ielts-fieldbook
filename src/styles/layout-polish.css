@@ -51,7 +51,6 @@
 
 .exam-bank .exam-results-bar .btn { margin-left: auto; }
 
-.state-panel,
 .async-state {
   border: 1px solid var(--rule);
   border-radius: 10px;

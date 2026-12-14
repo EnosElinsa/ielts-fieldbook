@@ -182,9 +182,9 @@ export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: 
         </>
       }
     >
-      <div className="draft-recovery-modal" style={{ display: 'grid', gap: '16px' }}>
+      <div className="draft-recovery-modal">
         {recoverySavedAt ? (
-          <p className="file-hint" style={{ margin: 0 }}>
+          <p className="file-hint draft-recovery-snapshot">
             Local browser snapshot saved {formatDate(recoverySavedAt, true)}.
           </p>
         ) : null}
@@ -202,18 +202,12 @@ export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: 
               <section
                 key={item.key}
                 aria-label={item.label}
-                style={{
-                  border: '1px solid var(--rule)',
-                  borderRadius: '8px',
-                  padding: '14px',
-                  display: 'grid',
-                  gap: '10px',
-                }}
+                className="draft-recovery-card"
               >
-                <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                  <div>
+                <header className="draft-recovery-head">
+                  <div className="draft-recovery-title">
                     <strong>{item.label}</strong>
-                    {item.promptText ? <p className="file-hint" style={{ margin: '4px 0 0' }}>{item.promptText}</p> : null}
+                    {item.promptText ? <p className="file-hint draft-recovery-prompt">{item.promptText}</p> : null}
                   </div>
                   <div className="btn-row" role="group" aria-label={`Version choice for ${item.label}`}>
                     <button
@@ -236,22 +230,22 @@ export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: 
                     </button>
                   </div>
                 </header>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                  <div style={{ border: '1px solid var(--rule)', borderRadius: '6px', padding: '10px', background: 'var(--surface-soft)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--muted)', marginBottom: '6px' }}>
+                <div className="draft-recovery-panes">
+                  <div className="draft-recovery-pane is-local">
+                    <div className="draft-recovery-pane-head">
                       <span>Local draft (this browser)</span>
                       <span>{item.localWords} {item.localWords === 1 ? 'word' : 'words'}</span>
                     </div>
-                    <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: '13px', maxHeight: '160px', overflow: 'auto' }}>
+                    <pre className="draft-recovery-text">
                       {item.localText}
                     </pre>
                   </div>
-                  <div style={{ border: '1px solid var(--rule)', borderRadius: '6px', padding: '10px', background: 'var(--sheet)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--muted)', marginBottom: '6px' }}>
+                  <div className="draft-recovery-pane is-cloud">
+                    <div className="draft-recovery-pane-head">
                       <span>Cloud draft (account)</span>
                       <span>{item.cloudWords} {item.cloudWords === 1 ? 'word' : 'words'}</span>
                     </div>
-                    <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: '13px', maxHeight: '160px', overflow: 'auto' }}>
+                    <pre className="draft-recovery-text">
                       {item.cloudText}
                     </pre>
                   </div>

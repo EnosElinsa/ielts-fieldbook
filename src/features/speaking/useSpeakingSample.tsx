@@ -18,6 +18,6 @@ export function useSpeakingSample(topicId?: string) {
 
 export function SpeakingSampleStatus({status, retry}: ReturnType<typeof useSpeakingSample>) {
   if (status === 'loading') return <InlineLoadingState message="Loading sample…" onRetry={retry} retryLabel="Retry sample" />;
-  if (status === 'error') return <p role="alert">Sample could not be loaded. <button className="btn text" onClick={retry}>Retry</button></p>;
+  if (status === 'error') return <p role="alert">Sample could not be loaded. <button type="button" className="btn text" onClick={retry}>Retry</button></p>;
   return null;
 }

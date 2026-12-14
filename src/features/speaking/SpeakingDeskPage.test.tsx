@@ -425,6 +425,11 @@ test('recorder errors and empty recordings stop tracks cleanly and report an ale
 
 test('speaking prompt/practice and part tabpanels expose valid ARIA associations when not in mock mode', () => {
   const { container } = render(<SpeakingDeskPage />);
+  const recStrip = container.querySelector('.rec-strip');
+  expect(recStrip).not.toHaveAttribute('role', 'status');
+  const recLabel = container.querySelector('span.rec-label[role="status"]');
+  expect(recLabel).toHaveTextContent('Microphone off');
+
   const promptPanel = container.querySelector('#speaking-prompt');
   const practicePanel = container.querySelector('#speaking-practice');
   expect(promptPanel).toHaveAttribute('role', 'tabpanel');
@@ -485,6 +490,8 @@ test('speaking desk shows WPM, filler counts, saved vocabulary chips, and speaki
   expect(screen.getByText('resilient')).toBeInTheDocument();
 
   const audioOptIn = screen.getByRole('checkbox', { name: /Include audio assessment \(speaking-3\)/i });
+  expect(audioOptIn.closest('label')).toHaveClass('check-field');
+  expect(audioOptIn.closest('label')).not.toHaveClass('intensive-review-choice');
   expect(audioOptIn).not.toBeChecked();
   fireEvent.click(audioOptIn);
   expect(audioOptIn).toBeChecked();

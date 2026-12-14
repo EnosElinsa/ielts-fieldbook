@@ -38,7 +38,7 @@
 .btn.back-link:hover { color: var(--blue); background: var(--soft-blue); border-color: color-mix(in srgb,var(--blue) 35%,var(--rule)); }
 .btn.back-link svg { transition: transform 140ms var(--ease); }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) { .btn.back-link:hover svg { transform: translateX(-2px); } }
-@media(max-width:740px) { .btn.back-link { min-height: 44px; } }
+@media(max-width:740px),(pointer:coarse) { .btn.back-link { min-height: 44px; } }
 /* Disabled actions read as unavailable instead of a paler enabled button. */
 .btn.primary:disabled,.skill-speaking .btn.primary:disabled { background: var(--surface-hover); border-color: var(--rule); color: var(--muted); opacity: 1; filter: none; box-shadow: none; }
 .btn.line:disabled { color: var(--muted); }
@@ -51,5 +51,5 @@
 .check-chip:has(input:disabled) { opacity: .6; cursor: not-allowed; }
 .check-chip input:disabled { cursor: not-allowed; }
 @media (hover:hover) { .check-chip:not(:has(input:checked,input:disabled)):hover { background: var(--surface-hover); } }
-@media(max-width:740px) { :where(summary) { min-height: 44px; padding-block: 12px; box-sizing: border-box; cursor: pointer; } }
+@media(max-width:740px),(pointer:coarse) { :where(summary) { min-height: 44px; padding-block: 12px; box-sizing: border-box; cursor: pointer; } }
 @media(forced-colors:active) { * { scrollbar-color: auto; } }

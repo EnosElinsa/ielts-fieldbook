@@ -14,6 +14,7 @@ test('retrying a failed mock recording replaces its cached signed URL and retain
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   vi.mocked(resolveExamAsset).mockImplementation(async (_asset, options) => options?.force ? '/fresh-track.mp3' : '/expired-track.mp3');
   const {container}=render(<ExamMockAudio assets={assets} elapsedSeconds={3} startPosition={3} onPosition={()=>{}} />);
+  expect(screen.getByRole('region', { name: 'Mock recording' })).toBeInTheDocument();
   const audio=container.querySelector('audio')!;
   await waitFor(()=>expect(audio).toHaveAttribute('src','/expired-track.mp3'));
   fireEvent.loadedMetadata(audio);
@@ -21,11 +22,13 @@ test('retrying a failed mock recording replaces its cached signed URL and retain
   audio.currentTime=4;
   fireEvent.timeUpdate(audio);
   fireEvent.error(audio);
-  fireEvent.click(await screen.findByRole('button',{name:'Retry audio connection'}));
+  const retryButton = await screen.findByRole('button',{name:'Retry audio connection'});
+  expect(retryButton).toHaveAttribute('type', 'button');
+  fireEvent.click(retryButton);
   await waitFor(()=>expect(audio).toHaveAttribute('src','/fresh-track.mp3'));
   fireEvent.loadedMetadata(audio);
   expect(audio.currentTime).toBe(4);
 });
 test('mock plays each track in order once and exposes no replay or seek controls', async () => { vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(); const onPosition = vi.fn(); const { container } = render(<ExamMockAudio assets={assets} elapsedSeconds={0} startPosition={0} onPosition={onPosition} />); const audio = container.querySelector('audio')!; await waitFor(() => expect(audio).toHaveAttribute('src', '/track-one.mp3')); fireEvent.loadedMetadata(audio); expect(audio.controls).toBe(false); fireEvent.ended(audio); await waitFor(() => expect(audio).toHaveAttribute('src', '/track-two.mp3')); fireEvent.loadedMetadata(audio); fireEvent.ended(audio); expect(await screen.findByText('Recording complete · check your answers')).toBeInTheDocument(); expect(screen.queryByRole('button', { name: /Replay|Continue recording/ })).not.toBeInTheDocument(); expect(screen.queryByRole('slider')).not.toBeInTheDocument(); expect(screen.queryByRole('combobox')).not.toBeInTheDocument(); });
 test('returning to a mock joins the recording timeline without restarting the first part', async () => { vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(); const { container } = render(<ExamMockAudio assets={assets} elapsedSeconds={15} startPosition={8} onPosition={() => {}} />); const audio = container.querySelector('audio')!; await waitFor(() => expect(audio).toHaveAttribute('src', '/track-two.mp3')); fireEvent.loadedMetadata(audio); expect(audio.currentTime).toBe(5); });
-test('browser-interrupted playback continues at the exam timeline rather than replaying missed audio', async () => { vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(); const callback = () => {}; const view = render(<ExamMockAudio assets={assets} elapsedSeconds={0} startPosition={0} onPosition={callback} />); const audio = view.container.querySelector('audio')!; await waitFor(() => expect(audio).toHaveAttribute('src', '/track-one.mp3')); fireEvent.loadedMetadata(audio); await waitFor(() => expect(screen.getByText(/continuous exam playback/)).toBeInTheDocument()); fireEvent.pause(audio); view.rerender(<ExamMockAudio assets={assets} elapsedSeconds={15} startPosition={0} onPosition={callback} />); fireEvent.click(screen.getByRole('button', { name: 'Continue recording' })); await waitFor(() => expect(audio).toHaveAttribute('src', '/track-two.mp3')); fireEvent.loadedMetadata(audio); expect(audio.currentTime).toBe(5); });
+test('browser-interrupted playback continues at the exam timeline rather than replaying missed audio', async () => { vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(); const callback = () => {}; const view = render(<ExamMockAudio assets={assets} elapsedSeconds={0} startPosition={0} onPosition={callback} />); const audio = view.container.querySelector('audio')!; await waitFor(() => expect(audio).toHaveAttribute('src', '/track-one.mp3')); fireEvent.loadedMetadata(audio); await waitFor(() => expect(screen.getByText(/continuous exam playback/)).toBeInTheDocument()); fireEvent.pause(audio); view.rerender(<ExamMockAudio assets={assets} elapsedSeconds={15} startPosition={0} onPosition={callback} />); const continueButton = screen.getByRole('button', { name: 'Continue recording' }); expect(continueButton).toHaveAttribute('type', 'button'); fireEvent.click(continueButton); await waitFor(() => expect(audio).toHaveAttribute('src', '/track-two.mp3')); fireEvent.loadedMetadata(audio); expect(audio.currentTime).toBe(5); });

@@ -138,7 +138,7 @@ export function TaskStartButton({
     <div className="study-start-action">
       {error && <p className="study-alert" role="alert">{error}</p>}
       <button type="button" aria-label={accessibleLabel} className={`btn ${plan.status === 'completed' || !emphasis ? 'line' : 'primary'}`} disabled={starting || plan.status === 'skipped'} onClick={() => void start()}>
-        {error ? <RotateCcw size={16} /> : plan.status === 'completed' ? <ArrowRight size={16} /> : <Play size={16} />} {label}
+        {error ? <RotateCcw size={16} aria-hidden="true" /> : plan.status === 'completed' ? <ArrowRight size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />} {label}
       </button>
     </div>
   );

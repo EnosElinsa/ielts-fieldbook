@@ -1037,6 +1037,7 @@ test('meaningful Check SVGs expose role="img" and all non-submit buttons declare
 
   const selectedIcon = screen.getByLabelText('Selected');
   expect(selectedIcon).toHaveAttribute('role', 'img');
+  expect(screen.getByRole('group', { name: 'Group progress' })).toBeInTheDocument();
 
   const cardUntyped = [...view.container.querySelectorAll('button')]
     .filter(btn => !btn.textContent?.startsWith('Play '))

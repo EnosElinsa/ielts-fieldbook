@@ -89,8 +89,8 @@ export function WritingBankPage() {
           { value: 'catalog', label: 'Catalog order' }, { value: 'title', label: 'Title A-Z' },
         ]} />
         <div className="bank-view-toggle" role="group" aria-label="Question layout">
-          <button type="button" className="btn line icon-btn" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'} onClick={() => update('view', 'grid')}><LayoutGrid size={16} /></button>
-          <button type="button" className="btn line icon-btn" aria-label="List view" title="List view" aria-pressed={view === 'list'} onClick={() => update('view', 'list')}><List size={16} /></button>
+          <button type="button" className="btn line icon-btn" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'} onClick={() => update('view', 'grid')}><LayoutGrid size={16} aria-hidden="true" /></button>
+          <button type="button" className="btn line icon-btn" aria-label="List view" title="List view" aria-pressed={view === 'list'} onClick={() => update('view', 'list')}><List size={16} aria-hidden="true" /></button>
         </div>
       </div>
       <BankPagination total={questions.length} page={page} onChange={changePage} label="Writing questions, top pagination" />
@@ -104,14 +104,14 @@ export function WritingBankPage() {
                 <div className="q-top">
                   <span className={`pill ${question.type === '1' ? 'blue' : 'red'}`}>{typeName(question)}</span>
                   <span className="date">{formatLabel(question.format)}</span>
-                  <button type="button" className="btn text icon-btn" aria-label={`${favorites.has(`writing:${question.id}`) ? 'Remove' : 'Add'} favourite: ${displayName(question.name)}`} title="Favourite question" aria-pressed={favorites.has(`writing:${question.id}`)} onClick={() => fb.toggleFavorite(question.id, 'writing')}><Star size={17} fill={favorites.has(`writing:${question.id}`) ? 'currentColor' : 'none'} /></button>
+                  <button type="button" className="btn text icon-btn" aria-label={`${favorites.has(`writing:${question.id}`) ? 'Remove' : 'Add'} favourite: ${displayName(question.name)}`} title="Favourite question" aria-pressed={favorites.has(`writing:${question.id}`)} onClick={() => fb.toggleFavorite(question.id, 'writing')}><Star size={17} aria-hidden="true" fill={favorites.has(`writing:${question.id}`) ? 'currentColor' : 'none'} /></button>
                 </div>
                 <h2>{displayName(question.name)}</h2>
                 {image ? <WritingChartPreview key={image} src={image} alt={`${displayName(question.name)} chart`} /> : null}
                 <p>{prompt}</p>
                 <div className="q-bottom">
                   <button className="btn primary" type="button" onClick={() => fb.chooseQuestion(question.id)}>
-                    <PenLine size={15} /> Write this
+                    <PenLine size={15} aria-hidden="true" /> Write this
                   </button>
                 </div>
               </article>

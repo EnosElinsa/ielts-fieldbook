@@ -53,7 +53,7 @@ function errorMessage(error: unknown) {
 function Aside({ title }: { title: string }) {
   return (
     <section className="auth-aside">
-      <div className="mark-box"><img src="/favicon.svg" alt="" width="32" height="32" /></div>
+      <div className="mark-box" aria-hidden="true"><img src="/favicon.svg" alt="" width="32" height="32" /></div>
       <h1>IELTS Fieldbook</h1>
       <p>{title}</p>
     </section>
@@ -485,7 +485,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           {mode === 'signup' ? 'I already have an account' : mode === 'reset' ? 'Back to sign in' : 'Create an account'}
         </button>
       </form>
-      <footer className="auth-footer"><button type="button" onClick={() => setLegalView('privacy')}>Privacy & terms</button><button type="button" onClick={() => setLegalView('feedback')}>Feedback</button><button type="button" aria-label={darkTheme ? 'Use light theme' : 'Use dark theme'} onClick={() => setTheme(darkTheme ? 'light' : 'dark')}>{darkTheme ? <Sun size={16} /> : <Moon size={16} />}</button></footer>
+      <footer className="auth-footer"><button type="button" onClick={() => setLegalView('privacy')}>Privacy & terms</button><button type="button" onClick={() => setLegalView('feedback')}>Feedback</button><button type="button" aria-label={darkTheme ? 'Use light theme' : 'Use dark theme'} onClick={() => setTheme(darkTheme ? 'light' : 'dark')}>{darkTheme ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}</button></footer>
       {legalView ? <Suspense fallback={null}><LegalModal view={legalView} onClose={() => setLegalView(null)} /></Suspense> : null}
     </main>
   );

@@ -287,9 +287,25 @@ test('paginates sessions and errors at 20 items per page with Previous and Next 
   const view = mount();
   const user = userEvent.setup();
   expect(view.container.querySelectorAll('.review-attempts > li')).toHaveLength(20);
-  expect(screen.getByText(/Page 1 of 2/)).toBeInTheDocument();
-  await user.click(screen.getAllByRole('button', { name: /Next/i })[0]);
+  expect(screen.getAllByText(/Page 1 of 2/)).toHaveLength(2);
+  const attemptsNav = screen.getByRole('navigation', { name: 'Attempts pages' });
+  const mistakesNav = screen.getByRole('navigation', { name: 'Mistakes pages' });
+  expect(within(mistakesNav).getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  expect(within(mistakesNav).getByRole('button', { name: 'Next page' })).toBeEnabled();
+  expect(within(mistakesNav).getByText('Page 1 of 2')).toBeInTheDocument();
+  await user.click(within(attemptsNav).getByRole('button', { name: 'Next page' }));
   expect(view.container.querySelectorAll('.review-attempts > li')).toHaveLength(5);
+  await user.click(within(mistakesNav).getByRole('button', { name: 'Next page' }));
+  expect(view.container.querySelectorAll('.review-mistakes > li')).toHaveLength(3);
+});
+
+test('review.css styles .review-recall-drawer and its controls without !important', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/review.css'), 'utf8');
+  expect(css).toMatch(/\.review-recall-drawer\s*\{/);
+  expect(css).toMatch(/\.review-recall-drawer\s+input\s*\{[^}]*min-height:\s*44px/);
+  expect(css).not.toMatch(/!important/);
 });
 
 test('active-recall rewrite check compares typed correction against saved fix and schedules review interval', async () => {

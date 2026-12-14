@@ -1802,3 +1802,60 @@ test('focus layout with immediate feedback advances on 2nd Enter after Distincti
   fireEvent.keyDown(workspace, { key: 'Enter' });
   expect(await screen.findByText('Choose option 2')).toBeInTheDocument();
 });
+
+test('practice session and results use .pill badges, leech callout semantics, and <nav> session pagination', async () => {
+  const entries = Array.from({ length: 51 }, (_, index) => ({
+    id: `entry-p-${index}`,
+    term: `term${index}`,
+    category: 'word',
+    tags: [],
+    sources: [{ type: 'personal', id: 'personal' }],
+    senses: [{
+      id: `sense-p-${index}`,
+      definition: `Definition p ${index}`,
+      example: `Example p ${index}`,
+      pos: 'noun',
+      distinctions: index === 0 ? ['Distinction hint p 0.'] : [],
+    }],
+    meaning: `Definition p ${index}`,
+    example: `Example p ${index}`,
+    createdAt: '2020-01-01',
+    updatedAt: '2020-01-01',
+  }));
+  fb.current.state.vocabulary = entries;
+  fb.current.state.settings.vocabulary = { sessionSize: 100, autoPlay: false };
+  fb.current.state.vocabularyStates = entries.map((entry, index) => ({
+    id: `state-p-${index}`,
+    entryId: entry.id,
+    senseId: entry.senses[0].id,
+    cards: { definition: createEmptyCard(new Date('2020-01-01')) },
+    dimensions: { meaning: { successes: 1, failures: 0, partials: 0 } },
+    reviewCount: 1,
+    wrong: { active: false, successesSinceFailure: 0, modes: {} },
+    ...(index === 0 ? {
+      verifiedProduction: { successes: 2 },
+      leech: { active: true, lapses: 5, detectedAt: '2026-10-10T00:00:00Z' },
+    } : {}),
+  }));
+
+  mount('?mode=definition&dueOnly=true');
+  fireEvent.click(await readyStart());
+
+  expect(await screen.findByRole('navigation', { name: 'Session pages' })).toBeInTheDocument();
+  const sessionProductive = screen.getByText('Productive: Verified');
+  const sessionLeech = screen.getByText('Leech · Confusion check');
+  expect(sessionProductive).toHaveClass('pill', 'green');
+  expect(sessionProductive).not.toHaveClass('badge');
+  expect(sessionLeech).toHaveClass('pill', 'red');
+  expect(sessionLeech).not.toHaveClass('badge');
+  expect(screen.getByRole('note', { name: 'Leech confusion check' })).toHaveClass('practice-leech-callout');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Submit session' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Submit anyway' }));
+
+  await waitFor(() => expect(fb.current.persistVocabularySession).toHaveBeenCalledTimes(1));
+  const resultLeech = await screen.findByText('Leech · Confusion check');
+  expect(resultLeech).toHaveClass('pill', 'red');
+  expect(resultLeech).not.toHaveClass('badge');
+  expect(screen.getByText('Productive: Verified')).toHaveClass('pill', 'green');
+});

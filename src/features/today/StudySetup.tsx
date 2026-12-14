@@ -111,7 +111,7 @@ export function StudySetup() {
     finally { busy.current = false; if (alive.current) setSaving(false); }
   }
   return <form className="study-setup" aria-label="First study setup" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
-    <header><div><p className="kicker">Getting started</p><h3>Your study plan</h3></div><span className="study-setup-total"><Clock3 size={16} />{draft.dailyMinutes * draft.days.length} min / week</span></header>
+    <header><div><p className="kicker">Getting started</p><h3>Your study plan</h3></div><span className="study-setup-total"><Clock3 size={16} aria-hidden="true" />{draft.dailyMinutes * draft.days.length} min / week</span></header>
     <fieldset className="study-setup-fields" disabled={saving}>
       <div className="study-setup-time"><label className="field">Minutes a day<input type="number" aria-label="Minutes a day" min={10} max={180} step={1} value={draft.dailyMinutes || ''} onChange={event => update({ dailyMinutes: Number(event.target.value) })} /></label><div className="study-setup-presets" role="group" aria-label="Daily time presets">{[15, 30, 45, 60].map(minutes => <button type="button" key={minutes} aria-pressed={draft.dailyMinutes === minutes} onClick={() => update({ dailyMinutes: minutes })}>{minutes} min</button>)}</div></div>
       <fieldset className="study-setup-choices"><legend>Study days</legend><div className="study-setup-days">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, index) => <label className="check-chip" key={label}><input type="checkbox" aria-label={label} checked={draft.days.includes(index + 1)} onChange={event => update({ days: event.target.checked ? [...draft.days, index + 1].sort() : draft.days.filter(day => day !== index + 1) })} /><span>{label}</span></label>)}</div></fieldset>
@@ -144,6 +144,6 @@ export function StudySetup() {
       <details className="study-setup-target"><summary>Exam target (optional)</summary><div><label className="field">Target band<input type="number" aria-label="Target band" min={1} max={9} step={0.5} placeholder="None" value={draft.targetBand} onChange={event => update({ targetBand: event.target.value })} /></label><div className="field"><label htmlFor="setup-exam-date">Exam date</label><DateField id="setup-exam-date" label="Exam date" min={dateKey(new Date())} value={draft.examDate} onChange={(examDate: string) => update({ examDate })} /></div></div></details>
     </fieldset>
     {error && <p className="inline-error" role="alert">{error}</p>}
-    <footer><button className="btn primary" type="submit" disabled={saving}><Save size={16} />{saving ? 'Saving...' : error ? 'Retry save' : 'Save study plan'}</button><button className="btn text" type="button" disabled={saving} onClick={() => void save(true)}>Use current plan <ArrowRight size={15} /></button></footer>
+    <footer><button className="btn primary" type="submit" disabled={saving}><Save size={16} aria-hidden="true" />{saving ? 'Saving...' : error ? 'Retry save' : 'Save study plan'}</button><button className="btn text" type="button" disabled={saving} onClick={() => void save(true)}>Use current plan <ArrowRight size={15} aria-hidden="true" /></button></footer>
   </form>;
 }

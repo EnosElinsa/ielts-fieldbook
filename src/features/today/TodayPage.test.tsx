@@ -271,6 +271,18 @@ test('Today renders exam countdown, study streak, due vocabulary count, and Revi
   expect(screen.getByText(/10\s*days?/i)).toBeInTheDocument();
   expect(screen.getByText(/2\s*days?/i)).toBeInTheDocument();
   expect(screen.getByText(/0\s*due/i)).toBeInTheDocument();
+  const overview = screen.getByRole('region', { name: 'Study overview' });
+  expect(overview).toHaveClass('study-overview-strip');
   const earlyLink = screen.getByRole('link', { name: /Review early/i });
   expect(earlyLink).toHaveAttribute('href', '/vocabulary/review?early=1');
+});
+
+test('planning.css styles .study-overview-strip and WCAG-compliant .study-status-dot without !important', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/planning.css'), 'utf8');
+  expect(css).toMatch(/\.study-overview-strip\s*\{[^}]*flex-wrap:\s*wrap/);
+  expect(css).toMatch(/\.study-status-dot\s*\{[^}]*background:\s*var\(--muted\)/);
+  expect(css).toMatch(/\.study-status-dot\.skipped\s*\{[^}]*border:\s*2px solid var\(--input-border\)/);
+  expect(css).not.toMatch(/!important/);
 });

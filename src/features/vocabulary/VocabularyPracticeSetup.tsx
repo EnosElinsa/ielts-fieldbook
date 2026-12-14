@@ -51,7 +51,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
           </div>
           <div className="actions">
             <button className="btn primary" type="button" disabled={controller.recovering} onClick={() => void recover()}>
-              <Play size={15} />
+              <Play size={15} aria-hidden="true" />
               {controller.recovering ? 'Loading session…' : 'Resume session'}
             </button>
             <button
@@ -81,7 +81,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
         {controller.planFailure === 'no-longer-due' ? <p role="status">These words are no longer due. This task was skipped without marking it complete.</p> : null}
         {controller.planFailure === 'stale-target' ? <p role="alert">This planned task is no longer available. Return to Planning and retry.</p> : null}
         {controller.plannedReview && catalogReady && !studyReady && !controller.planFailure ? <p role="alert">The planned review could not be prepared. Your task has not been completed.</p> : null}
-        {!locked ? <Link className="btn line" to={study ? '/vocabulary/review' : '/vocabulary/wordbooks'}>{study ? 'Switch to vocabulary review' : 'Study a complete wordbook group'} <ArrowRight size={14} /></Link> : null}
+        {!locked ? <Link className="btn line" to={study ? '/vocabulary/review' : '/vocabulary/wordbooks'}>{study ? 'Switch to vocabulary review' : 'Study a complete wordbook group'} <ArrowRight size={14} aria-hidden="true" /></Link> : null}
       </div>
       {batchOptions ? <details className="practice-review-help"><summary>How review works</summary>
         <p>Each planned session follows one task's assigned mode and complete question list. Submit every planned answer to complete the task; mistakes stay in your review schedule.</p>
@@ -192,7 +192,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
                 }))
               }
             >
-              <List size={18} />List
+              <List size={18} aria-hidden="true" />List
             </button>
             <button type="button" className="btn line"
               aria-label="Focus layout"
@@ -204,7 +204,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
                 }))
               }
             >
-              <Square size={17} />Focus
+              <Square size={17} aria-hidden="true" />Focus
             </button>
           </div></div>
         </div>
@@ -221,9 +221,9 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
         <div className="practice-launch-content">
           <span className="practice-mode-icon">
             {mode === "dictation" || mode === "audio" ? (
-              <Headphones size={26} />
+              <Headphones size={26} aria-hidden="true" />
             ) : (
-              <Square size={26} />
+              <Square size={26} aria-hidden="true" />
             )}
           </span>
           <h3>{modeLabel(mode)}</h3>
@@ -244,7 +244,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
               to="/vocabulary/wordbooks"
             >
               Explore wordbooks
-              <ArrowRight size={14} />
+              <ArrowRight size={14} aria-hidden="true" />
             </Link>
           ) : null}
         </div>
@@ -273,7 +273,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
                     ? "Listening activity"
                     : `${log.summary.correct} correct · ${log.summary.incorrect} incorrect`}
                 </span>
-                <ArrowRight size={16} />
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
             ))}
           </div>

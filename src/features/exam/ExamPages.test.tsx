@@ -926,10 +926,12 @@ test('a source diagram embedded in group material is displayed once in either la
   mocks.catalog.questions[0].stimulusHtml = '<p><img src="exam-asset:diagram" alt="Garden plan"></p>';
   mocks.catalog.assets = [{ id: 'diagram', sectionId: 'section', paperId: 'paper', kind: 'image', storagePath: 'diagram', sourceUrl: '', provenance }];
   practice(); await screen.findByRole('img', { name: 'Garden plan' });
-  expect(screen.getAllByRole('img')).toHaveLength(1);
+  expect(screen.getAllByRole('img', { name: 'Garden plan' })).toHaveLength(1);
+  expect(document.querySelectorAll('img')).toHaveLength(1);
   await userEvent.setup().click(screen.getByRole('button', { name: 'Split view' }));
   await screen.findByRole('img', { name: 'Garden plan' });
-  expect(screen.getAllByRole('img')).toHaveLength(1);
+  expect(screen.getAllByRole('img', { name: 'Garden plan' })).toHaveLength(1);
+  expect(document.querySelectorAll('img')).toHaveLength(1);
 });
 
 test('selecting an embedded answer keeps other real stems and unique word limits available', async () => {
@@ -1504,4 +1506,46 @@ test('review note retry freezes updatedAt across retries and restores prior atte
   const secondUpdatedAt = mocks.fb.persistNow.mock.calls[1][0].examAttempts[0].updatedAt;
   expect(secondUpdatedAt).toBe(firstUpdatedAt);
   expect(mocks.fb.stateRef.current.examAttempts[0].evidence.q2).toBe('Paragraph A proof');
+});
+
+test('exam ARIA roles, button types, and decorative icon attributes follow semantic rules', async () => {
+  mocks.catalog.passages[0].paragraphs = [{ id: 'A', text: 'A The garden opened.' }];
+  const { container } = practice();
+  await screen.findByRole('textbox', { name: 'Answer 1' });
+  const paragraphId = within(document.getElementById('exam-panel-source')!).getByRole('img', { name: 'Paragraph A' });
+  expect(paragraphId).toHaveClass('exam-paragraph-id');
+  expect(paragraphId).toHaveTextContent('A');
+
+  const user = userEvent.setup();
+  const toggle = screen.getByRole('button', { name: 'Evidence & paraphrase for question 1' });
+  await user.click(toggle);
+  await user.type(screen.getByRole('textbox', { name: 'Evidence for question 1' }), 'opened');
+  await user.click(toggle);
+  const noteDot = within(toggle).getByRole('img', { name: 'Notes added' });
+  expect(noteDot).toHaveClass('exam-note-dot');
+  for (const button of container.querySelectorAll('button')) {
+    expect(button).toHaveAttribute('type', 'button');
+  }
+  for (const icon of container.querySelectorAll('svg')) {
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+  }
+});
+
+test('IntensiveDiagnosisSummary uses a labeled section landmark', async () => {
+  const { IntensiveDiagnosisSummary } = await import('./IntensiveDiagnosis');
+  render(<IntensiveDiagnosisSummary diagnosis={{ errorReasons: ['Spelling'], errorNote: 'Missed double letter' }} />);
+  const region = screen.getByRole('region', { name: 'Saved listening diagnosis' });
+  expect(region.tagName).toBe('SECTION');
+  expect(region).toHaveTextContent('Spelling');
+});
+
+test('ExamBankPage sets type="button" and aria-hidden="true" on decorative icons', async () => {
+  const { container } = render(<MemoryRouter><ExamBankPage skill="reading" /></MemoryRouter>);
+  await screen.findByText('The city garden');
+  for (const button of container.querySelectorAll('button')) {
+    expect(button).toHaveAttribute('type', 'button');
+  }
+  for (const icon of container.querySelectorAll('svg')) {
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+  }
 });

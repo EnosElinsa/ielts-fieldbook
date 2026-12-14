@@ -50,9 +50,9 @@ export function IntensiveDiagnosis({ diagnosis, onToggleReason, onNoteChange }: 
 
 export function IntensiveDiagnosisSummary({ diagnosis }: { diagnosis: Diagnosis }) {
   if (!diagnosis.errorReasons.length && !diagnosis.errorNote) return null;
-  return <div className="intensive-diagnosis-summary" aria-label="Saved listening diagnosis">
+  return <section className="intensive-diagnosis-summary" aria-label="Saved listening diagnosis">
     <p className="file-hint">Listening diagnosis</p>
     {diagnosis.errorReasons.length ? <p>{diagnosis.errorReasons.join(' · ')}</p> : null}
     {diagnosis.errorNote ? <p className="intensive-diagnosis-saved-note">{diagnosis.errorNote}</p> : null}
-  </div>;
+  </section>;
 }

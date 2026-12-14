@@ -70,8 +70,8 @@ function PlanningCalendar(){
       <p className="study-date-range" aria-live="polite" aria-atomic="true">{dateRange}</p>
       <div className="study-date-controls">
         <button type="button" className="btn line study-date-today" onClick={()=>selectDate(today)}>Today</button>
-        <button type="button" className="btn line study-week-arrow" aria-label="Previous week" title="Previous week" onClick={()=>selectDate(dateKey(addLocalDays(new Date(`${anchor}T12:00:00`),-7)))}><ChevronLeft size={18}/></button>
-        <button type="button" className="btn line study-week-arrow" aria-label="Next week" title="Next week" onClick={()=>selectDate(dateKey(addLocalDays(new Date(`${anchor}T12:00:00`),7)))}><ChevronRight size={18}/></button>
+        <button type="button" className="btn line study-week-arrow" aria-label="Previous week" title="Previous week" onClick={()=>selectDate(dateKey(addLocalDays(new Date(`${anchor}T12:00:00`),-7)))}><ChevronLeft size={18} aria-hidden="true"/></button>
+        <button type="button" className="btn line study-week-arrow" aria-label="Next week" title="Next week" onClick={()=>selectDate(dateKey(addLocalDays(new Date(`${anchor}T12:00:00`),7)))}><ChevronRight size={18} aria-hidden="true"/></button>
       </div>
     </nav>
     <ScheduleChanges changes={schedule.changes} />
@@ -92,7 +92,7 @@ function PlanningCalendar(){
       const dayDate=new Date(`${day}T00:00:00`).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
       const heading=<h3>{dayTitle}<span>{dayDate}</span></h3>;
       const toggleHeading=<span className="study-day-toggle-title">{dayTitle}<span>{dayDate}</span></span>;
-      const addTask=<button type="button" className="btn line study-add-task" disabled={schedule.saving} onClick={()=>setEditor({mode:'add',dateKey:day})}><Plus size={15}/><span className="study-add-label">Add task</span></button>;
+      const addTask=<button type="button" className="btn line study-add-task" disabled={schedule.saving} onClick={()=>setEditor({mode:'add',dateKey:day})}><Plus size={15} aria-hidden="true"/><span className="study-add-label">Add task</span></button>;
       if(!tasks.length&&!(schedule.saving&&budget&&day>=today&&day<=horizon))return <section className={`study-day is-empty${budget?'':' is-rest'}${day===today?' is-today':''}`} key={day}>
         <header className="study-day-header">{heading}<p className="study-day-empty">{!budget?'Rest day':day>horizon?'Outside the current planning window':`No tasks yet · ${budget} min available${goal>0?` · ${goal} new words goal`:''}`}</p>{addTask}</header>
       </section>;
@@ -142,7 +142,7 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
   return <article id={`task-${plan.id}`} tabIndex={-1} className={`study-task study-plan-task ${plan.status}`}>
     <div className="study-plan-task-body">
       <h4>{studyPlanTitle(plan)}</h4>
-      <p className="study-task-meta"><span className={`study-skill study-skill-${skill}`}>{skill}</span><span><Clock3 size={14}/>{planMinutesLabel(plan)}</span><span className="study-task-status">{completed&&<Check size={14}/>}{status}</span>{todayFocus&&<strong className="study-task-focus">Today's focus</strong>}{plan.dateKey<dateKey(now)&&<span>Due {formatDateKey(plan.dateKey)}</span>}{plan.originalDateKey&&plan.originalDateKey!==plan.dateKey&&<span>Moved from {formatDateKey(plan.originalDateKey)}</span>}{plan.origin==='manual'&&<span>Added by you</span>}</p>
+      <p className="study-task-meta"><span className={`study-skill study-skill-${skill}`}>{skill}</span><span><Clock3 size={14} aria-hidden="true"/>{planMinutesLabel(plan)}</span><span className="study-task-status">{completed&&<Check size={14} aria-hidden="true"/>}{status}</span>{todayFocus&&<strong className="study-task-focus">Today's focus</strong>}{plan.dateKey<dateKey(now)&&<span>Due {formatDateKey(plan.dateKey)}</span>}{plan.originalDateKey&&plan.originalDateKey!==plan.dateKey&&<span>Moved from {formatDateKey(plan.originalDateKey)}</span>}{plan.origin==='manual'&&<span>Added by you</span>}</p>
       <LearningTaskDetails plan={plan} batchSize={fb.state.settings.vocabulary?.learningBatchSize||10}/>
       {expanded&&<LinkedTaskRequirements plan={plan}/>}
 
@@ -152,10 +152,10 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
         {reasons.map(reason=><p className="study-task-reason" key={reason}>{reason}</p>)}
       </details>}
     </div>
-    <div className="study-task-tools">{plan.status==='skipped'?<button type="button" className="btn line" disabled={saving} onClick={()=>{setError('');setDialog('restore');}}><RotateCcw size={16}/>Restore task</button>:<>
+    <div className="study-task-tools">{plan.status==='skipped'?<button type="button" className="btn line" disabled={saving} onClick={()=>{setError('');setDialog('restore');}}><RotateCcw size={16} aria-hidden="true"/>Restore task</button>:<>
       {!plan.onHold&&<TaskStartButton plan={plan} emphasis={plan.status==='in_progress'} now={now}/>}
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild><button type="button" className="btn line study-task-menu" aria-label={`Task actions: ${studyPlanTitle(plan)}`} disabled={saving}><MoreHorizontal size={18}/></button></DropdownMenu.Trigger>
+        <DropdownMenu.Trigger asChild><button type="button" className="btn line study-task-menu" aria-label={`Task actions: ${studyPlanTitle(plan)}`} disabled={saving}><MoreHorizontal size={18} aria-hidden="true"/></button></DropdownMenu.Trigger>
         <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content study-task-actions" align="end" sideOffset={6} collisionPadding={12}>
           <DropdownMenu.Label className="dropdown-label">Task actions</DropdownMenu.Label>
           {[
@@ -163,13 +163,13 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
             ['reschedule','Reschedule task',CalendarClock,completed],
             ['resize','Edit duration',SlidersHorizontal,completed||plan.status==='in_progress'],
             ['duplicate','Duplicate task',Copy,false],
-          ].map(([mode,label,Icon,disabled])=><DropdownMenu.Item key={mode} className="dropdown-item" disabled={disabled} onSelect={()=>{setError('');setDialog(mode);}}><Icon size={16}/>{label}</DropdownMenu.Item>)}
+          ].map(([mode,label,Icon,disabled])=><DropdownMenu.Item key={mode} className="dropdown-item" disabled={disabled} onSelect={()=>{setError('');setDialog(mode);}}><Icon size={16} aria-hidden="true"/>{label}</DropdownMenu.Item>)}
           <DropdownMenu.Separator className="dropdown-separator"/>
           <DropdownMenu.Item className="dropdown-item" disabled={completed} onSelect={()=>void change({type:plan.onHold?'resume':'hold'})}>{plan.onHold?(plan.dateKey>=dateKey(now)?'Return to schedule':'Return to waiting'):'Hold task'}</DropdownMenu.Item>
-          <DropdownMenu.Item className="dropdown-item" disabled={completed||plan.onHold} onSelect={()=>void change({type:'reorder',direction:'up'})}><ArrowUp size={16}/>Move task up</DropdownMenu.Item>
-          <DropdownMenu.Item className="dropdown-item" disabled={completed||plan.onHold} onSelect={()=>void change({type:'reorder',direction:'down'})}><ArrowDown size={16}/>Move task down</DropdownMenu.Item>
+          <DropdownMenu.Item className="dropdown-item" disabled={completed||plan.onHold} onSelect={()=>void change({type:'reorder',direction:'up'})}><ArrowUp size={16} aria-hidden="true"/>Move task up</DropdownMenu.Item>
+          <DropdownMenu.Item className="dropdown-item" disabled={completed||plan.onHold} onSelect={()=>void change({type:'reorder',direction:'down'})}><ArrowDown size={16} aria-hidden="true"/>Move task down</DropdownMenu.Item>
           <DropdownMenu.Separator className="dropdown-separator"/>
-          <DropdownMenu.Item className="dropdown-item study-task-skip" disabled={completed} onSelect={()=>void change({type:'skip'})}><SkipForward size={16}/>Skip task</DropdownMenu.Item>
+          <DropdownMenu.Item className="dropdown-item study-task-skip" disabled={completed} onSelect={()=>void change({type:'skip'})}><SkipForward size={16} aria-hidden="true"/>Skip task</DropdownMenu.Item>
         </DropdownMenu.Content></DropdownMenu.Portal>
       </DropdownMenu.Root>
     </>}</div>

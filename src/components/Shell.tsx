@@ -323,7 +323,7 @@ export function Shell() {
           </div>
           <nav className="nav" aria-label="Main navigation">
             {workspaceModules.map((link) => {
-              const icon = link.id === 'today' ? NavIcons.today : link.id === 'writing' ? NavIcons.write : link.id === 'speaking' ? NavIcons.speaking : link.id === 'vocabulary' ? NavIcons.vocabulary : link.id === 'progress' ? NavIcons.progress : <link.Icon size={20} />;
+              const icon = link.id === 'today' ? NavIcons.today : link.id === 'writing' ? NavIcons.write : link.id === 'speaking' ? NavIcons.speaking : link.id === 'vocabulary' ? NavIcons.vocabulary : link.id === 'progress' ? NavIcons.progress : <link.Icon size={20} aria-hidden="true" />;
               const children = studyLinks[link.id] || [];
               return <div className="nav-group" key={link.to}>
                 <RailHint label={link.label} enabled={collapsed}><Link
@@ -353,7 +353,7 @@ export function Shell() {
               onFocus={() => void Promise.resolve(preloadRoute('/settings/account')).catch(() => {})}
               className={accountRoute ? 'active' : undefined}
             >
-              <span className="nav-icon">
+              <span className="nav-icon" aria-hidden="true">
                 <AccountMark user={accountUser} size="nav" />
               </span>
               <span className="nav-label">Account</span>
@@ -367,7 +367,7 @@ export function Shell() {
             onClick={toggleRail}
           >
             <span className="nav-icon" aria-hidden="true">
-              {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+              {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
             </span>
             <span className="rail-toggle-label">{collapsed ? 'Expand' : 'Collapse'}</span>
           </button></RailHint>
@@ -406,7 +406,7 @@ export function Shell() {
           {!online ? <div className="recovery-banner offline-banner" role="status" aria-live="polite"><span>You are offline. Changes stay saved on this device and will sync when you reconnect.</span></div> : null}
           <SaveFailureHost />
           {fb.loadError && fb.booted ? <div className="recovery-banner" role="alert"><span>{fb.loadError}</span><button type="button" className="btn line" onClick={fb.retryLoad}>Retry</button></div> : null}
-          {fb.recoveryDrafts ? <div className="recovery-banner" role="status"><span>Unsaved drafts from this browser are available.</span><button type="button" className="btn line" onClick={() => setDraftRecoveryOpen(true)}>Review drafts</button><button type="button" className="btn primary" onClick={() => void fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => void fb.resolveDraftRecovery(false)}>Keep cloud drafts</button></div> : null}
+          {fb.recoveryDrafts ? <div className="recovery-banner"><span role="status">Unsaved drafts from this browser are available.</span><button type="button" className="btn line" onClick={() => setDraftRecoveryOpen(true)}>Review drafts</button><button type="button" className="btn primary" onClick={() => void fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => void fb.resolveDraftRecovery(false)}>Keep cloud drafts</button></div> : null}
           {fb.loadError && !fb.booted ? <StateMessage kind="error" title="Your workspace could not load" message={<>Check your connection, then retry. Work you already saved is safe.{fb.loadError !== WORKSPACE_LOAD_ERROR ? <small className="async-state-detail">{fb.loadError}</small> : null}</>} onRetry={fb.retryLoad} retryLabel="Retry" /> : null}
           {!fb.booted && !fb.loadError ? <PageLoadingState title={ownHeading ? title : undefined} message="Loading your workspace…" variant={loadingLayout(location.pathname)} onRetry={fb.retryLoad} /> : null}
           <PageTransition transitionKey={transitionKey} focusKey={location.pathname} skipHeadingFocus={Boolean(location.hash)} scrollRestoration={scrollRestoration} key={module === 'settings' ? 'settings' : location.pathname}>

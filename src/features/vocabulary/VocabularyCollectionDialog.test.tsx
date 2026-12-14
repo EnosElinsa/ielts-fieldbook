@@ -101,3 +101,38 @@ test('late lookup results cannot replace a personal definition or allow saving i
   expect(mocks.fb.collectVocabularyEntry).not.toHaveBeenCalled();
   view.unmount();
 });
+
+test('personal meaning Type and Source skill controls use SelectField instead of raw select elements', async () => {
+  mocks.fb.vocabularySeed = { term: 'rucksack' };
+  mocks.lookup.mockResolvedValue({ matches: [], entries: [], suggestions: [], unavailable: false });
+  render(<VocabularyModal />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a personal meaning' }));
+  fireEvent.click(screen.getByText('More information'));
+
+  const typeSelect = screen.getByRole('combobox', { name: 'Type' });
+  const skillSelect = screen.getByRole('combobox', { name: 'Source skill' });
+  expect(typeSelect).toHaveClass('select-field');
+  expect(skillSelect).toHaveClass('select-field');
+  expect(typeSelect).toHaveAttribute('type', 'button');
+  expect(skillSelect).toHaveAttribute('type', 'button');
+  expect(document.querySelectorAll('.vocabulary-collection-advanced select:not([aria-hidden="true"])')).toHaveLength(0);
+
+  fireEvent.click(typeSelect);
+  fireEvent.click(await screen.findByRole('option', { name: 'Phrase' }));
+  fireEvent.click(skillSelect);
+  fireEvent.click(await screen.findByRole('option', { name: 'Speaking' }));
+
+  const saveButton = screen.getByRole('button', { name: 'Save to My words' });
+  expect(saveButton.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  await waitFor(() => expect(saveButton).toBeEnabled());
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(mocks.fb.closeModal).toHaveBeenCalled());
+  expect(mocks.fb.collectVocabularyEntry).toHaveBeenCalledWith(
+    expect.objectContaining({
+      category: 'phrase',
+      sources: expect.arrayContaining([expect.objectContaining({ skill: 'speaking' })]),
+    }),
+    expect.any(Object),
+  );
+});

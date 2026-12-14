@@ -264,7 +264,7 @@ export function DictionarySenses({
                     disabled={saving !== null}
                     onClick={() => void studySense(sense)}
                   >
-                    <BookOpen size={15} />
+                    <BookOpen size={15} aria-hidden="true" />
                     {saving === sense.id ? "Saving…" : "Practise this sense"}
                   </button>}
                 </div>

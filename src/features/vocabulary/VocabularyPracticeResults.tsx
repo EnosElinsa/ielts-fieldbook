@@ -158,7 +158,7 @@ export function VocabularyPracticeResults({ controller, results }: {
               : `${results.summary.correct} of ${results.summary.total} correct`}
           </h1>
         </div>
-        <Check size={26} />
+        <Check size={26} aria-hidden="true" />
       </div>
       <dl className="practice-result-summary">
         <div>
@@ -194,7 +194,7 @@ export function VocabularyPracticeResults({ controller, results }: {
       {recoveringWords ? <aside className="practice-recovery-note" aria-label="Mistake review status">
         <strong>{recoveringWords} {recoveringWords === 1 ? 'word remains' : 'words remain'} in mistake review.</strong>
         <p>Recovery needs 3 correct retries in the same mode, each spaced at least 24 hours apart. A single correct retry is a useful first step.</p>
-        <Link className="btn text" to={`/vocabulary/review?wrongOnly=true&dueOnly=false&mode=${encodeURIComponent(results.mode)}`}>Open mistake review<ArrowRight size={14}/></Link>
+        <Link className="btn text" to={`/vocabulary/review?wrongOnly=true&dueOnly=false&mode=${encodeURIComponent(results.mode)}`}>Open mistake review<ArrowRight size={14} aria-hidden="true" /></Link>
       </aside> : null}
       {followUp ? <VocabularyNextPractice title="Suggested follow-up" recommendation={followUp.recommendation}
         meaning={{term:followUp.row.term,definition:followUp.row.definition}}
@@ -273,13 +273,13 @@ export function VocabularyPracticeResults({ controller, results }: {
                   {current.raw ? <Pronunciation compact entry={audioEntry} sense={audioEntry.senses.find(sense=>sense.id===row.senseId) || null} options={{pronunciation:frozen?.pronunciation ?? 'legacy'}} accent={frozenAudio ? results.preferences.accent : controller.preferences.accent}/> : null}
                   {row.prompt && results.mode !== 'dictation' ? <small className="practice-result-context">{row.prompt}</small> : null}
                   {productive !== 'none' ? (
-                    <span className={`badge ${productive === 'verified' ? 'green' : ''}`}>
+                    <span className={productive === 'verified' ? 'pill green' : 'pill'}>
                       {productive === 'verified' ? 'Productive: Verified' : 'Productive: Building'}
                     </span>
                   ) : null}
                   {isLeech ? (
                     <aside className="practice-leech-callout" role="note" aria-label="Leech confusion check">
-                      <span className="badge">Leech · Confusion check</span>
+                      <span className="pill red">Leech · Confusion check</span>
                       {confusionNotes.map((note, noteIndex) => (
                         <small key={noteIndex}>{note}</small>
                       ))}
@@ -323,7 +323,7 @@ export function VocabularyPracticeResults({ controller, results }: {
                     to={current.detail} onClick={() => rememberPosition(row.cardId)}
                   >
                     Details
-                    <ArrowRight size={12} />
+                    <ArrowRight size={12} aria-hidden="true" />
                   </Link>
                   <VocabularySourceLinks sources={frozen?.sources || current.raw.sources} senseId={row.senseId} filter={results.filter} />
                 </td>
@@ -342,12 +342,12 @@ export function VocabularyPracticeResults({ controller, results }: {
             aria-busy={retryPreparing}
             onClick={() => void retryMistakes()}
           >
-            <RotateCcw size={15} />
+            <RotateCcw size={15} aria-hidden="true" />
             {retryPreparing ? 'Preparing retry…' : 'Retry mistakes'}
           </button>
         ) : null}
-        {nextBatch ? <Link className={`btn ${hasMistakes ? 'line' : 'primary'}`} to={nextBatch}>Next batch<ArrowRight size={15}/></Link> : nextGroup ? <Link className={`btn ${hasMistakes ? "line" : "primary"}`} to={`/vocabulary/wordbooks/${encodeURIComponent(nextGroup.bookId)}/groups/${encodeURIComponent(nextGroup.id)}/learn`}>Next group <ArrowRight size={15} /></Link> : null}
-        {results.planId && !returnsToToday ? <Link className="btn line" to="/">Back to Today<ArrowRight size={15}/></Link> : null}
+        {nextBatch ? <Link className={`btn ${hasMistakes ? 'line' : 'primary'}`} to={nextBatch}>Next batch<ArrowRight size={15} aria-hidden="true" /></Link> : nextGroup ? <Link className={`btn ${hasMistakes ? "line" : "primary"}`} to={`/vocabulary/wordbooks/${encodeURIComponent(nextGroup.bookId)}/groups/${encodeURIComponent(nextGroup.id)}/learn`}>Next group <ArrowRight size={15} aria-hidden="true" /></Link> : null}
+        {results.planId && !returnsToToday ? <Link className="btn line" to="/">Back to Today<ArrowRight size={15} aria-hidden="true" /></Link> : null}
         <button className="btn line" type="button" onClick={resetResults}>
           New session
         </button>

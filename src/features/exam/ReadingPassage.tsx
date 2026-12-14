@@ -77,7 +77,7 @@ export function ReadingPassage({ passage, sourceView = false, evidenceRanges = {
     <Heading>{passage.title}</Heading>
     {readingParagraphs(passage.paragraphs).map(group => <Fragment key={group.marker?.id || group.fragments[0]?.id}>
       {group.marker && <span hidden aria-hidden="true"><AnnotatedText blockId={`passage:${passage.id}:${group.marker.id}`} text={group.marker.text} version={version} /></span>}
-      <p>{group.label && <><span className="exam-paragraph-id" aria-label={`Paragraph ${group.label}`}>{group.label}</span>{' '}</>}
+      <p>{group.label && <><span className="exam-paragraph-id" role="img" aria-label={`Paragraph ${group.label}`}>{group.label}</span>{' '}</>}
       {group.fragments.map((fragment, index) => <span key={fragment.id}>{index > 0 && ' '}<AnnotatedText blockId={`passage:${passage.id}:${fragment.id}`} text={fragment.text} version={version} hiddenPrefixLength={index === 0 ? group.prefixLength : 0} evidenceRanges={evidenceRanges[`passage:${passage.id}:${fragment.id}`]} /></span>)}
       </p></Fragment>)}
   </article>;

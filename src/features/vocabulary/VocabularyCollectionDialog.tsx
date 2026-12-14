@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Save } from 'lucide-react';
 import { ModalFrame } from '../../components/ModalFrame';
+import { SelectField } from '../../components/SelectField';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { accountId } from '../../storage/remote';
 import type { VocabularyEntry, VocabularySource } from '../../domain/vocabulary';
@@ -93,7 +94,7 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
     footer={<>
       {error && <p role="alert" className="vocabulary-collection-error">{error}</p>}
       <button className="btn line" type="button" disabled={saving} onClick={() => fb.closeModal()}>Cancel</button>
-      <button className="btn primary" form={formId} type="submit" disabled={saving || loading || !accountReady || !term.trim() || !personal && !match}><Save size={16} />{saving ? 'Saving…' : 'Save to My words'}</button>
+      <button className="btn primary" form={formId} type="submit" disabled={saving || loading || !accountReady || !term.trim() || !personal && !match}><Save size={16} aria-hidden="true" />{saving ? 'Saving…' : 'Save to My words'}</button>
     </>}>
     <form id={formId} className="vocabulary-collection" onSubmit={event => void save(event)}>
       {originalQuotes.length > 0 && <div className="vocabulary-capture-context"><strong>Original selection</strong><blockquote>{originalQuotes.join(' · ')}</blockquote><p>The original wording and source link are kept when you choose a dictionary form.</p></div>}
@@ -117,8 +118,8 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
           {!form.meaning.trim() && <p className="vocabulary-collection-pending">Pending definition: you can collect this word now and complete its meaning in My words before practising.</p>}
           <label>Example sentence<textarea rows={3} value={form.example} onChange={event => change('example', event.target.value)} /></label>
           <details><summary>More information</summary><div className="vocabulary-collection-advanced">
-            <label>Type<select value={category} onChange={event => setCategory(event.target.value as VocabularyEntry['category'])}>{['word', 'phrase', 'sentence'].map(value => <option key={value} value={value}>{value === 'sentence' ? 'Sentence pattern' : value[0].toUpperCase() + value.slice(1)}</option>)}</select></label>
-            <label>Source skill<select value={skill} disabled={Boolean(seed?.sources?.some(source => source.exam))} onChange={event => setSkill(event.target.value)}><option value="">No skill assigned</option>{['listening', 'reading', 'writing', 'speaking'].map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select></label>
+            <label>Type<SelectField aria-label="Type" value={category} disabled={saving} onValueChange={value => setCategory(value as VocabularyEntry['category'])}>{['word', 'phrase', 'sentence'].map(value => <option key={value} value={value}>{value === 'sentence' ? 'Sentence pattern' : value[0].toUpperCase() + value.slice(1)}</option>)}</SelectField></label>
+            <label>Source skill<SelectField aria-label="Source skill" value={skill} disabled={saving || Boolean(seed?.sources?.some(source => source.exam))} onValueChange={setSkill}><option value="">No skill assigned</option>{['listening', 'reading', 'writing', 'speaking'].map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</SelectField></label>
             {([['pos', 'Part of speech'], ['tags', 'Tags'], ['collocations', 'Collocations'], ['usage', 'Usage notes'], ['synonyms', 'Synonyms'], ['antonyms', 'Antonyms']] as const).map(([key, label]) => <label key={key}>{label}<input value={form[key]} onChange={event => change(key, event.target.value)} /></label>)}
           </div></details>
         </div>}

@@ -81,3 +81,15 @@ test('only native fallback is visible while loading or after decode failure, and
   expect(screen.getByRole('button',{name:'Pause recording'})).toBeEnabled();
   fireEvent.pause(audio!);expect(playback).toHaveBeenLastCalledWith(false);
 });
+
+test('RecordingPlayer exposes role="img" on waveform, type="button" on controls, and aria-hidden on decorative icons', () => {
+  const { container } = render(<RecordingPlayer src="blob:playable-recording" />);
+  const waveform = screen.getByRole('img', { name: 'Recording waveform' });
+  expect(waveform).toHaveClass('waveform');
+  act(() => events.ready(60));
+  const toggleBtn = screen.getByRole('button', { name: 'Play recording' });
+  expect(toggleBtn).toHaveAttribute('type', 'button');
+  for (const svg of Array.from(container.querySelectorAll('svg'))) {
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+  }
+});

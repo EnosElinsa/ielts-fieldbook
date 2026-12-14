@@ -576,8 +576,12 @@ test('words and entry pages render orthogonal Productive Use badge and Leech con
   ];
   const view = render(<MemoryRouter initialEntries={['/vocabulary/words']}><VocabularyWordsPage /></MemoryRouter>);
   const row = screen.getByRole('checkbox', { name: 'Select one' }).closest('[role="listitem"]') as HTMLElement;
-  expect(within(row).getByText(/Productive:\s*Verified/i)).toBeInTheDocument();
-  expect(within(row).getByText(/Leech/i)).toBeInTheDocument();
+  const productiveBadge = within(row).getByText(/Productive:\s*Verified/i);
+  const leechBadge = within(row).getByText(/Leech/i);
+  expect(productiveBadge).toHaveClass('pill', 'green');
+  expect(productiveBadge).not.toHaveClass('badge');
+  expect(leechBadge).toHaveClass('pill', 'red', 'vocabulary-leech-badge');
+  expect(leechBadge).not.toHaveClass('badge');
   view.unmount();
 
   render(
@@ -587,7 +591,14 @@ test('words and entry pages render orthogonal Productive Use badge and Leech con
       </Routes>
     </MemoryRouter>,
   );
-  expect(screen.getByText(/Productive:\s*Verified/i)).toBeInTheDocument();
-  expect(screen.getByText(/Leech · Confusion check/i)).toBeInTheDocument();
+  const entryProductive = screen.getByText(/Productive:\s*Verified/i);
+  const entryLeech = screen.getByText(/Leech · Confusion check/i);
+  expect(entryProductive).toHaveClass('pill', 'green');
+  expect(entryProductive).not.toHaveClass('badge');
+  expect(entryLeech).toHaveClass('pill', 'red');
+  expect(entryLeech).not.toHaveClass('badge');
+  expect(screen.getByRole('note', { name: 'Leech confusion check' })).toHaveClass('vocabulary-leech-callout');
   expect(screen.getByText('Distinction note for one.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('type', 'button');
+  expect(screen.getByRole('button', { name: 'Archive vocabulary' })).toHaveAttribute('type', 'button');
 });

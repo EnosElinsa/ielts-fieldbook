@@ -1,9 +1,9 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AccountDataBoundary } from './AccountDataBoundary';
-const m = vi.hoisted(() => ({status:'unloaded', booted:undefined as boolean | undefined,load:vi.fn(),bank:vi.fn()}));
-vi.mock('../context/FieldbookContext',()=>({useFieldbook:()=>({booted:m.booted,moduleStatus:{productive:m.status,vocabulary:m.status,vocabularyCore:m.status,planning:m.status},bankStatus:{},ensureAccountModule:m.load,ensureQuestionBank:m.bank})}));
-afterEach(()=>{cleanup();vi.resetAllMocks();m.status='unloaded';m.booted=undefined;});
+const m = vi.hoisted(() => ({status:'unloaded', booted:undefined as boolean | undefined,load:vi.fn(),bank:vi.fn(),bankStatus:{} as Record<string,string>,bankErrors:{} as Record<string,string>}));
+vi.mock('../context/FieldbookContext',()=>({useFieldbook:()=>({booted:m.booted,moduleStatus:{productive:m.status,vocabulary:m.status,vocabularyCore:m.status,planning:m.status},bankStatus:m.bankStatus,bankErrors:m.bankErrors,ensureAccountModule:m.load,ensureQuestionBank:m.bank})}));
+afterEach(()=>{cleanup();vi.resetAllMocks();m.status='unloaded';m.booted=undefined;m.bankStatus={};m.bankErrors={};});
 
 test('cached ready modules cannot start preparation until account initialization establishes its epoch',async()=>{
   m.status='ready';m.booted=false;m.load.mockResolvedValue(undefined);
@@ -154,4 +154,22 @@ test('ready vocabularyCore with empty entry scope renders synchronously while wo
   expect(screen.queryByText('Scoped content')).toBeNull();
   await act(async () => { finishes[2](); });
   expect(screen.getByText('Scoped content')).toBeTruthy();
+});
+
+test('refresh error banner wraps inline StateMessage in a div instead of a paragraph', async () => {
+  m.status = 'ready';
+  m.booted = true;
+  m.bankStatus = { writing: 'ready' };
+  m.bankErrors = { writing: 'Refresh failed' };
+  m.load.mockResolvedValue(undefined);
+  m.bank.mockResolvedValue([]);
+  const view = render(
+    <AccountDataBoundary modules={['productive']} banks={['writing']} area="writing records">
+      <p>Writing content</p>
+    </AccountDataBoundary>,
+  );
+  await act(async () => { await Promise.resolve(); });
+  const wrapper = view.container.querySelector('.async-refresh-error');
+  expect(wrapper).not.toBeNull();
+  expect(wrapper!.tagName).toBe('DIV');
 });

@@ -60,15 +60,15 @@ export function AssessmentDetailPage() {
         <div className="page-tools">
           <p>{formatDate(assessment.date, true)}</p>
           <Link className="btn line" to={`/review?skill=${skillAttr}`}>
-            <ArrowLeft size={16} /> Back to review
+            <ArrowLeft size={16} aria-hidden="true" /> Back to review
           </Link>
         </div>
         <div className="feedback-overview">
           <div><span className="feedback-eyebrow">{skillAttr === 'speaking' ? 'Speaking feedback' : 'Writing feedback'}</span><h2>{session ? displayName(session.name) : assessment.task || 'Assessment'}</h2><p>{['overview', 'outline', 'compare', 'body'].includes(assessment.practiceMode) ? 'Focused exercise' : assessment.task || ''}{estimated ? ' · Pronunciation unscored' : ''}</p></div>
           <div className="feedback-band"><strong>{hasOverall ? assessment.overall : '—'}</strong><span>{hasOverall ? 'Overall band' : 'Exercise feedback'}</span></div>
-          <div className="actions"><button type="button" className="btn line" onClick={() => fb.downloadFile(assessment.filename || `assessment-${assessment.id}.md`, assessment.rawText || reconstructAssessmentMarkdown(assessment), 'text/markdown')}><Download size={16} /> Feedback</button>{session ? <button type="button" className="btn primary" onClick={() => void fb.startTargetedPractice(session)}><RotateCcw size={16} /> {skillAttr === 'speaking' ? 'Try again' : 'Rewrite'}</button> : null}</div>
+          <div className="actions"><button type="button" className="btn line" onClick={() => fb.downloadFile(assessment.filename || `assessment-${assessment.id}.md`, assessment.rawText || reconstructAssessmentMarkdown(assessment), 'text/markdown')}><Download size={16} aria-hidden="true" /> Feedback</button>{session ? <button type="button" className="btn primary" onClick={() => void fb.startTargetedPractice(session)}><RotateCcw size={16} aria-hidden="true" /> {skillAttr === 'speaking' ? 'Try again' : 'Rewrite'}</button> : null}</div>
         </div>
-        {original?.assessmentId && <p><Link to={`/review/${original.assessmentId}`}><ArrowLeft size={15} /> Previous feedback</Link></p>}
+        {original?.assessmentId && <p><Link to={`/review/${original.assessmentId}`}><ArrowLeft size={15} aria-hidden="true" /> Previous feedback</Link></p>}
         <div className="assessment-page-layout">
           <article className="assessment-main">
             <div className="assessment-summary">
@@ -245,9 +245,9 @@ export function AssessmentDetailPage() {
                   <p>Nothing recorded.</p>
                 )}
               </div>
-              {session ? <button type="button" className="btn primary" onClick={() => void fb.startTargetedPractice(session)}>Start targeted practice <ArrowRight size={16} /></button> : null}
+              {session ? <button type="button" className="btn primary" onClick={() => void fb.startTargetedPractice(session)}>Start targeted practice <ArrowRight size={16} aria-hidden="true" /></button> : null}
             </section>
-            {session && latestRewrite ? <section className="assessment-section"><h3>Your progress on this task</h3><div className="rewrite-comparison"><div><h4>Original attempt</h4><small>{formatDate(session.date, true)} · {session.words} words</small><pre>{session.essay}</pre></div><div><h4>Your latest {skillAttr === 'speaking' ? 'retake' : 'rewrite'}</h4><small>{formatDate(latestRewrite.date, true)} · {latestRewrite.words} words</small><pre>{latestRewrite.essay}</pre>{latestRewrite.assessmentId ? <Link className="btn line" to={`/review/${latestRewrite.assessmentId}`}>View new feedback <ArrowRight size={15} /></Link> : <div className="history-actions"><button type="button" className="btn line" onClick={() => void exportAttemptRequest(fb, latestRewrite)}><Download size={16} />Request feedback for {skillAttr === 'speaking' ? 'retake' : 'rewrite'}</button><button type="button" className="btn line" onClick={() => fb.openFeedbackImport()}>Import feedback</button></div>}</div></div></section> : null}
+            {session && latestRewrite ? <section className="assessment-section"><h3>Your progress on this task</h3><div className="rewrite-comparison"><div><h4>Original attempt</h4><small>{formatDate(session.date, true)} · {session.words} words</small><pre>{session.essay}</pre></div><div><h4>Your latest {skillAttr === 'speaking' ? 'retake' : 'rewrite'}</h4><small>{formatDate(latestRewrite.date, true)} · {latestRewrite.words} words</small><pre>{latestRewrite.essay}</pre>{latestRewrite.assessmentId ? <Link className="btn line" to={`/review/${latestRewrite.assessmentId}`}>View new feedback <ArrowRight size={15} aria-hidden="true" /></Link> : <div className="history-actions"><button type="button" className="btn line" onClick={() => void exportAttemptRequest(fb, latestRewrite)}><Download size={16} aria-hidden="true" />Request feedback for {skillAttr === 'speaking' ? 'retake' : 'rewrite'}</button><button type="button" className="btn line" onClick={() => fb.openFeedbackImport()}>Import feedback</button></div>}</div></div></section> : null}
           </article>
           <aside className="assessment-aside">
             <section>

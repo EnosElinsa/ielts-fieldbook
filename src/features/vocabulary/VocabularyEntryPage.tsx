@@ -464,7 +464,7 @@ export function VocabularyEntryPage() {
             to={practiceUrl(entry!.id, sense.id, context, origin, "definition")}
           >
             Practise this sense
-            <ArrowRight size={15} />
+            <ArrowRight size={15} aria-hidden="true" />
           </Link>
         ) : null}
       </section>
@@ -496,8 +496,8 @@ export function VocabularyEntryPage() {
         ) : status === "error" ? (
           <div role="alert">
             Vocabulary entry could not be loaded.{" "}
-            <button className="btn line" onClick={retry}>
-              <RotateCcw size={15} />
+            <button type="button" className="btn line" onClick={retry}>
+              <RotateCcw size={15} aria-hidden="true" />
               Retry entry
             </button>
           </div>
@@ -529,6 +529,7 @@ export function VocabularyEntryPage() {
               {saved ? (
                 <>
                   <button
+                    type="button"
                     className="btn line"
                     onClick={() => {
                       fb.setEditingVocabularyId(entry.id as never);
@@ -536,10 +537,11 @@ export function VocabularyEntryPage() {
                       fb.openModal("vocabulary");
                     }}
                   >
-                    <Pencil size={16} />
+                    <Pencil size={16} aria-hidden="true" />
                     Edit
                   </button>
                   <button
+                    type="button"
                     className="icon-button"
                     aria-label="Archive vocabulary"
                     onClick={async () => {
@@ -556,7 +558,7 @@ export function VocabularyEntryPage() {
                         );
                     }}
                   >
-                    <Trash2 size={16} />
+                    <Trash2 size={16} aria-hidden="true" />
                   </button>
                 </>
               ) : null}
@@ -570,15 +572,15 @@ export function VocabularyEntryPage() {
           />
           <div className="vocabulary-entry-practice">
             {primary && !entry.tags.includes("archived") && !isVocabularyPracticeReference(entry.id, primary) ? (
-              dictionaryPreview ? <button className="btn primary" disabled={saving || savingPractice} onClick={() => void practiseDictionaryMeaning()}>
+              dictionaryPreview ? <button type="button" className="btn primary" disabled={saving || savingPractice} onClick={() => void practiseDictionaryMeaning()}>
                 {savingPractice ? 'Saving…' : 'Practise this word'}
-                <ArrowRight size={16} />
+                <ArrowRight size={16} aria-hidden="true" />
               </button> : <Link
                 className="btn primary"
                 to={practiceUrl(entry.id, primary.id, context, origin)}
               >
                 Practise this word
-                <ArrowRight size={16} />
+                <ArrowRight size={16} aria-hidden="true" />
               </Link>
             ) : null}
             {primary && !entry.tags.includes("archived") && !isVocabularyPracticeReference(entry.id, primary) && practiceModes.length ? (
@@ -720,7 +722,7 @@ export function VocabularyEntryPage() {
                         {productive !== 'none' ? (
                           <>
                             {' '}
-                            <span className={`badge ${productive === 'verified' ? 'green' : ''}`}>
+                            <span className={productive === 'verified' ? 'pill green' : 'pill'}>
                               {productive === 'verified' ? 'Productive: Verified' : 'Productive: Building'}
                             </span>
                           </>
@@ -736,7 +738,7 @@ export function VocabularyEntryPage() {
                   </dl>
                   {isLeech ? (
                     <aside className="vocabulary-leech-callout" role="note" aria-label="Leech confusion check">
-                      <span className="badge">Leech · Confusion check</span>
+                      <span className="pill red">Leech · Confusion check</span>
                       {confusionNotes.length ? (
                         confusionNotes.map((note, idx) => <p key={idx}>{note}</p>)
                       ) : (
@@ -792,6 +794,7 @@ export function VocabularyEntryPage() {
                       </fieldset>
                       {mastery.manual ? (
                         <button
+                          type="button"
                           className="btn line"
                           disabled={saving}
                           onClick={() =>

@@ -216,8 +216,8 @@ export function TaskEditor({
       size={editing ? 'md' : 'sm'}
       busy={saving}
       footer={<>
-        <button className="btn line" disabled={saving} onClick={onClose}>Cancel</button>
-        <button className="btn primary" disabled={saving || !date || (over > 0 && !allowOverBudget) || Boolean(preview.error) || (editing && loading)} onClick={() => void save()}>
+        <button type="button" className="btn line" disabled={saving} onClick={onClose}>Cancel</button>
+        <button type="button" className="btn primary" disabled={saving || !date || (over > 0 && !allowOverBudget) || Boolean(preview.error) || (editing && loading)} onClick={() => void save()}>
           {saving ? 'Saving...' : confirmLabels[mode] || 'Save change'}
         </button>
       </>}

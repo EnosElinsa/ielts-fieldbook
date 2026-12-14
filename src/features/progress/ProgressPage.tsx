@@ -103,8 +103,8 @@ export function ProgressPage() {
   const hasTarget = Number.isFinite(target) && target >= 1 && target <= 9;
   const hasPronunciationScore = speaking && (bands.bands.PR != null || series.some((point) => point.scores?.PR != null));
   const keys = speaking ? (hasPronunciationScore ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA']) : ['TA', 'TR', 'CC', 'LR', 'GRA'];
-  const colors: Record<string, string> = { TA: 'var(--blue)', TR: 'var(--blue)', CC: 'var(--teal)', FC: 'var(--teal)', LR: 'var(--gold)', GRA: 'var(--red)', PR: 'var(--success)' };
-  const groupColors = ['var(--blue)', 'var(--teal)', 'var(--gold)', 'var(--red)', 'var(--success)'];
+  const colors: Record<string, string> = { TA: 'var(--chart-indigo)', TR: 'var(--chart-plum)', CC: 'var(--chart-cyan)', FC: 'var(--chart-cyan)', LR: 'var(--chart-amber)', GRA: 'var(--red)', PR: 'var(--success)' };
+  const groupColors = ['var(--blue)', 'var(--teal)', 'var(--gold)', 'var(--chart-slate)'];
   const hasCriteria = keys.some((key) => bands.bands[key] != null);
   const chartData = scores.map((item, index) => {
     const assessment = assessmentsById.get(item.id);
@@ -131,7 +131,7 @@ export function ProgressPage() {
 
   return (
     <section className="view active progress-view">
-      <div className="page-tools"><p>Practice results and imported feedback.</p><Link to={skill === 'vocabulary' ? '/vocabulary/review' : receptive ? `/${skill}` : `/review?skill=${skill}`} className="btn line">{skill === 'vocabulary' ? 'Review vocabulary' : receptive ? 'Open practice bank' : 'Review attempts'} <ArrowRight size={16} /></Link></div>
+      <div className="page-tools"><p>Practice results and imported feedback.</p><Link to={skill === 'vocabulary' ? '/vocabulary/review' : receptive ? `/${skill}` : `/review?skill=${skill}`} className="btn line">{skill === 'vocabulary' ? 'Review vocabulary' : receptive ? 'Open practice bank' : 'Review attempts'} <ArrowRight size={16} aria-hidden="true" /></Link></div>
       <section className="panel readiness-card" aria-label="IELTS Readiness">
         <div className="section-head">
           <div>
@@ -175,7 +175,7 @@ export function ProgressPage() {
       </div>
       {skill === 'vocabulary' ? <VocabularyProgressPage embedded since={since} /> : receptive ? <ExamProgressPanel skill={skill} since={since} /> : <>
       <div className="progress-metrics">
-        {[{ label: 'Practice attempts', value: sessions.length, icon: PenLine }, { label: 'Feedback received', value: assessments.length, icon: FileCheck2 }, { label: 'Rewrites & retakes', value: rewrites.length, icon: CheckCheck }, { label: 'Feedback followed by practice', value: completedLoops, icon: Repeat2 }].map(({ label, value, icon: Icon }) => <div className="progress-metric" key={label}><Icon size={18} /><strong>{value}</strong><span>{label}</span></div>)}
+        {[{ label: 'Practice attempts', value: sessions.length, icon: PenLine }, { label: 'Feedback received', value: assessments.length, icon: FileCheck2 }, { label: 'Rewrites & retakes', value: rewrites.length, icon: CheckCheck }, { label: 'Feedback followed by practice', value: completedLoops, icon: Repeat2 }].map(({ label, value, icon: Icon }) => <div className="progress-metric" key={label}><Icon size={18} aria-hidden="true" /><strong>{value}</strong><span>{label}</span></div>)}
       </div>
       <div className="progress-score-section">
         <div className="section-head">

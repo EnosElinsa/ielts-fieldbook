@@ -130,7 +130,7 @@ export function AssessmentImportModal() {
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
         onDrop={handleDrop}
       >
-        <div className="modal-heading"><div><span className="eyebrow">Feedback</span><h3>Import feedback</h3></div><span className="modal-icon"><ClipboardPaste size={19} /></span></div>
+        <div className="modal-heading"><div><span className="eyebrow">Feedback</span><h3>Import feedback</h3></div><span className="modal-icon" aria-hidden="true"><ClipboardPaste size={19} aria-hidden="true" /></span></div>
         <p>Paste the completed Markdown feedback from your marker, or drop a .md or .txt file here.</p>
         <p className="feedback-drop-hint">{dragging ? 'Drop your feedback file to import it.' : 'Drag and drop a .md or .txt file anywhere in this dialog, or choose a file below.'}</p>
         <textarea aria-label="Feedback text" className="feedback-paste" disabled={busy} value={text} onChange={(e) => { setText(e.target.value); setError(''); }} placeholder="Paste the completed feedback here…" />
@@ -172,7 +172,7 @@ export function AssessmentImportModal() {
         ) : null}
         {error ? <p className="inline-error" role="alert">{error}</p> : null}
         <div className="feedback-import-actions">
-          <button className="btn line" type="button" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16} />Choose file</button>
+          <button className="btn line" type="button" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16} aria-hidden="true" />Choose file</button>
           <input ref={input} type="file" accept=".md,.txt,text/markdown,text/plain" hidden disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; if (file) void readFile(file); e.target.value = ''; }} />
           <button className="btn primary" type="button" disabled={busy} onClick={() => void submit(text)}>{busy ? 'Importing...' : error ? 'Retry import' : 'Import feedback'}</button>
         </div>

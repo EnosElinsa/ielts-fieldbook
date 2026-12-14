@@ -7,7 +7,7 @@
 .source-selection-preview{font-size:12px;line-height:1.5;max-height:48px;overflow:auto;margin-bottom:8px;overflow-wrap:anywhere}
 .source-tool-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .source-tool-row .icon-button,.source-note-actions .icon-button{width:36px;height:36px;flex:0 0 36px}
-.source-color-swatch{width:30px;height:30px;border:1px solid var(--rule);border-radius:50%;cursor:pointer}
+.source-color-swatch{width:30px;height:30px;border:1px solid var(--input-border);border-radius:50%;cursor:pointer}
 .source-color-swatch[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
 .source-annotation-anchor{color:inherit;padding:0;cursor:pointer;box-decoration-break:clone}
 .source-highlight{color:var(--ink);border-radius:2px}
@@ -40,7 +40,8 @@
 .source-note-field textarea{width:100%;min-height:130px;resize:vertical;background:var(--sheet);color:var(--ink);border:1px solid var(--input-border);border-radius:4px;padding:10px}
 .source-note-save-error{color:var(--red);font-size:12px}
 [data-source-block]:focus-visible,.source-annotation-anchor:focus-visible,.source-remove-highlight:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
-@media(max-width:740px){.source-tool-row .icon-button,.source-note-actions .icon-button{width:44px;height:44px;flex-basis:44px}.source-color-swatch{width:36px;height:36px}.source-note-actions{max-width:44px}.source-note-field textarea,.source-evidence-tools select{font-size:16px}.source-selection-tools.is-floating{width:min(330px,calc(100vw - 24px))}}
+@media(max-width:740px){.source-note-actions{max-width:44px}.source-note-field textarea,.source-evidence-tools select{font-size:16px}.source-selection-tools.is-floating{width:min(330px,calc(100vw - 24px))}}
+@media(max-width:740px),(pointer:coarse){.source-selection-header .icon-button{width:44px;min-width:44px;height:44px;min-height:44px}.source-tool-row .icon-button,.source-note-actions .icon-button{width:44px;height:44px;flex-basis:44px}.source-color-swatch{width:44px;height:44px}.source-remove-highlight{min-height:44px}.source-annotation-list summary{min-height:44px;align-content:center}}
 
 .source-annotation-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 24px; padding-bottom: 12px; }
 .source-annotation-list > summary,.source-annotation-list > .btn { grid-column: 1/-1; }

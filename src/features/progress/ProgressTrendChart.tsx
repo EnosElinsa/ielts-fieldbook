@@ -70,8 +70,8 @@ export function ProgressTrendChart({
                 name={`${scoreGroupLabels[group] || group} overall`}
                 stroke={groupColors[index % groupColors.length]}
                 strokeWidth={3}
-                dot={{ r: 4 }}
-                activeDot={{ r: 6 }}
+                dot={{ r: 4, fill: 'var(--sheet)', strokeWidth: 2 }}
+                activeDot={{ r: 6, fill: 'var(--sheet)', strokeWidth: 2 }}
                 connectNulls
                 isAnimationActive={false}
               />
@@ -83,8 +83,8 @@ export function ProgressTrendChart({
               name="Overall"
               stroke="var(--blue)"
               strokeWidth={3}
-              dot={{ r: 4 }}
-              activeDot={{ r: 6 }}
+              dot={{ r: 4, fill: 'var(--sheet)', strokeWidth: 2 }}
+              activeDot={{ r: 6, fill: 'var(--sheet)', strokeWidth: 2 }}
               isAnimationActive={false}
             />
           )}

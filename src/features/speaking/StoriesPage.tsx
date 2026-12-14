@@ -95,7 +95,7 @@ export function StoriesPage() {
             fb.openModal('story');
           }}
         >
-          <Plus size={16} /> Write a story
+          <Plus size={16} aria-hidden="true" /> Write a story
         </button>
       </div>
       <div className="toolbar">
@@ -130,7 +130,7 @@ export function StoriesPage() {
                 {story.event ? <p className="story-example">{story.event}</p> : null}
                 <div className="story-tags">
                   {names.map((name, index) => (
-                    <button type="button" className="story-topic-link" key={`${name}-${index}`} onClick={() => fb.startSpeakingPractice(part2TopicIds[index], '2', story.id)}>{name}<ArrowRight size={13} /></button>
+                    <button type="button" className="story-topic-link" key={`${name}-${index}`} onClick={() => fb.startSpeakingPractice(part2TopicIds[index], '2', story.id)}>{name}<ArrowRight size={13} aria-hidden="true" /></button>
                   ))}
                 </div>
                 <div className="story-card-foot">
@@ -150,7 +150,7 @@ export function StoriesPage() {
                         fb.startSpeakingPractice(topicId, '2', story.id);
                       }}
                     >
-                      Practise <ArrowRight size={15} />
+                      Practise <ArrowRight size={15} aria-hidden="true" />
                     </button>
                     <IconButton
                       label={`Edit ${story.title || 'Untitled story'}`}

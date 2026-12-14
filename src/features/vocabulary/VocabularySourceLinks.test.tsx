@@ -17,6 +17,7 @@ test('mixed results identify unique wordbook groups and retain the chosen sessio
     { type: 'wordbook', id: 'b', bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-02-group-01' },
   ];
   const view = render(<MemoryRouter><VocabularyWordbookSources sources={groups} /></MemoryRouter>);
+  expect(screen.getByRole('group', { name: 'Wordbook sources' })).toBeInTheDocument();
   expect(screen.getAllByRole('link')).toHaveLength(2);
   view.rerender(<MemoryRouter><VocabularyWordbookSources sources={groups} context={groups[2]} /></MemoryRouter>);
   expect(screen.getAllByRole('link')).toHaveLength(1);

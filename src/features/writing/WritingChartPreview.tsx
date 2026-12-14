@@ -25,7 +25,7 @@ export function WritingChartPreview({ src, alt }: { src: string; alt: string }) 
     </div> : status === 'error' ? <div className="writing-chart-placeholder">
       <ImageOff size={24} aria-hidden="true" />
       <span>Chart preview unavailable</span>
-      <button type="button" className="btn line" aria-label={`Retry chart: ${alt}`} onClick={() => { setStatus('loading'); setRevision(value => value + 1); }}><RotateCcw size={14} />Retry chart</button>
+      <button type="button" className="btn line" aria-label={`Retry chart: ${alt}`} onClick={() => { setStatus('loading'); setRevision(value => value + 1); }}><RotateCcw size={14} aria-hidden="true" />Retry chart</button>
     </div> : null}
   </div>;
 }

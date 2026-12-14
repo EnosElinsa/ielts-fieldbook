@@ -273,7 +273,7 @@ export function ReviewPage() {
 
   return (
     <section className="view active review-page">
-      <div className="page-tools"><p>{plural(allSessions.length, 'attempt')} · {awaiting} awaiting feedback</p><button type="button" className="btn primary" onClick={() => fb.openFeedbackImport()}><FileInput size={16} /> Import feedback</button></div>
+      <div className="page-tools"><p>{plural(allSessions.length, 'attempt')} · {awaiting} awaiting feedback</p><button type="button" className="btn primary" onClick={() => fb.openFeedbackImport()}><FileInput size={16} aria-hidden="true" /> Import feedback</button></div>
       <div className="toolbar"><input className="search" aria-label="Search attempts" placeholder="Search your attempts" value={search} onChange={(event) => setSearch(event.target.value)} /><FilterMenu label="Attempt status" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All attempts' }, { value: 'pending', label: 'Awaiting feedback' }, { value: 'assessed', label: 'With feedback' }, { value: 'rewrite', label: 'Rewrites & retakes' }]} /></div>
       <h2 className="block-title">Attempts</h2>
       {sessions.length ? (
@@ -421,14 +421,7 @@ export function ReviewPage() {
             })}
           </ul>
           {sortedErrors.length > PAGE_SIZE ? (
-            <nav className="bank-pagination" aria-label="Mistakes pages">
-              <span role="status">{(safeErrorsPage - 1) * PAGE_SIZE + 1}–{Math.min(sortedErrors.length, safeErrorsPage * PAGE_SIZE)} of {sortedErrors.length}</span>
-              <div>
-                <button type="button" className="btn line" aria-label="Previous mistakes page" disabled={safeErrorsPage <= 1} onClick={() => setErrorsPage(safeErrorsPage - 1)}>Previous</button>
-                <span>page {safeErrorsPage} of {totalErrorsPages}</span>
-                <button type="button" className="btn line" aria-label="Next mistakes page" disabled={safeErrorsPage >= totalErrorsPages} onClick={() => setErrorsPage(safeErrorsPage + 1)}>Next</button>
-              </div>
-            </nav>
+            <BankPagination total={sortedErrors.length} page={safeErrorsPage} pageSize={PAGE_SIZE} onChange={setErrorsPage} label="Mistakes pages" />
           ) : null}
         </>
       ) : (

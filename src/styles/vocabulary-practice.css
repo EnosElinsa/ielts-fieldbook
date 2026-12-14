@@ -20,10 +20,7 @@
 .practice-heading-context { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .practice-heading-context > a { align-self: flex-start; padding: 0; }
 .practice-setup-details summary:focus-visible, .practice-context a:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 3px; }
-.practice-advanced { position: relative; }
-.practice-advanced summary, .practice-setup-details summary, .practice-shortcuts summary { cursor: pointer; padding: 10px 0; color: var(--muted); font-size: 12px; }
-.practice-advanced > summary { padding: 11px; }
-.practice-advanced-controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; }
+.practice-setup-details summary, .practice-shortcuts summary { cursor: pointer; padding: 10px 0; color: var(--muted); font-size: 12px; }
 .practice-setup-details { margin: 0 0 18px; }
 .vocabulary-practice-view .practice-setup-options { border-top: 0; justify-content: flex-start; }
 .vocabulary-practice-view .practice-launch { min-height: 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 20px 24px; justify-content: flex-start; }
@@ -41,7 +38,7 @@
 .practice-navigation-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start; margin: 0 0 16px; }
 .practice-navigation-tools > .actions { flex-wrap: wrap; min-width: 0; }
 .practice-pagination { display: flex; align-items: center; gap: 12px; }
-.practice-pagination span, .practice-result-controls > span { color: var(--muted); font: 12px 'DM Mono', monospace; }
+.practice-pagination span, .practice-result-controls > span { color: var(--muted); font: 12px 'DM Mono', monospace; font-variant-numeric: tabular-nums; }
 .practice-shortcuts { max-width: 420px; }
 .practice-shortcuts dl { display: grid; grid-template-columns: 115px 1fr; gap: 10px; font-size: 12px; padding: 16px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; }
 .practice-shortcuts dd { margin: 0; color: var(--muted); }
@@ -77,7 +74,7 @@
   display: block;
   margin: 0 0 7px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--label, 12px);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -106,7 +103,6 @@
   border-bottom: 1px solid var(--rule);
   padding: 14px 0;
 }
-.practice-filter-checks,
 .practice-configuration,
 .practice-preference-switches {
   display: flex;
@@ -495,6 +491,7 @@
   font:
     400 12px "DM Mono",
     monospace;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 .practice-focus .practice-listen-button {
@@ -556,7 +553,32 @@
   font:
     400 11px "DM Mono",
     monospace;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
+}
+.practice-card-badges {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  width: 100%;
+  margin-bottom: 14px;
+}
+.practice-leech-callout {
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--rule));
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-soft);
+  padding: 12px 14px;
+  margin-top: 8px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.practice-leech-callout :is(p, small) {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
 }
 .practice-options {
   border: 0;
@@ -703,7 +725,7 @@
   z-index: var(--z-sticky-header);
   background: var(--sheet);
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--label, 12px);
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -757,6 +779,9 @@
   max-inline-size: 65ch;
   line-height: 1.6;
 }
+.practice-results tbody th > .pill {
+  margin-top: 8px;
+}
 .practice-definition-pos {
   margin-inline-end: .55em;
   font-style: italic;
@@ -772,19 +797,12 @@
 .practice-result-badge {
   display: inline-flex;
   align-items: center;
-  border-radius: 4px;
+  border-radius: var(--radius-xs, 4px);
   padding: 4px 7px;
-  font-size: 10px;
+  font-size: var(--label, 12px);
   white-space: nowrap;
   background: var(--soft-blue);
   color: var(--blue);
-}
-.practice-result-source {
-  display: block;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.6;
-  margin-bottom: 5px;
 }
 .practice-result-badge.is-failure {
   color: var(--red);
@@ -806,18 +824,6 @@
 .practice-settings-dialog {
   padding: 8px 5px 3px;
 }
-.practice-dialog-heading {
-  margin: 0 0 25px;
-}
-.practice-dialog-heading .eyebrow {
-  display: block;
-  color: var(--muted);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.13em;
-  margin-bottom: 7px;
-}
-.practice-dialog-heading h2,
 .practice-confirm-dialog h2 {
   font-size: 22px;
   letter-spacing: -0.04em;
@@ -876,11 +882,6 @@
 .practice-preferences .practice-layout-toggle {
   width: max-content;
 }
-.practice-dialog-actions {
-  justify-content: flex-end;
-  border-top: 1px solid var(--rule);
-  padding-top: 18px;
-}
 .practice-confirm-dialog {
   padding: 14px 4px 3px;
 }
@@ -909,7 +910,7 @@
   .practice-results tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
   .practice-results tbody th { grid-column: 1 / -1; min-width: 0; }
   .practice-results tbody td { padding: 12px; min-width: 0; }
-  .practice-results .practice-cell-label { display: block; margin-bottom: 7px; font-size: 10px; font-weight: 600; color: var(--muted); }
+  .practice-results .practice-cell-label { display: block; margin-bottom: 7px; font-size: var(--label, 12px); font-weight: 600; color: var(--muted); }
   .practice-results tbody th > small { max-width: none; }
   .practice-results tbody td:nth-last-child(-n+2) { border-bottom: 0; }
   .practice-result-summary { justify-content: space-between; gap: 12px; }
@@ -985,8 +986,8 @@
     font-size: 11px;
   }
   .practice-answer-row > .icon-button {
-    width: 28px;
-    height: 32px;
+    min-width: 44px;
+    min-height: 44px;
   }
   .practice-row-main > input {
     padding: 10px;
@@ -1034,8 +1035,8 @@
 .practice-schedule-review label,.practice-custom-selection label{display:flex;flex-direction:column;gap:8px}.practice-schedule-review label.check-field{flex-direction:row;align-items:center}
 .practice-custom-words{display:grid;gap:8px;margin:16px 0}.practice-custom-words>label{display:flex;flex-direction:row;align-items:flex-start;gap:12px;padding:12px;border:1px solid var(--rule);border-radius:10px;cursor:pointer}.practice-custom-words>label>input{flex:none;margin-top:4px}.practice-custom-words>label>span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.practice-custom-words label:has(input:checked){border-color:var(--blue);background:var(--surface-soft)}.practice-custom-words strong{font-size:14px}.practice-custom-words span>span{color:var(--muted);font-size:12px;line-height:1.6}
 .practice-schedule-review input:where(:not([type=checkbox])),.practice-schedule-review .select-field,.practice-field input[type=number]{width:100%;min-width:0;border:1px solid var(--input-border);background:var(--sheet);color:var(--ink);padding:10px;border-radius:8px}
-.practice-resume-list{display:flex;flex-wrap:wrap;gap:10px}.practice-resume-list h3{width:100%}.practice-match-list{display:grid;gap:16px;max-height:55vh;overflow:auto}.practice-match-list article{border:1px solid var(--rule);border-radius:12px;padding:16px}
-.practice-range-help{color:var(--muted);max-width:75ch;line-height:1.6}.practice-layout-toggle .btn,.practice-size-presets .btn{transition:background-color .15s,color .15s,border-color .15s}
+.practice-resume-list{display:flex;flex-wrap:wrap;gap:10px}.practice-resume-list h3{width:100%}.practice-match-list{display:grid;gap:16px;max-height:55dvh;overflow:auto}.practice-match-list article{border:1px solid var(--rule);border-radius:12px;padding:16px}
+.practice-layout-toggle .btn,.practice-size-presets .btn{transition:background-color .15s,color .15s,border-color .15s}
 .vocabulary-practice-view section.practice-setup-details { padding: 20px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); }
 .practice-setup-details > h3 { margin: 0 0 20px; font-size: 15px; }
 .vocabulary-practice-view .practice-setup-options { padding: 0; border: 0; }
@@ -1130,3 +1131,23 @@
 }
 .practice-results tbody td > a { display: inline-flex; align-items: center; min-height: 44px; }
 .vocabulary-practice-view .practice-empty-link { min-height: 44px; }
+@media (max-width: 740px), (pointer: coarse) {
+  .practice-self-report select,
+  .practice-self-report .select-field {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .practice-number-nav button {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .practice-setup-details summary,
+  .practice-shortcuts summary,
+  .practice-review-help summary,
+  .practice-planned-list summary,
+  .practice-saved-answers summary {
+    min-height: 44px;
+    align-content: center;
+  }
+}

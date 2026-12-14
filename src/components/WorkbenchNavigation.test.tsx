@@ -204,8 +204,32 @@ test('CommandSearch collapses aria-expanded on zero matches and indexes Stories,
     await user.type(input, 'zzzznothing');
     expect(input).toHaveAttribute('aria-expanded', 'false');
     expect(input).not.toHaveAttribute('aria-activedescendant');
+    expect(input).not.toHaveAttribute('aria-controls');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.getByText('No matching results.', { selector: '.empty' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('No matching results.');
   } finally {
     fb.state.questions = originalQuestions;
+  }
+});
+
+test('CommandSearch announces polite sr-only result counts and marks decorative icons aria-hidden', async () => {
+  const user = userEvent.setup();
+  const view = render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
+  const input = screen.getByRole('combobox', { name: 'Search Fieldbook' });
+  expect(input).toHaveAttribute('aria-controls', 'command-results');
+  const listbox = screen.getByRole('listbox', { name: 'Search results' });
+  expect(listbox.querySelector('.empty')).toBeNull();
+  const status = screen.getByRole('status');
+  expect(status).toHaveClass('sr-only');
+  expect(status).toHaveAttribute('aria-live', 'polite');
+  expect(status).toHaveAttribute('aria-atomic', 'true');
+  expect(status).toHaveTextContent(/\d+ results?/);
+
+  await user.type(input, 'Vocabulary words');
+  expect(status).toHaveTextContent('1 result');
+  for (const svg of Array.from(view.baseElement.querySelectorAll('.command-modal svg'))) {
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
   }
 });
 

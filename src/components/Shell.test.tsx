@@ -340,4 +340,30 @@ describe('Phase 4 Shell offline banner, Ctrl+K hint, draft diff dialog, and cond
     }
     await waitFor(() => expect(fb.resolveDraftRecovery).toHaveBeenCalled());
   });
+
+  test('draft recovery banner scopes role="status" to text span and DraftRecoveryModal uses CSS classes without inline styles', async () => {
+    fb.state.drafts = { q1: { text: 'Cloud essay', updatedAt: '2026-10-14T09:00:00Z' } };
+    fb.recoveryDrafts = { q1: { text: 'Local unsaved essay', promptText: 'Describe a chart', updatedAt: '2026-10-14T10:00:00Z' } };
+    const view = renderShell();
+
+    const bannerText = screen.getByText('Unsaved drafts from this browser are available.');
+    expect(bannerText.tagName).toBe('SPAN');
+    expect(bannerText).toHaveAttribute('role', 'status');
+    const banner = bannerText.closest('.recovery-banner');
+    expect(banner).not.toBeNull();
+    expect(banner).not.toHaveAttribute('role', 'status');
+
+    fireEvent.click(screen.getByRole('button', { name: /Review drafts/i }));
+    const dialog = await screen.findByRole('dialog');
+    const modalBody = dialog.querySelector('.draft-recovery-modal');
+    expect(modalBody).not.toBeNull();
+    expect(modalBody).not.toHaveAttribute('style');
+    expect(modalBody!.querySelectorAll('[style]').length).toBe(0);
+    expect(modalBody!.querySelector('.draft-recovery-card')).not.toBeNull();
+    expect(modalBody!.querySelector('.draft-recovery-panes')).not.toBeNull();
+
+    for (const svg of Array.from(view.container.querySelectorAll('aside.rail svg, header.top svg'))) {
+      expect(svg).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
 });

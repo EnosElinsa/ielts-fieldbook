@@ -151,22 +151,22 @@ export const IntensiveAudio = forwardRef<IntensiveAudioHandle, Props>(function I
   }, [toggle, replay, stop, props.onPrevious, props.onNext, props.previousDisabled, props.nextDisabled]);
 
   return <div className="audio-player intensive-player">
-    <div ref={container} className="waveform" aria-label="Listening waveform" />
+    <div ref={container} className="waveform" role="img" aria-label="Listening waveform" />
     {status === 'loading' ? <InlineLoadingState message="Loading audio…" onRetry={retrySource} retryLabel="Retry audio" /> : null}
     {status === 'error' ? <StateMessage kind="error" message="Audio could not load. Check the connection and retry." onRetry={retrySource} retryLabel="Retry audio" /> : null}
     {status === 'ready' && !props.full && !hasBounds ? <p role="status">Sentence timing is unavailable or outside the audio. Set valid A/B points below, or use full-track listening.</p> : null}
     <div className="intensive-audio-controls">
       <div className="intensive-transport" role="group" aria-label="Sentence playback">
-      {!(props.previousDisabled && props.nextDisabled) && <button className="btn line intensive-skip" aria-label="Previous sentence" title="Previous sentence" disabled={props.previousDisabled} onClick={()=>{stop();props.onPrevious();}}><SkipBack size={17} /></button>}
-      <button className="btn primary intensive-play" aria-label={playing ? 'Pause audio' : 'Play audio'} title={playing ? 'Pause audio' : 'Play audio'} disabled={!allowed} onClick={toggle}>{playing ? <Pause size={20} /> : <Play size={20} />}</button>
-      <button className="btn line intensive-replay" aria-label="Replay sentence" disabled={!allowed} onClick={replay}><RotateCcw size={17} /><span className="intensive-replay-label">Replay</span></button>
-      {!(props.previousDisabled && props.nextDisabled) && <button className="btn line intensive-skip" aria-label="Next sentence" title="Next sentence" disabled={props.nextDisabled} onClick={()=>{stop();props.onNext();}}><SkipForward size={17} /></button>}
+      {!(props.previousDisabled && props.nextDisabled) && <button type="button" className="btn line intensive-skip" aria-label="Previous sentence" title="Previous sentence" disabled={props.previousDisabled} onClick={()=>{stop();props.onPrevious();}}><SkipBack size={17} aria-hidden="true" /></button>}
+      <button type="button" className="btn primary intensive-play" aria-label={playing ? 'Pause audio' : 'Play audio'} title={playing ? 'Pause audio' : 'Play audio'} disabled={!allowed} onClick={toggle}>{playing ? <Pause size={20} aria-hidden="true" /> : <Play size={20} aria-hidden="true" />}</button>
+      <button type="button" className="btn line intensive-replay" aria-label="Replay sentence" disabled={!allowed} onClick={replay}><RotateCcw size={17} aria-hidden="true" /><span className="intensive-replay-label">Replay</span></button>
+      {!(props.previousDisabled && props.nextDisabled) && <button type="button" className="btn line intensive-skip" aria-label="Next sentence" title="Next sentence" disabled={props.nextDisabled} onClick={()=>{stop();props.onNext();}}><SkipForward size={17} aria-hidden="true" /></button>}
       </div>
       <div className="intensive-playback-meta">
       <span className="audio-time">{clock(position)} / {clock(duration)}</span>
       <details className="intensive-playback-options"><summary aria-label="Playback settings"><span className="intensive-settings-prefix">Playback </span>settings <span className="intensive-settings-state">{props.speed}×{props.loop ? ' · Loop on' : ''}</span></summary><div className="intensive-playback-settings">
       <label>Speed <SelectField aria-label="Listening speed" value={props.speed} onChange={event => props.onSpeedChange(Number(event.target.value))}>{[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(speed => <option key={speed} value={speed}>{speed}×</option>)}</SelectField></label>
-      <button className={`btn line ${props.loop ? 'selected' : ''}`} disabled={props.full || !hasBounds} aria-pressed={props.loop} onClick={() => props.onLoopChange(!props.loop)}><Repeat size={17} /> A/B loop</button>
+      <button type="button" className={`btn line ${props.loop ? 'selected' : ''}`} disabled={props.full || !hasBounds} aria-pressed={props.loop} onClick={() => props.onLoopChange(!props.loop)}><Repeat size={17} aria-hidden="true" /> A/B loop</button>
       </div></details></div>
     </div>
     <p className="file-hint">Space: play / pause{!(props.previousDisabled && props.nextDisabled) ? ' · ← / →: sentence' : ''} · Ctrl / ⌘ + Enter: replay</p>
