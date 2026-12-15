@@ -366,4 +366,39 @@ describe('Phase 4 Shell offline banner, Ctrl+K hint, draft diff dialog, and cond
       expect(svg).toHaveAttribute('aria-hidden', 'true');
     }
   });
+
+  test('Keep cloud drafts requires styled confirmation and aborts if account switches before confirming', async () => {
+    fb.state.drafts = { q1: { text: 'Cloud essay', updatedAt: '2026-10-14T09:00:00Z' } };
+    fb.recoveryDrafts = { q1: { text: 'Local unsaved essay', updatedAt: '2026-10-14T10:00:00Z' } };
+    renderShell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep cloud drafts' }));
+    expect(fb.resolveDraftRecovery).not.toHaveBeenCalled();
+
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Keep cloud drafts?' });
+    expect(confirmDialog).toHaveTextContent(/Discard unsaved local browser drafts/i);
+
+    // Canceling leaves drafts untouched.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keep cloud drafts?' })).not.toBeInTheDocument());
+    expect(fb.resolveDraftRecovery).not.toHaveBeenCalled();
+
+    // Confirming invokes resolveDraftRecovery(false).
+    fireEvent.click(screen.getByRole('button', { name: 'Keep cloud drafts' }));
+    await screen.findByRole('dialog', { name: 'Keep cloud drafts?' });
+    const dialogEl = screen.getByRole('dialog', { name: 'Keep cloud drafts?' });
+    const confirmBtn = Array.from(dialogEl.querySelectorAll('button')).find((b) => b.textContent === 'Keep cloud drafts')!;
+    fireEvent.click(confirmBtn);
+    await waitFor(() => expect(fb.resolveDraftRecovery).toHaveBeenCalledWith(false));
+
+    // Account switch while dialog is open prevents resolving for the stale owner.
+    fb.resolveDraftRecovery.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep cloud drafts' }));
+    await screen.findByRole('dialog', { name: 'Keep cloud drafts?' });
+    owner.current = 'user-2';
+    const dialogEl2 = screen.getByRole('dialog', { name: 'Keep cloud drafts?' });
+    const confirmBtn2 = Array.from(dialogEl2.querySelectorAll('button')).find((b) => b.textContent === 'Keep cloud drafts')!;
+    fireEvent.click(confirmBtn2);
+    expect(fb.resolveDraftRecovery).not.toHaveBeenCalled();
+  });
 });

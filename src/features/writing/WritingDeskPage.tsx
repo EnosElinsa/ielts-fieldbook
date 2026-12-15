@@ -17,6 +17,7 @@ import { accountId } from '../../storage/remote';
 import { useElapsedCountdown } from '../../lib/useElapsedCountdown';
 import { navigateTabs } from '../../lib/tabNavigation';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
+import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 
 const FRAGMENT_MODES = new Set(['overview', 'outline', 'compare', 'body']);
 const retrySrc = (src: string, retry: number) => {
@@ -61,6 +62,7 @@ export function WritingDeskPage() {
     body: 'Body paragraph',
   }[mode] || 'Full response';
   const uiKey = `writing:desk:${selected.id}:${mode}`;
+  const defaultSeconds = selected.type === '1' ? 1200 : 2400;
   const { confirm, dialog } = useConfirmationDialog(`${owner}:${uiKey}`);
   useWorkspaceDeskContext({skill:'writing', id:String(selected.id), mode}, saved => {
     fb.setSelectedQuestionId(saved.id);
@@ -72,9 +74,10 @@ export function WritingDeskPage() {
     const draft = fb.state.drafts[selected.id];
     return normalizeSections(draft && draft.sections);
   });
-  const [timerSeconds, setTimerSeconds] = useWorkspacePageState(`${uiKey}:seconds`, selected.type === '1' ? 1200 : 2400, value => typeof value === 'number' && value >= 0 && value <= 7200);
+  const [timerSeconds, setTimerSeconds] = useWorkspacePageState(`${uiKey}:seconds`, defaultSeconds, value => typeof value === 'number' && value >= 0 && value <= 7200);
   const [running, setRunning] = useState(false);
   const [checks, setChecks] = useWorkspacePageState(`${uiKey}:checks`, {}, value => Boolean(value && typeof value === 'object' && Object.values(value).every(item => typeof item === 'boolean')));
+  const [missingChecksHighlight, setMissingChecksHighlight] = useState(false);
   const [focused, setFocused] = useState(false);
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [mobileTab, setMobileTab] = useWorkspacePageState(`${uiKey}:mobileTab`, 'answer', value => value === 'answer' || value === 'prompt');
@@ -84,6 +87,7 @@ export function WritingDeskPage() {
   });
   const history = useDraftHistory({ essay, sections });
   const workspaceRef = useRef<HTMLElement | null>(null);
+  const deskCheckRef = useRef<HTMLFieldSetElement | null>(null);
   const fieldRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
   const mountedRef = useRef(true);
   const selectionRafRef = useRef<number | null>(null);
@@ -257,76 +261,20 @@ export function WritingDeskPage() {
   const confirmDepartureRef = useRef(confirmDeparture);
   confirmDepartureRef.current = confirmDeparture;
 
-  useEffect(() => {
-    if (!guardActive) return undefined;
-    bypassGuardRef.current = false;
-    const guardedHref = window.location.href;
-    const warn = (event: BeforeUnloadEvent) => {
-      if (bypassGuardRef.current) return;
-      event.preventDefault();
-      event.returnValue = 'Your writing practice is still active.';
-      return event.returnValue;
-    };
-    window.addEventListener('beforeunload', warn);
-    const guardLink = (event: MouseEvent) => {
-      if (event.defaultPrevented || bypassGuardRef.current || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? (event.target.closest('a[href]') as HTMLAnchorElement | null) : null;
-      if (!link || link.hasAttribute('download') || link.hasAttribute('data-practice-navigation') || link.target === '_blank') return;
-      const destination = new URL(link.href, window.location.href);
-      if (destination.protocol === 'blob:' || (destination.pathname === window.location.pathname && destination.search === window.location.search)) return;
-      event.preventDefault();
-      event.stopPropagation();
+  usePracticeNavigationGuard({
+    active: guardActive,
+    bypassRef: bypassGuardRef,
+    onBeforeUnload: () => fb.flushDraftPersist(),
+    onConfirmLeave: (proceed) => {
       let pending!: Promise<boolean>;
       flushSync(() => {
         pending = confirmDepartureRef.current();
       });
       void pending.then((accepted) => {
-        if (!accepted) return;
-        bypassGuardRef.current = true;
-        if (destination.origin === window.location.origin && typeof fb.navigate === 'function') {
-          fb.navigate(`${destination.pathname}${destination.search}${destination.hash}`);
-        } else {
-          window.location.assign(destination.href);
-        }
+        if (accepted) proceed();
       });
-    };
-    document.addEventListener('click', guardLink, true);
-    const guardRequest = (event: Event) => {
-      if (event.defaultPrevented || bypassGuardRef.current) return;
-      event.preventDefault();
-      const detail = (event as CustomEvent<{ proceed?: () => void }>).detail;
-      let pending!: Promise<boolean>;
-      flushSync(() => {
-        pending = confirmDepartureRef.current();
-      });
-      void pending.then((accepted) => {
-        if (!accepted) return;
-        bypassGuardRef.current = true;
-        detail?.proceed?.();
-      });
-    };
-    document.addEventListener('fieldbook:before-navigate', guardRequest);
-    const guardPopState = () => {
-      if (bypassGuardRef.current) return;
-      window.history.pushState(window.history.state, '', guardedHref);
-      let pending!: Promise<boolean>;
-      flushSync(() => {
-        pending = confirmDepartureRef.current();
-      });
-      void pending.then((accepted) => {
-        if (!accepted) return;
-        bypassGuardRef.current = true;
-        window.history.back();
-      });
-    };
-    window.addEventListener('popstate', guardPopState);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-      document.removeEventListener('click', guardLink, true);
-      document.removeEventListener('fieldbook:before-navigate', guardRequest);
-      window.removeEventListener('popstate', guardPopState);
-    };
-  }, [guardActive, scope, owner]);
+    },
+  });
   const draftStatusLabel = DRAFT_STATUS_LABELS[draftStatus] || (words ? 'Draft saved' : 'Autosave enabled');
   const wordGoal = String(selected.type) === '1' ? 150 : 250;
   const wordPct = Math.min(100, Math.round((words / wordGoal) * 100));
@@ -335,6 +283,20 @@ export function WritingDeskPage() {
     .map((part) => part.trim())
     .filter(Boolean).length;
   const showChecklist = mode === 'timed' || mode === 'full';
+  const requiredCheckKeys = useMemo(
+    () => (String(selected.type) === '1' ? ['series', 'units', 'time', 'overview'] : ['prompt', 'position', 'body']),
+    [selected.type],
+  );
+
+  useEffect(() => {
+    setMissingChecksHighlight(false);
+  }, [selected.id, mode, owner]);
+
+  useEffect(() => {
+    if (missingChecksHighlight && requiredCheckKeys.every((key) => Boolean(checks[key]))) {
+      setMissingChecksHighlight(false);
+    }
+  }, [missingChecksHighlight, checks, requiredCheckKeys]);
 
   const persistDraft = (nextEssay, nextSections) => {
     const text = fragment ? composeEssay(mode, nextSections, nextEssay) : nextEssay;
@@ -399,9 +361,15 @@ export function WritingDeskPage() {
     const text = String(composed || '').trim();
     const blockers = writingSaveBlockers(mode, selected.type, text, checks, sections);
     if (blockers.length) {
+      if (showChecklist && text && requiredCheckKeys.some((key) => !checks[key])) {
+        setMissingChecksHighlight(true);
+        const firstUnchecked = [...(deskCheckRef.current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') || [])].find((el) => !el.checked);
+        firstUnchecked?.focus();
+      }
       toast(blockers[0]);
       return;
     }
+    setMissingChecksHighlight(false);
     if (!text) {
       toast('Write something first.');
       return;
@@ -586,12 +554,22 @@ export function WritingDeskPage() {
             <div className="btn-row writing-editor-controls" role="group" aria-label="Writing tools">
               <IconButton label="Undo" className="btn line icon-btn" onClick={() => restore('undo')} disabled={!history.canUndo}><Undo2 size={17} aria-hidden="true" /></IconButton>
               <IconButton label="Redo" className="btn line icon-btn" onClick={() => restore('redo')} disabled={!history.canRedo}><Redo2 size={17} aria-hidden="true" /></IconButton>
-              <button className="btn line" type="button" onClick={() => { if (!timerSeconds) setTimerSeconds(selected.type === '1' ? 1200 : 2400); setRunning((r) => !r); }}>
+              <button className="btn line" type="button" onClick={() => { if (!timerSeconds) setTimerSeconds(defaultSeconds); setRunning((r) => !r); }}>
                 {running ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}{running ? 'Pause' : 'Start timer'}
               </button>
-              <IconButton label="Reset timer" className="btn line icon-btn" onClick={() => {
+              <IconButton label="Reset timer" className="btn line icon-btn" onClick={async () => {
+                const resetOwner = owner;
+                const resetScope = scope;
+                if (running || timerSeconds < defaultSeconds) {
+                  const accepted = await confirm({
+                    title: 'Reset writing timer?',
+                    description: 'Reset the timer back to the full duration?',
+                    confirmLabel: 'Reset timer',
+                  });
+                  if (!accepted || !mountedRef.current || scopeRef.current !== resetScope || resetOwner !== accountId()) return;
+                }
                 setRunning(false);
-                setTimerSeconds(selected.type === '1' ? 1200 : 2400);
+                setTimerSeconds(defaultSeconds);
               }}><RotateCcw size={17} aria-hidden="true" /></IconButton>
             </div>
           </div>
@@ -640,35 +618,34 @@ export function WritingDeskPage() {
             </div>
           ) : null}
           {showChecklist ? (
-            <div className="desk-check">
-              {selected.type === '1' ? (
-                <>
-                  {['series', 'units', 'time', 'overview'].map((key) => (
-                    <label className="check-field" key={key}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(checks[key])}
-                        onChange={(e) => setChecks((c) => ({ ...c, [key]: e.target.checked }))}
-                      />
-                      {key === 'series' ? 'Series' : key === 'units' ? 'Units' : key === 'time' ? 'Time' : 'Overview'}
-                    </label>
-                  ))}
-                </>
-              ) : (
-                <>
-                  {['prompt', 'position', 'body'].map((key) => (
-                    <label className="check-field" key={key}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(checks[key])}
-                        onChange={(e) => setChecks((c) => ({ ...c, [key]: e.target.checked }))}
-                      />
-                      {key === 'prompt' ? 'Question' : key === 'position' ? 'Position' : 'Two paragraphs'}
-                    </label>
-                  ))}
-                </>
-              )}
-            </div>
+            <fieldset ref={deskCheckRef} className={`desk-check${missingChecksHighlight ? ' has-missing' : ''}`}>
+              <legend>Pre-finish self-check (required)</legend>
+              {(selected.type === '1'
+                ? [
+                    ['series', 'Series'],
+                    ['units', 'Units'],
+                    ['time', 'Time'],
+                    ['overview', 'Overview'],
+                  ]
+                : [
+                    ['prompt', 'Question'],
+                    ['position', 'Position'],
+                    ['body', 'Two paragraphs'],
+                  ]
+              ).map(([key, labelText]) => {
+                const isMissing = missingChecksHighlight && !checks[key];
+                return (
+                  <label className={`check-field${isMissing ? ' is-missing' : ''}`} key={key}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(checks[key])}
+                      onChange={(e) => setChecks((c) => ({ ...c, [key]: e.target.checked }))}
+                    />
+                    {labelText}
+                  </label>
+                );
+              })}
+            </fieldset>
           ) : null}
           <div className="editor-foot">
             <p>{fragment

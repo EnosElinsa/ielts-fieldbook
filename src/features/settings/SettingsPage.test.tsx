@@ -518,3 +518,54 @@ test('target vocabulary retention validates 0.75-0.97 and applies recommended re
     vocabulary: expect.objectContaining({ targetRetention: 0.94 }),
   }));
 });
+
+test('Reset defaults defers setTheme("system") until Save settings succeeds and discards clean on Discard changes', async () => {
+  setup('schedule');
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole('button', { name: 'Reset defaults' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Reset learning settings?' });
+  await user.click(dialog.querySelector('button.btn.primary') as HTMLElement);
+  expect(context.setTheme).not.toHaveBeenCalled();
+
+  // Discarding cancels the pending theme reset.
+  await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+  expect(context.setTheme).not.toHaveBeenCalled();
+
+  // Loading defaults again and saving applies setTheme('system') only after save succeeds.
+  await user.click(screen.getByRole('button', { name: 'Reset defaults' }));
+  const dialog2 = await screen.findByRole('dialog', { name: 'Reset learning settings?' });
+  await user.click(dialog2.querySelector('button.btn.primary') as HTMLElement);
+  expect(context.setTheme).not.toHaveBeenCalled();
+
+  context.current.saveStudySettings.mockResolvedValueOnce(false);
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(context.setTheme).not.toHaveBeenCalled();
+
+  context.current.saveStudySettings.mockResolvedValueOnce(true);
+  await user.click(screen.getByRole('button', { name: 'Retry save' }));
+  expect(context.setTheme).toHaveBeenCalledWith('system');
+});
+
+test('Settings category tabs expose dirty and error status via descriptions without changing Link accessible names', async () => {
+  setup('schedule');
+  const user = userEvent.setup();
+
+  const scheduleTab = screen.getByRole('link', { name: 'Time and modules' });
+  const vocabTab = screen.getByRole('link', { name: 'Vocabulary sources and balance' });
+  expect(scheduleTab).not.toHaveAccessibleDescription();
+
+  // Dirty edit on schedule sets dot + description on Time and modules while keeping exact Link name.
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Minutes a day' }), { target: { value: '30.5' } });
+  expect(screen.getByRole('link', { name: 'Time and modules' })).toHaveAccessibleDescription(/unsaved changes/i);
+  expect(scheduleTab.querySelector('.settings-tab-dot.is-dirty')).toHaveAttribute('aria-hidden', 'true');
+  expect(vocabTab).not.toHaveAccessibleDescription();
+
+  // Switching to Vocabulary and triggering validation failure marks Time and modules with error dot + description.
+  await user.click(vocabTab);
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  const scheduleTabAfterError = screen.getByRole('link', { name: 'Time and modules' });
+  expect(scheduleTabAfterError).toHaveAccessibleDescription(/error/i);
+  expect(scheduleTabAfterError.querySelector('.settings-tab-dot.is-error')).toHaveAttribute('aria-hidden', 'true');
+});

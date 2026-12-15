@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { speakingCoverage } from '../../domain';
 import { speakingPrompts } from '../../domain/speaking';
@@ -86,10 +86,21 @@ function SampleBlock({ topic, part }) {
   );
 }
 
+function safeSpeakingReturnTo(raw: string | null): string {
+  if (!raw || /[\r\n]/.test(raw) || raw.includes('//') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)) {
+    return '/speak/questions';
+  }
+  return raw === '/speak/questions' || raw.startsWith('/speak/questions?') || raw.startsWith('/speak/questions#')
+    ? raw
+    : '/speak/questions';
+}
+
 export function SpeakingTopicPage() {
   const { id } = useParams();
   const fb = useFieldbook();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const backTo = safeSpeakingReturnTo(params.get('returnTo'));
   const [attachStoryId, setAttachStoryId] = useState('');
   const [attaching, setAttaching] = useState(false);
   const attachLock = useRef(false);
@@ -107,7 +118,7 @@ export function SpeakingTopicPage() {
     return (
       <section className="view active">
         <Empty message={fb.state.speakingTopics.length ? 'Speaking question not found.' : 'The speaking bank did not load.'} />
-        <Link className="btn line" to="/speak/questions">
+        <Link className="btn line" to={backTo}>
           <ArrowLeft size={16} aria-hidden="true" />Back to questions
         </Link>
       </section>
@@ -132,7 +143,7 @@ export function SpeakingTopicPage() {
           <span className={`pill ${coverageClass(statusValue)}`}>{coverageLabel(statusValue)}</span>
           {topic.incomplete ? <span className="pill">Incomplete</span> : null}
         </div>
-        <Link className="btn line" to="/speak/questions">
+        <Link className="btn line" to={backTo}>
           <ArrowLeft size={16} aria-hidden="true" />Back to questions
         </Link>
       </div>

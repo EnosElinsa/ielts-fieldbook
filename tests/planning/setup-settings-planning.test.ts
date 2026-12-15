@@ -110,6 +110,11 @@ describe('TaskEditor preview and batch bounds', () => {
       mocks.fb.changePlan.mockClear();
       await user.click(screen.getByRole('combobox', { name: 'Skill' }));
       await user.click(screen.getByRole('option', { name: 'Vocabulary' }));
+      expect(await screen.findByText(/1 matching/)).toBeInTheDocument();
+      const materialSearch = screen.getByRole('searchbox', { name: 'Search material' });
+      fireEvent.change(materialSearch, { target: { value: 'zzzzz' } });
+      expect(screen.getByText(/0 matching/)).toBeInTheDocument();
+      fireEvent.change(materialSearch, { target: { value: '' } });
       const materialSelect = await screen.findByRole('combobox', { name: 'Material' });
       await user.click(materialSelect);
       await user.click(screen.getByRole('option', { name: /Unit 1/ }));
@@ -124,5 +129,23 @@ describe('TaskEditor preview and batch bounds', () => {
       VOCABULARY_CATALOG.books.splice(VOCABULARY_CATALOG.books.indexOf(book as any), 1);
       VOCABULARY_CATALOG.units.splice(VOCABULARY_CATALOG.units.indexOf(unit as any), 1);
     }
+  });
+
+  test('renders Choose a wordbook link safely inside and outside router when no vocabulary wordbooks are enrolled', async () => {
+    mocks.fb.state.wordbookEnrollments = [];
+    const user = userEvent.setup();
+
+    const outside = render(h(TaskEditor, { mode: 'add', plan: null, dateKey: '2026-10-14', onClose: vi.fn() }));
+    await user.click(screen.getByRole('combobox', { name: 'Skill' }));
+    await user.click(screen.getByRole('option', { name: 'Vocabulary' }));
+    const outsideLink = await screen.findByRole('link', { name: 'Choose a wordbook' });
+    expect(outsideLink).toHaveAttribute('href', '/vocabulary/wordbooks');
+    outside.unmount();
+
+    render(h(MemoryRouter, null, h(TaskEditor, { mode: 'add', plan: null, dateKey: '2026-10-14', onClose: vi.fn() })));
+    await user.click(screen.getByRole('combobox', { name: 'Skill' }));
+    await user.click(screen.getByRole('option', { name: 'Vocabulary' }));
+    const insideLink = await screen.findByRole('link', { name: 'Choose a wordbook' });
+    expect(insideLink).toHaveAttribute('href', '/vocabulary/wordbooks');
   });
 });

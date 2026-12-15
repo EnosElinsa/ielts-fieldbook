@@ -400,13 +400,24 @@ export function ExamAnswerInput({ question, value, onChange, disabled, described
   const exceeded = exceedsWordLimit(question, value);
   return <input className="exam-gap" aria-label={`Answer ${question.number}`} aria-describedby={describedBy} aria-invalid={exceeded || undefined} value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.target.value)} disabled={disabled} autoComplete="off" spellCheck={false} placeholder="Your answer" />;
 }
+const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
 function SourceAudio({ asset, mock, started, paused, startPosition, onPosition }: { asset: ExamAsset; mock: boolean; started: boolean; paused: boolean; startPosition: number; onPosition: (value: number) => void }) {
-  const { url, error, reload } = useExamAsset(asset); const [mediaError, setMediaError] = useState(false); const audio = useRef<HTMLAudioElement>(null); const [playing, setPlaying] = useState(false); const position = useRef(startPosition);
+  const { url, error, reload } = useExamAsset(asset); const [mediaError, setMediaError] = useState(false); const audio = useRef<HTMLAudioElement>(null); const [playing, setPlaying] = useState(false); const [speed, setSpeed] = useState(1); const position = useRef(startPosition);
   useEffect(() => setMediaError(false), [url]);
   const wasPlaying = useRef(false); const resumeAfterPause = useRef(false);
-  useEffect(() => { if (!audio.current || !url) return; audio.current.currentTime = position.current; if (mock && started && !paused) void audio.current.play().catch(() => setPlaying(false)); }, [url, started, mock]);
+  useEffect(() => { if (!audio.current || !url) return; audio.current.currentTime = position.current; audio.current.playbackRate = mock ? 1 : speed; if (mock && started && !paused) void audio.current.play().catch(() => setPlaying(false)); }, [url, started, mock]);
+  useEffect(() => { if (audio.current) audio.current.playbackRate = mock ? 1 : speed; }, [speed, url, mock]);
   useEffect(() => { if (paused) { resumeAfterPause.current = wasPlaying.current; audio.current?.pause(); } else if (resumeAfterPause.current && url) { resumeAfterPause.current = false; void audio.current?.play().catch(() => setPlaying(false)); } }, [paused, url]);
-  return <div className="exam-source-audio">{error || mediaError ? <StateMessage kind="error" message={error || 'The recording could not play. Check your connection and retry.'} onRetry={() => { setMediaError(false); reload(); }} retryLabel="Retry recording" /> : <>{!url && <InlineLoadingState message="Loading recording…" onRetry={reload} retryLabel="Retry recording" />}<audio ref={audio} src={url || undefined} controls={!mock} aria-label="Practice recording" onLoadedMetadata={() => { if (audio.current) audio.current.currentTime = position.current; }} onError={() => { if (url) setMediaError(true); }} onPlay={() => { if (paused) { audio.current?.pause(); return; } wasPlaying.current = true; setPlaying(true); }} onPause={() => { wasPlaying.current = false; setPlaying(false); }} onTimeUpdate={event => { position.current = event.currentTarget.currentTime; onPosition(position.current); }} onEnded={() => { wasPlaying.current = false; setPlaying(false); }} preload="metadata" />{mock && <><p>{playing ? 'Recording playing · continuous exam playback' : 'Recording ready'}</p>{!playing && started && <button type="button" className="btn line" onClick={() => void audio.current?.play()}>Continue recording</button>}</>}</>}</div>;
+  const skipBy = (delta: number) => {
+    if (!audio.current || !url || paused || mock) return;
+    const max = Number.isFinite(audio.current.duration) ? audio.current.duration : Infinity;
+    const nextTime = Math.max(0, Math.min(max, audio.current.currentTime + delta));
+    audio.current.currentTime = nextTime;
+    position.current = nextTime;
+    onPosition(nextTime);
+  };
+  return <div className="exam-source-audio">{error || mediaError ? <StateMessage kind="error" message={error || 'The recording could not play. Check your connection and retry.'} onRetry={() => { setMediaError(false); reload(); }} retryLabel="Retry recording" /> : <>{!url && <InlineLoadingState message="Loading recording…" onRetry={reload} retryLabel="Retry recording" />}<audio ref={audio} src={url || undefined} controls={!mock} aria-label="Practice recording" onLoadedMetadata={() => { if (audio.current) { audio.current.currentTime = position.current; audio.current.playbackRate = mock ? 1 : speed; } }} onError={() => { if (url) setMediaError(true); }} onPlay={() => { if (paused) { audio.current?.pause(); return; } wasPlaying.current = true; setPlaying(true); }} onPause={() => { wasPlaying.current = false; setPlaying(false); }} onTimeUpdate={event => { position.current = event.currentTarget.currentTime; onPosition(position.current); }} onEnded={() => { wasPlaying.current = false; setPlaying(false); }} preload="metadata" />{!mock && <div className="exam-source-audio-controls" role="group" aria-label="Recording playback controls"><button type="button" className="btn line" aria-label="Skip back 5 seconds" disabled={!url || paused} onClick={() => skipBy(-5)}>−5s</button><button type="button" className="btn line" aria-label="Skip forward 5 seconds" disabled={!url || paused} onClick={() => skipBy(5)}>+5s</button><label className="exam-audio-speed"><span>Speed</span><SelectField aria-label="Playback speed" disabled={!url || paused} value={String(speed)} onValueChange={value => { const nextSpeed = Number(value); setSpeed(nextSpeed); if (audio.current) audio.current.playbackRate = nextSpeed; }}>{PLAYBACK_SPEEDS.map(rate => <option key={rate} value={String(rate)}>{rate}×</option>)}</SelectField></label></div>}{mock && <><p>{playing ? 'Recording playing · continuous exam playback' : 'Recording ready'}</p>{!playing && started && <button type="button" className="btn line" onClick={() => void audio.current?.play()}>Continue recording</button>}</>}</>}</div>;
 }
 
 export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
@@ -595,6 +606,17 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
       if (audio?.src) { event.preventDefault(); if (audio.paused) void audio.play().catch(() => fb.toast('Use the recording controls to start playback.')); else audio.pause(); }
       return;
     }
+    if (altOnly && (event.key === '[' || event.key === ']') && skill === 'listening' && mode === 'practice') {
+      const audio = event.currentTarget.querySelector<HTMLAudioElement>('audio');
+      if (audio?.src) {
+        event.preventDefault();
+        const max = Number.isFinite(audio.duration) ? audio.duration : Infinity;
+        const nextTime = Math.max(0, Math.min(max, audio.currentTime + (event.key === '[' ? -5 : 5)));
+        audio.currentTime = nextTime;
+        handlePracticeAudioPosition(nextTime);
+      }
+      return;
+    }
     const textEnter = event.key === 'Enter' && target instanceof HTMLInputElement && target.classList.contains('exam-gap') && !event.altKey && !event.ctrlKey && !event.metaKey;
     const arrow = altOnly && ['ArrowLeft', 'ArrowRight'].includes(event.key) && !(target instanceof HTMLTextAreaElement);
     if (!textEnter && !arrow) return;
@@ -625,6 +647,14 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
   };
   const response = (question: ExamQuestion, value: string | string[]) => { if (!attempt) return; update({ responses: { ...attempt.responses, [question.id]: value } }); };
   const audioAsset = catalog.assets.find(asset => asset.kind === 'audio' && (asset.id === activeSection?.assetId || asset.sectionId === activeSection?.id || !asset.sectionId));
+  const handlePracticeAudioPosition = (value: number) => {
+    if (audioAsset && Math.abs(value - (partAudioPositions[audioAsset.id] ?? 0)) >= 3) {
+      setPartAudioPositions(positions => ({ ...positions, [audioAsset.id]: value }));
+    }
+    if (Math.abs(value - (attempt?.audioPosition || 0)) >= 3) {
+      update({ audioPosition: value });
+    }
+  };
   const mockAssets = useMemo(() => { const ordered = sections.flatMap(section => { const asset = catalog.assets.find(row => row.kind === 'audio' && (row.id === section.assetId || row.sectionId === section.id || !row.sectionId)); return asset ? [asset] : []; }); return [...new Map(ordered.map(asset => [asset.id, asset])).values()]; }, [catalog.assets, selectedIds.join('|')]);
   const materialGroups = currentQuestions.filter((question, index) => !question.groupId || currentQuestions[index - 1]?.groupId !== question.groupId);
   const presentation = useMemo(() => questionPresentation(currentQuestions), [catalog.questions, requestedAttempt?.questionSnapshot, activeSection?.id, currentQuestions.map(question => question.id).join('|')]);
@@ -793,7 +823,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
       </div>
       {layoutError && <p className="exam-layout-feedback" role="status">{layoutError}</p>}
       {truncatedPlan && <aside className="exam-completeness-notice" role="status" aria-label={skill === 'reading' ? 'Passage completeness' : 'Part completeness'}><div><strong>This saved task contains {answerSlots} of {completeSectionSlots} questions.</strong><p>Add the missing questions to continue the full {skill === 'reading' ? 'passage' : 'part'}. Your answers, notes and practice time are kept.</p></div><button type="button" className="btn primary" disabled={controller.saving} onClick={() => void controller.expandToFullSection(completeSectionQuestions)}>Continue full {skill === 'reading' ? 'passage' : 'part'}</button></aside>}
-      {mode === 'practice' && skill === 'listening' && audioAsset && <div className="exam-practice-recording"><span className="exam-eyebrow">Part {activeSection?.part} · recording</span><SourceAudio key={`${attempt?.id}:${audioAsset.id}`} asset={audioAsset} mock={false} started={!!attempt} paused={attempt?.status === 'paused'} startPosition={sections.length > 1 ? partAudioPositions[audioAsset.id] ?? 0 : attempt?.audioPosition || 0} onPosition={value => { if (Math.abs(value - (partAudioPositions[audioAsset.id] ?? 0)) >= 3) setPartAudioPositions(positions => ({ ...positions, [audioAsset.id]: value })); if (Math.abs(value - (attempt?.audioPosition || 0)) >= 3) update({ audioPosition: value }); }} /></div>}
+      {mode === 'practice' && skill === 'listening' && audioAsset && <div className="exam-practice-recording"><span className="exam-eyebrow">Part {activeSection?.part} · recording</span><SourceAudio key={`${attempt?.id}:${audioAsset.id}`} asset={audioAsset} mock={false} started={!!attempt} paused={attempt?.status === 'paused'} startPosition={sections.length > 1 ? partAudioPositions[audioAsset.id] ?? 0 : attempt?.audioPosition || 0} onPosition={handlePracticeAudioPosition} /></div>}
       {mode === 'practice' && attempt?.hintsEnabled && <MethodGuide skill={skill} types={activeSection?.questionTypes} onClose={() => update({ hintsEnabled: false })} />}
       {attempt?.status === 'paused' && <p className="exam-notice" role="status">Practice paused. Switching to the background pauses the timer and recording. Resume when you are ready.</p>}
       {mode === 'mock' && skill === 'listening' && attempt && <ExamMockAudioTrack key={attempt.id} subscribeClock={controller.subscribeClock} getClockSeconds={controller.getClockSeconds} assets={mockAssets} startPosition={attempt.audioPosition || 0} completed={attempt.status === 'completed'} onPosition={value => { if (Math.abs(value - (attempt.audioPosition || 0)) >= 3) update({ audioPosition: value }); }} />}
@@ -814,7 +844,8 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
       {sessionRows.some(row => row.mode === mode && row.sourceId === sourceId && row.id !== attempt?.id) && <section className="exam-previous-sessions" aria-labelledby="exam-previous-sessions-title"><h3 id="exam-previous-sessions-title">Previous sessions</h3><ExamSessionHistory sessions={sessionRows.filter(row => row.mode === mode && row.sourceId === sourceId)} currentId={attempt?.id} /></section>}
     </>}
     {sessionDialog}
-    <ModalFrame open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} title="Keyboard shortcuts" description="Tab moves between controls and arrow keys select choices. Shortcuts pause while a dialog is open."><ul className="exam-shortcut-list"><li><span><kbd>Enter</kbd> / <kbd>Shift + Enter</kbd></span>Next / previous text answer</li><li><span><kbd>Alt + →</kbd> / <kbd>Alt + ←</kbd></span>Next / previous question</li><li><span><kbd>Alt + U</kbd></span>First unanswered question</li><li><span><kbd>Ctrl / ⌘ + Enter</kbd></span>Submit answers</li>{skill === 'listening' && mode === 'practice' && <li><span><kbd>Alt + P</kbd></span>Play / pause recording</li>}</ul></ModalFrame>
+    {controller.leaveDialog}
+    <ModalFrame open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} title="Keyboard shortcuts" description="Tab moves between controls and arrow keys select choices. Shortcuts pause while a dialog is open."><ul className="exam-shortcut-list"><li><span><kbd>Enter</kbd> / <kbd>Shift + Enter</kbd></span>Next / previous text answer</li><li><span><kbd>Alt + →</kbd> / <kbd>Alt + ←</kbd></span>Next / previous question</li><li><span><kbd>Alt + U</kbd></span>First unanswered question</li><li><span><kbd>Ctrl / ⌘ + Enter</kbd></span>Submit answers</li>{skill === 'listening' && mode === 'practice' && <><li><span><kbd>Alt + P</kbd></span>Play / pause recording</li><li><span><kbd>Alt + [</kbd> / <kbd>Alt + ]</kbd></span>Skip back / forward 5 seconds</li></>}</ul></ModalFrame>
     <ModalFrame open={confirmSubmit} onClose={() => setConfirmSubmit(false)} title="Submit with unanswered questions?" header="Check before submitting" description={`${answerSlots - answered} answer${answerSlots - answered === 1 ? '' : 's'} still missing. Missing answers receive no marks; your current selections are kept.`} footer={<><button type="button" className="btn line" onClick={goToUnanswered}>Return to unanswered</button><button type="button" className="btn primary" disabled={controller.saving} onClick={() => { setConfirmSubmit(false); void controller.submit(); }}>Submit anyway</button></>}><p>Unanswered: {unanswered.map(question => `${questionNumberLabel(question)}${questionSlotCount(question) > 1 ? ` (${questionSlotCount(question) - questionAnsweredSlots(question, attempt?.responses[question.id])} more selection${questionSlotCount(question) - questionAnsweredSlots(question, attempt?.responses[question.id]) === 1 ? '' : 's'} needed)` : ''}`).join(', ')}</p></ModalFrame>
     <ModalFrame open={Boolean(mapPreview && mapPreview.sectionId === activeSection?.id)} onClose={closeVisual} title={mapPreview ? `${visualName(mapPreview) === 'map' ? 'Map' : 'Diagram'} reference` : 'Map reference'} size="lg"
       footer={mapPreview && <div className="exam-map-dialog-answer">

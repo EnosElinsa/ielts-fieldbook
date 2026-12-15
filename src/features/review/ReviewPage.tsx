@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useWorkspacePageState } from '../../lib/workspacePageState';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Copy, Download, FileInput, ArrowRight, RotateCcw, MoreHorizontal, FileText, Check } from 'lucide-react';
@@ -9,11 +9,17 @@ import { accountId } from '../../storage/remote';
 import { isBandScore, reviewError as domainReviewError } from '../../domain';
 import { completePlan, errorReviewSatisfied, pendingErrorReviewIds } from '../../domain/plans';
 import { attemptLabel, displayName, formatDate, plural, sessionSkill } from '../../lib/format';
+import { studyPlanTitle } from '../../lib/planTargets';
 import { BankPagination } from '../../components/BankPagination';
 import { Empty, FilterMenu } from '../../components/ui';
 import { exportAttemptRequest } from './assessmentRequest';
 
 const PAGE_SIZE = 20;
+const VALID_FILTERS = ['all', 'pending', 'assessed', 'rewrite'];
+const parsePositivePage = (raw) => {
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 1 ? value : 1;
+};
 const byNewest = (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0);
 const bandLabel = (assessment) => (assessment && isBandScore(assessment.overall) ? `Band ${Number(assessment.overall).toFixed(1)}` : 'Feedback');
 const expectedCorrectionFor = (error) => {
@@ -53,22 +59,92 @@ function MoreMenu({ label, children }) {
 export function ReviewPage() {
   const fb = useFieldbook();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const requestedSkill = params.get('skill');
   const reviewSkill = ['writing', 'speaking', 'reading', 'listening'].includes(requestedSkill) ? requestedSkill : fb.activeSkill;
-  const [filter, setFilter] = useWorkspacePageState(`review:${reviewSkill}:filter`, 'all', value => ['all', 'pending', 'assessed', 'rewrite'].includes(value));
-  const [search, setSearch] = useWorkspacePageState(`review:${reviewSkill}:search`, '');
+  const completedPlanId = params.get('completedPlan') || '';
+  const [storedFilter, setStoredFilter] = useWorkspacePageState(`review:${reviewSkill}:filter`, 'all', value => VALID_FILTERS.includes(value));
+  const [storedSearch, setStoredSearch] = useWorkspacePageState(`review:${reviewSkill}:search`, '');
+  const [storedAttemptsPage, setStoredAttemptsPage] = useWorkspacePageState(
+    `review:${reviewSkill}:attemptsPage`,
+    1,
+    value => typeof value === 'number' && Number.isInteger(value) && value >= 1,
+  );
+  const [storedErrorsPage, setStoredErrorsPage] = useWorkspacePageState(
+    `review:${reviewSkill}:errorsPage`,
+    1,
+    value => typeof value === 'number' && Number.isInteger(value) && value >= 1,
+  );
   const [openingId, setOpeningId] = useState(null);
   const [reviewNotice, setReviewNotice] = useState('');
-  const [attemptsPage, setAttemptsPage] = useState(1);
-  const [errorsPage, setErrorsPage] = useState(1);
   const [openRecallId, setOpenRecallId] = useState(null);
   const [recallInputs, setRecallInputs] = useState({});
   const [recallResults, setRecallResults] = useState({});
-  useEffect(() => { setAttemptsPage(1); }, [reviewSkill, filter, search]);
-  useEffect(() => { setErrorsPage(1); }, [reviewSkill]);
+  const urlStatus = params.get('status');
+  const filter = urlStatus !== null && VALID_FILTERS.includes(urlStatus) ? urlStatus : storedFilter;
+  const search = params.has('q') ? (params.get('q') || '') : storedSearch;
+  const attemptsPage = params.has('attemptsPage') && /^\d+$/.test(params.get('attemptsPage') || '')
+    ? parsePositivePage(params.get('attemptsPage'))
+    : storedAttemptsPage;
+  const errorsPage = params.has('errorsPage') && /^\d+$/.test(params.get('errorsPage') || '')
+    ? parsePositivePage(params.get('errorsPage'))
+    : storedErrorsPage;
+
+  const updateUrlParams = (patch) => {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if ('status' in patch) {
+        if (patch.status && patch.status !== 'all') next.set('status', patch.status);
+        else next.delete('status');
+      }
+      if ('q' in patch) {
+        if (patch.q) next.set('q', patch.q);
+        else next.delete('q');
+      }
+      if ('attemptsPage' in patch) {
+        if (patch.attemptsPage && patch.attemptsPage > 1) next.set('attemptsPage', String(patch.attemptsPage));
+        else next.delete('attemptsPage');
+      }
+      if ('errorsPage' in patch) {
+        if (patch.errorsPage && patch.errorsPage > 1) next.set('errorsPage', String(patch.errorsPage));
+        else next.delete('errorsPage');
+      }
+      return next;
+    }, { replace: true });
+  };
+  const handleSearchChange = (nextSearch) => {
+    setStoredSearch(nextSearch);
+    setStoredAttemptsPage(1);
+    updateUrlParams({ q: nextSearch, attemptsPage: 1 });
+  };
+  const handleFilterChange = (nextFilter) => {
+    setStoredFilter(nextFilter);
+    setStoredAttemptsPage(1);
+    updateUrlParams({ status: nextFilter, attemptsPage: 1 });
+  };
+  const handleClearFilters = () => {
+    setStoredSearch('');
+    setStoredFilter('all');
+    setStoredAttemptsPage(1);
+    updateUrlParams({ q: '', status: 'all', attemptsPage: 1 });
+  };
+  const handleAttemptsPageChange = (nextPage) => {
+    setStoredAttemptsPage(nextPage);
+    updateUrlParams({ attemptsPage: nextPage });
+  };
+  const handleErrorsPageChange = (nextPage) => {
+    setStoredErrorsPage(nextPage);
+    updateUrlParams({ errorsPage: nextPage });
+  };
+
   if (reviewSkill === 'reading' || reviewSkill === 'listening') return <Navigate to={`/${reviewSkill}/review`} replace />;
   const speaking = reviewSkill === 'speaking';
+  const completedPlan = completedPlanId
+    ? (fb.state.plans || []).find((plan) => plan.id === completedPlanId && plan.status === 'completed') || null
+    : null;
+  const completedPlanLabel = completedPlan
+    ? (studyPlanTitle(completedPlan) || completedPlan.title || (speaking ? 'Speaking task' : 'Writing task'))
+    : '';
   const query = search.trim().toLowerCase();
   const { sessionById, assessmentById, latestAssessmentBySessionId, allSessions, assessments } = useMemo(() => {
     const sById = new Map();
@@ -273,8 +349,17 @@ export function ReviewPage() {
 
   return (
     <section className="view active review-page">
+      {completedPlan ? (
+        <div className="review-completion-banner">
+          <p role="status">
+            <Check size={16} aria-hidden="true" />
+            <span>Planned task complete: {completedPlanLabel}</span>
+          </p>
+          <Link className="btn primary" to="/today">Back to Today</Link>
+        </div>
+      ) : null}
       <div className="page-tools"><p>{plural(allSessions.length, 'attempt')} · {awaiting} awaiting feedback</p><button type="button" className="btn primary" onClick={() => fb.openFeedbackImport()}><FileInput size={16} aria-hidden="true" /> Import feedback</button></div>
-      <div className="toolbar"><input className="search" aria-label="Search attempts" placeholder="Search your attempts" value={search} onChange={(event) => setSearch(event.target.value)} /><FilterMenu label="Attempt status" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All attempts' }, { value: 'pending', label: 'Awaiting feedback' }, { value: 'assessed', label: 'With feedback' }, { value: 'rewrite', label: 'Rewrites & retakes' }]} /></div>
+      <div className="toolbar"><input className="search" aria-label="Search attempts" placeholder="Search your attempts" value={search} onChange={(event) => handleSearchChange(event.target.value)} /><FilterMenu label="Attempt status" value={filter} onChange={handleFilterChange} options={[{ value: 'all', label: 'All attempts' }, { value: 'pending', label: 'Awaiting feedback' }, { value: 'assessed', label: 'With feedback' }, { value: 'rewrite', label: 'Rewrites & retakes' }]} /></div>
       <h2 className="block-title">Attempts</h2>
       {sessions.length ? (
         <>
@@ -301,14 +386,14 @@ export function ReviewPage() {
             })}
           </ul>
           {sessions.length > PAGE_SIZE ? (
-            <BankPagination total={sessions.length} page={safeAttemptsPage} pageSize={PAGE_SIZE} onChange={setAttemptsPage} label="Attempts pages" />
+            <BankPagination total={sessions.length} page={safeAttemptsPage} pageSize={PAGE_SIZE} onChange={handleAttemptsPageChange} label="Attempts pages" />
           ) : null}
         </>
       ) : (
         <Empty
           message={allSessions.length ? 'No attempts match your filters.' : speaking ? 'No speaking attempts yet.' : 'No essays yet.'}
           label={allSessions.length ? 'Clear filters' : speaking ? 'Practise' : 'Write one'}
-          onAction={() => { if (allSessions.length) { setSearch(''); setFilter('all'); } else navigate(speaking ? '/speak' : '/write'); }}
+          onAction={() => { if (allSessions.length) handleClearFilters(); else navigate(speaking ? '/speak' : '/write'); }}
         />
       )}
       {others.length ? <>
@@ -421,7 +506,7 @@ export function ReviewPage() {
             })}
           </ul>
           {sortedErrors.length > PAGE_SIZE ? (
-            <BankPagination total={sortedErrors.length} page={safeErrorsPage} pageSize={PAGE_SIZE} onChange={setErrorsPage} label="Mistakes pages" />
+            <BankPagination total={sortedErrors.length} page={safeErrorsPage} pageSize={PAGE_SIZE} onChange={handleErrorsPageChange} label="Mistakes pages" />
           ) : null}
         </>
       ) : (

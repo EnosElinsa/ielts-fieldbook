@@ -244,7 +244,7 @@ it('captures source vocabulary after comparison and hides source tools for blind
 
 function MockSourceBacklink({ planId, retryId }: { planId?: string; retryId?: string }) {
   const controller = useExamAttempt('listening', 'paper', 'mock', mocks.catalog, undefined, retryId, planId);
-  return <><button onClick={controller.start}>Start mock</button><Link to='/listening/intensive/part?sentence=s1'>Play source sentence</Link></>;
+  return <>{controller.leaveDialog}<button type="button" onClick={controller.start}>Start mock</button><Link to='/listening/intensive/part?sentence=s1'>Play source sentence</Link></>;
 }
 
 it.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan' }])('local active mock gates the source sentence backlink lookup for scope %j while retaining notes', async scope => {
@@ -255,6 +255,7 @@ it.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan' 
   expect(mocks.fb.state.examAttempts || []).toEqual([]);
   expect(mocks.fb.persistNow).not.toHaveBeenCalled();
   await user.click(screen.getByRole('link', { name: 'Play source sentence' }));
+  await user.click(await screen.findByRole('button', { name: 'Leave practice' }));
   fireEvent.keyDown(await screen.findByText('The train leaves at nine.'), { key: 'Enter' });
   expect(screen.getByRole('button', { name: 'Add note' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add selected text to vocabulary' })).not.toBeInTheDocument();
@@ -601,4 +602,72 @@ it('unchecking silent shadowing after hiding transcript exits blind mode without
   expect(screen.getByRole('textbox', { name: 'Sentence dictation' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Record shadowing' })).toBeEnabled();
   expect(silentOptIn).toBeEnabled();
+});
+
+it('Reset timing restores source A/B bounds and stays disabled until timing is modified', async () => {
+  const user = userEvent.setup();
+  open();
+  await user.click(await screen.findByText('Correct sentence A/B timing'));
+  const reset = screen.getByRole('button', { name: 'Reset timing' });
+  expect(reset).toBeDisabled();
+
+  const startInput = screen.getByLabelText('Sentence start seconds');
+  const endInput = screen.getByLabelText('Sentence end seconds');
+  expect(startInput).toHaveValue(0);
+  expect(endInput).toHaveValue(3);
+
+  fireEvent.change(startInput, { target: { value: '0.5' } });
+  fireEvent.change(endInput, { target: { value: '3.5' } });
+  expect(reset).toBeEnabled();
+
+  await user.click(reset);
+  expect(startInput).toHaveValue(0);
+  expect(endInput).toHaveValue(3);
+  expect(reset).toBeDisabled();
+});
+
+it('keeps last dictation comparison visible as stale while editing and blocks Finish until re-compared', async () => {
+  const user = userEvent.setup();
+  mocks.fb.state.intensiveSessions = [{
+    ...createIntensiveSession('part', 's1'),
+    stage: 4,
+    listened: true,
+    revealed: true,
+    transcriptInput: 'The train leaves nine.',
+    dictationResult: 'partial',
+    shadowingAudioId: 'recording',
+    blindReplayDone: true,
+    selfRating: 5,
+  }];
+  const { container } = open();
+
+  const finish = await screen.findByRole('button', { name: 'Finish practice' });
+  expect(finish).toBeEnabled();
+  expect(screen.getByRole('list', { name: 'Sentence completion checklist' })).toHaveTextContent('Dictation compared · Complete');
+
+  // Open Step 2 and verify initial comparison is visible
+  await user.click(screen.getByRole('heading', { name: 'Dictate and compare' }));
+  expect(screen.getByText('at')).toHaveClass('dictation-missing');
+
+  // Edit the dictation text without clicking Re-compare yet
+  const dictation = screen.getByRole('textbox', { name: 'Sentence dictation' });
+  await user.clear(dictation);
+  await user.type(dictation, 'The train leaves at nine.');
+
+  // Last comparison remains visible but marked stale, Finish is blocked, and button becomes Re-compare
+  const comparison = container.querySelector('.dictation-comparison');
+  expect(comparison).toBeInTheDocument();
+  expect(comparison).toHaveClass('is-stale');
+  expect(screen.getByText('Edited since last comparison — click Re-compare to update.')).toBeVisible();
+  expect(screen.getByText('at')).toHaveClass('dictation-missing');
+  expect(screen.getByRole('list', { name: 'Sentence completion checklist' })).toHaveTextContent('Dictation compared · Pending');
+  expect(finish).toBeDisabled();
+
+  const recompare = screen.getByRole('button', { name: 'Re-compare with transcript' });
+  await user.click(recompare);
+  expect(container.querySelector('.dictation-comparison')).not.toHaveClass('is-stale');
+  expect(screen.queryByText('Edited since last comparison — click Re-compare to update.')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Compare with transcript' })).toBeInTheDocument();
+  expect(screen.getByRole('list', { name: 'Sentence completion checklist' })).toHaveTextContent('Dictation compared · Complete');
+  expect(finish).toBeEnabled();
 });

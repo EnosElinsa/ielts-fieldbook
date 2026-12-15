@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useInRouterContext, useLocation } from 'react-router-dom';
 import { useWorkspacePageState } from '../../lib/workspacePageState';
 import { useFieldbook } from '../../context/FieldbookContext';
 import { formatDate, plural } from '../../lib/format';
@@ -37,6 +38,20 @@ function storySummary(story) {
 export function StoriesPage() {
   const fb = useFieldbook();
   const owner = accountId();
+  const inRouter = useInRouterContext();
+  const routerLocation = inRouter ? useLocation() : null;
+  const locationSearch = routerLocation
+    ? routerLocation.search
+    : typeof window !== 'undefined'
+      ? window.location.search
+      : '';
+  const targetStoryId = useMemo(
+    () => new URLSearchParams(locationSearch).get('story') || '',
+    [locationSearch],
+  );
+  const targetStoryKey = targetStoryId
+    ? `${owner || ''}:${routerLocation?.key || ''}:${targetStoryId}`
+    : '';
   const { confirm, dialog } = useConfirmationDialog(owner || 'anonymous');
   const [search, setSearch] = useWorkspacePageState('stories:search', '');
   const [tag, setTag] = useWorkspacePageState('stories:tag', 'all');
@@ -44,6 +59,8 @@ export function StoriesPage() {
   const [deletingId, setDeletingId] = useState(null);
   const [deleteError, setDeleteError] = useState('');
   const deleteLock = useRef(false);
+  const handledStoryKeyRef = useRef('');
+  const scrollIdRef = useRef(0);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -82,6 +99,40 @@ export function StoriesPage() {
     });
   }, [fb.state.stories, search, tag, topic]);
 
+  const matchedStory = useMemo(
+    () => (targetStoryId ? (fb.state.stories || []).find((story) => String(story.id) === targetStoryId) || null : null),
+    [fb.state.stories, targetStoryId],
+  );
+
+  useEffect(() => {
+    if (!targetStoryKey) {
+      handledStoryKeyRef.current = '';
+      return;
+    }
+    if (!matchedStory) return;
+    if (handledStoryKeyRef.current === targetStoryKey) return;
+    const isVisible = items.some((story) => String(story.id) === String(matchedStory.id));
+    if (!isVisible) {
+      if (search) setSearch('');
+      if (tag !== 'all') setTag('all');
+      if (topic !== 'all') setTopic('all');
+      return;
+    }
+    const element = document.getElementById(`story-${matchedStory.id}`);
+    if (!element) return;
+    handledStoryKeyRef.current = targetStoryKey;
+    const scrollId = ++scrollIdRef.current;
+    const scrollResult = element.scrollIntoView?.({ block: 'center' }) as unknown;
+    if (scrollResult && typeof (scrollResult as Promise<void>).then === 'function') {
+      void (scrollResult as Promise<void>).then(() => {
+        if (!mounted.current || scrollId !== scrollIdRef.current) return;
+        element.focus?.({ preventScroll: true });
+      });
+    } else {
+      element.focus?.({ preventScroll: true });
+    }
+  }, [targetStoryKey, matchedStory, items, search, tag, topic, setSearch, setTag, setTopic]);
+
   return (
     <section className="view active">
       <div className="page-tools">
@@ -118,8 +169,14 @@ export function StoriesPage() {
               const topicRow = topicById.get(String(id));
               return topicRow ? topicRow.title : id;
             });
+            const isHighlighted = Boolean(matchedStory && String(story.id) === String(matchedStory.id));
             return (
-              <article className="story-card" key={story.id}>
+              <article
+                className={`story-card${isHighlighted ? ' is-highlighted' : ''}`}
+                id={`story-${story.id}`}
+                tabIndex={isHighlighted ? -1 : undefined}
+                key={story.id}
+              >
                 <div className="story-card-head">
                   <div>
                     <span className="pill blue">Fits {plural(part2TopicIds.length, 'topic')}</span>

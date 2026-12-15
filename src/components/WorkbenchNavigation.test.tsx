@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import * as formatModule from '../lib/format';
 import { VOCABULARY_CATALOG } from '../domain/vocabulary/catalog';
-import { CommandSearch, MobileNavigation } from './WorkbenchNavigation';
+import { signOut } from '../auth/AuthGate';
+import { AccountMenu, CommandSearch, MobileNavigation } from './WorkbenchNavigation';
 import { canonicalListeningUrl, moduleFor, studyLinkActive } from './workspaceNavigation';
 const { fb, preloadRoute, loadExamCatalog } = vi.hoisted(() => ({
   preloadRoute: vi.fn(),
@@ -14,7 +15,7 @@ const { fb, preloadRoute, loadExamCatalog } = vi.hoisted(() => ({
 }));
 vi.mock('../context/FieldbookContext', () => ({ useFieldbook: () => fb }));
 vi.mock('../context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light', setTheme: vi.fn() }) }));
-vi.mock('../auth/AuthGate', () => ({ signOut: vi.fn() }));
+vi.mock('../auth/AuthGate', () => ({ signOut: vi.fn(async () => {}) }));
 vi.mock('../routePreload', () => ({ preloadRoute }));
 vi.mock('../storage/examCatalog', () => ({ loadExamCatalog: (...args: unknown[]) => loadExamCatalog(...args) }));
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.clearAllMocks(); fb.moduleStatus = undefined; fb.state.stories = []; loadExamCatalog.mockReset(); });
@@ -391,5 +392,85 @@ test('CommandSearch handles 5,000 vocabulary + 200 stories + 500 sessions within
     fb.state.vocabulary = originalVocab;
     fb.state.stories = originalStories;
     fb.state.sessions = originalSessions;
+  }
+});
+
+test('CommandSearch routes chapter units to #chapter-<id>, supports tokenized search, and opens stories with ?story=<id>', async () => {
+  const originalBooks = [...VOCABULARY_CATALOG.books];
+  const originalUnits = [...VOCABULARY_CATALOG.units];
+  const originalStories = fb.state.stories;
+  VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, { id: 'book-a', title: 'Academic Core' } as any);
+  VOCABULARY_CATALOG.units.splice(
+    0,
+    VOCABULARY_CATALOG.units.length,
+    { id: 'chap/1', bookId: 'book-a', title: 'Chapter One Foundations', kind: 'chapter' } as any,
+    { id: 'grp-1', bookId: 'book-a', parentId: 'chap/1', title: 'Climate Group', kind: 'group' } as any,
+  );
+  fb.state.stories = [{ id: 'story-42', title: 'Midnight Ferry Crossing', event: 'Missed boat at harbour' }];
+
+  function LocationReadout() {
+    const loc = useLocation();
+    return <output aria-label="Search destination">{loc.pathname + loc.search + loc.hash}</output>;
+  }
+
+  try {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/today']}>
+        <CommandSearch open onClose={onClose} />
+        <Routes>
+          <Route path="*" element={<LocationReadout />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const input = screen.getByRole('combobox', { name: 'Search Fieldbook' });
+
+    // Tokenized query matches non-adjacent words.
+    await user.type(input, 'Chapter Foundations');
+    const chapterOption = screen.getByRole('option', { name: /Chapter One Foundations.*Wordbook chapter/ });
+    await user.click(chapterOption);
+    expect(screen.getByLabelText('Search destination')).toHaveTextContent('/vocabulary/wordbooks/book-a#chapter-chap%2F1');
+
+    // Tokenized story search navigates to /stories?story=<id>.
+    await user.clear(input);
+    await user.type(input, 'Midnight Crossing');
+    const storyOption = screen.getByRole('option', { name: /Midnight Ferry Crossing/ });
+    await user.click(storyOption);
+    expect(fb.setSkill).toHaveBeenCalledWith('speaking', '/stories?story=story-42');
+  } finally {
+    VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, ...originalBooks);
+    VOCABULARY_CATALOG.units.splice(0, VOCABULARY_CATALOG.units.length, ...originalUnits);
+    fb.state.stories = originalStories;
+  }
+});
+
+test('AccountMenu Sign out is routed through practice navigation guard before calling signOut', async () => {
+  const block = vi.fn((event: Event) => event.preventDefault());
+  document.addEventListener('fieldbook:before-navigate', block);
+  try {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <AccountMenu
+          user={{ id: 'user-1', email: 'learner@example.test' }}
+          onImportBackup={() => {}}
+          onExportBackup={() => {}}
+          onLegal={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Account menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+
+    expect(block).toHaveBeenCalledTimes(1);
+    const request = (block.mock.calls[0][0] as CustomEvent<{ path: string; proceed: () => void }>).detail;
+    expect(request.path).toBe('/sign-out');
+    expect(signOut).not.toHaveBeenCalled();
+
+    act(() => request.proceed());
+    await waitFor(() => expect(signOut).toHaveBeenCalledWith('user-1'));
+  } finally {
+    document.removeEventListener('fieldbook:before-navigate', block);
   }
 });

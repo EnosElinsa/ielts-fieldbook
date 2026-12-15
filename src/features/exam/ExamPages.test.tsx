@@ -1549,3 +1549,109 @@ test('ExamBankPage sets type="button" and aria-hidden="true" on decorative icons
     expect(icon).toHaveAttribute('aria-hidden', 'true');
   }
 });
+
+test('second-0 mock session activates styled leave dialog without window.confirm', async () => {
+  mocks.catalog.sections = [1, 2, 3].map(part => ({ ...catalog.sections[0], id: part === 1 ? 'section' : `section${part}`, part }));
+  mocks.catalog.questions = [1, 2, 3].flatMap(part => catalog.questions.map(question => ({ ...question, id: `${question.id}-${part}`, sectionId: part === 1 ? 'section' : `section${part}` })));
+  mocks.catalog.passages = mocks.catalog.sections.map((section: any) => ({ ...catalog.passages[0], id: `p-${section.id}`, sectionId: section.id }));
+  mocks.catalog.sections.forEach((section: any) => section.questionCount = 2);
+
+  const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const user = userEvent.setup();
+  practice('/reading/mock/paper');
+  await user.click(await screen.findByRole('button', { name: 'Start mock' }));
+  await screen.findByRole('textbox', { name: 'Answer 1' });
+
+  // Attempt to leave at second 0 before typing any answer
+  await user.click(screen.getByRole('link', { name: 'Bank' }));
+  expect(confirmSpy).not.toHaveBeenCalled();
+  const dialog = await screen.findByRole('dialog', { name: 'Leave this mock exam?' });
+  expect(dialog).toBeVisible();
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByLabelText('URL')).toHaveTextContent('/reading/mock/paper');
+
+  await user.click(screen.getByRole('link', { name: 'Bank' }));
+  await user.click(within(await screen.findByRole('dialog', { name: 'Leave this mock exam?' })).getByRole('button', { name: 'Leave practice' }));
+  await waitFor(() => expect(screen.getByLabelText('URL')).toHaveTextContent(/^\/reading$/));
+  expect(await screen.findByRole('heading', { name: 'Cambridge 8 Test 1' })).toBeInTheDocument();
+});
+
+test('listening practice exposes playback speed, ±5s skip controls, and Alt+[/] shortcuts while mock stays continuous', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  mocks.catalog.sections[0].skill = 'listening';
+  mocks.catalog.sections[0].assetId = 'recording';
+  mocks.catalog.questions.forEach((q: any) => q.skill = 'listening');
+  mocks.catalog.assets = [{ id: 'recording', sectionId: 'section', paperId: 'paper', kind: 'audio', storagePath: 'recording.mp3', sourceUrl: '', duration: 100, provenance }];
+
+  const user = userEvent.setup();
+  const view = render(
+    <MemoryRouter initialEntries={['/listening/section']}>
+      <Routes>
+        <Route path="/listening/:sectionId" element={<ExamPracticePage skill="listening" />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  const answer = await screen.findByRole('textbox', { name: 'Answer 1' });
+  const audio = view.container.querySelector('audio')!;
+  await waitFor(() => expect(audio).toHaveAttribute('src', '/audio.mp3'));
+  Object.defineProperty(audio, 'duration', { configurable: true, value: 100 });
+
+  const skipBack = screen.getByRole('button', { name: 'Skip back 5 seconds' });
+  const skipForward = screen.getByRole('button', { name: 'Skip forward 5 seconds' });
+  const speedSelect = screen.getByRole('combobox', { name: 'Playback speed' });
+
+  expect(skipBack).toBeEnabled();
+  expect(skipForward).toBeEnabled();
+  expect(speedSelect).toBeEnabled();
+
+  await user.click(skipForward);
+  expect(audio.currentTime).toBe(5);
+  await user.click(skipBack);
+  expect(audio.currentTime).toBe(0);
+
+  // Alt+[ and Alt+] shortcuts
+  await user.click(answer);
+  await user.keyboard('{Alt>}]{/Alt}');
+  expect(audio.currentTime).toBe(5);
+  await user.keyboard('{Alt>}[[{/Alt}');
+  expect(audio.currentTime).toBe(0);
+
+  // Speed selector applies playbackRate and survives loadedmetadata
+  await user.click(speedSelect);
+  await user.click(screen.getByRole('option', { name: '1.5×' }));
+  expect(audio.playbackRate).toBe(1.5);
+  fireEvent.loadedMetadata(audio);
+  expect(audio.playbackRate).toBe(1.5);
+
+  // Keyboard shortcuts modal documents Alt+[ / Alt+]
+  await openSessionActions(user);
+  await user.click(await screen.findByRole('menuitem', { name: 'Keyboard shortcuts' }));
+  const shortcutDialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+  expect(shortcutDialog).toHaveTextContent('Alt + [');
+  expect(shortcutDialog).toHaveTextContent('Alt + ]');
+  await user.keyboard('{Escape}');
+
+  // Pausing disables skip and speed controls
+  await user.click(screen.getByRole('button', { name: 'Pause' }));
+  expect(screen.getByRole('button', { name: 'Skip back 5 seconds' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Skip forward 5 seconds' })).toBeDisabled();
+  expect(screen.getByRole('combobox', { name: 'Playback speed' })).toBeDisabled();
+  view.unmount();
+
+  // Listening mock keeps continuous playback without speed or skip controls
+  mocks.catalog.sections = [1, 2, 3, 4].map(part => ({ ...mocks.catalog.sections[0], id: `listen${part}`, part, title: `Part ${part}`, questionCount: 1, assetId: `audio-${part}` }));
+  mocks.catalog.questions = mocks.catalog.sections.map((section: any, index: number) => ({ ...mocks.catalog.questions[0], id: `lq${index}`, number: index + 1, sectionId: section.id }));
+  mocks.catalog.assets = mocks.catalog.sections.map((section: any) => ({ id: `audio-${section.id}`, sectionId: section.id, paperId: 'paper', kind: 'audio', storagePath: 'audio.mp3', sourceUrl: '', duration: 100, provenance }));
+  render(
+    <MemoryRouter initialEntries={['/listening/mock/paper']}>
+      <Routes>
+        <Route path="/listening/mock/:paperId" element={<ExamPracticePage skill="listening" />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Start mock' }));
+  await screen.findByRole('textbox', { name: 'Answer 1' });
+  expect(screen.queryByRole('button', { name: 'Skip back 5 seconds' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Skip forward 5 seconds' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Playback speed' })).not.toBeInTheDocument();
+});

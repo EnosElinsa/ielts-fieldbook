@@ -4,6 +4,7 @@ import * as FieldbookModule from '../../context/FieldbookContext';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import { ModalFrame } from '../../components/ModalFrame';
+import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { SaveFailure } from '../../components/SaveFailure';
 import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
@@ -66,8 +67,11 @@ export function StoryModal() {
   const [feeling, setFeeling] = useState('');
   const [tags, setTags] = useState('');
   const [topicIds, setTopicIds] = useState([]);
+  const [topicSearch, setTopicSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [initialSnapshot, setInitialSnapshot] = useState<{ key: string; json: string } | null>(null);
+  const { confirm, dialog } = useConfirmationDialog(`${accountId() || 'anonymous'}:${editingStoryId || 'new'}:story`);
   const lock = useRef(false); const mounted = useRef(true);
   const pendingId = useRef<string | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -77,17 +81,40 @@ export function StoryModal() {
     lock.current = false;
     setSaving(false);
     setError('');
+    setTopicSearch('');
     pendingId.current = null;
     if (editing) {
-      setTitle(editing.title || '');
-      setPeople(editing.people || '');
-      setPlace(editing.place || '');
-      setTime(editing.time || '');
-      setEvent(editing.event || '');
-      setFeeling(editing.feeling || '');
-      setTags((editing.tags || []).join('; '));
-      setTopicIds(filterPart2TopicIds(editing.topicIds));
+      const initTitle = editing.title || '';
+      const initPeople = editing.people || '';
+      const initPlace = editing.place || '';
+      const initTime = editing.time || '';
+      const initEvent = editing.event || '';
+      const initFeeling = editing.feeling || '';
+      const initTags = (editing.tags || []).join('; ');
+      const initTopics = filterPart2TopicIds(editing.topicIds);
+      setTitle(initTitle);
+      setPeople(initPeople);
+      setPlace(initPlace);
+      setTime(initTime);
+      setEvent(initEvent);
+      setFeeling(initFeeling);
+      setTags(initTags);
+      setTopicIds(initTopics);
+      setInitialSnapshot({
+        key: `${editing.id}:${open}`,
+        json: JSON.stringify({
+          title: initTitle,
+          people: initPeople,
+          place: initPlace,
+          time: initTime,
+          event: initEvent,
+          feeling: initFeeling,
+          tags: initTags,
+          topicIds: initTopics.map(String),
+        }),
+      });
     } else {
+      const initTopics = filterPart2TopicIds(storyPresetTopicIds);
       setTitle('');
       setPeople('');
       setPlace('');
@@ -95,7 +122,20 @@ export function StoryModal() {
       setEvent('');
       setFeeling('');
       setTags('');
-      setTopicIds(filterPart2TopicIds(storyPresetTopicIds));
+      setTopicIds(initTopics);
+      setInitialSnapshot({
+        key: `:${open}`,
+        json: JSON.stringify({
+          title: '',
+          people: '',
+          place: '',
+          time: '',
+          event: '',
+          feeling: '',
+          tags: '',
+          topicIds: initTopics.map(String),
+        }),
+      });
     }
   }, [open, editing?.id, storyPresetTopicIds]);
 
@@ -126,15 +166,50 @@ export function StoryModal() {
     }
   };
 
+  const openKey = `${editing?.id || ''}:${open}`;
+  const isDirty = Boolean(
+    open
+    && initialSnapshot?.key === openKey
+    && JSON.stringify({
+      title,
+      people,
+      place,
+      time,
+      event,
+      feeling,
+      tags,
+      topicIds: topicIds.map(String),
+    }) !== initialSnapshot.json,
+  );
+  const requestClose = async () => {
+    if (saving || lock.current) return;
+    if (isDirty) {
+      const owner = accountId();
+      const accepted = await confirm({
+        title: 'Discard unsaved changes?',
+        description: 'Your unsaved edits will be lost.',
+        confirmLabel: 'Discard changes',
+        destructive: true,
+      });
+      if (!accepted || !mounted.current || accountId() !== owner) return;
+    }
+    closeModal();
+  };
+  const normalizedTopicQuery = topicSearch.trim().toLowerCase();
+  const visiblePart2 = normalizedTopicQuery
+    ? part2.filter((topic) => String(topic.title || '').toLowerCase().includes(normalizedTopicQuery))
+    : part2;
+
   return (
+    <>
     <ModalFrame
       open={open}
       title={editing ? 'Edit this story' : 'Write a story'}
       description="Who, where, when, and what happened."
       busy={saving}
-      onClose={() => closeModal()}
+      onClose={() => void requestClose()}
       footer={<>
-        <button className="btn line" type="button" disabled={saving} onClick={() => closeModal()}>
+        <button className="btn line" type="button" disabled={saving} onClick={() => void requestClose()}>
           Cancel
         </button>
         <button
@@ -195,25 +270,36 @@ export function StoryModal() {
           </div>
           <div className="field full">
             <span id="story-topics-label" className="field-label">Which Part 2 topics</span>
+            <input
+              type="search"
+              aria-label="Search Part 2 topics"
+              placeholder="Search Part 2 topics…"
+              value={topicSearch}
+              onChange={(e) => setTopicSearch(e.target.value)}
+            />
             <div className="story-topics" role="group" aria-labelledby="story-topics-label">
               {part2.length ? (
-                part2.map((topic) => (
-                  <label key={topic.id}>
-                    <input
-                      type="checkbox"
-                      value={topic.id}
-                      checked={topicIds.map(String).includes(String(topic.id))}
-                      onChange={(e) => {
-                        setTopicIds((prev) =>
-                          e.target.checked
-                            ? [...prev, topic.id]
-                            : prev.filter((id) => String(id) !== String(topic.id)),
-                        );
-                      }}
-                    />
-                    <span>{topic.title}</span>
-                  </label>
-                ))
+                visiblePart2.length ? (
+                  visiblePart2.map((topic) => (
+                    <label key={topic.id}>
+                      <input
+                        type="checkbox"
+                        value={topic.id}
+                        checked={topicIds.map(String).includes(String(topic.id))}
+                        onChange={(e) => {
+                          setTopicIds((prev) =>
+                            e.target.checked
+                              ? [...prev, topic.id]
+                              : prev.filter((id) => String(id) !== String(topic.id)),
+                          );
+                        }}
+                      />
+                      <span>{topic.title}</span>
+                    </label>
+                  ))
+                ) : (
+                  <div className="empty">No Part 2 topics match your search.</div>
+                )
               ) : (
                 <div className="empty">The speaking bank did not load.</div>
               )}
@@ -223,5 +309,7 @@ export function StoryModal() {
         <SaveFailure failed={Boolean(error)} role="alert" message={error} />
       </div>
     </ModalFrame>
+    {dialog}
+    </>
   );
 }

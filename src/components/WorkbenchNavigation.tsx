@@ -41,7 +41,7 @@ export function AccountMenu({ user, onImportBackup, onExportBackup, onLegal }: {
         <DropdownMenu.Item className="dropdown-item" onSelect={() => onLegal('privacy')}><ShieldCheck size={16} aria-hidden="true" />Privacy & terms</DropdownMenu.Item>
         <DropdownMenu.Item className="dropdown-item" onSelect={() => onLegal('feedback')}><MessageSquare size={16} aria-hidden="true" />Send feedback</DropdownMenu.Item>
         <DropdownMenu.Separator className="dropdown-separator" />
-        <DropdownMenu.Item className="dropdown-item" onSelect={() => { void signOut(user?.id || null).catch(() => fb.toast('Could not sign out. Try again.')); }}><LogOut size={16} aria-hidden="true" />Sign out</DropdownMenu.Item>
+        <DropdownMenu.Item className="dropdown-item" onSelect={() => navigateWithPracticeGuard('/sign-out', () => { void Promise.resolve(signOut(user?.id || null)).catch(() => fb.toast('Could not sign out. Try again.')); })}><LogOut size={16} aria-hidden="true" />Sign out</DropdownMenu.Item>
       </DropdownMenu.Content></DropdownMenu.Portal>
     </DropdownMenu.Root>
   );

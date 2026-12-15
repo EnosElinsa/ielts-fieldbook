@@ -20,8 +20,9 @@
 textarea{width:100%;min-height:400px;resize:vertical;border:1px solid var(--input-border);background:var(--sheet);border-radius:6px;padding:16px;font-family:inherit;font-size:15px;line-height:1.85;color:var(--ink);outline:0}
 textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .editor-foot{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-top:16px;flex-wrap:wrap}.editor-foot p{font-size:12px;line-height:1.6;color:var(--muted);margin:0;flex:1;min-width:120px}.editor-foot>div{display:flex;gap:8px;flex-wrap:wrap}.editor-foot .btn{font-size:13px}
-.desk-check{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px;font-size:12px;color:var(--muted)}
-.desk-check label{display:inline-flex;gap:8px;align-items:center;padding:8px 0;cursor:pointer;min-height:36px;background:var(--surface-soft);border-radius:6px;border-color:var(--rule)}.desk-check input{accent-color:var(--blue);width:16px;height:16px}
+.desk-check{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0 0;padding:0;border:0;min-width:0;font-size:12px;color:var(--muted)}
+.desk-check legend{font-size:12px;font-weight:600;color:var(--ink);margin-bottom:8px;padding:0}
+.desk-check label{display:inline-flex;gap:8px;align-items:center;padding:8px 10px;cursor:pointer;min-height:36px;background:var(--surface-soft);border:1px solid var(--rule);border-radius:6px}.desk-check .check-field.is-missing{border-color:var(--red);background:var(--soft-red);color:var(--ink)}.desk-check input{accent-color:var(--blue);width:16px;height:16px}
 .section-fields{display:grid;gap:16px}.section-field{display:grid;gap:8px}.section-field span{font-size:13px;font-weight:600;color:var(--ink)}.section-field textarea{min-height:140px;font:16px/1.7 Manrope,Arial,sans-serif;background:var(--sheet);border-radius:6px}
 .writing-workspace .section-field label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .writing-workspace .section-field small, .writing-exercise-guide { color: var(--muted); line-height: 1.55; }

@@ -31,6 +31,7 @@ import { SETTINGS_BACKUP_EVENT, type SettingsBackupAction } from '../features/se
 import { SkipToContent } from './SkipToContent';
 import { ensureLegacyVocabularyIdentities } from '../domain/vocabulary/identities';
 import { preloadRoute } from '../routePreload';
+import { useConfirmationDialog } from './useConfirmationDialog';
 
 /** The loading skeleton follows the layout of the page that replaces it. */
 function loadingLayout(pathname: string) {
@@ -165,6 +166,7 @@ export function Shell() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [legalView, setLegalView] = useState<string | null>(null);
   const [draftRecoveryOpen, setDraftRecoveryOpen] = useState(false);
+  const { confirm: confirmDraftDiscard, dialog: draftDiscardDialog } = useConfirmationDialog(accountId() || 'anonymous');
   useEffect(() => {
     if (!fb.recoveryDrafts) setDraftRecoveryOpen(false);
   }, [fb.recoveryDrafts]);
@@ -406,7 +408,19 @@ export function Shell() {
           {!online ? <div className="recovery-banner offline-banner" role="status" aria-live="polite"><span>You are offline. Changes stay saved on this device and will sync when you reconnect.</span></div> : null}
           <SaveFailureHost />
           {fb.loadError && fb.booted ? <div className="recovery-banner" role="alert"><span>{fb.loadError}</span><button type="button" className="btn line" onClick={fb.retryLoad}>Retry</button></div> : null}
-          {fb.recoveryDrafts ? <div className="recovery-banner"><span role="status">Unsaved drafts from this browser are available.</span><button type="button" className="btn line" onClick={() => setDraftRecoveryOpen(true)}>Review drafts</button><button type="button" className="btn primary" onClick={() => void fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => void fb.resolveDraftRecovery(false)}>Keep cloud drafts</button></div> : null}
+          {fb.recoveryDrafts ? <div className="recovery-banner"><span role="status">Unsaved drafts from this browser are available.</span><button type="button" className="btn line" onClick={() => setDraftRecoveryOpen(true)}>Review drafts</button><button type="button" className="btn primary" onClick={() => void fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => {
+            const owner = accountId();
+            void confirmDraftDiscard({
+              title: 'Keep cloud drafts?',
+              description: 'Discard unsaved local browser drafts and keep your cloud workspace drafts?',
+              confirmLabel: 'Keep cloud drafts',
+              destructive: true,
+            }).then((accepted) => {
+              if (accepted && accountId() === owner) {
+                void fb.resolveDraftRecovery(false);
+              }
+            });
+          }}>Keep cloud drafts</button></div> : null}
           {fb.loadError && !fb.booted ? <StateMessage kind="error" title="Your workspace could not load" message={<>Check your connection, then retry. Work you already saved is safe.{fb.loadError !== WORKSPACE_LOAD_ERROR ? <small className="async-state-detail">{fb.loadError}</small> : null}</>} onRetry={fb.retryLoad} retryLabel="Retry" /> : null}
           {!fb.booted && !fb.loadError ? <PageLoadingState title={ownHeading ? title : undefined} message="Loading your workspace…" variant={loadingLayout(location.pathname)} onRetry={fb.retryLoad} /> : null}
           <PageTransition transitionKey={transitionKey} focusKey={location.pathname} skipHeadingFocus={Boolean(location.hash)} scrollRestoration={scrollRestoration} key={module === 'settings' ? 'settings' : location.pathname}>
@@ -451,6 +465,7 @@ export function Shell() {
         onCloseDraftRecovery={() => setDraftRecoveryOpen(false)}
       />
       <ShellToastHost />
+      {draftDiscardDialog}
       </TooltipProvider>
     </>
   );

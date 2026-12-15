@@ -1054,3 +1054,57 @@ test('meaningful Check SVGs expose role="img" and all non-submit buttons declare
     .filter(btn => btn.getAttribute('type') !== 'button');
   expect(listUntyped).toEqual([]);
 });
+
+test('cards layout supports keyboard shortcuts and guards inputs, buttons, modifiers, IME, and dialogs', async () => {
+  const user = userEvent.setup();
+  mount();
+  await screen.findByRole('heading', { name: 'Word 1' });
+
+  expect(document.querySelector('.vocabulary-learning-shortcuts')).toBeInTheDocument();
+
+  // ArrowRight / ArrowLeft navigate between words
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  expect(await screen.findByRole('heading', { name: 'Word 2' })).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'ArrowLeft' });
+  expect(await screen.findByRole('heading', { name: 'Word 1' })).toBeInTheDocument();
+
+  // Modifier keys and IME composition are ignored
+  fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true });
+  expect(screen.getByRole('heading', { name: 'Word 1' })).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'ArrowRight', keyCode: 229 });
+  expect(screen.getByRole('heading', { name: 'Word 1' })).toBeInTheDocument();
+
+  // Events originating inside a button are ignored
+  const nextBtn = screen.getByRole('button', { name: 'Next word' });
+  fireEvent.keyDown(nextBtn, { key: 'ArrowRight' });
+  expect(screen.getByRole('heading', { name: 'Word 1' })).toBeInTheDocument();
+
+  // R triggers pronunciation playback
+  const playSpy = vi.fn();
+  screen.getByRole('button', { name: 'Play Word 1' }).addEventListener('click', playSpy);
+  fireEvent.keyDown(window, { key: 'r' });
+  expect(playSpy).toHaveBeenCalledTimes(1);
+
+  // Recall first: Space reveals meaning, then Space plays pronunciation; Enter reveals or marks viewed & advances
+  await user.click(screen.getByRole('button', { name: 'Recall first' }));
+  expect(screen.queryByText('Meaning 1')).not.toBeInTheDocument();
+  fireEvent.keyDown(window, { key: ' ' });
+  expect(screen.getByText('Meaning 1')).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: ' ' });
+  expect(playSpy).toHaveBeenCalledTimes(2);
+
+  fireEvent.keyDown(window, { key: 'Enter' });
+  expect(await screen.findByRole('heading', { name: 'Word 2' })).toBeInTheDocument();
+  expect(screen.getByText('Viewed 1 / 12')).toBeInTheDocument();
+
+  // Open dialog blocks window shortcuts
+  const fakeDialog = document.createElement('div');
+  fakeDialog.setAttribute('role', 'dialog');
+  document.body.append(fakeDialog);
+  try {
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByRole('heading', { name: 'Word 2' })).toBeInTheDocument();
+  } finally {
+    fakeDialog.remove();
+  }
+});

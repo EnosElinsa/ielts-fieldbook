@@ -478,7 +478,7 @@ test('keyed targeted speaking practice narrows completion to its saved prompt sn
   expect(fieldbook.speakingDraft('sp2', prompt.promptKey)).toMatchObject({ transcript: 'Focused response', parentSessionId: 'earlier', ...prompt });
   await act(async () => { fieldbook.setPendingAttempt({ id: 'targeted', question: topic, essay: 'Focused response', skill: 'speaking', ...prompt }); });
   await act(async () => { await fieldbook.saveAttempt(false, { focus: '', next: '', errors: '' }); });
-  expect(currentPath).toBe('/review');
+  expect(currentPath).toBe('/review?skill=speaking');
   await act(async () => { fieldbook.startSpeakingPractice('sp2', '1'); });
   expect(fieldbook.state.drafts.sp2.targetPrompt).toBeUndefined();
 });
@@ -513,7 +513,7 @@ test('speaking mock starts with frozen three-stage prompts and progresses only w
   await save(long, plan().target.prompts[0]); expect(plan().stage).toBe('p3'); expect(fieldbook.deskPart).toBe('3');
   const thirdGroup = structuredClone(plan().target.prompts);
   await save(long, thirdGroup[0]); expect(plan().status).toBe('in_progress');
-  await save(long, thirdGroup[1]); expect(plan().status).toBe('completed'); expect(currentPath).toBe('/review');
+  await save(long, thirdGroup[1]); expect(plan().status).toBe('completed'); expect(currentPath).toBe('/review?skill=speaking&completedPlan=mock');
 });
 
 test('targeted practice protects an existing draft when replacement is declined', async () => {
@@ -2726,5 +2726,58 @@ test('M4: saveAttempt reads activePlan from committed rather than pre-conflict d
   expect(mocks.planningRead).toHaveBeenCalledTimes(1);
   expect(mocks.saveState).toHaveBeenCalledTimes(2);
   expect(fieldbook.state.plans[0].status).toBe('completed');
+  expect(currentPath).toBe('/review?skill=writing');
+});
+
+test('completing a writing plan in saveAttempt navigates with skill=writing and completedPlan param', async () => {
+  const task2Question = mocks.initial.questions.find((q: any) => String(q.type) === '2') || mocks.initial.questions[0];
+  mocks.initial.plans = [{
+    id: 'w-plan-1',
+    kind: String(task2Question.type || '2'),
+    skill: 'writing',
+    origin: 'manual',
+    status: 'in_progress',
+    startedAt: '2026-10-20T09:00:00Z',
+    dateKey: '2026-10-20',
+    target: { type: 'question', skill: 'writing', questionId: task2Question.id, mode: 'full' },
+  }];
+  mocks.initial.activePlanId = 'w-plan-1';
+  mocks.statuses = { plans: 'ready', profile: 'ready', drafts: 'ready', sessions: 'ready', errors: 'ready' };
+  await mount('/write');
+  await act(async () => {
+    fieldbook.setPendingAttempt({
+      id: 'attempt-w-plan-1',
+      question: task2Question,
+      essay: 'Completed writing essay',
+      skill: 'writing',
+      planId: 'w-plan-1',
+      practiceMode: 'full',
+    });
+  });
+  await act(async () => {
+    await fieldbook.saveAttempt(false, { focus: '', next: '', errors: '' });
+  });
+  expect(fieldbook.state.plans[0].status).toBe('completed');
+  expect(currentPath).toBe('/review?skill=writing&completedPlan=w-plan-1');
+});
+
+test('starting a legacy review plan without target navigates cleanly to /review without throwing', async () => {
+  mocks.initial.errors = [{ id: 'err-rev-1', code: 'GRA-TNS', text: 'Use past tense', date: '2026-10-19T12:00:00Z' }];
+  mocks.initial.plans = [{
+    id: 'legacy-review-1',
+    kind: 'review',
+    skill: 'writing',
+    origin: 'manual',
+    status: 'pending',
+    dateKey: '2026-10-20',
+    title: 'Review saved mistakes',
+    targetErrorIds: ['err-rev-1'],
+  }];
+  mocks.statuses = { plans: 'ready', profile: 'ready', drafts: 'ready', sessions: 'ready', errors: 'ready' };
+  await mount('/today');
+  await act(async () => {
+    await fieldbook.startPlan('legacy-review-1');
+  });
+  expect(fieldbook.state.plans[0].status).toBe('in_progress');
   expect(currentPath).toBe('/review');
 });

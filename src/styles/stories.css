@@ -1,5 +1,6 @@
 .story-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .story-card { border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); padding: 20px; }
+.story-card.is-highlighted { border-color: var(--blue); box-shadow: 0 0 0 2px var(--soft-blue); }
 .story-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .story-card-head > div { flex: 1; min-width: 0; }
 .story-term { font-size: 17px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }

@@ -6,10 +6,10 @@ import '@testing-library/jest-dom/vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { emptyState, dateKey } from '../../domain';
 import { PlanningPage } from './PlanningPage';
-const mocks=vi.hoisted(()=>({state:null,generate:vi.fn(),change:vi.fn(),start:vi.fn(),bulk:vi.fn(),rows:vi.fn(),errorCode:vi.fn(()=>null),refresh:vi.fn()}));
-vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({state:mocks.state,ensureUnifiedPlans:mocks.generate,changePlan:mocks.change,startPlan:mocks.start,saveBacklogPreview:mocks.bulk,ensurePlanningRows:mocks.rows,getPlanningErrorCode:mocks.errorCode,refreshPlanningState:mocks.refresh})}));
+const mocks=vi.hoisted(()=>({state:null,generate:vi.fn(),change:vi.fn(),start:vi.fn(),bulk:vi.fn(),rows:vi.fn(),errorCode:vi.fn(()=>null),refresh:vi.fn(),toast:vi.fn()}));
+vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({state:mocks.state,ensureUnifiedPlans:mocks.generate,changePlan:mocks.change,startPlan:mocks.start,saveBacklogPreview:mocks.bulk,ensurePlanningRows:mocks.rows,getPlanningErrorCode:mocks.errorCode,refreshPlanningState:mocks.refresh,toast:mocks.toast})}));
 vi.mock('../../storage/examCatalog',()=>({loadExamCatalog:vi.fn().mockResolvedValue({sections:[],papers:[]}),loadExamSections:vi.fn().mockResolvedValue({sections:[]})}));
-beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(2026,9,17,12));mocks.state=emptyState();mocks.generate.mockReset().mockResolvedValue(true);mocks.change.mockReset().mockResolvedValue(true);mocks.start.mockReset().mockResolvedValue(true);mocks.bulk.mockReset().mockResolvedValue(true);mocks.state.plans=[{id:'task',dateKey:dateKey(new Date()),status:'pending',skill:'writing',title:'Chart',description:'Selected question',estimatedMinutes:20}];});
+beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(2026,9,17,12));mocks.state=emptyState();mocks.generate.mockReset().mockResolvedValue(true);mocks.change.mockReset().mockResolvedValue(true);mocks.start.mockReset().mockResolvedValue(true);mocks.bulk.mockReset().mockResolvedValue(true);mocks.toast.mockReset();mocks.state.plans=[{id:'task',dateKey:dateKey(new Date()),status:'pending',skill:'writing',title:'Chart',description:'Selected question',estimatedMinutes:20}];});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><PlanningPage/></MemoryRouter>);
 function PlanningAddress(){const location=useLocation();return <output aria-label="Planning address">{location.search+location.hash}</output>;}
@@ -504,4 +504,51 @@ test('typed PLANNING_CONFLICT error triggers refresh recovery while OFFLINE hide
   render(<MemoryRouter><PlanningPage /></MemoryRouter>);
   await screen.findByRole('button', { name: 'Retry plan' });
   expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+test('skipping an in_progress task requires confirmation and successful skip offers Undo toast that restores or reports failure', async () => {
+  mocks.state.plans = [{
+    ...mocks.state.plans[0],
+    id: 'in-prog',
+    status: 'in_progress',
+    title: 'Active essay',
+  }];
+  const user = userEvent.setup();
+  mount();
+
+  await user.click(screen.getByRole('button', { name: 'Task actions: Active essay' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Skip task' }));
+
+  const confirmDialog = await screen.findByRole('dialog', { name: 'Skip this in-progress task?' });
+  expect(mocks.change).not.toHaveBeenCalled();
+
+  await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel' }));
+  expect(mocks.change).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('button', { name: 'Task actions: Active essay' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Skip task' }));
+  const confirmDialog2 = await screen.findByRole('dialog', { name: 'Skip this in-progress task?' });
+  await user.click(within(confirmDialog2).getByRole('button', { name: 'Skip task' }));
+
+  await waitFor(() => expect(mocks.change).toHaveBeenCalledWith('in-prog', { type: 'skip' }, { onError: expect.any(Function) }));
+  expect(mocks.toast).toHaveBeenCalledWith('Task skipped.', {
+    action: { label: 'Undo', onAction: expect.any(Function) },
+  });
+
+  // Trigger Undo -> succeeds.
+  const undoAction = mocks.toast.mock.calls[0][1].action.onAction;
+  mocks.toast.mockClear();
+  await act(async () => { undoAction(); });
+  expect(mocks.change).toHaveBeenLastCalledWith('in-prog', { type: 'restore' }, { onError: expect.any(Function) });
+
+  // Trigger Undo when restore fails (e.g. over budget) -> surfaces error via toast.
+  mocks.change.mockImplementationOnce(async (_id, _action, opts) => {
+    opts?.onError?.('Resuming this task exceeds the daily budget by 10 minutes.');
+    return false;
+  });
+  mocks.toast.mockClear();
+  await act(async () => { undoAction(); });
+  await waitFor(() => {
+    expect(mocks.toast).toHaveBeenCalledWith('Resuming this task exceeds the daily budget by 10 minutes.');
+  });
 });

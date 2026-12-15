@@ -227,7 +227,9 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
     const unitEntries: SearchItem[] = units.map((unit) => {
       const book = booksById.get(unit.bookId);
       const parent = unit.parentId ? unitsById.get(unit.parentId) : undefined;
-      const path = `/vocabulary/wordbooks/${encodeURIComponent(unit.bookId)}/groups/${encodeURIComponent(unit.id)}/words`;
+      const path = unit.kind === 'chapter'
+        ? `/vocabulary/wordbooks/${encodeURIComponent(unit.bookId)}#chapter-${encodeURIComponent(unit.id)}`
+        : `/vocabulary/wordbooks/${encodeURIComponent(unit.bookId)}/groups/${encodeURIComponent(unit.id)}/words`;
       const kind = [book?.title, parent?.title, unit.kind === 'chapter' ? 'Wordbook chapter' : 'Wordbook group'].filter(Boolean).join(' · ');
       return {
         id: `wu:${unit.bookId}:${unit.id}`,
@@ -245,21 +247,23 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
   const storyItems = useMemo<SearchItem[]>(() => (
     ((fb.state.stories || []) as { id: string; title?: string; event?: string; people?: string; place?: string; time?: string; feeling?: string; tags?: string[] }[]).map((story) => {
       const title = story.title || story.event || 'Speaking story';
+      const path = `/stories?story=${encodeURIComponent(story.id)}`;
       return {
         id: `story:${story.id}`,
-        path: '/stories',
+        path,
         title,
         kind: 'Speaking story',
         searchText: [story.title, story.event, story.people, story.place, story.time, story.feeling, ...(Array.isArray(story.tags) ? story.tags : []), 'Speaking story'].filter(Boolean).join(' ').toLowerCase(),
         Icon: NotebookTabs,
-        run: () => fb.setSkill('speaking', '/stories'),
+        run: () => fb.setSkill('speaking', path),
       };
     })
   ), [fb.state.stories, fb.setSkill]);
 
   const trimmedQuery = query.trim().toLowerCase();
+  const tokens = useMemo(() => trimmedQuery.split(/\s+/).filter(Boolean), [trimmedQuery]);
   const items = useMemo<SearchItem[]>(() => {
-    if (!trimmedQuery) return [...primaryNavItems, ...secondaryNavItems];
+    if (!tokens.length) return [...primaryNavItems, ...secondaryNavItems];
     const buckets = [
       primaryNavItems,
       questionItems,
@@ -272,7 +276,10 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       storyItems,
       secondaryNavItems,
     ]
-      .map((category) => category.filter((item) => (item.searchText || `${item.title} ${item.kind}`.toLowerCase()).includes(trimmedQuery)))
+      .map((category) => category.filter((item) => {
+        const text = item.searchText || `${item.title} ${item.kind}`.toLowerCase();
+        return tokens.every((token) => text.includes(token));
+      }))
       .filter((bucket) => bucket.length > 0);
     const matches: SearchItem[] = [];
     for (let depth = 0; matches.length < MAX_COMMAND_RESULTS; depth += 1) {
@@ -287,7 +294,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       if (!added) break;
     }
     return matches;
-  }, [primaryNavItems, questionItems, topicItems, attemptItems, examAttemptItems, examSectionItems, vocabularyItems, wordbookItems, storyItems, secondaryNavItems, trimmedQuery]);
+  }, [primaryNavItems, questionItems, topicItems, attemptItems, examAttemptItems, examSectionItems, vocabularyItems, wordbookItems, storyItems, secondaryNavItems, tokens]);
   const activeIndex = Math.min(selected, Math.max(0, items.length - 1));
   useEffect(() => { document.getElementById(`command-${activeIndex}`)?.scrollIntoView?.({ block: 'nearest' }); }, [activeIndex, query, items.length]);
   const choose = (item: SearchItem) => { onClose(); if (item.path) navigateWithPracticeGuard(item.path, item.run); else item.run(); };

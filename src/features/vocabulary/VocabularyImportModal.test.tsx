@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
@@ -141,4 +141,24 @@ test("displays CSV column guide and triggers sample CSV download", async () => {
     revokeSpy.mockRestore();
     clickSpy.mockRestore();
   }
+});
+
+test("clears file input value synchronously so re-selecting the same valid or rejected file fires onChange", async () => {
+  render(<VocabularyImportModal />);
+  const input = document.getElementById("vocabulary-import-file") as HTMLInputElement;
+  const badFile = new File(["oops"], "notes.txt", { type: "text/plain" });
+  Object.defineProperty(input, "files", { configurable: true, value: [badFile] });
+  const valueSetter = vi.spyOn(input, "value", "set");
+
+  fireEvent.change(input);
+  expect(valueSetter).toHaveBeenCalledWith("");
+  expect(screen.getByRole("alert")).toHaveTextContent("Choose a CSV vocabulary file.");
+
+  valueSetter.mockClear();
+  const csvFile = new File(["term\nresilient"], "vocab.csv", { type: "text/csv" });
+  Object.defineProperty(csvFile, "text", { value: async () => "term\nresilient" });
+  Object.defineProperty(input, "files", { configurable: true, value: [csvFile] });
+  fireEvent.change(input);
+  expect(valueSetter).toHaveBeenCalledWith("");
+  expect(await screen.findByRole("textbox", { name: "CSV contents" })).toHaveValue("term\nresilient");
 });

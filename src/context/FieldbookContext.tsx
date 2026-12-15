@@ -77,7 +77,7 @@ import { sessionSkill } from '../lib/format';
 import { attemptSections } from '../domain/desk';
 import { captureDraftRecovery, differentDrafts, discardDraftRecovery, readDraftRecovery, writeDraftRecovery, writeDraftRecoveryEntry, type DraftRecoveryVersions } from '../storage/recovery';
 import { deletePendingAudio } from '../storage/pendingAudio';
-import { ToastContext, useToast } from './ToastContext';
+import { ToastContext, useToast, type ToastAction, type ToastOptions } from './ToastContext';
 import { ModalContext, useModal, type ModalName } from './ModalContext';
 import { DraftStatusContext, useDraftStatus } from './DraftStatusContext';
 import { SyncStatusContext, useSyncStatus } from './SyncStatusContext';
@@ -169,6 +169,7 @@ function useFieldbookValue() {
   const accountRoute = accountLocation.pathname;
   const [state, setState] = useState(() => loadState());
   const [toastMessage, setToastMessage] = useState('');
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastRevision, setToastRevision] = useState(0);
   const toastTimer = useRef<number | null>(null);
@@ -251,8 +252,9 @@ function useFieldbookValue() {
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  const toast = useCallback((message: string) => {
+  const toast = useCallback((message: string, options?: ToastOptions) => {
     setToastMessage(message);
+    setToastAction(options?.action ?? null);
     setToastVisible(true);
     setToastRevision((value) => value + 1);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -265,6 +267,7 @@ function useFieldbookValue() {
       toastTimer.current = null;
     }
     setToastVisible(false);
+    setToastAction(null);
   }, []);
 
   const persist = useCallback(
@@ -2377,7 +2380,10 @@ function useFieldbookValue() {
         return;
       }
 
-      navigate('/review');
+      const completedPlanParam = matchedPlan && activePlan?.status === 'completed'
+        ? `&completedPlan=${encodeURIComponent(activePlan.id)}`
+        : '';
+      navigate(`/review?skill=${speaking ? 'speaking' : 'writing'}${completedPlanParam}`);
       toast(
         exportForReview
           ? speaking
@@ -2721,6 +2727,7 @@ function useFieldbookValue() {
       toggleFavorite,
       startTargetedPractice,
       toast,
+      toastAction,
       clearToast,
       persist,
       persistNow,
@@ -2885,6 +2892,7 @@ function useFieldbookValue() {
       state,
       studySettingsError,
       toast,
+      toastAction,
       toggleFavorite,
       vocabularyCatalogRevision,
       vocabularyDueAtVisit,
@@ -2894,8 +2902,8 @@ function useFieldbookValue() {
   );
 
   const toastValue = useMemo(
-    () => ({ toastMessage, toastVisible, toastRevision, toast, clearToast }),
-    [toastMessage, toastVisible, toastRevision, toast, clearToast],
+    () => ({ toastMessage, toastVisible, toastRevision, toastAction, toast, clearToast }),
+    [toastMessage, toastVisible, toastRevision, toastAction, toast, clearToast],
   );
 
   const modalValue = useMemo(

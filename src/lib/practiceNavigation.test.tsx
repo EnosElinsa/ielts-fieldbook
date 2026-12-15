@@ -196,3 +196,29 @@ test('usePracticeNavigationGuard resets restoringHistoryRef when active flips fa
   view.unmount();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+test('usePracticeNavigationGuard never invokes window.confirm when onConfirmLeave is omitted', () => {
+  installEarlyPopStateHost();
+  const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => {
+    throw new Error('window.confirm must not be called');
+  });
+  const proceedCalls: string[] = [];
+
+  function DefaultGuard() {
+    usePracticeNavigationGuard({ active: true });
+    return <div>guarded</div>;
+  }
+
+  render(<DefaultGuard />);
+
+  act(() => {
+    expect(navigateWithPracticeGuard('/next', () => proceedCalls.push('nav'))).toBe(false);
+  });
+  expect(confirmSpy).not.toHaveBeenCalled();
+  expect(proceedCalls).toEqual(['nav']);
+
+  act(() => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  expect(confirmSpy).not.toHaveBeenCalled();
+});

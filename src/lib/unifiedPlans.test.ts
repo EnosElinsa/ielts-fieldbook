@@ -355,3 +355,56 @@ test('reviewError resets reviewCount and sets a 1-day interval when active recal
   expect(secondPass?.reviewCount).toBe(2);
   expect(Date.parse(secondPass?.nextReviewAt || '')).toBe(Date.parse('2026-10-16T12:00:00.000Z'));
 });
+
+test('restoring a skipped task reclaims backfilled automatic slots without displacing manual or started tasks', () => {
+  const state = setup();
+  enroll(state);
+  ensureUnifiedPlans(state, undefined, now);
+  const vocab = state.plans.find(plan => plan.dateKey === '2026-10-13' && plan.kind === 'vocabulary');
+  expect(vocab.estimatedMinutes).toBe(10);
+
+  mutateStudyPlan(state, vocab.id, { type: 'skip' }, now);
+  ensureUnifiedPlans(state, undefined, now);
+  const backfill = state.plans.find(plan => plan.dateKey === '2026-10-13' && plan.status === 'pending');
+  expect(backfill.origin).toBe('automatic');
+  expect(backfill.estimatedMinutes).toBe(30);
+
+  // Undo / restore should reclaim the backfilled automatic slot rather than failing the daily budget check.
+  mutateStudyPlan(state, vocab.id, { type: 'restore' }, now);
+  expect(vocab.status).toBe('pending');
+  expect(state.plans.some(plan => plan.id === backfill.id)).toBe(false);
+  expect(state.plans.filter(plan => plan.dateKey === '2026-10-13' && plan.status !== 'skipped').reduce((sum, plan) => sum + plan.estimatedMinutes, 0)).toBeLessThanOrEqual(30);
+
+  // Started tasks must not be displaced; restore throws unless allowOverBudget is true.
+  const startedState = setup();
+  enroll(startedState);
+  ensureUnifiedPlans(startedState, undefined, now);
+  const startedVocab = startedState.plans.find(plan => plan.dateKey === '2026-10-13' && plan.kind === 'vocabulary');
+  mutateStudyPlan(startedState, startedVocab.id, { type: 'skip' }, now);
+  ensureUnifiedPlans(startedState, undefined, now);
+  const startedBackfill = startedState.plans.find(plan => plan.dateKey === '2026-10-13' && plan.status === 'pending');
+  startPlan(startedState, startedBackfill.id, now.toISOString());
+
+  expect(() => mutateStudyPlan(startedState, startedVocab.id, { type: 'restore' }, now)).toThrow(/exceeds the daily budget by 10 minutes/i);
+  expect(startedVocab.status).toBe('skipped');
+  expect(startedState.plans.find(plan => plan.id === startedBackfill.id)?.status).toBe('in_progress');
+
+  mutateStudyPlan(startedState, startedVocab.id, { type: 'restore', allowOverBudget: true }, now);
+  expect(startedVocab.status).toBe('pending');
+  expect(startedState.plans.find(plan => plan.id === startedBackfill.id)?.status).toBe('in_progress');
+
+  // Manual tasks must not be displaced either; restore throws unless allowOverBudget is true.
+  const manualState = setup();
+  manualState.settings.planning.vocabularyMinutes = 0;
+  const skippedManual = mutateStudyPlan(manualState, null, { type: 'add', skill: 'reading', estimatedMinutes: 10, dateKey: '2026-10-13' }, now);
+  mutateStudyPlan(manualState, skippedManual.id, { type: 'skip' }, now);
+  const keepingManual = mutateStudyPlan(manualState, null, { type: 'add', skill: 'listening', estimatedMinutes: 30, dateKey: '2026-10-13' }, now);
+
+  expect(() => mutateStudyPlan(manualState, skippedManual.id, { type: 'restore' }, now)).toThrow(/exceeds the daily budget by 10 minutes/i);
+  expect(skippedManual.status).toBe('skipped');
+  expect(manualState.plans.some(plan => plan.id === keepingManual.id)).toBe(true);
+
+  mutateStudyPlan(manualState, skippedManual.id, { type: 'restore', allowOverBudget: true }, now);
+  expect(skippedManual.status).toBe('pending');
+  expect(manualState.plans.some(plan => plan.id === keepingManual.id)).toBe(true);
+});

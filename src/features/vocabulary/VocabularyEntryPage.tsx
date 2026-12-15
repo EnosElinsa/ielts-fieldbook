@@ -19,6 +19,7 @@ import {
   getVocabularyReviewQueue,
   isVocabularyLeech,
   removeVocabularyItem,
+  restoreVocabularyItem,
   setVocabularyManualStatus,
   supportsMode,
 } from "../../domain/vocabulary";
@@ -43,6 +44,7 @@ import { getVocabularyVisualPresentation } from '../../domain/vocabulary/visualP
 import { normalizeVocabularyPreferences } from "../../domain/vocabulary/preferences";
 import { isRegionalSpellingDifference } from "../../domain/vocabulary/spelling";
 import { accountId } from "../../storage/remote";
+import * as RemoteModule from "../../storage/remote";
 import { getVocabularyMastery } from "../../domain/vocabulary/mastery";
 import { getVocabularyNextPractice } from '../../domain/vocabulary/nextPractice';
 import { VocabularyNextPractice } from './VocabularyNextPractice';
@@ -80,6 +82,16 @@ const eventDate = (at: string | null | undefined) =>
   at && Number.isFinite(Date.parse(at))
     ? formatDateTime(at)
     : "Date unavailable";
+function cloneVocabularyScope<T extends Record<string, any>>(state: T): T {
+  try {
+    if (typeof RemoteModule.cloneCollections === 'function') {
+      return RemoteModule.cloneCollections(state, ['vocabulary']) as T;
+    }
+  } catch {
+    // Fallback for tests that partially mock storage/remote.
+  }
+  return structuredClone(state);
+}
 export function VocabularyEntryPage() {
   const fb = useFieldbook();
   const state = fb.state as unknown as VocabularyStore & {
@@ -396,6 +408,35 @@ export function VocabularyEntryPage() {
       if (active()) setSavingPractice(false);
     }
   };
+  const restoreEntry = async () => {
+    if (!entry || saveLock.current) return;
+    saveLock.current = true;
+    const owner = accountId();
+    const requestedRoute = routeRef.current;
+    const active = () =>
+      mounted.current &&
+      owner === accountId() &&
+      requestedRoute === routeRef.current;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const draft = cloneVocabularyScope(fb.stateRef.current) as unknown as VocabularyStore;
+      restoreVocabularyItem(draft, entry.id);
+      let feedback = '';
+      const didSave = await fb.persistNow(draft, {
+        collections: ['vocabulary'],
+        onError: (message: string) => { feedback = message; },
+      });
+      if (!active() || accountId() !== confirmOwner) return;
+      if (didSave) fb.toast('Restored to My words.');
+      else setSaveError(feedback || 'Vocabulary could not be restored. Try again.');
+    } catch {
+      if (active()) setSaveError('Vocabulary could not be restored. Try again.');
+    } finally {
+      saveLock.current = false;
+      if (active()) setSaving(false);
+    }
+  };
   const renderSense = (sense: VocabularySense, main = false) => {
     const publicSense = publicMeaning(sense);
     const personalNotes =
@@ -540,26 +581,28 @@ export function VocabularyEntryPage() {
                     <Pencil size={16} aria-hidden="true" />
                     Edit
                   </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label="Archive vocabulary"
-                    onClick={async () => {
-                      if (!await confirm({ title: 'Archive this vocabulary?', description: entry.term, confirmLabel: 'Archive vocabulary', destructive: true }) || accountId() !== confirmOwner) return;
-                      const draft = structuredClone(
-                        fb.stateRef.current,
-                      ) as unknown as VocabularyStore;
-                      removeVocabularyItem(draft, entry.id);
-                      if (await fb.persistNow(draft))
-                        fb.toast("Vocabulary archived.");
-                      else
-                        setSaveError(
-                          "Vocabulary could not be archived. Try again.",
-                        );
-                    }}
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                  </button>
+                  {!entry.tags.includes("archived") ? (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Archive vocabulary"
+                      onClick={async () => {
+                        if (!await confirm({ title: 'Archive this vocabulary?', description: entry.term, confirmLabel: 'Archive vocabulary', destructive: true }) || accountId() !== confirmOwner) return;
+                        const draft = structuredClone(
+                          fb.stateRef.current,
+                        ) as unknown as VocabularyStore;
+                        removeVocabularyItem(draft, entry.id);
+                        if (await fb.persistNow(draft))
+                          fb.toast("Vocabulary archived.");
+                        else
+                          setSaveError(
+                            "Vocabulary could not be archived. Try again.",
+                          );
+                      }}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </>
               ) : null}
             </div>
@@ -607,7 +650,19 @@ export function VocabularyEntryPage() {
             {primary && isVocabularyMeaningGroup(entry.id, primary) ? <p className="vocabulary-muted">Meaning group · Choose a specific meaning below to practise this word.</p> : null}
             {primary && isVocabularyUsageReference(entry.id, primary) ? <p className="vocabulary-muted">Usage reference · This note lists phrases. Choose a specific meaning below to practise.</p> : null}
             {entry.tags.includes("archived") ? (
-              <span className="pill">Archived · Excluded from practice</span>
+              <>
+                <span className="pill">Archived · Excluded from practice</span>
+                {saved ? (
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={saving || savingPractice}
+                    onClick={() => void restoreEntry()}
+                  >
+                    Restore to My words
+                  </button>
+                ) : null}
+              </>
             ) : null}
           </div>
           </div>

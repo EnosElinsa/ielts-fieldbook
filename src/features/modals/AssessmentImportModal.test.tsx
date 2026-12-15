@@ -10,17 +10,24 @@ vi.mock('../../storage/remote', () => ({ accountId: () => mock.owner }));
 beforeEach(() => { vi.clearAllMocks(); mock.owner = 'one'; });
 afterEach(cleanup);
 
-test('failed file import retains content and original filename for retry', async () => {
+test('failed file import shows live preview first, then retains content and original filename for retry', async () => {
   const user = userEvent.setup();
   mock.fb.importFeedback.mockResolvedValueOnce({ saved: false }).mockResolvedValueOnce({ saved: true, assessment: { id: 'score' } });
   render(<AssessmentImportModal />);
-  await user.upload(document.querySelector('input[type=file]')!, new File(['Feedback text'], 'marked-essay.md', { type: 'text/markdown' }));
+  expect(screen.queryByRole('heading', { name: 'Import feedback', level: 3 })).not.toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Import feedback' }).querySelector('.modal-workbench-footer')).toContainElement(
+    screen.getByRole('button', { name: 'Import feedback' }),
+  );
+  await user.upload(document.querySelector('input[type=file]')!, new File(['skill: writing\noverall: 7.0\n## Summary\nFeedback text'], 'marked-essay.md', { type: 'text/markdown' }));
+  expect(await screen.findByRole('region', { name: 'Feedback preview' })).toBeInTheDocument();
+  expect(mock.fb.importFeedback).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Import feedback' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
-  expect(screen.getByRole('textbox', { name: 'Feedback text' })).toHaveValue('Feedback text');
+  expect(screen.getByRole('textbox', { name: 'Feedback text' })).toHaveValue('skill: writing\noverall: 7.0\n## Summary\nFeedback text');
   expect(mock.fb.navigate).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Retry import' }));
   await waitFor(() => expect(mock.fb.navigate).toHaveBeenCalledWith('/review/score'));
-  expect(mock.fb.importFeedback).toHaveBeenLastCalledWith('Feedback text', 'marked-essay.md');
+  expect(mock.fb.importFeedback).toHaveBeenLastCalledWith('skill: writing\noverall: 7.0\n## Summary\nFeedback text', 'marked-essay.md');
 });
 
 test('pending import cannot be dismissed or submit twice and a changed account cannot navigate', async () => {
@@ -68,7 +75,7 @@ Good effort.`;
   expect(within(preview).getByText(/transcript only|unscored|audio/i)).toBeInTheDocument();
 });
 
-test('supports drag-and-drop Markdown file import and retains failed retry state', async () => {
+test('supports drag-and-drop Markdown file import with preview before submit and retains failed retry state', async () => {
   mock.fb.importFeedback.mockResolvedValueOnce({ saved: false }).mockResolvedValueOnce({ saved: true, assessment: { id: 'dnd-1' } });
   render(<AssessmentImportModal />);
   const dropzone = screen.getByRole('textbox', { name: 'Feedback text' }).closest('.modal') as HTMLElement;
@@ -76,6 +83,9 @@ test('supports drag-and-drop Markdown file import and retains failed retry state
   Object.defineProperty(file, 'text', { value: async () => 'skill: writing\noverall: 7.0\n## Summary\nSolid.' });
 
   fireEvent.drop(dropzone, { dataTransfer: { files: [file] } });
+  expect(await screen.findByRole('region', { name: 'Feedback preview' })).toBeInTheDocument();
+  expect(mock.fb.importFeedback).not.toHaveBeenCalled();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Import feedback' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
   await userEvent.setup().click(screen.getByRole('button', { name: 'Retry import' }));
   await waitFor(() => expect(mock.fb.navigate).toHaveBeenCalledWith('/review/dnd-1'));

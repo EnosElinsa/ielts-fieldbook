@@ -87,9 +87,11 @@ function UnifiedToday() {
       <section className="study-overview-strip" aria-label="Study overview">
         {examDays !== null && examDays >= 0 ? (
           <span className="pill blue">{examDays === 0 ? 'Exam today' : `${examDays} ${examDays === 1 ? 'day' : 'days'} until exam`}</span>
+        ) : examDays !== null && examDays < 0 ? (
+          <Link className="pill" to="/settings/target">Exam date passed · Update in Settings</Link>
         ) : null}
         <span className="pill">Streak: {streak} {streak === 1 ? 'day' : 'days'}</span>
-        <span className="pill">{dueVocabCount} due vocabulary</span>
+        <Link className="pill" to="/vocabulary/review">{dueVocabCount} due vocabulary</Link>
         {dueVocabCount === 0 && hasLearnedVocab ? (
           <Link className="btn line" to="/vocabulary/review?early=1">Review early</Link>
         ) : null}

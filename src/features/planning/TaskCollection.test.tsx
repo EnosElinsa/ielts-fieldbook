@@ -196,6 +196,11 @@ test('over-budget confirmation in backlog preview tracks per-date allowOverBudge
   await user.click(screen.getByRole('checkbox', { name: 'Select Task Two' }));
   await user.click(screen.getByRole('button', { name: 'Preview return to schedule' }));
   const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveClass('modal-workbench');
+  expect(dialog.querySelector('.modal-workbench-footer')).toContainElement(
+    within(dialog).getByRole('button', { name: 'Save task changes' }),
+  );
+  expect(within(dialog).getByRole('button', { name: 'Close dialog' })).toBeInTheDocument();
   const boxes = within(dialog).getAllByRole('checkbox');
   expect(boxes).toHaveLength(2);
   await user.click(boxes[0]);

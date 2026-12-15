@@ -59,6 +59,7 @@
   margin: 0 0 22px;
 }
 .vocabulary-stats > div {
+  position: relative;
   padding: 4px 24px;
   border-right: 1px solid var(--rule);
 }
@@ -77,6 +78,39 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   margin: 5px 0 0;
+}
+.vocabulary-stat-button {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: inherit;
+}
+.vocabulary-stat-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.vocabulary-stat-button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.vocabulary-stats > div:has(.vocabulary-stat-button:hover),
+.vocabulary-stats > div:has(.vocabulary-stat-button[aria-pressed="true"]) {
+  color: var(--blue);
+}
+.vocabulary-stats > div:has(.vocabulary-stat-button[aria-pressed="true"]) dt {
+  color: var(--blue);
+  font-weight: 600;
+}
+button.vocabulary-leech-badge {
+  border: 0;
+  cursor: help;
+  font-family: inherit;
 }
 .vocabulary-selection {
   display: flex;

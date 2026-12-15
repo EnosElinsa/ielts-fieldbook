@@ -286,3 +286,15 @@ test('planning.css styles .study-overview-strip and WCAG-compliant .study-status
   expect(css).toMatch(/\.study-status-dot\.skipped\s*\{[^}]*border:\s*2px solid var\(--input-border\)/);
   expect(css).not.toMatch(/!important/);
 });
+
+test('Today overview links due vocabulary to /vocabulary/review and past exam date to /settings/target', () => {
+  mocks.state.settings.examDate = '2026-10-10';
+  mocks.state.plans = [plan('today-task', 'reading')];
+  renderPage();
+
+  const dueLink = screen.getByRole('link', { name: /0\s+due vocabulary/i });
+  expect(dueLink).toHaveAttribute('href', '/vocabulary/review');
+
+  const pastExamLink = screen.getByRole('link', { name: 'Exam date passed · Update in Settings' });
+  expect(pastExamLink).toHaveAttribute('href', '/settings/target');
+});

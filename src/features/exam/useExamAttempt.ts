@@ -10,6 +10,7 @@ import { mergeExamSessions, unfinishedExamSession } from '../../domain/exam/sess
 import { checkpointExamSession, clearSessionCheckpoint } from './sessionRecovery';
 import { safeExamReturn, withExamReturn } from '../../lib/examNavigation';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
+import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 
 const PERIODIC_CHECKPOINT_INTERVAL_MS = 12_000;
 
@@ -342,6 +343,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       setSaving(false); lock.current = false;
     }
   };
+  const { confirm: confirmLeave, dialog: leaveDialog } = useConfirmationDialog(`${owner}:${key}:leave`);
   const hasUnsavedInputs = Boolean(
     attempt &&
     unfinishedExamSession(attempt) &&
@@ -353,12 +355,23 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     )
   );
   usePracticeNavigationGuard({
-    active: hasUnsavedInputs && !saving,
+    active: Boolean(attempt && unfinishedExamSession(attempt) && (mode === 'mock' || hasUnsavedInputs)) && !saving,
     bypassRef: bypassNavigationGuardRef,
     message: mode === 'mock'
       ? 'Leave this mock exam? Use Save & exit to keep your current timer and answers.'
       : 'Leave this practice session? Use Save & exit to keep your answers synced to your account.',
+    onConfirmLeave: (proceed) => {
+      void confirmLeave({
+        title: mode === 'mock' ? 'Leave this mock exam?' : 'Leave this practice session?',
+        description: mode === 'mock'
+          ? 'The mock timer keeps running while you are away. Use Save & exit to keep your current timer and answers.'
+          : 'Use Save & exit to keep your answers synced to your account.',
+        confirmLabel: 'Leave practice',
+      }).then(accepted => {
+        if (accepted && alive.current && accountId() === boundOwner.current) proceed();
+      });
+    },
   });
 
-  return { attempt, getClockSeconds, subscribeClock, update, start, pause, keepSession, saveAndExit, discard, submit, saving, error, retrySave, expandToFullSection };
+  return { attempt, getClockSeconds, subscribeClock, update, start, pause, keepSession, saveAndExit, discard, submit, saving, error, retrySave, expandToFullSection, leaveDialog };
 }

@@ -1,15 +1,24 @@
 import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { VocabularyEntryPage, VocabularyPage, VocabularyProgressPage, VocabularyWordbooksPage, VocabularyNavigation, VocabularyWordsPage, VocabularyHistoryPage } from "./VocabularyPages";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
+import { restoreVocabularyItem } from "../../domain/vocabulary";
 
 const { fb } = vi.hoisted(() => ({ fb: { current: null as any } }));
 vi.mock("../../context/FieldbookContext", () => ({ useFieldbook: () => fb.current }));
 vi.mock("../../domain/vocabulary/catalog", () => ({ VOCABULARY_CATALOG: { entries: [], books: [], units: [], memberships: [] } }));
 
 beforeEach(() => {
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
   const state = { settings:{dailyMinutes:30,days:[1,2,3,4,5,6,7]}, vocabulary: [], vocabularyStates: [], vocabularyEvidence: [], vocabularyReviews: [], vocabularyActivities: [], vocabularySessions: [], wordbookProgress: [], wordbookEnrollments: [] };
   fb.current = { state, stateRef: { current: state }, persistNow: vi.fn(async () => true), toast: vi.fn(), openModal: vi.fn() };
   Object.assign(VOCABULARY_CATALOG, { entries: [], books: [], units: [], memberships: [] });
@@ -601,4 +610,133 @@ test('words and entry pages render orthogonal Productive Use badge and Leech con
   expect(screen.getByText('Distinction note for one.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('type', 'button');
   expect(screen.getByRole('button', { name: 'Archive vocabulary' })).toHaveAttribute('type', 'button');
+});
+
+test('restoreVocabularyItem removes archived tag and archived entry page offers Restore to My words', async () => {
+  fixture();
+  const entry = fb.current.state.vocabulary[0];
+  entry.tags = ['academic', 'archived'];
+  const store = structuredClone(fb.current.state);
+  expect(restoreVocabularyItem(store, entry.id)).toBe(true);
+  expect(store.vocabulary[0].tags).toEqual(['academic']);
+  expect(restoreVocabularyItem(store, 'missing-id')).toBe(false);
+
+  const fetchStub = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ entries: [] }) } as Response);
+  try {
+    render(
+      <MemoryRouter initialEntries={['/vocabulary/entry/one']}>
+        <Routes>
+          <Route path="/vocabulary/entry/:id" element={<VocabularyEntryPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('button', { name: 'Archive vocabulary' })).not.toBeInTheDocument();
+    expect(screen.getByText('Archived · Excluded from practice')).toBeInTheDocument();
+    const restoreBtn = screen.getByRole('button', { name: 'Restore to My words' });
+    fireEvent.click(restoreBtn);
+    await waitFor(() => expect(fb.current.persistNow).toHaveBeenCalledTimes(1));
+    expect(fb.current.persistNow.mock.calls[0][1]).toEqual(expect.objectContaining({ collections: ['vocabulary'] }));
+    expect(fb.current.persistNow.mock.calls[0][0].vocabulary[0].tags).toEqual(['academic']);
+    expect(fb.current.toast).toHaveBeenCalledWith('Restored to My words.');
+  } finally {
+    fetchStub.mockRestore();
+  }
+});
+
+test('my words supports scope filters (Archived, Wrong words, Leech, Due), clickable stats, and Leech tooltip', async () => {
+  fixture();
+  const [, , three] = fb.current.state.vocabulary;
+  three.tags = ['archived'];
+  fb.current.state.vocabularyStates = [
+    {
+      id: 'one-state',
+      entryId: 'one',
+      senseId: 'sense',
+      manualStatus: 'mastered',
+      statusSource: 'manual',
+      dimensions: { meaning: { successes: 0, failures: 0, partials: 0 }, listening: { successes: 0, failures: 0, partials: 0 }, spelling: { successes: 0, failures: 0, partials: 0 }, usage: { successes: 0, failures: 0, partials: 0 } },
+      cards: { definition: { due: new Date('2020-01-01').toISOString(), stability: 1, difficulty: 5, elapsed_days: 0, scheduled_days: 1, reps: 1, lapses: 0, state: 2 } },
+      wrong: { active: true, successesSinceFailure: 0, modes: { definition: { active: true } } },
+      leech: { active: true, lapses: 5, detectedAt: '2026-10-10T00:00:00Z' },
+      reviewCount: 5,
+    },
+    {
+      id: 'two-state',
+      entryId: 'two',
+      senseId: 'sense',
+      manualStatus: 'new',
+      statusSource: 'automatic',
+      dimensions: { meaning: { successes: 0, failures: 0, partials: 0 }, listening: { successes: 0, failures: 0, partials: 0 }, spelling: { successes: 0, failures: 0, partials: 0 }, usage: { successes: 0, failures: 0, partials: 0 } },
+      cards: {},
+      wrong: { active: false, successesSinceFailure: 0, modes: {} },
+      reviewCount: 0,
+    },
+  ];
+  fb.current.state.vocabularyReviews = [
+    { id: 'r1', entryId: 'one', senseId: 'sense', mode: 'definition', result: 'success', response: 'one', occurredAt: '2026-10-01T00:00:00Z' },
+  ];
+
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/vocabulary/words']}><VocabularyWordsPage /><WordRouteControls /></MemoryRouter>);
+
+  // Clickable stat tiles preserve <dl><div><dt><dd> structure and toggle filters
+  const stats = document.querySelector('.vocabulary-stats') as HTMLElement;
+  const dueStatBtn = within(stats).getByRole('button', { name: 'Due cards: 1' });
+  expect(dueStatBtn.closest('dd')?.previousElementSibling?.textContent).toBe('Due cards');
+  await user.click(dueStatBtn);
+  expect(screen.getByLabelText('Words URL')).toHaveTextContent('scope=due');
+  expect(screen.getByRole('link', { name: 'one' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'two' })).not.toBeInTheDocument();
+
+  // Clicking Entries resets quick filter
+  const entriesBtn = within(within(stats).getByText('Entries').parentElement!).getByRole('button');
+  await user.click(entriesBtn);
+  expect(screen.getByLabelText('Words URL')).not.toHaveTextContent('scope=');
+  expect(screen.getByRole('link', { name: 'two' })).toBeInTheDocument();
+
+  // Leech tooltip trigger and content
+  const leechTrigger = screen.getByRole('button', { name: /Leech: repeatedly missed word/i });
+  await user.click(leechTrigger);
+  expect(await screen.findByText(/Repeatedly missed word — practise Distinction or Cloze to clear\./)).toBeInTheDocument();
+
+  // Scope filter: Wrong words, Leech, Archived
+  const scopeSelect = screen.getByRole('combobox', { name: 'Scope' });
+  await user.click(scopeSelect);
+  await user.click(screen.getByRole('option', { name: 'Wrong words' }));
+  expect(screen.getByLabelText('Words URL')).toHaveTextContent('scope=wrong');
+  expect(screen.getByRole('link', { name: 'one' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'two' })).not.toBeInTheDocument();
+
+  await user.click(scopeSelect);
+  await user.click(screen.getByRole('option', { name: 'Leech' }));
+  expect(screen.getByLabelText('Words URL')).toHaveTextContent('scope=leech');
+  expect(screen.getByRole('link', { name: 'one' })).toBeInTheDocument();
+
+  await user.click(scopeSelect);
+  await user.click(screen.getByRole('option', { name: 'Archived' }));
+  expect(screen.getByLabelText('Words URL')).toHaveTextContent('scope=archived');
+  expect(screen.getByRole('link', { name: 'three' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'one' })).not.toBeInTheDocument();
+});
+
+test('history persists source and page in URL search params across navigation', async () => {
+  const row = { id: 'page-one', mode: 'dictation', submittedAt: '2026-10-20T12:00:00Z', summary: { total: 3, correct: 2, incorrect: 1 }, sourceSnapshot: { origin: 'manual' }, planId: 'manual-task' };
+  fb.current.loadVocabularyHistoryPage = vi.fn().mockResolvedValue({ rows: [row], total: 21 });
+  function HistoryUrl() {
+    return <output aria-label="History URL">{useLocation().search}</output>;
+  }
+  render(
+    <MemoryRouter initialEntries={['/vocabulary/history?source=manual&page=1']}>
+      <VocabularyHistoryPage />
+      <HistoryUrl />
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(fb.current.loadVocabularyHistoryPage).toHaveBeenCalledWith({ source: 'manual', offset: 20, limit: 20 }));
+  expect(screen.getByRole('combobox', { name: 'Session source' })).toHaveTextContent('User arranged');
+  expect(await screen.findByText('Page 2 of 2 · 21 sessions')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('combobox', { name: 'Session source' }));
+  fireEvent.click(screen.getByRole('option', { name: 'All sources' }));
+  await waitFor(() => expect(fb.current.loadVocabularyHistoryPage).toHaveBeenLastCalledWith({ source: 'all', offset: 0, limit: 20 }));
+  expect(screen.getByLabelText('History URL').textContent).toBe('');
 });

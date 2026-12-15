@@ -134,18 +134,28 @@ test('uses split Listening vs Reading error taxonomy and preserves legacy saved 
   expect(within(listbox).queryByRole('option', { name: 'Not Given confused with False' })).not.toBeInTheDocument();
 });
 
-test('unsaved annotation edits activate beforeunload and popstate departure guard', async () => {
+test('unsaved annotation edits activate beforeunload, sticky save bar, and styled leave dialog without window.confirm', async () => {
   mocks.fb.state.examAttempts = [makeAttempt('listening', { id: 'l-guard', score: 0, total: 1 })];
-  renderReview('listening', 'l-guard');
+  const view = render(
+    <MemoryRouter initialEntries={['/listening/review/l-guard']}>
+      <Routes>
+        <Route path="/:skill/review/:attemptId" element={<ExamReviewPage skill="listening" />} />
+        <Route path="/:skill/review" element={<div>Review queue destination</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
 
-  // Clean state does not block beforeunload
+  // Clean state does not block beforeunload and save bar is not sticky
+  const actionsBar = view.container.querySelector('.exam-review-actions');
+  expect(actionsBar).not.toHaveClass('is-sticky');
   const cleanUnload = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(cleanUnload);
   expect(cleanUnload.defaultPrevented).toBe(false);
 
-  // Editing notes makes annotations dirty and activates guard
+  // Editing notes makes annotations dirty, activates sticky bar, and activates styled leave guard
   await userEvent.click(screen.getByText('Add review notes'));
   fireEvent.change(screen.getByLabelText(/Evidence for/i), { target: { value: 'Transcript line 2' } });
+  expect(actionsBar).toHaveClass('is-sticky');
 
   const dirtyUnload = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(dirtyUnload);
@@ -155,5 +165,16 @@ test('unsaved annotation edits activate beforeunload and popstate departure guar
   act(() => {
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
-  expect(confirmSpy.mock.calls.length + screen.queryAllByRole('dialog').length).toBeGreaterThanOrEqual(1);
+  expect(confirmSpy).not.toHaveBeenCalled();
+  const dialog = await screen.findByRole('dialog', { name: 'Leave without saving?' });
+  expect(dialog).toBeVisible();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  // Clicking an internal link opens the styled leave dialog and confirms departure
+  await userEvent.click(screen.getByRole('link', { name: 'Review queue' }));
+  expect(confirmSpy).not.toHaveBeenCalled();
+  const linkDialog = await screen.findByRole('dialog', { name: 'Leave without saving?' });
+  await userEvent.click(within(linkDialog).getByRole('button', { name: 'Leave review' }));
+  expect(await screen.findByText('Review queue destination')).toBeInTheDocument();
 });

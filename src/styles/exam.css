@@ -717,4 +717,10 @@
   .exam-question-nav a { min-width: 44px; min-height: 44px; }
   .exam-workspace-reading .exam-question-nav a { flex: 0 0 44px; min-width: 44px; min-height: 44px; }
   .exam-annotations summary, .exam-annotations > summary, .exam-question-actions .exam-annotations > summary, .exam-review-retry summary, .exam-review-question-context > summary, .exam-review-vocabulary > summary, .exam-review-reference summary, .exam-method-details > summary, .exam-group-instructions > summary, .exam-heading-reference > summary, .exam-source-questions > summary, .exam-session-history > summary, .exam-review-tools summary, .exam-review-notes > summary, .intensive-review-rule summary { min-height: 44px; align-content: center; }
+  .exam-source-audio-controls .btn, .exam-audio-speed .select-field { min-height: 44px; }
 }
+.exam-source-audio-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.exam-source-audio-controls .btn { min-height: 36px; padding: 6px 12px; font-variant-numeric: tabular-nums; }
+.exam-audio-speed { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; color: var(--muted); }
+.exam-audio-speed .select-field { min-height: 36px; min-width: 76px; font-variant-numeric: tabular-nums; }
+.exam-review-actions.is-sticky { position: sticky; top: 8px; z-index: var(--z-raised); background: var(--sheet); border: 1px solid var(--blue); border-radius: 8px; padding: 12px 16px; box-shadow: var(--shadow-lift); }

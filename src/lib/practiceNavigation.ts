@@ -96,14 +96,7 @@ export function usePracticeNavigationGuard({
         }
         return;
       }
-      confirmingSyncRef.current = true;
-      try {
-        if (window.confirm(optionsRef.current.message || DEFAULT_MESSAGE)) {
-          runProceed();
-        }
-      } finally {
-        confirmingSyncRef.current = false;
-      }
+      runProceed();
     };
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {

@@ -7,6 +7,7 @@ import { useToast } from "../../context/ToastContext";
 import * as remoteModule from "../../storage/remote";
 import { accountId } from "../../storage/remote";
 import { ModalFrame } from "../../components/ModalFrame";
+import { useConfirmationDialog } from "../../components/useConfirmationDialog";
 import { FilterMenu } from "../../components/ui";
 import {
   addVocabularyItem,
@@ -77,8 +78,10 @@ export function VocabularyModal() {
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [initialSnapshot, setInitialSnapshot] = useState<{ key: string; json: string } | null>(null);
   const lock = useRef(false);
   const mounted = useRef(true);
+  const { confirm, dialog } = useConfirmationDialog(`${accountId()}:${editingVocabularyId || "edit"}:vocabulary`);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -93,7 +96,7 @@ export function VocabularyModal() {
     if (!open) return;
     const item = editing || vocabularySeed || {};
     const sense = (editing ? editedSenseOf(editing, vocabularySeed) : item.senses?.[0]) || {};
-    setForm({
+    const nextForm = {
       term: item.term || "",
       category: item.category || "word",
       meaning: sense.definition || item.meaning || "",
@@ -112,7 +115,9 @@ export function VocabularyModal() {
       antonyms: (sense.antonyms || [])
         .map((value) => (typeof value === "string" ? value : value.term))
         .join("; "),
-    });
+    };
+    setForm(nextForm);
+    setInitialSnapshot({ key: `${editingVocabularyId || ""}:${open}`, json: JSON.stringify(nextForm) });
     setError("");
     lock.current = false;
     setSaving(false);
@@ -250,14 +255,37 @@ export function VocabularyModal() {
     ["synonyms", "Synonyms"],
     ["antonyms", "Antonyms"],
   ];
+  const fieldPlaceholders: Record<string, string> = {
+    tags: "academic; environment",
+    collocations: "mitigate risk; pose a threat",
+    synonyms: "resilient; adaptable",
+    antonyms: "fragile; rigid",
+  };
+  const openKey = `${editingVocabularyId || ""}:${open}`;
+  const isDirty = Boolean(open && initialSnapshot?.key === openKey && JSON.stringify(form) !== initialSnapshot.json);
+  const requestClose = async () => {
+    if (saving || lock.current) return;
+    if (isDirty) {
+      const owner = accountId();
+      const accepted = await confirm({
+        title: "Discard unsaved changes?",
+        description: "Your unsaved edits will be lost.",
+        confirmLabel: "Discard changes",
+        destructive: true,
+      });
+      if (!accepted || !mounted.current || accountId() !== owner) return;
+    }
+    closeModal();
+  };
   if (!editing) return <VocabularyCollectionDialog open={open} seed={vocabularySeed} />;
   return (
+    <>
     <ModalFrame
       open={open}
       busy={saving}
       title={editing ? "Edit vocabulary" : "Add vocabulary"}
       onClose={() => {
-        if (!saving) closeModal();
+        void requestClose();
       }}
     >
       <form className="modal vocabulary-modal" onSubmit={save}>
@@ -313,6 +341,7 @@ export function VocabularyModal() {
                 <input
                   id={`vocabulary-${key}`}
                   value={form[key]}
+                  placeholder={fieldPlaceholders[key]}
                   onChange={(event) => change(key, event.target.value)}
                   required={key === "term"}
                 />
@@ -330,7 +359,7 @@ export function VocabularyModal() {
             className="btn line"
             type="button"
             disabled={saving}
-            onClick={() => closeModal()}
+            onClick={() => void requestClose()}
           >
             Cancel
           </button>
@@ -341,5 +370,7 @@ export function VocabularyModal() {
         </div>
       </form>
     </ModalFrame>
+    {dialog}
+    </>
   );
 }

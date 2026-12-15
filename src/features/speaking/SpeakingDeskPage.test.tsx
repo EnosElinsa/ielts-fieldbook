@@ -8,7 +8,7 @@ import { SpeakingDeskPage } from './SpeakingDeskPage';
 import { navigateWithPracticeGuard } from '../../lib/practiceNavigation';
 import { speakingPrompts } from '../../domain/speaking';
 
-const { putAudio, setPendingAttempt, openModal, persistNow, writePendingAudio, readPendingAudio, deletePendingAudio, desk } = vi.hoisted(() => ({ putAudio: vi.fn(), setPendingAttempt: vi.fn(), openModal: vi.fn(), persistNow: vi.fn().mockResolvedValue(true), writePendingAudio: vi.fn().mockResolvedValue(true), readPendingAudio: vi.fn().mockResolvedValue(null), deletePendingAudio: vi.fn().mockResolvedValue(true), desk: { part: '1', mode: 'speak-blind', index: 0, owner: 'account-1', activePlanId: null as string | null, plans: [] as any[], drafts: {} as Record<string, any>, statuses: {} as Record<string, string> } }));
+const { putAudio, setPendingAttempt, openModal, persistNow, writePendingAudio, readPendingAudio, deletePendingAudio, startTargetedPractice, desk } = vi.hoisted(() => ({ putAudio: vi.fn(), setPendingAttempt: vi.fn(), openModal: vi.fn(), persistNow: vi.fn().mockResolvedValue(true), writePendingAudio: vi.fn().mockResolvedValue(true), readPendingAudio: vi.fn().mockResolvedValue(null), deletePendingAudio: vi.fn().mockResolvedValue(true), startTargetedPractice: vi.fn(), desk: { part: '1', mode: 'speak-blind', index: 0, owner: 'account-1', activePlanId: null as string | null, plans: [] as any[], drafts: {} as Record<string, any>, statuses: {} as Record<string, string>, sessions: [] as any[], stories: [] as any[], accent: 'uk' as 'uk' | 'us' } }));
 vi.mock('../../storage/audio', () => ({ putAudio }));
 vi.mock('../../storage/pendingAudio', () => ({
   writePendingAudio, readPendingAudio, deletePendingAudio,
@@ -16,19 +16,22 @@ vi.mock('../../storage/pendingAudio', () => ({
 vi.mock('../../storage/remote', () => ({ accountId: () => desk.owner }));
 vi.mock('../../components/SessionAudioPlayer', () => ({ RecordingPlayer: ({ label }: { label: string }) => <div>{label === 'Unassociated earlier recording' ? 'Earlier recording player' : 'Decoded recording player'}</div> }));
 vi.mock('../../context/FieldbookContext', () => ({
-  useFieldbook: () => { const [index, setIndex] = useState(desk.index); return ({
-    state: { ...emptyState(), speakingTopics: [], stories: [], vocabulary: [{ id: 'v1', term: 'resilient', meaning: 'Recovering quickly', tags: [], sources: [], senses: [{ id: 's1', definition: 'Recovering quickly', example: '', pos: 'adj' }] }], activePlanId: desk.activePlanId, plans: desk.plans },
-    selectedTopic: { id: 'speaking-1', title: 'Your home', part: 1, questions: ['Where do you live?', 'What do you like about your home?'] },
+  useFieldbook: () => { const [index, setIndex] = useState(desk.index); const topic = desk.part === '2' || desk.part === '3'
+    ? { id: 'speaking-2', title: 'A useful journey', part: 2, cueCard: 'Describe a journey.', bullets: ['Where'], part3: ['Why travel?', 'How does travel change people?'] }
+    : { id: 'speaking-1', title: 'Your home', part: 1, questions: ['Where do you live?', 'What do you like about your home?'] };
+  return ({
+    state: { ...emptyState(), settings: { ...emptyState().settings, vocabulary: { accent: desk.accent } }, speakingTopics: [topic], stories: desk.stories, sessions: desk.sessions, vocabulary: [{ id: 'v1', term: 'resilient', meaning: 'Recovering quickly', tags: [], sources: [], senses: [{ id: 's1', definition: 'Recovering quickly', example: '', pos: 'adj' }] }], activePlanId: desk.activePlanId, plans: desk.plans },
+    selectedTopic: topic,
     deskPart: desk.part, questionIndex: index, setQuestionIndex: (next: number) => { desk.index = next; setIndex(next); }, currentDeskMode: () => desk.mode,
     speakingDraft: (_topic: string, key?: string) => ({ transcript: '', notes: '', targetErrorIds: ['error-1'], ...desk.drafts[key || 'legacy'] }),
     draftSaveStatus: (_topic: string, key?: string) => desk.statuses[key || 'legacy'] || 'saved',
     setSpeakingDraft: (_topic: string, patch: any) => { desk.drafts[patch.promptKey || 'legacy'] = { ...desk.drafts[patch.promptKey || 'legacy'], ...patch }; }, scheduleDraftPersist: vi.fn(), toast: vi.fn(),
     wordCount: (text: string) => text.trim().split(/\s+/).filter(Boolean).length,
-    setPendingAttempt, openModal, persistNow, flushDraftPersist: vi.fn(),
+    setPendingAttempt, openModal, persistNow, flushDraftPersist: vi.fn(), startTargetedPractice,
   }); },
 }));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); readPendingAudio.mockResolvedValue(null); sessionStorage.clear(); vi.useRealTimers(); desk.part = '1'; desk.mode = 'speak-blind'; desk.index = 0; desk.activePlanId = null; desk.plans = []; desk.drafts = {}; desk.statuses = {}; desk.owner = 'account-1'; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); readPendingAudio.mockResolvedValue(null); sessionStorage.clear(); vi.useRealTimers(); desk.part = '1'; desk.mode = 'speak-blind'; desk.index = 0; desk.activePlanId = null; desk.plans = []; desk.drafts = {}; desk.statuses = {}; desk.sessions = []; desk.stories = []; desk.accent = 'uk'; desk.owner = 'account-1'; });
 
 test('the speaking footer shows all five scoped draft statuses and retry without leaking another prompt status', () => {
   const [first] = speakingPrompts({ title: 'Your home', questions: ['Where do you live?', 'What do you like about your home?'] }, '1');
@@ -489,12 +492,13 @@ test('speaking desk shows WPM, filler counts, saved vocabulary chips, and speaki
   expect(screen.getByText(/Used saved words/i)).toBeInTheDocument();
   expect(screen.getByText('resilient')).toBeInTheDocument();
 
-  const audioOptIn = screen.getByRole('checkbox', { name: /Include audio assessment \(speaking-3\)/i });
+  const audioOptIn = screen.getByRole('checkbox', { name: /Include audio for pronunciation scoring/i });
   expect(audioOptIn.closest('label')).toHaveClass('check-field');
   expect(audioOptIn.closest('label')).not.toHaveClass('intensive-review-choice');
   expect(audioOptIn).not.toBeChecked();
   fireEvent.click(audioOptIn);
   expect(audioOptIn).toBeChecked();
+  expect(document.body.textContent).not.toMatch(/speaking-3/);
 
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Finish practice' })); });
   await waitFor(() => expect(setPendingAttempt).toHaveBeenCalledWith(expect.objectContaining({ audioAssessed: true })));
@@ -546,8 +550,141 @@ test('popstate departure while speaking recording is unsaved opens confirmation 
   URL.createObjectURL = vi.fn(() => 'blob:popstate'); URL.revokeObjectURL = vi.fn();
   await act(async () => { render(<SpeakingDeskPage />); });
   const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {});
-  act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+  await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
   expect(await screen.findByRole('dialog')).toHaveTextContent(/Leave speaking practice\?/i);
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(backSpy).not.toHaveBeenCalled();
+});
+
+test('Reset speaking timers skips confirmation at default and confirms when running or elapsed', async () => {
+  vi.useFakeTimers();
+  const view = render(<SpeakingDeskPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Start timer' }));
+  act(() => vi.advanceTimersByTime(4000));
+  expect(view.container.querySelector('.timer')).toHaveTextContent('0:26');
+  vi.useRealTimers();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Reset speaking timers?');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(view.container.querySelector('.timer')).toHaveTextContent('0:26');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Reset timers' }));
+  expect(view.container.querySelector('.timer')).toHaveTextContent('0:30');
+  expect(screen.getByRole('button', { name: 'Start timer' })).toBeInTheDocument();
+});
+
+test('Continue earlier attempt confirms before replacing an unsaved recording', async () => {
+  desk.mode = 'speak-notes';
+  readPendingAudio.mockResolvedValue(new Blob(['unsaved audio'], { type: 'audio/webm' }));
+  URL.createObjectURL = vi.fn(() => 'blob:unsaved'); URL.revokeObjectURL = vi.fn();
+  desk.sessions = [{ id: 's-prev', skill: 'speaking', questionId: 'speaking-1', part: '1', essay: 'Earlier.', words: 1, date: '2026-10-01T09:00:00.000Z' }];
+  await act(async () => { render(<SpeakingDeskPage />); });
+  expect(screen.getByText('Decoded recording player')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Replace unsaved recording?');
+  expect(startTargetedPractice).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(startTargetedPractice).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Continue anyway' }));
+  expect(startTargetedPractice).toHaveBeenCalledWith(desk.sessions[0]);
+});
+
+test('live speech recognition uses UK/US accent and renders interim transcript until finalized or stopped', async () => {
+  let latestInstance: any = null;
+  vi.stubGlobal('SpeechRecognition', class {
+    continuous = false;
+    interimResults = false;
+    lang = '';
+    onresult: any = null;
+    onerror: any = null;
+    onend: any = null;
+    constructor() { latestInstance = this; }
+    start = vi.fn();
+    stop = vi.fn();
+    abort = vi.fn();
+  });
+
+  desk.accent = 'uk';
+  const view = render(<SpeakingDeskPage />);
+  fireEvent.click(screen.getByRole('button', { name: /Live transcript \(beta\)/i }));
+  expect(latestInstance.lang).toBe('en-GB');
+
+  act(() => {
+    latestInstance.onresult?.({
+      resultIndex: 0,
+      results: [{ isFinal: false, 0: { transcript: 'I currently' } }],
+    });
+  });
+  const interim = view.container.querySelector('.speaking-interim-transcript');
+  expect(interim).toBeInTheDocument();
+  expect(interim).toHaveTextContent('I currently');
+
+  act(() => {
+    latestInstance.onresult?.({
+      resultIndex: 0,
+      results: [{ isFinal: true, 0: { transcript: 'I currently live in Leeds.' } }],
+    });
+  });
+  expect(screen.getByRole('textbox', { name: 'Speaking transcript' })).toHaveValue('I currently live in Leeds.');
+  expect(view.container.querySelector('.speaking-interim-transcript')).not.toBeInTheDocument();
+
+  act(() => {
+    latestInstance.onresult?.({
+      resultIndex: 0,
+      results: [{ isFinal: false, 0: { transcript: 'It is quiet' } }],
+    });
+  });
+  expect(view.container.querySelector('.speaking-interim-transcript')).toHaveTextContent('It is quiet');
+  fireEvent.click(screen.getByRole('button', { name: 'Stop live transcript' }));
+  expect(view.container.querySelector('.speaking-interim-transcript')).not.toBeInTheDocument();
+
+  desk.accent = 'us';
+  view.rerender(<SpeakingDeskPage />);
+  fireEvent.click(screen.getByRole('button', { name: /Live transcript \(beta\)/i }));
+  expect(latestInstance.lang).toBe('en-US');
+});
+
+test('Use story notes inserts directly into empty notes and confirms before appending to existing notes', async () => {
+  desk.part = '2';
+  desk.mode = 'speak-notes';
+  desk.stories = [{ id: 'st-1', title: 'Train ride', people: 'Sam', place: 'York', time: 'May', event: 'Scenic route', feeling: 'Calm', topicIds: ['speaking-2'] }];
+  render(<SpeakingDeskPage />);
+
+  const notesInput = screen.getByRole('textbox', { name: 'Preparation notes' });
+  expect(notesInput).toHaveValue('');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Use story notes' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(notesInput).toHaveValue('Title: Train ride\nPeople: Sam\nPlace: York\nTime: May\nEvent: Scenic route\nFeeling: Calm');
+
+  fireEvent.change(notesInput, { target: { value: 'My custom opening' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Use story notes' }));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Append story notes?');
+  await userEvent.click(screen.getByRole('button', { name: 'Append story notes' }));
+  expect(notesInput).toHaveValue('My custom opening\n\nTitle: Train ride\nPeople: Sam\nPlace: York\nTime: May\nEvent: Scenic route\nFeeling: Calm');
+});
+
+test('Part 1 prompt selectors show pending audio and draft status dots without changing button names', async () => {
+  const [p1, p2] = speakingPrompts({ id: 'speaking-1', title: 'Your home', part: 1, questions: ['Where do you live?', 'What do you like about your home?'] }, '1');
+  desk.drafts[p2.promptKey] = { transcript: 'A cosy flat near the park.' };
+  readPendingAudio.mockImplementation(async (_owner, _topic, _part, key) => (key === p1.promptKey ? new Blob(['audio']) : null));
+  URL.createObjectURL = vi.fn(() => 'blob:p1'); URL.revokeObjectURL = vi.fn();
+
+  await act(async () => { render(<SpeakingDeskPage />); });
+
+  const btn1 = screen.getByRole('button', { name: '1. Where do you live?' });
+  const btn2 = screen.getByRole('button', { name: '2. What do you like about your home?' });
+  expect(btn1).toHaveAttribute('aria-description', 'Unsaved recording');
+  expect(btn1.querySelector('.speak-q-dot.is-audio')).toBeInTheDocument();
+  expect(btn2).toHaveAttribute('aria-description', 'Draft saved');
+  expect(btn2.querySelector('.speak-q-dot.is-draft')).toBeInTheDocument();
 });

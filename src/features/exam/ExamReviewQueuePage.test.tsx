@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ExamReviewQueuePage } from './ExamReviewQueuePage';
@@ -159,4 +159,81 @@ test('paginates due listening sentence reviews and only loads sections on the ac
   });
   expect(within(sentencesRegion).getAllByRole('link')).toHaveLength(2);
   expect(within(nav).getByText('Page 2 of 2')).toBeInTheDocument();
+});
+
+test('persists filter, duePage, and page in URL search params across mount and back-navigation without resetting', async () => {
+  const user = userEvent.setup();
+  const sections = Array.from({ length: 14 }, (_, index) => ({
+    id: `audio-${index + 1}`,
+    paperId: 'paper',
+    title: `Part ${index + 1}`,
+    skill: 'listening',
+    sentences: [{ id: `s-${index + 1}` }],
+  }));
+  mocks.catalog = { ...mocks.catalog, sections };
+  mocks.state.intensiveSessions = sections.map((section, index) => ({
+    id: `due-${index + 1}`,
+    sectionId: section.id,
+    sentenceId: `s-${index + 1}`,
+    completedAt: '2026-01-01',
+    nextReviewAt: `2026-01-${String(index + 2).padStart(2, '0')}`,
+    errorReasons: [],
+  }));
+  mocks.state.examAttempts = Array.from({ length: 14 }, (_, index) => ({
+    id: `listen-attempt-${index + 1}`,
+    skill: 'listening',
+    sourceId: 'audio-1',
+    sectionIds: ['audio-1'],
+    mode: 'practice',
+    status: 'completed',
+    score: 2,
+    total: 2,
+    results: { q1: true, q2: true },
+    updatedAt: `2026-10-${String(20 - index).padStart(2, '0')}`,
+  }));
+
+  function Probe() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    return (
+      <>
+        <output aria-label="Queue URL">{location.pathname + location.search}</output>
+        <button type="button" onClick={() => navigate(-1)}>Go back</button>
+      </>
+    );
+  }
+
+  render(
+    <MemoryRouter initialEntries={['/listening/review?filter=all&duePage=2&page=2']}>
+      <Routes>
+        <Route path="/listening/review" element={<ExamReviewQueuePage skill="listening" />} />
+        <Route path="/listening/review/:attemptId" element={<div>Attempt detail</div>} />
+      </Routes>
+      <Probe />
+    </MemoryRouter>,
+  );
+
+  const sentencesRegion = await screen.findByRole('region', { name: 'Sentence reviews' });
+  const attemptsRegion = screen.getByRole('region', { name: 'Practice attempts' });
+  expect(within(attemptsRegion).getByRole('button', { name: 'All attempts (14)' })).toHaveAttribute('aria-pressed', 'true');
+  expect(within(sentencesRegion).getByText('Page 2 of 2')).toBeInTheDocument();
+  expect(within(attemptsRegion).getByText('Page 2 of 2')).toBeInTheDocument();
+  expect(screen.getByLabelText('Queue URL')).toHaveTextContent('/listening/review?filter=all&duePage=2&page=2');
+
+  // Navigate to an attempt and back: filter & pages must remain intact
+  const reviewLinks = within(attemptsRegion).getAllByRole('link', { name: /^Review attempt:/ });
+  await user.click(reviewLinks[0]);
+  expect(await screen.findByText('Attempt detail')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Go back' }));
+  const restoredAttempts = await screen.findByRole('region', { name: 'Practice attempts' });
+  expect(within(restoredAttempts).getByText('Page 2 of 2')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', { name: 'Sentence reviews' })).getByText('Page 2 of 2')).toBeInTheDocument();
+  expect(screen.getByLabelText('Queue URL')).toHaveTextContent('/listening/review?filter=all&duePage=2&page=2');
+
+  // Changing filter resets attempt page and omits default 'wrong' param while keeping duePage=2
+  await user.click(within(restoredAttempts).getByRole('button', { name: 'With mistakes (0)' }));
+  await waitFor(() => {
+    const url = screen.getByLabelText('Queue URL').textContent || '';
+    expect(url).toBe('/listening/review?duePage=2');
+  });
 });

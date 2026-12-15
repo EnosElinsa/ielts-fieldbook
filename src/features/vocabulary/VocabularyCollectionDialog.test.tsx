@@ -136,3 +136,28 @@ test('personal meaning Type and Source skill controls use SelectField instead of
     expect.any(Object),
   );
 });
+
+test('collection dialog provides semicolon placeholders and guards unsaved edits while ignoring personal toggle', async () => {
+  mocks.fb.vocabularySeed = { term: 'rucksack' };
+  mocks.lookup.mockResolvedValue({ matches: [], entries: [], suggestions: [], unavailable: false });
+  render(<VocabularyModal />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a personal meaning' }));
+  fireEvent.click(screen.getByText('More information'));
+  expect(screen.getByLabelText('Tags')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+  expect(screen.getByLabelText('Collocations')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+  expect(screen.getByLabelText('Synonyms')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+  expect(screen.getByLabelText('Antonyms')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+
+  // Toggling "Add a personal meaning" alone is NOT dirty and closes without confirmation
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).not.toBeInTheDocument();
+  expect(mocks.fb.closeModal).toHaveBeenCalledTimes(1);
+
+  mocks.fb.closeModal.mockClear();
+  fireEvent.change(screen.getByRole('textbox', { name: 'English definition' }), { target: { value: 'A backpack.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+  await waitFor(() => expect(mocks.fb.closeModal).toHaveBeenCalledTimes(1));
+});

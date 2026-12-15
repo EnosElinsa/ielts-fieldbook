@@ -309,6 +309,64 @@ export function VocabularyGroupLearnPage() {
   const selectedSense = activeResolved?.sense;
   const learningCardKey = `${owner}:${bookId}:${unitId}:${word?.entry.id}:${selectedSense?.id}`;
   const meaningVisible = layout === 'list' || !recallFirst || revealedKey === learningCardKey;
+  const shortcutsActive = status === 'ready' && layout === 'cards' && Boolean(word);
+  const shortcutHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
+  shortcutHandlerRef.current = (event: KeyboardEvent) => {
+    if (!shortcutsActive || !word) return;
+    if (
+      event.defaultPrevented
+      || event.isComposing
+      || event.keyCode === 229
+      || event.ctrlKey
+      || event.metaKey
+      || event.altKey
+      || document.querySelector('[role="dialog"]')
+    ) {
+      return;
+    }
+    const target = event.target;
+    if (
+      target instanceof Element
+      && (
+        (target as HTMLElement).isContentEditable
+        || target.closest('input, textarea, select, button, a, summary, [contenteditable="true"], [role="button"], [role="combobox"], [role="slider"], [role="listbox"]')
+      )
+    ) {
+      return;
+    }
+    const triggerPlay = () => {
+      const btn = document.querySelector<HTMLButtonElement>('[data-testid="learning-pronunciation"] button, .vocabulary-learning-card .vocabulary-pronunciation button');
+      btn?.click();
+    };
+    if (event.key === 'ArrowLeft') {
+      if (position > 0) {
+        event.preventDefault();
+        navigateTo(position - 1);
+      }
+    } else if (event.key === 'ArrowRight') {
+      if (position < words.length - 1) {
+        event.preventDefault();
+        navigateTo(position + 1);
+      }
+    } else if (event.key === ' ') {
+      event.preventDefault();
+      if (!meaningVisible) setRevealedKey(learningCardKey);
+      else triggerPlay();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (!meaningVisible) setRevealedKey(learningCardKey);
+      else if (!viewed.includes(word.entry.id)) navigateTo(Math.min(position + 1, batchEnd), true);
+    } else if (event.key === 'r' || event.key === 'R') {
+      event.preventDefault();
+      triggerPlay();
+    }
+  };
+  useEffect(() => {
+    if (!shortcutsActive) return;
+    const onKeyDown = (event: KeyboardEvent) => shortcutHandlerRef.current(event);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shortcutsActive]);
   const listRegion = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const region=listRegion.current;
@@ -395,7 +453,9 @@ export function VocabularyGroupLearnPage() {
             <button type="button" className="btn line" aria-pressed={recallFirst} onClick={() => { setRecallFirst(true); setRevealedKey(''); }}>Recall first</button>
           </div>
           <h2 id="learning-word" tabIndex={-1}>{word.entry.term}</h2>
-          <Pronunciation entry={word.entry} sense={selectedSense || null} accent={preferences.accent}/>
+          <div data-testid="learning-pronunciation">
+            <Pronunciation entry={word.entry} sense={selectedSense || null} accent={preferences.accent}/>
+          </div>
           {word.resolved.curriculum && word.resolved.curriculum.senses.length>1 ? <section className="vocabulary-learning-meaning-picker" aria-label="Meanings to learn"><p>{boundPlan?'This task uses the selected meaning. Other meanings keep their own review progress.':'Choose the meaning to study. Each meaning keeps its own review progress.'}</p><div className="vocabulary-learning-meanings">{word.resolved.curriculum.senses.map((sense,i)=><button type="button" className="btn line" key={sense.id} aria-pressed={selectedSense?.id===sense.id} disabled={Boolean(params.get('planId'))} onClick={()=>{const next=new URLSearchParams(params);next.set('sense',sense.id);if(currentBatch)next.set('batchCards',JSON.stringify(currentBatch.selection.cards.map(ref=>ref.entryId===word.entry.id?{...ref,senseId:sense.id}:ref)));setParams(next,{replace:true, state: location.state});}}><span className="vocabulary-learning-meaning-label">Meaning {i+1} · {vocabularyPartOfSpeech(sense.pos)||'meaning'}{selectedSense?.id===sense.id?<Check size={14} role="img" aria-label="Selected"/>:null}</span>{meaningVisible?<span className="vocabulary-learning-meaning-preview">{vocabularySensePresentation(sense).definition}</span>:null}</button>)}</div></section> : null}
           {!meaningVisible ? <div className="vocabulary-learning-reveal"><p>Recall the meaning and think of a sentence before checking.</p><button type="button" className="btn primary" aria-controls="learning-meaning" onClick={() => { setRevealedKey(learningCardKey); requestAnimationFrame(() => document.getElementById('learning-meaning')?.focus({ preventScroll:true })); }}>Reveal meaning<ArrowRight size={15} aria-hidden="true"/></button></div> : null}
           {meaningVisible ? <div id="learning-meaning" tabIndex={-1} className={`vocabulary-learning-content${hasVisual ? ' has-visual' : ''}`}><div className="vocabulary-learning-copy"><div className="vocabulary-learning-primary"><div className="vocabulary-learning-definition"><small>{vocabularyPartOfSpeech(selectedSense?.pos) || 'Meaning'}</small>{presentation?.definition ? <p>{presentation.definition}</p> : <StateMessage kind="error" message="This selected meaning could not be loaded. Retry to restore this batch." onRetry={retry} retryLabel="Retry meaning" />}</div>
@@ -425,6 +485,7 @@ export function VocabularyGroupLearnPage() {
           </div></footer></div></div> : null}
         </VocabularyLearningCard>}
         <div className={`vocabulary-learning-controls${batchComplete ? ' is-complete' : ''}`}><button type="button" className="btn line" disabled={position===0} onClick={()=>navigateTo(position-1)}><ArrowLeft size={15} aria-hidden="true"/><span>Previous word</span></button>{batchComplete ? <span className="vocabulary-learning-batch-complete"><Check size={16} aria-hidden="true"/>Batch viewed</span> : <button type="button" className="btn primary" disabled={viewed.includes(word.entry.id) || !meaningVisible} onClick={()=>navigateTo(Math.min(position+1,batchEnd),true)}><Check size={15} aria-hidden="true"/><span>{viewed.includes(word.entry.id)?'Viewed':position===batchEnd?'Mark viewed':'Mark viewed & next'}</span></button>}<button type="button" className="btn line" disabled={position===words.length-1} onClick={()=>navigateTo(position+1)}><span>{batchComplete && position===batchEnd && position<words.length-1 ? 'Next batch' : 'Next word'}</span><ArrowRight size={15} aria-hidden="true"/></button></div>
+        {layout === 'cards' ? <p className="vocabulary-learning-shortcuts">Shortcuts: <kbd>←</kbd>/<kbd>→</kbd> Previous/Next · <kbd>Space</kbd> Reveal or play · <kbd>Enter</kbd> Reveal or mark viewed · <kbd>R</kbd> Replay audio</p> : null}
         {saveStatus==='failed'?<div role="alert" className="vocabulary-learning-save-error">Progress could not be saved. {savedOnDevice?'Your position is kept on this device.':'Your position is kept while this page is open.'} <button type="button" className="btn line" onClick={()=>sync.current?.flush()}>Retry save</button></div>:<p role="status" className="vocabulary-learning-save-status">{saveStatus==='pending'?(savedOnDevice?'Saved on this device':'Pending sync'):saveStatus==='saving'?'Syncing progress…':saveStatus==='saved'?'Progress saved':''}</p>}
         </div>
         <section className="vocabulary-learning-assessments" aria-labelledby="learning-assessment-heading">

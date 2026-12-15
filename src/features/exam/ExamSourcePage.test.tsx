@@ -177,10 +177,10 @@ test('a source backlink during an active mock keeps question material readable w
 
 function LocalMockStart({ planId, retryId }: { planId?: string; retryId?: string }) {
   const controller = useExamAttempt('listening', 'paper', 'mock', mocks.catalog, undefined, retryId, planId);
-  return <><button onClick={controller.start}>Start local mock</button><Link to='/listening/source/part'>Open original source</Link></>;
+  return <>{controller.leaveDialog}<button type="button" onClick={controller.start}>Start local mock</button><Link to='/listening/source/part'>Open original source</Link></>;
 }
 
-test.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan' }])('local mock transition keeps source lookup gated before autosave for scope %j and isolates accounts', scope => {
+test.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan' }])('local mock transition keeps source lookup gated before autosave for scope %j and isolates accounts', async scope => {
   mocks.catalog.sections[0].paperId = 'paper';
   mocks.catalog.assets = [];
   mocks.catalog.questions = [{ id: 'q1', sectionId: 'part', skill: 'listening', number: 1, prompt: 'Choose the destination.', answer: 'Wellington', provenance: { sourceVersion: '1' } }];
@@ -190,7 +190,8 @@ test.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan
   expect(mocks.fb.state.examAttempts).toEqual([]);
   expect(mocks.fb.persistNow).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('link', { name: 'Open original source' }));
-  fireEvent.keyDown(screen.getByText('Choose the destination.'), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Leave practice' }));
+  fireEvent.keyDown(await screen.findByText('Choose the destination.'), { key: 'Enter' });
   expect(screen.getByRole('button', { name: 'Add note' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add selected text to vocabulary' })).not.toBeInTheDocument();
   mocks.owner = 'other-owner';
@@ -227,6 +228,8 @@ test('a real failed mock autosave still gates source lookup through its local re
   expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
   expect(mocks.fb.state.examAttempts).toEqual([]);
   fireEvent.click(screen.getByRole('link', { name: 'Open original source' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Leave practice' }));
+  await act(async () => { await Promise.resolve(); });
   fireEvent.keyDown(screen.getByText('Choose the destination.'), { key: 'Enter' });
   expect(screen.getByRole('button', { name: 'Add note' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add selected text to vocabulary' })).not.toBeInTheDocument();

@@ -52,9 +52,9 @@ export function VocabularyImportModal() {
     pending.current = null;
   };
   const readFile = async (event) => {
-    if (lock.current || saving) return;
     const file = event.target.files?.[0];
-    if (!file) return;
+    event.target.value = '';
+    if (lock.current || saving || !file) return;
     resetPreview();
     if (!file.name.toLowerCase().endsWith('.csv')) {
       setError('Choose a CSV vocabulary file.');

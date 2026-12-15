@@ -10,6 +10,7 @@ import type { ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/typ
 import { gradeQuestion } from '../../domain/exam';
 import { rawScoreToBand } from '../../domain/exam/scoring';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
+import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import * as FieldbookModule from '../../context/FieldbookContext';
 import { useExamCatalog, QUESTION_TYPE_NAMES } from './useExamCatalog';
 import { ExamImage, ExamStimulus } from './ExamPracticePage';
@@ -130,11 +131,21 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 
   const [annotations, setAnnotations] = useState<Record<string, { evidence: string; keywords: string; reason: string }>>({}); const [saving, setSaving] = useState(false); const [saveError, setSaveError] = useState('');
   const [savedThisVisit, setSavedThisVisit] = useState(false);
+  const { confirm: confirmLeave, dialog: leaveDialog } = useConfirmationDialog(`${owner}:${attemptId}:leave`);
   const dirty = Boolean(attempt && attempt.status === 'completed' && Object.keys(annotations).length > 0);
   usePracticeNavigationGuard({
     active: dirty && !saving,
     message: 'You have unsaved review notes. Leave without saving?',
     isBlockedPath: (path) => !path.startsWith('/listening/intensive/'),
+    onConfirmLeave: (proceed) => {
+      void confirmLeave({
+        title: 'Leave without saving?',
+        description: 'Your unsaved review notes stay in this browser, but have not synced to your account.',
+        confirmLabel: 'Leave review',
+      }).then(accepted => {
+        if (accepted && mounted.current && accountId() === owner && currentIdentity.current === identity) proceed();
+      });
+    },
   });
   const pendingRecoveryWrite = useRef<{ owner: string | null; key: string; value: Record<string, { evidence: string; keywords: string; reason: string }> } | null>(null);
   const recoveryTimer = useRef<number | null>(null);
@@ -289,7 +300,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 {bandInfo ? <span className="pill blue">Band {bandInfo.band.toFixed(1)}{bandInfo.estimated ? ' (estimated)' : ''}</span> : null}
 </div>
 </div>
-<div className="exam-review-actions">
+<div className={`exam-review-actions${dirty ? ' is-sticky' : ''}`}>
 <div className="exam-review-summary"><p>{wrong.length ? `${wrong.length} ${hasPooled ? 'answer group' : 'question'}${wrong.length === 1 ? '' : 's'} to review` : 'All answers correct'}</p>{completionDescription && <p>{completionDescription}</p>}</div>
 <div className="exam-review-save">
   <button type="button" className={dirty ? 'btn primary' : 'btn line'} data-saved={showSaved || undefined} disabled={saving || !dirty} onClick={() => void saveNotes()}>
@@ -356,5 +367,6 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 </div>}</ReviewNotes>{skill === 'listening' && <ExamStudyLink className="btn line" to={`/listening/intensive/${question.sectionId}${sentenceId ? `?sentence=${encodeURIComponent(sentenceId)}` : ''}`} returnHash={`#exam-review-${question.id}`}>
 <Headphones size={15} aria-hidden="true" />{sentenceId ? 'Practise this sentence' : 'Practise this listening part'}</ExamStudyLink>}</article>; })}</div>
 </div>
+{leaveDialog}
 </section>;
 }

@@ -107,6 +107,6 @@ export function ShellModalHost({
 }
 
 export function ShellToastHost() {
-  const { toastMessage, toastVisible, toastRevision } = useToast();
-  return <Toast message={toastMessage} visible={toastVisible} revision={toastRevision} />;
+  const { toastMessage, toastVisible, toastRevision, toastAction } = useToast();
+  return <Toast message={toastMessage} visible={toastVisible} revision={toastRevision} action={toastAction} />;
 }

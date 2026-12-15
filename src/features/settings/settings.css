@@ -16,7 +16,10 @@
 .settings-category-section { display: grid; gap: 4px; min-width: 0; }
 .settings-category-group { margin: 4px 12px 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .settings-categories a > svg { flex: 0 0 18px; }
-.settings-categories a > span { min-width: 0; overflow-wrap: break-word; text-wrap: pretty; }
+.settings-categories a > span:not(.settings-tab-dot) { flex: 1; min-width: 0; overflow-wrap: break-word; text-wrap: pretty; }
+.settings-tab-dot { flex: 0 0 8px; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; }
+.settings-tab-dot.is-dirty { background: var(--gold); }
+.settings-tab-dot.is-error { background: var(--red); }
 .settings-categories a:hover { color: var(--ink); background: var(--surface-hover); }
 .settings-categories a[aria-current="page"] { color: var(--blue); background: var(--soft-blue); font-weight: 700; }
 .settings-section-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 24px; }

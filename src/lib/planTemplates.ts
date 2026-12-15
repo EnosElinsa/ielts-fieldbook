@@ -1074,6 +1074,7 @@ export function mutateStudyPlan(state, planId, action, now = new Date()) {
     else if(action.type==='skip'&&plan.status!=='completed') {plan.previousStatus=plan.status;plan.status='skipped';plan.skipReason='user-skipped';plan.skippedAt=new Date(now).toISOString();if(state.activePlanId===plan.id)state.activePlanId=null;}
     else if(action.type==='restore'&&plan.status==='skipped') {
       const restoreDate=action.dateKey||plan.dateKey;
+      if(restoreDate>=dateKey(now)&&/^\d{4}-\d{2}-\d{2}$/.test(restoreDate))reclaimAutomaticSlots(state,restoreDate,Number(plan.estimatedMinutes||0),new Set([plan.id]),new Map(),studyPlanTitle(plan),action.allowOverBudget);
       requireDayCapacity(state,restoreDate,plan.estimatedMinutes,plan.id,action.allowOverBudget);
       if(restoreDate!==plan.dateKey){plan.originalDateKey=plan.originalDateKey||plan.dateKey;plan.dateKey=restoreDate;plan.rescheduledAt=new Date(now).toISOString();}
       delete plan.archivedAt;delete plan.onHold;

@@ -2,6 +2,8 @@
 import { useVocabularySearchParams } from './vocabularyNavigation';
 import { normalizeVocabularyScope } from '../../domain/vocabulary/identities';
 import { PanelLoadingState, StateMessage } from '../../components/AsyncState';
+import { TooltipProvider } from '../../components/IconButton';
+import * as Tooltip from '@radix-ui/react-tooltip';
 import { SelectField as ThemedSelectField } from '../../components/SelectField';
 import { VocabularyLink as Link, VocabularyBackLink } from './VocabularyRouteLink';
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -224,13 +226,55 @@ function VocabularyLayout({ children, ready = true, embedded = false, showNaviga
 function VocabularyStats({ values }) {
   return (
     <dl className="vocabulary-stats">
-      {values.map(([title, value]) => (
-        <div key={title}>
-          <dt>{title}</dt>
-          <dd>{typeof value === 'number' ? formatCount(value) : value}</dd>
-        </div>
-      ))}
+      {values.map(([title, value, action]) => {
+        const display = typeof value === 'number' ? formatCount(value) : value;
+        return (
+          <div key={title}>
+            <dt>{title}</dt>
+            <dd>
+              {action?.onClick ? (
+                <button
+                  type="button"
+                  className="vocabulary-stat-button"
+                  aria-label={`${title}: ${display}`}
+                  aria-pressed={Boolean(action.pressed)}
+                  onClick={action.onClick}
+                >
+                  {display}
+                </button>
+              ) : (
+                display
+              )}
+            </dd>
+          </div>
+        );
+      })}
     </dl>
+  );
+}
+function LeechBadge() {
+  const [open, setOpen] = useState(false);
+  const tip = 'Repeatedly missed word — practise Distinction or Cloze to clear.';
+  return (
+    <Tooltip.Root open={open} onOpenChange={setOpen}>
+      <Tooltip.Trigger asChild>
+        <button
+          type="button"
+          className="pill red vocabulary-leech-badge"
+          aria-label="Leech: repeatedly missed word; click or hover for details"
+          title={tip}
+          onClick={() => setOpen((current) => !current)}
+        >
+          Leech
+        </button>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content className="tooltip" sideOffset={6}>
+          {tip}
+          <Tooltip.Arrow />
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   );
 }
 function SelectField({ label: title, value, onChange, options }) {
@@ -377,6 +421,8 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
   const fb = useFieldbook();
   const location = useLocation();
   const [wordParams, setWordParams] = useVocabularySearchParams();
+  const rawScope = wordParams.get('scope') || 'all';
+  const scope = ['all', 'due', 'wrong', 'leech', 'archived'].includes(rawScope) ? rawScope : 'all';
   const search = wordParams.get('search') || '';
   const status = wordParams.get('status') || 'all';
   const source = wordParams.get('source') || 'all';
@@ -395,6 +441,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
     next.delete('page');
     return next;
   }, { replace: true, state: location.state });
+  const setScope = value => updateFilter('scope', value);
   const setSearch = value => updateFilter('search', value);
   const setStatus = value => updateFilter('status', value);
   const setSource = value => updateFilter('source', value);
@@ -403,6 +450,10 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
   const rememberReturn = entryId => rememberVocabularyPosition(location.pathname + location.search, `vocabulary-word-${entryId}`);
   const entries = useMemo(
     () => (fb.state.vocabulary || []).filter((entry) => !(entry.tags || []).includes("archived")),
+    [fb.state.vocabulary, fb.state.vocabulary?.length],
+  );
+  const archivedEntries = useMemo(
+    () => (fb.state.vocabulary || []).filter((entry) => (entry.tags || []).includes("archived")),
     [fb.state.vocabulary, fb.state.vocabulary?.length],
   );
   const masteryIndex = useMemo(
@@ -414,8 +465,8 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
       fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
     ],
   );
-  const dueCount = useMemo(
-    () => getDueVocabularyReviewQueue(fb.state).length,
+  const dueCards = useMemo(
+    () => getDueVocabularyReviewQueue(fb.state),
     [
       fb.state.vocabulary, fb.state.vocabulary?.length,
       fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
@@ -426,8 +477,10 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
       fb.vocabularyCatalogRevision,
     ],
   );
-  const wrongCount = useMemo(
-    () => getActiveWrongWords(fb.state).length,
+  const dueCount = dueCards.length;
+  const dueEntryIds = useMemo(() => new Set(dueCards.map((card) => card.entryId)), [dueCards]);
+  const wrongRows = useMemo(
+    () => getActiveWrongWords(fb.state),
     [
       fb.state.vocabulary, fb.state.vocabulary?.length,
       fb.state.vocabularyStates, fb.state.vocabularyStates?.length,
@@ -435,13 +488,22 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
       fb.state.vocabularyReviews, fb.state.vocabularyReviews?.length,
     ],
   );
+  const wrongCount = wrongRows.length;
+  const wrongEntryIds = useMemo(() => new Set(wrongRows.map((row) => row.entryId)), [wrongRows]);
   const masteredCount = useMemo(
     () => entries.filter((entry) => masteryIndex.getMastery(entry.id).effective === "mastered").length,
     [entries, masteryIndex],
   );
+  const scopeEntries = scope === 'archived' ? archivedEntries : entries;
   const filtered = useMemo(
     () =>
-      entries.filter((entry) => {
+      scopeEntries.filter((entry) => {
+        if (scope === 'due' && !dueEntryIds.has(entry.id)) return false;
+        if (scope === 'wrong' && !wrongEntryIds.has(entry.id)) return false;
+        if (scope === 'leech') {
+          const states = masteryIndex.statesByEntryId.get(entry.id) || [];
+          if (!states.some((item) => isVocabularyLeech(item, fb.state))) return false;
+        }
         const ready = Boolean(savedDefinitionSense(entry));
         const text = [
           entry.term,
@@ -463,9 +525,9 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
             ))
         );
       }),
-    [entries, masteryIndex, search, status, source, skill, readiness],
+    [scopeEntries, scope, dueEntryIds, wrongEntryIds, masteryIndex, fb.state, search, status, source, skill, readiness],
   );
-  const filterKey = [search,status,source,skill,readiness].join('|');
+  const filterKey = [scope,search,status,source,skill,readiness].join('|');
   const maxPage = Math.max(0, Math.ceil(filtered.length / 100) - 1);
   const page = Math.min(maxPage, Number.isInteger(requestedPage) && requestedPage >= 0 ? requestedPage : 0);
   const setPage = value => setWordParams(current => { const next = new URLSearchParams(current); next.set('page', String(Math.max(0, Math.min(maxPage, value)))); return next; }, {replace:true,state:location.state});
@@ -495,7 +557,9 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
     } catch { if (accountId() === owner) setBulkError('Could not save familiarity. Your requested change is kept; retry saving.'); }
     finally { bulkLock.current = false; if (accountId() === owner) setBulkSaving(false); }
   };
+  const hasVocabulary = Boolean((fb.state.vocabulary || []).length || scope !== 'all');
   return (
+    <TooltipProvider delayDuration={250}>
     <VocabularyLayout>
       <div className="page-tools">
         <h1>{wordsOnly ? "My words" : "Vocabulary workspace"}</h1>
@@ -521,10 +585,28 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
       <h2 className="vocabulary-section-title">My vocabulary</h2>
       <VocabularyStats
         values={[
-          ["Entries", entries.length],
-          ["Due cards", dueCount],
-          ["Words to retry", wrongCount],
-          ["Mastered", masteredCount],
+          ["Entries", entries.length, {
+            pressed: scope === 'all' && status === 'all',
+            onClick: () => setWordParams(current => {
+              const next = new URLSearchParams(current);
+              next.delete('scope');
+              next.delete('status');
+              next.delete('page');
+              return next;
+            }, { replace: true, state: location.state }),
+          }],
+          ["Due cards", dueCount, {
+            pressed: scope === 'due',
+            onClick: () => setScope(scope === 'due' ? 'all' : 'due'),
+          }],
+          ["Words to retry", wrongCount, {
+            pressed: scope === 'wrong',
+            onClick: () => setScope(scope === 'wrong' ? 'all' : 'wrong'),
+          }],
+          ["Mastered", masteredCount, {
+            pressed: status === 'mastered',
+            onClick: () => setStatus(status === 'mastered' ? 'all' : 'mastered'),
+          }],
         ]}
       />
       <div className="toolbar">
@@ -534,6 +616,18 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
           placeholder="Search vocabulary"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
+        />
+        <SelectField
+          label="Scope"
+          value={scope}
+          onChange={setScope}
+          options={[
+            { value: 'all', label: 'Active words' },
+            { value: 'due', label: 'Due' },
+            { value: 'wrong', label: 'Wrong words' },
+            { value: 'leech', label: 'Leech' },
+            { value: 'archived', label: 'Archived' },
+          ]}
         />
         <SelectField
           label="Practice readiness"
@@ -691,9 +785,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
                       {productive === 'verified' ? 'Productive: Verified' : 'Productive: Building'}
                     </span>
                   ) : null}
-                  {leech ? (
-                    <span className="pill red vocabulary-leech-badge">Leech</span>
-                  ) : null}
+                  {leech ? <LeechBadge /> : null}
                   {wrong ? (
                     <Link className="vocabulary-wrong-link" to="/vocabulary/wrong">
                       Wrong word
@@ -722,20 +814,21 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
       ) : (
         <StateMessage
           message={
-            entries.length
+            hasVocabulary
               ? "No vocabulary matches these filters."
               : "No vocabulary saved yet."
           }
         >
           <button type="button" className="btn line" onClick={() => {
-            if (!entries.length) editEntry(fb);
+            if (!hasVocabulary) editEntry(fb);
             else {
-              setWordParams(current => { const next = new URLSearchParams(current); ['search','status','source','skill','readiness','page'].forEach(key => next.delete(key)); return next; }, { replace: true, state: location.state });
+              setWordParams(current => { const next = new URLSearchParams(current); ['scope','search','status','source','skill','readiness','page'].forEach(key => next.delete(key)); return next; }, { replace: true, state: location.state });
             }
-          }}>{entries.length ? "Clear filters" : "Add vocabulary"}</button>
+          }}>{hasVocabulary ? "Clear filters" : "Add vocabulary"}</button>
         </StateMessage>
       )}
     </VocabularyLayout>
+    </TooltipProvider>
   );
 }
 
@@ -1115,8 +1208,28 @@ export function VocabularyProgressPage({ since: selectedSince, embedded = false 
 
 export function VocabularyHistoryPage() {
   const fb = useFieldbook();
+  const location = useLocation();
   const owner=accountId();
-  const [source,setSource]=useState('all'),[page,setPage]=useState(0),[revision,setRevision]=useState(0);
+  const [historyParams, setHistoryParams] = useVocabularySearchParams();
+  const rawSource = historyParams.get('source') || 'all';
+  const source = ['all', 'planned', 'automatic', 'manual', 'self-directed'].includes(rawSource) ? rawSource : 'all';
+  const rawPage = Number(historyParams.get('page') || 0);
+  const page = Number.isInteger(rawPage) && rawPage >= 0 ? rawPage : 0;
+  const setSource = (value) => setHistoryParams(current => {
+    const next = new URLSearchParams(current);
+    if (!value || value === 'all') next.delete('source');
+    else next.set('source', value);
+    next.delete('page');
+    return next;
+  }, { replace: true, state: location.state });
+  const setPage = (value) => setHistoryParams(current => {
+    const next = new URLSearchParams(current);
+    const resolved = Math.max(0, typeof value === 'function' ? value(page) : value);
+    if (resolved === 0) next.delete('page');
+    else next.set('page', String(resolved));
+    return next;
+  }, { replace: true, state: location.state });
+  const [revision,setRevision]=useState(0);
   const [loaded,setLoaded]=useState(null),[error,setError]=useState('');
   const requestKey=JSON.stringify([owner,source,page,revision]);
   useEffect(()=>{
@@ -1131,7 +1244,7 @@ export function VocabularyHistoryPage() {
   const total=fb.loadVocabularyHistoryPage?(ready?loaded.total:0):local.length;
   const pages=Math.max(1,Math.ceil(total/20));
   return <VocabularyLayout><div className="page-tools vocabulary-history-tools"><h1>Vocabulary history</h1>
-    <label className="vocabulary-history-source">Session source<ThemedSelectField aria-label="Session source" value={source} onValueChange={value=>{setSource(value);setPage(0);}}><option value="all">All sources</option><option value="planned">All planned reviews</option><option value="automatic">System arranged</option><option value="manual">User arranged</option><option value="self-directed">Self-directed</option></ThemedSelectField></label><Link className="btn line" to="/vocabulary/review">Review vocabulary</Link></div>
+    <label className="vocabulary-history-source">Session source<ThemedSelectField aria-label="Session source" value={source} onValueChange={value=>setSource(value)}><option value="all">All sources</option><option value="planned">All planned reviews</option><option value="automatic">System arranged</option><option value="manual">User arranged</option><option value="self-directed">Self-directed</option></ThemedSelectField></label><Link className="btn line" to="/vocabulary/review">Review vocabulary</Link></div>
     {error?<StateMessage kind="error" message={error} onRetry={()=>setRevision(value=>value+1)}/>:!ready?<PanelLoadingState message="Loading history…"/>:sessions.length ? <div className="vocabulary-history-list">{sessions.map(log => {
       const bookId = log.selection?.bookId || log.filter?.bookId;
       const unitId = log.selection?.unitId || log.filter?.unitId;

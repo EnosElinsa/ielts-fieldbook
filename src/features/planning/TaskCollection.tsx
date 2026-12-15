@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
 import { useLocation } from 'react-router-dom';
+import { ModalFrame } from '../../components/ModalFrame';
 import * as FieldbookModule from '../../context/FieldbookContext';
 import { planTaskIdFromHash, studyPlanTitle } from '../../lib/planTargets';
 import { needsCarryoverConfirmation, previewBacklogChange, suggestWaitingTaskDate } from '../../lib/planTemplates';
@@ -130,6 +130,51 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
     })}</div>}
     {!loading&&!preparing&&!error&&!total&&<div className="study-collection-empty">{!filtersActive&&kind==='waiting'?<CheckCircle2 size={26} aria-hidden="true"/>:<ListFilter size={26} aria-hidden="true"/>}<h4>{filtersActive?'No tasks match these filters':kind==='waiting'?'All caught up':'No visible history'}</h4><p>{filtersActive?'Change a filter or use Reset filters to see more tasks.':kind==='waiting'?'There are no unfinished tasks waiting for a date. Continue with your schedule.':'Completed and skipped tasks appear here. Use Status to view archived tasks.'}</p></div>}
     {pages>1&&<nav className="study-pagination" aria-label={`${kind} pages`}><button type="button" className="btn line" disabled={!current||loading||preparing} onClick={()=>setPage(current-1)}>Previous page</button><span>Page {current+1} of {pages} · {total} tasks · {PAGE_SIZE} per page</span><button type="button" className="btn line" disabled={current+1>=pages||loading||preparing} onClick={()=>setPage(current+1)}>Next page</button></nav>}
-    <Dialog.Root open={Boolean(preview)} onOpenChange={open=>{if(!open&&!saving)setPreview(null);}}><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content study-backlog-preview"><Dialog.Title>Review task changes</Dialog.Title><Dialog.Description>{preview?.changes.filter(change=>change.selected).length} selected tasks · {preview?.changes.filter(change=>!change.selected).length} related schedule changes. Tasks that cannot fit remain waiting. Unarchiving restores visibility; choose a date separately to run a skipped task again.</Dialog.Description><ul>{preview?.changes.map(change=><li key={String(change.id)}><strong>{change.title}</strong><small>{change.selected?'Selected task':'Related schedule change'}</small>{change.previousTitle&&change.previousTitle!==change.title&&<p>Previously: {change.previousTitle}</p>}<span>{scheduleChangeWhen(change)}</span>{change.requirementsChanged&&<p>Task requirements updated.</p>}<p>{change.reason||scheduleChangeReason(change)}</p></li>)}</ul>{preview?.overBudget?.map(item=>{const allowedDates=(pending?.extra.allowOverBudgetDates as Record<string,boolean>|undefined)||{};return <label key={item.dateKey} className="check-field task-overage-confirm"><input type="checkbox" checked={Boolean(allowedDates[item.dateKey])} disabled={saving||preparing} onChange={event=>{if(!pending)return;const nextDates={...allowedDates,[item.dateKey]:event.target.checked};void prepare(pending.type,pending.ids,{...pending.extra,allowOverBudgetDates:nextDates});}}/>Keep extra {item.minutes} minutes on {formatDateKey(item.dateKey)}</label>;})}{error&&<p role="alert">{error}</p>}<div className="btn-row"><button type="button" className="btn line" disabled={saving} onClick={()=>setPreview(null)}>Back to selection</button><button type="button" className="btn primary" disabled={saving} onClick={()=>void save()}>{saving?'Saving…':'Save task changes'}</button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
+    <ModalFrame
+      open={Boolean(preview)}
+      onClose={() => setPreview(null)}
+      title="Review task changes"
+      description={preview ? `${preview.changes.filter(change => change.selected).length} selected tasks · ${preview.changes.filter(change => !change.selected).length} related schedule changes. Tasks that cannot fit remain waiting. Unarchiving restores visibility; choose a date separately to run a skipped task again.` : undefined}
+      busy={saving}
+      size="md"
+      footer={<>
+        <button type="button" className="btn line" disabled={saving} onClick={() => setPreview(null)}>Back to selection</button>
+        <button type="button" className="btn primary" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save task changes'}</button>
+      </>}
+    >
+      <div className="study-backlog-preview">
+        <ul>
+          {preview?.changes.map(change => (
+            <li key={String(change.id)}>
+              <strong>{change.title}</strong>
+              <small>{change.selected ? 'Selected task' : 'Related schedule change'}</small>
+              {change.previousTitle && change.previousTitle !== change.title && <p>Previously: {change.previousTitle}</p>}
+              <span>{scheduleChangeWhen(change)}</span>
+              {change.requirementsChanged && <p>Task requirements updated.</p>}
+              <p>{change.reason || scheduleChangeReason(change)}</p>
+            </li>
+          ))}
+        </ul>
+        {preview?.overBudget?.map(item => {
+          const allowedDates = (pending?.extra.allowOverBudgetDates as Record<string, boolean> | undefined) || {};
+          return (
+            <label key={item.dateKey} className="check-field task-overage-confirm">
+              <input
+                type="checkbox"
+                checked={Boolean(allowedDates[item.dateKey])}
+                disabled={saving || preparing}
+                onChange={event => {
+                  if (!pending) return;
+                  const nextDates = { ...allowedDates, [item.dateKey]: event.target.checked };
+                  void prepare(pending.type, pending.ids, { ...pending.extra, allowOverBudgetDates: nextDates });
+                }}
+              />
+              Keep extra {item.minutes} minutes on {formatDateKey(item.dateKey)}
+            </label>
+          );
+        })}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </ModalFrame>
   </section>;
 }

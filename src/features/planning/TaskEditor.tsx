@@ -1,5 +1,6 @@
 import { PanelLoadingState } from '../../components/AsyncState';
 import { useEffect, useMemo, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { ModalFrame } from '../../components/ModalFrame';
 import { DateField, FilterMenu } from '../../components/ui';
 import { SelectField } from '../../components/SelectField';
@@ -61,6 +62,7 @@ export function TaskEditor({
   onClose: () => void;
 }) {
   const fb = useFieldbook();
+  const inRouter = useInRouterContext();
   const owner = accountId();
   const [skill, setSkill] = useState<StudySkill>(plan ? planSkill(plan) : 'writing');
   const [practice, setPractice] = useState<string>(() => {
@@ -283,7 +285,7 @@ export function TaskEditor({
                   <input type="search" aria-label="Search material" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search questions, passages or groups" />
                 </label>
                 <label className="study-edit-field">
-                  Material
+                  <span>Material <span className="vocabulary-muted">({visible.length} matching)</span></span>
                   <SelectField
                     aria-label="Material"
                     disabled={saving}
@@ -292,7 +294,18 @@ export function TaskEditor({
                     options={[{ value: '', label: practice === 'listening-intensive' ? 'Choose a listening part' : 'Recommended material' }, ...visible.map(row => ({ value: row.id, label: row.label }))]}
                   />
                 </label>
-                {!visible.length && <p className="settings-field-help">{search ? 'No matching materials. Try another search.' : 'No selectable materials loaded. You can retry or use a recommendation.'}</p>}
+                {skill === 'vocabulary' && !loading && !materials.length ? (
+                  <p className="settings-field-help">
+                    No enrolled wordbooks yet.{' '}
+                    {inRouter ? (
+                      <Link to="/vocabulary/wordbooks">Choose a wordbook</Link>
+                    ) : (
+                      <a href="/vocabulary/wordbooks">Choose a wordbook</a>
+                    )}
+                  </p>
+                ) : !visible.length ? (
+                  <p className="settings-field-help">{search ? 'No matching materials. Try another search.' : 'No selectable materials loaded. You can retry or use a recommendation.'}</p>
+                ) : null}
               </>
             )}
             {practice === 'listening-intensive' && material && (

@@ -471,6 +471,8 @@ Write only the overview next time.
     ) as HTMLInputElement;
     expect(fileInput).toBeTruthy();
     await user.upload(fileInput, file);
+    await screen.findByRole('region', { name: 'Feedback preview' });
+    await user.click(screen.getByRole('button', { name: 'Import feedback' }));
 
     await screen.findByRole('link', { name: 'Back to review' });
     expect(document.querySelector('.feedback-band strong')?.textContent).toBe('5.5');

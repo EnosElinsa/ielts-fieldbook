@@ -276,6 +276,15 @@ export function removeVocabularyItem(state: VocabularyStore, entryId: string) {
   return true;
 }
 
+export function restoreVocabularyItem(state: VocabularyStore, entryId: string): boolean {
+  const entry = state.vocabulary.find(item => item.id === entryId);
+  if (!entry) return false;
+  entry.tags = (entry.tags || []).filter(tag => tag !== 'archived');
+  entry.updatedAt = nowIso();
+  touchVocabularySlice(state.vocabulary);
+  return true;
+}
+
 export function setVocabularyManualStatus(state: VocabularyStore, entryId: string, status: VocabularyStatus | 'automatic', senseId?: string) {
   const entry = state.vocabulary.find(item => item.id === entryId); if (!entry || (status !== 'automatic' && !VOCABULARY_STATUSES.includes(status))) return null;
   const learning = ensureLearning(state, entry, senseId);

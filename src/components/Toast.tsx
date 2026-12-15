@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import { X } from 'lucide-react';
+import type { ToastAction } from '../context/ToastContext';
 
 /** A notice stays readable for at least five seconds; hover and keyboard focus hold it open. */
 export const TOAST_VISIBLE_MS = 5000;
@@ -14,10 +15,12 @@ type ToastProps = {
   /** Bump for every request so an identical message is announced again. */
   revision?: number;
   duration?: number;
+  action?: ToastAction | null;
 };
 
-export function Toast({ message, visible, revision, duration = TOAST_VISIBLE_MS }: ToastProps) {
+export function Toast({ message, visible, revision, duration = TOAST_VISIBLE_MS, action = null }: ToastProps) {
   const [text, setText] = useState('');
+  const [activeAction, setActiveAction] = useState<ToastAction | null>(null);
   const [open, setOpen] = useState(false);
   const [epoch, setEpoch] = useState(0);
   const timer = useRef<number | null>(null);
@@ -38,7 +41,11 @@ export function Toast({ message, visible, revision, duration = TOAST_VISIBLE_MS 
     openRef.current = false;
     setOpen(false);
     if (fade.current !== null) window.clearTimeout(fade.current);
-    fade.current = window.setTimeout(() => { fade.current = null; setText(''); }, TOAST_FADE_MS);
+    fade.current = window.setTimeout(() => {
+      fade.current = null;
+      setText('');
+      setActiveAction(null);
+    }, TOAST_FADE_MS);
   }, [clearTimer]);
   const start = useCallback((ms: number) => {
     clearTimer();
@@ -58,20 +65,24 @@ export function Toast({ message, visible, revision, duration = TOAST_VISIBLE_MS 
   };
 
   useEffect(() => {
-    const key = `${revision ?? ''}|${message}`;
+    const key = `${revision ?? ''}|${message}|${action?.label ?? ''}`;
     const rose = visible && !lastVisible.current;
     const changed = visible && key !== lastKey.current;
     lastVisible.current = visible;
     if (!visible) return;
     lastKey.current = key;
-    if (!message || !(rose || changed)) return;
+    if (!message || !(rose || changed)) {
+      if (openRef.current) setActiveAction(action ?? null);
+      return;
+    }
     if (fade.current !== null) { window.clearTimeout(fade.current); fade.current = null; }
     setText(message);
+    setActiveAction(action ?? null);
     setEpoch(value => value + 1);
     openRef.current = true;
     setOpen(true);
     if (holding()) { clearTimer(); left.current = duration; } else start(duration);
-  }, [message, visible, revision, duration, start, clearTimer]);
+  }, [message, visible, revision, duration, action, start, clearTimer]);
 
   useEffect(() => () => {
     clearTimer();
@@ -95,6 +106,19 @@ export function Toast({ message, visible, revision, duration = TOAST_VISIBLE_MS 
       onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && openRef.current) dismiss(); }}
     >
       <div className="toast-text" role="status" aria-live="polite" aria-atomic="true"><span key={epoch}>{text}</span></div>
+      {open && activeAction ? (
+        <button
+          type="button"
+          className="toast-action"
+          onClick={() => {
+            const handler = activeAction.onAction;
+            dismiss();
+            handler();
+          }}
+        >
+          {activeAction.label}
+        </button>
+      ) : null}
       {open ? <button type="button" className="toast-dismiss" aria-label="Dismiss notification" onClick={dismiss}><X size={14} aria-hidden="true" /></button> : null}
     </div>
   );

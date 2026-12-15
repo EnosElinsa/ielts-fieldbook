@@ -23,6 +23,7 @@ import { LearningTaskDetails } from './LearningTaskDetails';
 import { formatDateKey } from '../../lib/format';
 import { modeLabel } from '../vocabulary/practicePresentation';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
+import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 
 export function PlanningPage(){return <PlanningCalendar/>;}
 
@@ -127,8 +128,45 @@ function ScheduleDay({current,forceOpen,heading,summary,className,children}){
 
 function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
   const fb=useFieldbook();const [dialog,setDialog]=useState(null);const [saving,setSaving]=useState(false);const [error,setError]=useState('');const [errorCode,setErrorCode]=useState(null);const [resumeExtra,setResumeExtra]=useState(0);
+  const {confirm:confirmSkip,dialog:confirmDialog}=useConfirmationDialog(accountId()||'anonymous');
   const completed=plan.status==='completed';
-  async function change(action){setSaving(true);setError('');setErrorCode(null);setResumeExtra(0);let feedback='';try{if(await fb.changePlan(plan.id,action,{onError:message=>{feedback=message;}}))setDialog(null);else{const message=feedback||'Your task could not be saved. Retry the change.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);}}catch(cause){const message=cause instanceof Error?cause.message:'Your task could not be saved.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);}finally{setSaving(false);}}
+  async function change(action){setSaving(true);setError('');setErrorCode(null);setResumeExtra(0);let feedback='';try{if(await fb.changePlan(plan.id,action,{onError:message=>{feedback=message;}})){setDialog(null);return true;}const message=feedback||'Your task could not be saved. Retry the change.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);return false;}catch(cause){const message=cause instanceof Error?cause.message:'Your task could not be saved.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);return false;}finally{setSaving(false);}}
+  async function skipTask(){
+    const skipOwner=accountId();
+    if(plan.status==='in_progress'){
+      const accepted=await confirmSkip({
+        title:'Skip this in-progress task?',
+        description:'Skipped tasks move to History and can be restored later.',
+        confirmLabel:'Skip task',
+        destructive:true,
+      });
+      if(!accepted||accountId()!==skipOwner)return;
+    }
+    const skipped=await change({type:'skip'});
+    if(!skipped||accountId()!==skipOwner)return;
+    fb.toast?.('Task skipped.',{
+      action:{
+        label:'Undo',
+        onAction:()=>{
+          if(accountId()!==skipOwner)return;
+          let feedback='';
+          void Promise.resolve(
+            fb.changePlan(plan.id,{type:'restore'},{onError:message=>{feedback=message;}}),
+          )
+            .then(restored=>{
+              if(accountId()!==skipOwner)return;
+              if(!restored){
+                fb.toast?.(feedback||'Could not restore task. Open History to restore it.');
+              }
+            })
+            .catch(cause=>{
+              if(accountId()!==skipOwner)return;
+              fb.toast?.(cause instanceof Error&&cause.message?cause.message:'Could not restore task. Open History to restore it.');
+            });
+        },
+      },
+    });
+  }
   const skill=planSkill(plan);const material=studyTargetSummary(plan);
   const completionDescription=receptivePlanCompletionDescription(plan);
   const status=plan.onHold&&plan.status!=='completed'?'On hold':({pending:'Not started',in_progress:'In progress',completed:'Completed',skipped:'Skipped'})[plan.status] || plan.status;
@@ -169,12 +207,13 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
           <DropdownMenu.Item className="dropdown-item" disabled={completed||plan.onHold} onSelect={()=>void change({type:'reorder',direction:'up'})}><ArrowUp size={16} aria-hidden="true"/>Move task up</DropdownMenu.Item>
           <DropdownMenu.Item className="dropdown-item" disabled={completed||plan.onHold} onSelect={()=>void change({type:'reorder',direction:'down'})}><ArrowDown size={16} aria-hidden="true"/>Move task down</DropdownMenu.Item>
           <DropdownMenu.Separator className="dropdown-separator"/>
-          <DropdownMenu.Item className="dropdown-item study-task-skip" disabled={completed} onSelect={()=>void change({type:'skip'})}><SkipForward size={16} aria-hidden="true"/>Skip task</DropdownMenu.Item>
+          <DropdownMenu.Item className="dropdown-item study-task-skip" disabled={completed} onSelect={()=>void skipTask()}><SkipForward size={16} aria-hidden="true"/>Skip task</DropdownMenu.Item>
         </DropdownMenu.Content></DropdownMenu.Portal>
       </DropdownMenu.Root>
     </>}</div>
     {error&&!dialog&&<div className="study-alert" role="alert"><p>{error}</p>{resumeExtra>0&&<button type="button" className="btn line" disabled={saving} onClick={()=>void change({type:'resume',allowOverBudget:true})}>Keep extra {resumeExtra} minutes</button>}{errorCode==='PLANNING_CONFLICT'&&fb.refreshPlanningState&&<button type="button" className="btn line" disabled={saving} onClick={()=>{setSaving(true);void fb.refreshPlanningState().then(()=>{setError('');setErrorCode(null);}).catch(()=>{}).finally(()=>setSaving(false));}}>Refresh plan</button>}</div>}
     {dialog&&<TaskEditor key={`${accountId()}:${plan.id}:${dialog}`} mode={dialog} plan={plan} dateKey={plan.dateKey} onClose={()=>setDialog(null)}/>}
+    {confirmDialog}
 
   </article>;
 }

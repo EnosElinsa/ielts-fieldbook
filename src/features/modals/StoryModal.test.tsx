@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { StoryModal } from './StoryModal';
@@ -60,4 +60,46 @@ test('formats tags with ASCII semicolons and exposes accessible dialog structure
   expect(screen.getByLabelText('Tags')).toHaveValue('a; b');
   const group = screen.getByRole('group', { name: 'Which Part 2 topics' });
   expect(group).toContainElement(screen.getByRole('checkbox', { name: 'A place' }));
+});
+
+test('filters Part 2 topics while preserving checked selections and guards unsaved edits excluding topicSearch', async () => {
+  mock.fb.state = {
+    stories: [],
+    speakingTopics: [
+      { id: 't1', part: 2, title: 'A quiet library' },
+      { id: 't2', part: 2, title: 'A memorable journey' },
+    ],
+  };
+  mock.fb.stateRef.current = mock.fb.state;
+  mock.fb.persistNow.mockImplementationOnce(async (draft: any) => { mock.fb.stateRef.current = draft; return true; });
+
+  const user = userEvent.setup();
+  render(<StoryModal />);
+
+  // Typing in topicSearch filters topics without making the modal dirty
+  const topicSearch = screen.getByRole('searchbox', { name: 'Search Part 2 topics' });
+  await user.type(topicSearch, 'library');
+  expect(screen.getByRole('checkbox', { name: 'A quiet library' })).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox', { name: 'A memorable journey' })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).not.toBeInTheDocument();
+  expect(mock.fb.closeModal).toHaveBeenCalledTimes(1);
+
+  // Checked topicIds are preserved when filtered out, and editing fields triggers dirty confirmation
+  mock.fb.closeModal.mockClear();
+  await user.click(screen.getByRole('checkbox', { name: 'A quiet library' }));
+  await user.clear(topicSearch);
+  await user.type(topicSearch, 'journey');
+  expect(screen.queryByRole('checkbox', { name: 'A quiet library' })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(mock.fb.closeModal).not.toHaveBeenCalled();
+
+  await user.type(screen.getByLabelText('Title'), 'Library notes');
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(mock.fb.closeModal).toHaveBeenCalledTimes(1));
+  expect(mock.fb.stateRef.current.stories[0].topicIds).toEqual(['t1']);
 });

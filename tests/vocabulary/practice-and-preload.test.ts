@@ -502,6 +502,28 @@ describe('VocabularyModal and VocabularyImportModal concurrency + skill persiste
     expect(mocks.fb.toast).not.toHaveBeenCalled();
   });
 
+  test('VocabularyModal shows semicolon placeholders and prompts confirmation on dirty close only', async () => {
+    const user = userEvent.setup();
+    render(h(VocabularyModal));
+
+    expect(screen.getByLabelText('Tags')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+    expect(screen.getByLabelText('Collocations')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+    expect(screen.getByLabelText('Synonyms')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+    expect(screen.getByLabelText('Antonyms')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+
+    // Clean close proceeds without confirmation
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).not.toBeInTheDocument();
+    expect(mocks.fb.closeModal).toHaveBeenCalledTimes(1);
+
+    mocks.fb.closeModal.mockClear();
+    fireEvent.change(screen.getByLabelText('English definition'), { target: { value: 'Updated definition' } });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(mocks.fb.closeModal).toHaveBeenCalledTimes(1));
+  });
+
   test('VocabularyImportModal guards async file read and commit against account switching', async () => {
     mocks.fb.modal = 'vocabularyImport';
     let finishImport!: (ok: boolean) => void;

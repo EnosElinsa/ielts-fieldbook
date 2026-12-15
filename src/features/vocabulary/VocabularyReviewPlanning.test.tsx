@@ -50,11 +50,16 @@ test('choosing a planned task closes the matching dialog when its route becomes 
   const controller = {
     planRequested:false,study:false,mode:'dictation',dueOnly:true,wrongOnly:false,filter:{},
     queue:[{entryId:'word',senseId:'meaning'}],catalogReady:true,localDrafts:{ready:true},begin:vi.fn(),
-    state:{plans:[{id:'plan',kind:'vocabulary',title:'Planned recall',status:'pending',target:{type:'vocabulary',mode:'due-review',assessmentMode:'dictation',binding:'frozen',cards:[{entryId:'word',senseId:'meaning'}]}}]},
+    state:{plans:[{id:'plan',kind:'vocabulary',title:'Planned recall',status:'pending',estimatedMinutes:12,target:{type:'vocabulary',mode:'due-review',assessmentMode:'dictation',binding:'frozen',cards:[{entryId:'word',senseId:'meaning'}]}}]},
   } as unknown as VocabularyPracticeController;
   const view=render(<ReviewStartButton controller={controller} disabled={false} label="Start session"/>);
   fireEvent.click(screen.getByRole('button',{name:'Start session'}));
-  expect(screen.getByRole('dialog',{name:'Link to a planned review?'})).toBeVisible();
+  const dialog=screen.getByRole('dialog',{name:'Link to a planned review?'});
+  expect(dialog).toBeVisible();
+  expect(dialog).toHaveClass('modal-workbench');
+  expect(dialog).toHaveTextContent('1 fixed questions · 12 min');
+  expect(dialog).not.toHaveTextContent('12 questions');
+  expect(screen.getByRole('button',{name:'Close dialog'})).toBeInTheDocument();
   view.rerender(<ReviewStartButton controller={{...controller,planRequested:true}} disabled={false} label="Start session"/>);
   await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Link to a planned review?'})).not.toBeInTheDocument());
   expect(controller.begin).not.toHaveBeenCalled();

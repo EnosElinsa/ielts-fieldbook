@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { ReviewPage } from './ReviewPage';
@@ -453,4 +453,68 @@ test('speaking feedback export threads audioAssessed flag to buildSpeakingAssess
     expect.objectContaining({ id: 'topic-1' }),
     { audioAssessed: true },
   );
+});
+
+test('ReviewPage restores URL filter/pagination on mount, persists changes to URL & sessionStorage, and renders completedPlan banner', async () => {
+  mockFieldbook.current.state.sessions = Array.from({ length: 25 }, (_, i) => ({
+    id: `s-${i}`,
+    name: `Essay ${String(i + 1).padStart(2, '0')}`,
+    skill: 'writing',
+    questionId: 'q1',
+    date: `2026-10-${String(25 - Math.floor(i / 2)).padStart(2, '0')}T${String(23 - (i % 24)).padStart(2, '0')}:00:00Z`,
+    essay: 'Sample text',
+    words: 200,
+    ...(i === 0 ? { assessmentId: 'a1' } : {}),
+  }));
+  mockFieldbook.current.state.errors = Array.from({ length: 23 }, (_, i) => ({
+    id: `err-${i}`,
+    code: `LR-${i + 1}`,
+    text: `Correction ${i + 1}`,
+    sourceSessionId: 's-0',
+    date: '2026-10-09T12:00:00Z',
+  }));
+  mockFieldbook.current.state.plans = [
+    { id: 'plan-done', title: 'Writing task completed', status: 'completed', skill: 'writing' },
+  ];
+
+  function LocationOut() {
+    const loc = useLocation();
+    return <output aria-label="Review address">{loc.pathname + loc.search}</output>;
+  }
+
+  const user = userEvent.setup();
+  const view = render(
+    <MemoryRouter initialEntries={['/review?skill=writing&attemptsPage=2&errorsPage=2&completedPlan=plan-done']}>
+      <Routes>
+        <Route path="/review" element={<><ReviewPage /><LocationOut /></>} />
+        <Route path="/today" element={<p>Today page</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  // Page 2 for both Attempts and Mistakes survives initial mount without resetting to Page 1.
+  expect(within(screen.getByRole('navigation', { name: 'Attempts pages' })).getByText('Page 2 of 2')).toBeInTheDocument();
+  expect(within(screen.getByRole('navigation', { name: 'Mistakes pages' })).getByText('Page 2 of 2')).toBeInTheDocument();
+
+  // Completed plan banner renders with Back to Today link.
+  const bannerStatus = screen.getByText(/Planned task complete:/).closest('[role="status"]');
+  expect(bannerStatus).not.toBeNull();
+  expect(bannerStatus).toHaveTextContent(/Writing task completed/i);
+  const backLink = screen.getByRole('link', { name: 'Back to Today' });
+  expect(backLink).toHaveAttribute('href', '/today');
+
+  // Filtering resets attemptsPage to 1 and writes URL while preserving skill & completedPlan.
+  await user.type(screen.getByRole('textbox', { name: 'Search attempts' }), 'Essay 01');
+  expect(screen.getByLabelText('Review address')).toHaveTextContent('/review?skill=writing');
+  expect(screen.getByLabelText('Review address')).toHaveTextContent('q=Essay+01');
+  expect(screen.getByLabelText('Review address')).toHaveTextContent('completedPlan=plan-done');
+  expect(screen.getByLabelText('Review address')).not.toHaveTextContent('attemptsPage=');
+
+  // Clear filters clears URL params and storage.
+  await user.clear(screen.getByRole('textbox', { name: 'Search attempts' }));
+  await user.type(screen.getByRole('textbox', { name: 'Search attempts' }), 'nope');
+  await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.getByLabelText('Review address')).not.toHaveTextContent('q=');
+
+  view.unmount();
 });

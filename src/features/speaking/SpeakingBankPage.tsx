@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useMemo, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Star, List, LayoutGrid, ArrowRight } from 'lucide-react';
 import { normalizeDraft } from '../../domain';
 import { draftIsPrepared } from '../../domain/speaking';
@@ -17,6 +17,7 @@ function topicPreview(topic) {
 
 export function SpeakingBankPage() {
   const fb = useFieldbook();
+  const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const results = useRef<HTMLElement>(null);
@@ -180,7 +181,8 @@ export function SpeakingBankPage() {
                             onClick={() => {
                               fb.setSelectedTopicId(String(topic.id));
                               fb.setDeskPart(String(topic.part || '2'));
-                              navigate(`/speak/topics/${topic.id}`);
+                              const returnTo = `/speak/questions${location.search}`;
+                              navigate(`/speak/topics/${topic.id}?returnTo=${encodeURIComponent(returnTo)}`);
                             }}
                           >
                             Open <ArrowRight size={15} aria-hidden="true" />

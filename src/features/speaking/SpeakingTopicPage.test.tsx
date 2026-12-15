@@ -22,9 +22,9 @@ const topic = {
 };
 const [part2Prompt] = speakingPrompts(topic, '2');
 
-function mount(id = 'topic-2') {
+function mount(initialEntry = '/speak/topics/topic-2') {
   return render(
-    <MemoryRouter initialEntries={[`/speak/topics/${id}`]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/speak/topics/:id" element={<SpeakingTopicPage />} />
       </Routes>
@@ -88,4 +88,27 @@ test('retrying a failed speaking sample forces a fresh fetch with { force: true 
 
   await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(mocks.fb.ensureSpeakingSample).toHaveBeenNthCalledWith(2, 'topic-2', { force: true }));
+});
+
+test('Back to questions preserves valid returnTo filters and rejects unsafe returnTo URLs', () => {
+  const first = mount('/speak/topics/topic-2?returnTo=%2Fspeak%2Fquestions%3Fpart%3D2%26page%3D2');
+  expect(screen.getByRole('link', { name: 'Back to questions' })).toHaveAttribute(
+    'href',
+    '/speak/questions?part=2&page=2',
+  );
+  first.unmount();
+
+  const missing = mount('/speak/topics/unknown-id?returnTo=%2Fspeak%2Fquestions%3Fpart%3D2');
+  expect(screen.getByRole('link', { name: 'Back to questions' })).toHaveAttribute(
+    'href',
+    '/speak/questions?part=2',
+  );
+  missing.unmount();
+
+  const unsafe = mount('/speak/topics/topic-2?returnTo=https%3A%2F%2Fevil.example%2Fspeak%2Fquestions');
+  expect(screen.getByRole('link', { name: 'Back to questions' })).toHaveAttribute('href', '/speak/questions');
+  unsafe.unmount();
+
+  mount('/speak/topics/topic-2?returnTo=%2F%2Fevil.example');
+  expect(screen.getByRole('link', { name: 'Back to questions' })).toHaveAttribute('href', '/speak/questions');
 });

@@ -24,6 +24,7 @@ import {
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 import { audioFileExtension } from '../../lib/audioExtension';
+import { normalizeVocabularyPreferences } from '../../domain/vocabulary/preferences';
 
 function speakSecondsFor(part) {
   if (String(part) === '1') return 30;
@@ -130,9 +131,13 @@ export function SpeakingDeskPage() {
   const [audioAssessed, setAudioAssessed] = useState(false);
   const [recordedSeconds, setRecordedSeconds] = useState(0);
   const [liveTranscriptActive, setLiveTranscriptActive] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState('');
   const [speechError, setSpeechError] = useState('');
   const [legacyAudio, setLegacyAudio] = useState(null);
   const [legacyAudioUrl, setLegacyAudioUrl] = useState(null);
+  const [pendingAudioKeys, setPendingAudioKeys] = useState<Set<string>>(() => new Set());
+  const accent = normalizeVocabularyPreferences(fb.state.settings?.vocabulary).accent;
+  const promptKeysSignature = prompts.map((item) => item?.promptKey || '').join('|');
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const streamRef = useRef(null);
@@ -165,7 +170,10 @@ export function SpeakingDeskPage() {
       try { rec.stop?.(); } catch { /* ignore */ }
       try { rec.abort?.(); } catch { /* ignore */ }
     }
-    if (mountedRef.current) setLiveTranscriptActive(false);
+    if (mountedRef.current) {
+      setLiveTranscriptActive(false);
+      setInterimTranscript('');
+    }
   };
 
   const resetRecording = () => {
@@ -251,6 +259,28 @@ export function SpeakingDeskPage() {
     });
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [owner, topic?.id, part]);
+
+  useEffect(() => {
+    if (!topic || (part !== '1' && part !== '3')) {
+      setPendingAudioKeys(new Set());
+      return undefined;
+    }
+    const keys = prompts.map((item) => item?.promptKey).filter(Boolean) as string[];
+    if (!keys.length) {
+      setPendingAudioKeys(new Set());
+      return undefined;
+    }
+    let active = true;
+    const checkScope = scope;
+    const checkOwner = owner;
+    void Promise.all(
+      keys.map(async (pKey) => ((await readPendingAudio(checkOwner, topic.id, part, pKey)) ? pKey : null)),
+    ).then((matches) => {
+      if (!active || !mountedRef.current || checkOwner !== accountId() || scopeRef.current !== checkScope) return;
+      setPendingAudioKeys(new Set(matches.filter(Boolean) as string[]));
+    });
+    return () => { active = false; };
+  }, [owner, topic?.id, part, promptKeysSignature, scope, audioBlob, audioSaved]);
 
   useEffect(() => {
     if (!topic) return;
@@ -487,21 +517,43 @@ export function SpeakingDeskPage() {
           <div className="prompt-body">
             {part === '1' || part === '3' ? (
               (questions.length ? questions : part === '3' ? ['Take the long turn a step further.'] : [topic.title]).map(
-                (item, index) => (
-                  <button
-                    key={index}
-                    className={`speak-q${index === qIndex ? ' current' : ''}`}
-                    type="button"
-                    aria-pressed={index === qIndex}
-                    disabled={recording || uploading}
-                    onClick={() => {
-                      keepCurrentDraft(); fb.setQuestionIndex(index);
-                      setSpeakRunning(false);
-                    }}
-                  >
-                    {index + 1}. {item}
-                  </button>
-                ),
+                (item, index) => {
+                  const pKey = prompts[index]?.promptKey;
+                  const isCurrentPrompt = index === qIndex;
+                  const pDraft = pKey ? fb.speakingDraft(topic.id, pKey) : null;
+                  const hasPendingAudio = isCurrentPrompt
+                    ? Boolean(audioBlob && !audioSaved)
+                    : Boolean(pKey && pendingAudioKeys.has(pKey));
+                  const hasDraft = isCurrentPrompt
+                    ? Boolean(transcript.trim() || notes.trim())
+                    : Boolean(pDraft && (String(pDraft.transcript || '').trim() || String(pDraft.notes || '').trim()));
+                  const showDot = hasPendingAudio || hasDraft;
+                  const statusLabel = hasPendingAudio
+                    ? 'Unsaved recording'
+                    : hasDraft
+                      ? 'Draft saved'
+                      : undefined;
+                  return (
+                    <button
+                      key={index}
+                      className={`speak-q${isCurrentPrompt ? ' current' : ''}`}
+                      type="button"
+                      aria-pressed={isCurrentPrompt}
+                      aria-description={statusLabel}
+                      title={statusLabel}
+                      disabled={recording || uploading}
+                      onClick={() => {
+                        keepCurrentDraft(); fb.setQuestionIndex(index);
+                        setSpeakRunning(false);
+                      }}
+                    >
+                      <span className="speak-q-text">{index + 1}. {item}</span>
+                      {showDot ? (
+                        <span className={`speak-q-dot${hasPendingAudio ? ' is-audio' : ' is-draft'}`} aria-hidden="true" />
+                      ) : null}
+                    </button>
+                  );
+                },
               )
             ) : (
               <div className="cue-card">
@@ -574,8 +626,20 @@ export function SpeakingDeskPage() {
                         <button
                           className="btn line"
                           type="button"
-                          disabled={uploading || requestingMicrophone}
+                          disabled={recording || uploading || requestingMicrophone}
                           onClick={async () => {
+                            if (recording) return;
+                            const continueOwner = owner;
+                            const continueScope = scope;
+                            if (audioBlob && !audioSaved) {
+                              const accepted = await confirm({
+                                title: 'Replace unsaved recording?',
+                                description: 'Continuing an earlier attempt will replace your unsaved recording for this question.',
+                                confirmLabel: 'Continue anyway',
+                                destructive: true,
+                              });
+                              if (!accepted || !mountedRef.current || scopeRef.current !== continueScope || continueOwner !== accountId()) return;
+                            }
                             await fb.startTargetedPractice(session);
                           }}
                         >
@@ -625,7 +689,7 @@ export function SpeakingDeskPage() {
                   <button
                     className="btn line"
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       const linked = stories
                         .map((story) =>
                           [
@@ -645,6 +709,28 @@ export function SpeakingDeskPage() {
                         toast('This topic has no story yet.');
                         return;
                       }
+                      const currentNotes = notesRef.current;
+                      if (currentNotes.trim()) {
+                        if (currentNotes.trimEnd().endsWith(linked)) {
+                          toast('Story notes already added.');
+                          return;
+                        }
+                        const storyOwner = owner;
+                        const storyScope = scope;
+                        const accepted = await confirm({
+                          title: 'Append story notes?',
+                          description: 'Add your linked story notes below your existing preparation notes?',
+                          confirmLabel: 'Append story notes',
+                        });
+                        if (!accepted || !mountedRef.current || scopeRef.current !== storyScope || storyOwner !== accountId()) return;
+                        const appended = `${notesRef.current.trimEnd()}\n\n${linked}`;
+                        notesRef.current = appended;
+                        setNotes(appended);
+                        liveSave({ notes: appended });
+                        toast('Story notes added.');
+                        return;
+                      }
+                      notesRef.current = linked;
                       setNotes(linked);
                       liveSave({ notes: linked });
                       toast('Story notes added.');
@@ -680,7 +766,17 @@ export function SpeakingDeskPage() {
               <button
                 className="btn line"
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  const resetOwner = owner;
+                  const resetScope = scope;
+                  if (noteRunning || speakRunning || noteSeconds < 60 || speakSeconds < speakSecondsFor(part) || recordedSeconds > 0) {
+                    const accepted = await confirm({
+                      title: 'Reset speaking timers?',
+                      description: 'Reset the preparation and speaking timers back to their defaults?',
+                      confirmLabel: 'Reset timers',
+                    });
+                    if (!accepted || !mountedRef.current || scopeRef.current !== resetScope || resetOwner !== accountId()) return;
+                  }
                   setNoteRunning(false);
                   setSpeakRunning(false);
                   setNoteSeconds(60);
@@ -839,16 +935,22 @@ export function SpeakingDeskPage() {
                     const rec = new SpeechRecognitionCtor();
                     rec.continuous = true;
                     rec.interimResults = true;
-                    rec.lang = 'en-US';
+                    rec.lang = accent === 'us' ? 'en-US' : 'en-GB';
                     rec.onresult = (event) => {
                       if (!mountedRef.current || scopeRef.current !== scope || owner !== accountId()) return;
                       let finalized = '';
+                      let interim = '';
                       for (let i = event.resultIndex || 0; i < (event.results?.length || 0); i += 1) {
                         const result = event.results[i];
-                        if (result?.isFinal && result[0]?.transcript) {
-                          finalized += `${finalized ? ' ' : ''}${String(result[0].transcript).trim()}`;
+                        const chunk = result?.[0]?.transcript ? String(result[0].transcript).trim() : '';
+                        if (!chunk) continue;
+                        if (result?.isFinal) {
+                          finalized += `${finalized ? ' ' : ''}${chunk}`;
+                        } else {
+                          interim += `${interim ? ' ' : ''}${chunk}`;
                         }
                       }
+                      setInterimTranscript(interim);
                       if (finalized) {
                         const prev = transcriptRef.current;
                         const next = prev.trim() ? `${prev.trim()} ${finalized}` : finalized;
@@ -870,7 +972,10 @@ export function SpeakingDeskPage() {
                     rec.onend = () => {
                       if (recognitionRef.current === rec) {
                         recognitionRef.current = null;
-                        if (mountedRef.current) setLiveTranscriptActive(false);
+                        if (mountedRef.current) {
+                          setLiveTranscriptActive(false);
+                          setInterimTranscript('');
+                        }
                       }
                     };
                     recognitionRef.current = rec;
@@ -885,6 +990,9 @@ export function SpeakingDeskPage() {
                 {liveTranscriptActive ? 'Stop live transcript' : 'Live transcript (beta)'}
               </button>
             </div>
+          ) : null}
+          {liveTranscriptActive && interimTranscript ? (
+            <p className="speaking-interim-transcript" aria-live="polite">{interimTranscript}</p>
           ) : null}
           {speechError ? <p className="file-hint warn-note" role="alert">{speechError}</p> : null}
           {topicDraft.transcript || topicDraft.notes || topicDraft.text || legacyAudio ? <details className="editor-block"><summary>Unassociated earlier response</summary>{topicDraft.transcript || topicDraft.text ? <p>{topicDraft.transcript || topicDraft.text}</p> : null}{topicDraft.notes ? <p>{topicDraft.notes}</p> : null}{legacyAudioUrl ? <><RecordingPlayer src={legacyAudioUrl} label="Unassociated earlier recording" /><a className="btn line" href={legacyAudioUrl} download={`ielts-earlier-recording${audioFileExtension(legacyAudio?.type)}`}><Download size={16} aria-hidden="true" /> Download earlier recording</a></> : null}<button className="btn line" type="button" disabled={recording || uploading || requestingMicrophone} onClick={async () => {
@@ -901,7 +1009,7 @@ export function SpeakingDeskPage() {
             placeholder={
               audioBlob
                 ? audioAssessed
-                  ? 'Write what you said. Upload your audio recording alongside the prompt for speaking-3 assessment.'
+                  ? 'Write what you said. Upload your audio recording alongside the prompt to include pronunciation scoring.'
                   : 'Write what you said. Pronunciation stays unscored in the Markdown score request.'
                 : 'Write what you said. Without a recording, pronunciation cannot be scored.'
             }
@@ -937,7 +1045,7 @@ export function SpeakingDeskPage() {
                       checked={audioAssessed}
                       onChange={event => setAudioAssessed(event.target.checked)}
                     />
-                    <span>Include audio assessment (speaking-3)</span>
+                    <span>Include audio for pronunciation scoring</span>
                   </label>
                 ) : null}
                 {audioBlob && audioAssessed ? (
