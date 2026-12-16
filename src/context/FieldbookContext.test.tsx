@@ -18,11 +18,11 @@ import { FieldbookProvider, useFieldbook } from './FieldbookContext';
 import { speakingPrompts } from '../domain/speaking';
 import { ACCOUNT_MODULES, emptyCollectionStatuses } from '../storage/accountModules';
 
-const mocks = vi.hoisted(() => ({ initial: null, statuses: null, planningRead:vi.fn(), historyRead:vi.fn(), planRowsRead:vi.fn(), moduleRead: vi.fn(), completeRead: vi.fn(), releasedRead: vi.fn(), teachingRead: vi.fn(), saveState: vi.fn(), saveVocabularyImport: vi.fn(), saveVocabularySession:vi.fn(), catalogRead: vi.fn(), examCatalogRead:vi.fn(), examSectionsRead:vi.fn(), downloadFile: vi.fn(), owner: 'account-1' }));
+const mocks = vi.hoisted(() => ({ initial: null, statuses: null, hydrateRead: vi.fn(), planningRead:vi.fn(), historyRead:vi.fn(), planRowsRead:vi.fn(), moduleRead: vi.fn(), completeRead: vi.fn(), releasedRead: vi.fn(), teachingRead: vi.fn(), saveState: vi.fn(), saveVocabularyImport: vi.fn(), saveVocabularySession:vi.fn(), catalogRead: vi.fn(), examCatalogRead:vi.fn(), examSectionsRead:vi.fn(), downloadFile: vi.fn(), owner: 'account-1' }));
 vi.mock('../storage/examCatalog',()=>({loadExamCatalog:(...args)=>mocks.examCatalogRead(...args),loadExamSections:(...args)=>mocks.examSectionsRead(...args)}));
 vi.mock('../storage', () => ({
   loadState: () => structuredClone(mocks.initial),
-  hydrateState: async () => structuredClone(mocks.initial),
+  hydrateState: (...args) => mocks.hydrateRead(...args),
   saveState: (...args) => mocks.saveState(...args),
   saveVocabularyImport: (...args) => mocks.saveVocabularyImport(...args),
   saveVocabularySession: (...args) => mocks.saveVocabularySession(...args),
@@ -125,8 +125,8 @@ let currentPath;
 test('a successful scoped exam save keeps recovery for unrelated unsaved writing', async () => {
   await mount('/reading');
   await act(async () => {
+    fieldbook.setWritingDraft('q1', 'New unsaved writing');
     const draft = structuredClone(fieldbook.stateRef.current);
-    draft.drafts.q1.text = 'New unsaved writing';
     draft.examAttempts = [{ id: 'attempt', status: 'paused' }];
     expect(await fieldbook.persistNow(draft, { collections: ['examAttempts', 'plans'] })).toBe(true);
   });
@@ -242,6 +242,7 @@ beforeEach(() => {
   localStorage.clear();
   mocks.owner = 'account-1';
   mocks.statuses = null;
+  mocks.hydrateRead.mockReset().mockImplementation(async () => structuredClone(mocks.initial));
   mocks.moduleRead.mockReset().mockImplementation(async () => ({data: {}, statuses: {}}));
   mocks.completeRead.mockReset().mockImplementation(async () => structuredClone(mocks.initial));
   mocks.releasedRead.mockReset().mockRejectedValue(new Error('Static resource unavailable'));
@@ -1554,7 +1555,7 @@ test('preferences and drafts exclude fetched vocabulary until its teaching metad
 
 test('a cold exact-word route prepares only its teaching while retaining every saved account entry', async () => {
   mocks.statuses = emptyCollectionStatuses();
-  const saved = JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8')).entries.slice(0, 200);
+  const saved = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')).entries.slice(0, 200);
   expect(saved).toHaveLength(200);
   mocks.moduleRead.mockImplementation(async () => {
     ACCOUNT_MODULES.vocabulary.forEach(key => { mocks.statuses[key] = 'ready'; });
@@ -1861,7 +1862,7 @@ test('empty review save failure and restore retain dynamic semantics for newly e
 });
 
 test('Planning opens a correctable travel batch with its original targets when one former sense is missing', async () => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const curriculum = JSON.parse(readFileSync('src/domain/vocabulary/groupCurriculumTopicsB.json', 'utf8'));
   const bookId = 'ielts-vocabulary';
   const unitId = 'ielts-vocabulary-chapter-14-group-01';
@@ -2654,7 +2655,7 @@ test('M4: saveAttempt aborts cleanly when loadEpoch changes while awaiting ensur
   await act(async () => {
     saving = fieldbook.saveAttempt(false, { focus: '', next: '', errors: '' });
   });
-  await waitFor(() => expect(mocks.moduleRead).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(mocks.moduleRead).toHaveBeenCalledTimes(2));
 
   // Trigger workspace reload, bumping loadEpoch.current while ensureAccountModule is in-flight
   await act(async () => {
@@ -2780,4 +2781,201 @@ test('starting a legacy review plan without target navigates cleanly to /review 
   });
   expect(fieldbook.state.plans[0].status).toBe('in_progress');
   expect(currentPath).toBe('/review');
+});
+
+test('Phase 4 M4: scoped cloning preserves untouched large arrays by reference across routine mutations', async () => {
+  const evidence = [{ id: 'ev-1', entryId: 'w-1', senseId: 's-1', result: 'success', occurredAt: '2026-10-14T00:00:00Z' }];
+  const reviews = [{ id: 'rev-1', entryId: 'w-1', senseId: 's-1', mode: 'dictation', result: 'success', occurredAt: '2026-10-14T00:00:00Z' }];
+  const annotations = [{ id: 'ann-1', sectionId: 'part', range: [0, 5], note: 'Keep ref' }];
+  mocks.initial.vocabularyEvidence = evidence;
+  mocks.initial.vocabularyReviews = reviews;
+  mocks.initial.examAnnotations = annotations;
+  const entry = addVocabularyItem(mocks.initial, { id: 'scoped-word', term: 'mitigate', meaning: 'Make less severe.' }).item;
+  mocks.initial.plans = [{ id: 'p-1', kind: '1', skill: 'writing', status: 'pending', dateKey: '2026-10-20', estimatedMinutes: 20 }];
+  await mount('/planning');
+
+  const cloneSpy = vi.spyOn(globalThis, 'structuredClone');
+  try {
+    let refBefore = fieldbook.stateRef.current;
+    cloneSpy.mockClear();
+    await act(async () => { await fieldbook.saveVocabularyPreferences({ accent: 'us' }); });
+    expect(fieldbook.stateRef.current.vocabularyEvidence).toBe(refBefore.vocabularyEvidence);
+    expect(fieldbook.stateRef.current.vocabularyReviews).toBe(refBefore.vocabularyReviews);
+    expect(fieldbook.stateRef.current.examAnnotations).toBe(refBefore.examAnnotations);
+    expect(cloneSpy.mock.calls.filter(([arg]) => arg === refBefore || arg?.vocabularyEvidence === refBefore.vocabularyEvidence)).toHaveLength(0);
+
+    refBefore = fieldbook.stateRef.current;
+    cloneSpy.mockClear();
+    await act(async () => { await fieldbook.saveStudySettings({ dailyMinutes: 45 }); });
+    expect(fieldbook.stateRef.current.vocabularyEvidence).toBe(refBefore.vocabularyEvidence);
+    expect(fieldbook.stateRef.current.examAnnotations).toBe(refBefore.examAnnotations);
+    expect(cloneSpy.mock.calls.filter(([arg]) => arg === refBefore || arg?.vocabularyEvidence === refBefore.vocabularyEvidence)).toHaveLength(0);
+
+    refBefore = fieldbook.stateRef.current;
+    cloneSpy.mockClear();
+    await act(async () => { await fieldbook.mutatePlans(draft => { draft.plans.push({ id: 'p-2', kind: '2', skill: 'writing', status: 'pending', dateKey: '2026-10-21', estimatedMinutes: 20 }); }); });
+    expect(fieldbook.stateRef.current.vocabularyEvidence).toBe(refBefore.vocabularyEvidence);
+    expect(fieldbook.stateRef.current.examAnnotations).toBe(refBefore.examAnnotations);
+    expect(cloneSpy.mock.calls.filter(([arg]) => arg === refBefore || arg?.vocabularyEvidence === refBefore.vocabularyEvidence)).toHaveLength(0);
+
+    refBefore = fieldbook.stateRef.current;
+    cloneSpy.mockClear();
+    await act(async () => { await fieldbook.saveVocabularyStatus(entry.id, entry.senses[0].id, 'mastered'); });
+    expect(fieldbook.stateRef.current.vocabularyEvidence).toBe(refBefore.vocabularyEvidence);
+    expect(fieldbook.stateRef.current.examAnnotations).toBe(refBefore.examAnnotations);
+    expect(cloneSpy.mock.calls.filter(([arg]) => arg === refBefore || arg?.vocabularyEvidence === refBefore.vocabularyEvidence)).toHaveLength(0);
+
+    refBefore = fieldbook.stateRef.current;
+    cloneSpy.mockClear();
+    await act(async () => { fieldbook.setSkill('speaking'); });
+    await waitFor(() => expect(fieldbook.activeSkill).toBe('speaking'));
+    expect(fieldbook.stateRef.current.vocabularyEvidence).toBe(refBefore.vocabularyEvidence);
+    expect(fieldbook.stateRef.current.examAnnotations).toBe(refBefore.examAnnotations);
+    expect(cloneSpy.mock.calls.filter(([arg]) => arg === refBefore || arg?.vocabularyEvidence === refBefore.vocabularyEvidence)).toHaveLength(0);
+  } finally {
+    cloneSpy.mockRestore();
+  }
+});
+
+test('Phase 4 M4: committed refs are pruned after settled saves and cleared on reload', async () => {
+  await mount('/settings');
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => {
+      await fieldbook.saveVocabularyPreferences({ accent: i % 2 === 0 ? 'us' : 'uk' });
+    });
+  }
+  const cloneSpy = vi.spyOn(globalThis, 'structuredClone');
+  try {
+    cloneSpy.mockClear();
+    await act(async () => {
+      await fieldbook.persist(draft => { draft.settings.dailyMinutes = 50; }, { collections: ['profile'] });
+    });
+    // Settled committedVocabularyPreferences must have been pruned and not re-cloned on subsequent saves.
+    const vocabPrefClones = cloneSpy.mock.calls.filter(([arg]) => arg && typeof arg === 'object' && 'accent' in arg && 'mode' in arg);
+    expect(vocabPrefClones).toHaveLength(0);
+  } finally {
+    cloneSpy.mockRestore();
+  }
+
+  // Reloading clears committed refs so stale commits from the prior epoch cannot replay.
+  const entry = addVocabularyItem(mocks.initial, { id: 'reload-word', term: 'vivid', meaning: 'Clear and detailed.' }).item;
+  await act(async () => {
+    await fieldbook.saveVocabularyStatus(entry.id, entry.senses[0].id, 'mastered');
+  });
+  mocks.initial.vocabularyStates = [];
+  await act(async () => {
+    fieldbook.retryLoad();
+  });
+  await waitFor(() => expect(fieldbook.booted).toBe(true));
+  await act(async () => {
+    await fieldbook.persist(draft => { draft.settings.dailyMinutes = 55; }, { collections: ['profile'] });
+  });
+  expect(fieldbook.stateRef.current.vocabularyStates).toHaveLength(0);
+});
+
+test('Phase 4 M4: queueSave skips writeDraftRecovery when drafts is excluded from collections', async () => {
+  const recoveryMod = await import('../storage/recovery');
+  const writeSpy = vi.spyOn(recoveryMod, 'writeDraftRecovery');
+  try {
+    await mount('/reading');
+    await act(async () => {
+      fieldbook.setWritingDraft('q1', 'Existing unsaved draft');
+    });
+    writeSpy.mockClear();
+    await act(async () => {
+      const draft = {
+        ...fieldbook.stateRef.current,
+        examAttempts: [{ id: 'attempt-skip-recovery', status: 'paused' }],
+      };
+      expect(await fieldbook.persistNow(draft, { collections: ['examAttempts', 'plans'] })).toBe(true);
+    });
+    expect(writeSpy).not.toHaveBeenCalled();
+  } finally {
+    writeSpy.mockRestore();
+  }
+});
+
+test('Phase 4 M4: startPlan resolves prospective book-wide ordinal from manifest metadata without downloading skipped unit packs', async () => {
+  const groups = [
+    { id: 'manifest-g1', bookId: 'manifest-book', kind: 'group', order: 1, entryCount: 12, archivedEntryIds: ['m-0', 'm-1', 'm-2'], entryIds: Array.from({ length: 12 }, (_, i) => `m-${i}`) },
+    { id: 'manifest-g2', bookId: 'manifest-book', kind: 'group', order: 2, entryCount: 3, archivedEntryIds: [], entryIds: ['m-12', 'm-13', 'm-14'] },
+  ];
+  for (let i = 0; i < 15; i += 1) {
+    const entry = addVocabularyItem(mocks.initial, { id: `m-${i}`, term: `manifestword${i}`, meaning: `Meaning ${i}.` }).item;
+    if (i < 3) entry.tags.push('archived');
+  }
+  VOCABULARY_CATALOG.units.push(...groups);
+  const requestedUnits: string[] = [];
+  mocks.releasedRead.mockImplementation(async (params: any) => {
+    if (params?.unitId) {
+      requestedUnits.push(params.unitId);
+      const unit = groups.find(g => g.id === params.unitId);
+      if (unit) {
+        return {
+          books: [{ id: 'manifest-book', title: 'Manifest Book', contentStatus: 'complete' }],
+          units: [unit],
+          memberships: unit.entryIds.map((entryId, order) => ({ id: `${unit.id}-${entryId}`, bookId: 'manifest-book', unitId: unit.id, entryId, order })),
+          entries: [],
+        };
+      }
+    }
+    return {
+      books: [{ id: 'manifest-book', title: 'Manifest Book', contentStatus: 'complete' }],
+      units: groups,
+      memberships: [],
+      entries: [],
+    };
+  });
+  try {
+    await mount('/planning');
+    await act(async () => {
+      await fieldbook.persist(draft => {
+        draft.plans = [{
+          id: 'manifest-ordinal-plan',
+          kind: 'vocabulary',
+          skill: 'vocabulary',
+          status: 'pending',
+          estimatedMinutes: 10,
+          target: { type: 'vocabulary', mode: 'learning-batch', bookId: 'manifest-book', assessmentMode: 'definition', batchIndex: 1, batchSize: 10, cards: [] },
+        }];
+      });
+    });
+    requestedUnits.length = 0;
+    await act(async () => {
+      expect(await fieldbook.startPlan('manifest-ordinal-plan')).toBe(true);
+    });
+    expect(requestedUnits).toEqual(['manifest-g2']);
+    expect(fieldbook.state.plans[0]).toMatchObject({
+      status: 'in_progress',
+      target: { unitId: 'manifest-g2', batchIndex: 0, cards: [{ entryId: 'm-12' }, { entryId: 'm-13' }, { entryId: 'm-14' }] },
+    });
+  } finally {
+    VOCABULARY_CATALOG.units = VOCABULARY_CATALOG.units.filter(u => u.bookId !== 'manifest-book');
+    VOCABULARY_CATALOG.memberships = VOCABULARY_CATALOG.memberships.filter(m => m.bookId !== 'manifest-book');
+  }
+});
+
+test.each(['/', '/today', '/planning', '/settings'])('Phase 4 M4: hydrateState prefetches planning and vocabularyCore on %s', async (route) => {
+  mocks.hydrateRead.mockClear();
+  await mount(route);
+  expect(mocks.hydrateRead).toHaveBeenCalledWith(
+    expect.objectContaining({
+      prefetchModules: ['planning', 'vocabularyCore'],
+    }),
+  );
+});
+
+test('Phase 4 M4: ensurePlansForSkill aborts without mutating or saving after account switch', async () => {
+  await mount('/write');
+  mocks.saveState.mockClear();
+  const initialPlans = fieldbook.stateRef.current.plans;
+  act(() => {
+    fieldbook.ensurePlansForSkill();
+    mocks.owner = 'other-account';
+  });
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+  expect(fieldbook.stateRef.current.plans).toBe(initialPlans);
+  expect(mocks.saveState).not.toHaveBeenCalled();
 });

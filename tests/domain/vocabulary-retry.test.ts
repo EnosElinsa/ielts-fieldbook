@@ -9,7 +9,7 @@ import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
 const original = {...VOCABULARY_CATALOG};
 afterEach(()=>Object.assign(VOCABULARY_CATALOG, original));
 function fixture() {
-  Object.assign(VOCABULARY_CATALOG, JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8')));
+  Object.assign(VOCABULARY_CATALOG, JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')));
   const raw = (VOCABULARY_CATALOG.entries as unknown as VocabularyEntry[]).find(entry=>entry.term==='core')!;
   const card = getVocabularyReviewQueue({vocabulary:[raw]}, {mode:'dictation',dueOnly:false,senseId:'kaikki:846f18ca02f7f1d01c'})[0];
   const session = createVocabularySession([card],'dictation',{});

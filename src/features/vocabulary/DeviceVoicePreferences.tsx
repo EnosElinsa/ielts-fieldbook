@@ -2,8 +2,8 @@ import { SelectField } from '../../components/SelectField';
 import { useEffect, useMemo, useState } from 'react';
 import { preferredDeviceVoice, saveDeviceVoice, subscribeDeviceVoices, targetVoices } from './deviceVoices';
 import { createVocabularyPlayback } from './playback';
-import { playbackMessage } from './Pronunciation';
-import type { VocabularyAccent } from '../../domain/vocabulary/media';
+import { playbackMessage } from './playbackMessages';
+import type { VocabularyAccent } from '../../domain/vocabulary/audioMedia';
 import type { VocabularyEntry } from '../../domain/vocabulary/types';
 export function DeviceVoicePreferences({ disabled = false }: { disabled?: boolean }) {
   const [revision, setRevision] = useState(0);

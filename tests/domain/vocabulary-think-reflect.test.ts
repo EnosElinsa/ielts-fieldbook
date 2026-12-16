@@ -9,7 +9,7 @@ import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/cont
 import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
 const terms=['think','regard','view','reflect'];
 const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 const originals=Object.fromEntries(terms.map(term=>[term,JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses as VocabularySense[]]));
 const entryByTerm=new Map<string,VocabularyEntry>(catalog.entries.map((item:VocabularyEntry)=>[item.term,item]));
 const correctionById=new Map(corrections.map(item=>[`${item.entryId}\u0000${item.senseId}`,item]));

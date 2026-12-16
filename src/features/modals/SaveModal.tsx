@@ -1,12 +1,24 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useModal } from '../../context/ModalContext';
 import { ModalFrame } from '../../components/ModalFrame';
 import { SaveFailure } from '../../components/SaveFailure';
 import { accountId } from '../../storage/remote';
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function SaveModal() {
-  const fb = useFieldbook();
-  const open = fb.modal === 'save';
+  const fb = useCoreFieldbook();
+  const { modal, pendingAttempt, setPendingAttempt, closeModal } = useModal();
+  const open = modal === 'save';
   const id = useId();
   const [focus, setFocus] = useState('');
   const [next, setNext] = useState('');
@@ -25,8 +37,8 @@ export function SaveModal() {
 
   const dismiss = () => {
     if (lock.current || saving) return;
-    fb.setPendingAttempt(null);
-    fb.closeModal();
+    setPendingAttempt(null);
+    closeModal();
   };
 
   const save = async (exportForReview: boolean) => {
@@ -49,7 +61,7 @@ export function SaveModal() {
       if (mounted.current) setSaving(false);
     }
   };
-  const pending = fb.pendingAttempt as { skill?: string; practiceMode?: string } | null;
+  const pending = pendingAttempt as { skill?: string; practiceMode?: string } | null;
   const speaking = pending?.skill === 'speaking';
   const focused = ['overview', 'outline', 'compare', 'body'].includes(pending?.practiceMode || '');
   const description = focused ? 'Save your exercise, or export it for feedback and import the marked file when it is ready.' : speaking

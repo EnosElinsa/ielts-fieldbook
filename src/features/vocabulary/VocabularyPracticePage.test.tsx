@@ -35,7 +35,7 @@ vi.mock("../../context/FieldbookContext", () => ({
 }));
 vi.mock("../../storage/remote", () => ({ accountId: () => owner.current }));
 vi.mock("./playback", () => ({ createVocabularyPlayback: () => player }));
-vi.mock("./VocabularyPages", () => ({
+vi.mock("./VocabularyNav", () => ({
   VocabularyNavigation: () => <nav aria-label="Vocabulary views" />,
 }));
 
@@ -363,7 +363,7 @@ test('historical session lists the part of speech for the displayed definition',
   expect(screen.getByRole('link',{name:'Details'}).getAttribute('href')).toContain(`senseId=${sense.id}`);
 });
 test('dictation uses the frozen selected reading and exposes deliberate audio recovery without grading it',async()=>{
-  const raw=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8')).entries.find((e:any)=>e.term==='record');
+  const raw=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')).entries.find((e:any)=>e.term==='record');
   const row=JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json','utf8')).find((r:any)=>r.senseId==='kaikki:5386f9871d2cf75669');
   const sense={...row.originalSense,definition:row.definition,example:row.example};
   const entry={...raw,senses:[sense]};fb.current.state.vocabulary=[entry];fb.current.state.settings.vocabulary={autoPlay:false,accent:'uk'};
@@ -380,7 +380,7 @@ test('dictation uses the frozen selected reading and exposes deliberate audio re
   expect(draft.cardSnapshots![0].pronunciation).toEqual(freezeVocabularyPronunciation(entry,sense));
 });
 test('audio-loop failure retains the missing-reading explanation and never records a listened activity',async()=>{
-  const raw=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8')).entries.find((e:any)=>e.term==='record');
+  const raw=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')).entries.find((e:any)=>e.term==='record');
   const row=JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json','utf8')).find((r:any)=>r.senseId==='kaikki:5386f9871d2cf75669');
   const sense={...row.originalSense,definition:row.definition,example:row.example};
   fb.current.state.vocabulary=[{...raw,senses:[sense]}];fb.current.state.settings.vocabulary={autoPlay:false,accent:'uk'};
@@ -395,7 +395,7 @@ test('audio-loop failure retains the missing-reading explanation and never recor
   expect(fb.current.state.vocabularyActivities).toEqual([]);
 });
 test('audio practice highlights inflected target word forms such as occurred',async()=>{
-  const raw=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8')).entries.find((e:any)=>e.term==='occur');
+  const raw=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')).entries.find((e:any)=>e.term==='occur');
   const sense={...raw.senses[0],definition:'To happen or take place.',example:'The dispute occurred just before the final round.'};
   fb.current.state.vocabulary=[{...raw,senses:[sense]}];
   fb.current.state.settings.vocabulary={autoPlay:false,accent:'uk'};
@@ -520,7 +520,7 @@ test('a supported-mode suggestion preserves scheduling and source restrictions',
 });
 
 test('a meaning-group reference stays readable without a suggested practice mode', async () => {
-  const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const entry = catalog.entries.find((item: any) => item.term === 'note');
   const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
   const sense = JSON.parse(readFileSync('public/dictionary/' + index.note, 'utf8')).senses[0];
@@ -1497,7 +1497,7 @@ test('legacy identity-only distinction draft keeps the old accepted synonym', as
 
 
 test('explicit unlearned catalog drill keeps its group sense and makes no preparation writes', async()=>{
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));Object.assign(VOCABULARY_CATALOG,released);
+  const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));Object.assign(VOCABULARY_CATALOG,released);
   const raw=released.entries.find((entry:any)=>entry.term==='core');fb.current.state.vocabulary=[];fb.current.state.vocabularyEvidence=[];fb.current.loadVocabularyCatalog=vi.fn(async()=>true);
   const before=JSON.stringify(fb.current.state);const view=mount(`?entryId=${raw.id}&senseId=editorial%3Acore%3Afruit-centre&bookId=ielts-vocabulary&unitId=ielts-vocabulary-chapter-12-group-02&dueOnly=false&returnTo=%2Fvocabulary%2Fentry%2F${raw.id}`);
   await waitFor(()=>expect(screen.getByRole('button',{name:'Start session'})).toBeEnabled());expect(screen.getByText(/containing its seeds/)).toBeInTheDocument();
@@ -1513,7 +1513,7 @@ test('direct historical route loads the frozen session source book without a boo
 });
 
 test.each([false, true])('historical food core retry retains changed-sense dictation with mixed failures=%s', async mixed => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   Object.assign(VOCABULARY_CATALOG, released);
   const raw = released.entries.find((entry: any) => entry.term === 'core');
   const old = {cardId:'ve-7c70dbbe:kaikki:846f18ca02f7f1d01c:dictation',entryId:raw.id,senseId:'kaikki:846f18ca02f7f1d01c',term:'core',expectedAnswer:'core',response:'cor',result:'failure',definition:'Old core definition.',example:''};
@@ -1568,7 +1568,7 @@ test('historical retry visibly blocks unavailable tasks instead of silently retr
 });
 
 function delayedHistoryFixture() {
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
   const raw=released.entries.find((entry:any)=>entry.term==='core');
   const row={cardId:'ve-7c70dbbe:kaikki:846f18ca02f7f1d01c:dictation',entryId:raw.id,senseId:'kaikki:846f18ca02f7f1d01c',term:'core',expectedAnswer:'core',response:'cor',result:'failure',definition:'Old core definition.',example:''};
   fb.current.state.vocabularySessions=[{id:'delayed-history',mode:'dictation',status:'submitted',selection:{kind:'unit',bookId:'ielts-vocabulary',unitId:'ielts-vocabulary-chapter-12-group-02'},filter:{},preferences:{},results:[row],entryIds:[raw.id],summary:{total:1,correct:0,incorrect:1,pending:0},startedAt:'2025-01-01',submittedAt:'2025-01-01'}];

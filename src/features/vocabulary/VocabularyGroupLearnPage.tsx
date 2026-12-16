@@ -9,12 +9,13 @@ import { VocabularyLink as Link, VocabularyBackLink } from './VocabularyRouteLin
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams, } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, List, Square } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { accountId } from '../../storage/remote';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../domain/vocabulary/context';
 import { catalogVocabularyEntry, hasVocabularySenseEdits, learningTask, reviewedExampleForm } from '../../domain/vocabulary/content';
 import { vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
+import { useVocabularySenseDiagram } from '../../domain/vocabulary/senseDiagrams';
 import { getVocabularyVisualPresentation } from '../../domain/vocabulary/visualPresentation';
 import { VocabularyMeaningNotes } from './VocabularyMeaningNotes';
 import { hasVocabularyReadinessNotes, isVocabularyReadingNote } from '../../domain/vocabulary/readiness';
@@ -31,7 +32,7 @@ import { readVocabularyDraft } from '../../storage/vocabularyDrafts';
 import { vocabularySessionDrafts } from '../../storage/vocabularySessionDrafts';
 import type { StudyPlan } from '../../domain/plans';
 import type { VocabularyStore } from '../../domain/vocabulary/types';
-import { VocabularyNavigation } from './VocabularyPages';
+import { VocabularyNavigation } from './VocabularyNav';
 import { Pronunciation } from './Pronunciation';
 import { entryUrl, practiceUrl, groupPath, groupWords, rememberVocabularyPosition, useVocabularyCatalog, useVocabularyPosition } from './vocabularyNavigation';
 import { acquireVocabularyLearningSync, vocabularyLearningPendingKey } from './vocabularyLearningSync';
@@ -39,9 +40,32 @@ import '../../styles/vocabulary-workbench.css';
 import '../../styles/vocabulary-learning.css';
 import { formatDate, formatDateKey } from '../../lib/format';
 
+const conciseExamplesByEntryId = (() => {
+  const map = new Map<string, typeof conciseLearningExamples>();
+  for (const row of conciseLearningExamples) {
+    let list = map.get(row.entryId);
+    if (!list) {
+      list = [];
+      map.set(row.entryId, list);
+    }
+    list.push(row);
+  }
+  return map;
+})();
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 /** Browsing progress is deliberately separate from review evidence and assessment completion. */
 export function VocabularyGroupLearnPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const state = fb.state as unknown as VocabularyStore & { settings?: { vocabulary?: unknown } };
   const { bookId = '', unitId = '' } = normalizeVocabularyScope(useParams());
   const owner = accountId();
@@ -80,7 +104,7 @@ export function VocabularyGroupLearnPage() {
   const unit = VOCABULARY_CATALOG.units.find(row => row.bookId === bookId && row.id === unitId);
   const isGroup = unit && unit.kind !== 'chapter' && !VOCABULARY_CATALOG.units.some(row => row.bookId === bookId && row.parentId === unitId);
   const selectedIds=useMemo(()=>{try{const ids=JSON.parse(params.get('selectedEntryIds')||'null');return Array.isArray(ids)&&ids.length>0&&ids.length<=50&&ids.every(id=>typeof id==='string')?ids as string[]:null;}catch{return null;}},[params.get('selectedEntryIds')]);
-  const sourceWords = useMemo(() => groupWords(state, bookId, unitId).flatMap(row => row.entry && !row.entry.tags.includes('archived') ? [{ ...row, entry: row.entry, resolved: resolveVocabularyLearningContext(row.entry, { bookId, unitId }) }] : []), [state, bookId, unitId, status, fb.vocabularyCatalogRevision]);
+  const sourceWords = useMemo(() => groupWords(state, bookId, unitId).flatMap(row => row.entry && !row.entry.tags.includes('archived') ? [{ ...row, entry: row.entry, resolved: resolveVocabularyLearningContext(row.entry, { bookId, unitId }) }] : []), [state.vocabulary, bookId, unitId, status, fb.vocabularyCatalogRevision]);
   const words = useMemo(() => exactCards ? exactCards.flatMap(ref=>{const row=sourceWords.find(row=>row.entry.id===ref.entryId);return row?[row]:[];}) : sourceWords.filter(row=>!selectedIds||selectedIds.includes(row.entry.id)), [sourceWords, exactCards, selectedIds]);
   const wordIds = words.map(row => row.entry.id);
   const idsKey = wordIds.join('\n');
@@ -146,7 +170,7 @@ export function VocabularyGroupLearnPage() {
     const batchStart = requestedBatch !== null && Number.isSafeInteger(requestedBatch) && requestedBatch >= 0 ? wordIds[requestedBatch * BATCH_SIZE] : undefined;
     const position = requested && wordIds.includes(requested) ? requested : batchStart || (learning?.currentEntryId && wordIds.includes(learning.currentEntryId) ? learning.currentEntryId : wordIds[0]);
     setCurrentId(position); setViewed(validIds); viewedRef.current = validIds;
-  }, [key, idsKey, status, state, bookId, unitId, params]);
+  }, [key, idsKey, status, state.wordbookProgress, bookId, unitId, params]);
   useEffect(() => {
     const requested = params.get('word');
     if (accountPositionReset.current) { if (!requested) accountPositionReset.current = false; return; }
@@ -196,7 +220,7 @@ export function VocabularyGroupLearnPage() {
   const masteredByYou = mastery.filter(row => row.effective === 'mastered' && row.manual).length;
   const assessments = useMemo(() => {
     return status === 'ready' ? availableUnitPracticeModes(state,bookId,unitId).filter(item=>item.value!=='audio') : [];
-  }, [state, bookId, unitId, status]);
+  }, [state.vocabulary, state.vocabularyStates, state.wordbookProgress, bookId, unitId, status, fb.vocabularyCatalogRevision]);
   const assessmentUrl = (mode: string) => `/vocabulary/study?${new URLSearchParams({ bookId, unitId, dueOnly:'false', mode, returnTo:origin })}`;
   const currentBatch = useMemo(() => {
     if (status !== 'ready' || !words.length) return null;
@@ -218,18 +242,18 @@ export function VocabularyGroupLearnPage() {
       frozenBatches.current.set(identity, frozen);
       return buildLearningBatch(state, bookId, unitId, boundPlan?.target.batchIndex ?? batch, boundPlan?.target.batchSize ?? BATCH_SIZE, boundPlan?.target?.assessmentMode || preferences.mode, frozen);
     } catch { return null; }
-  }, [state, bookId, unitId, batch, BATCH_SIZE, batchScope, preferences.mode, status, words.length, word?.entry.id, params.toString(), boundPlan, fb.vocabularyCatalogRevision]);
+  }, [state.vocabulary, state.wordbookProgress, state.settings?.vocabulary, bookId, unitId, batch, BATCH_SIZE, batchScope, preferences.mode, status, words.length, word?.entry.id, params.toString(), boundPlan, fb.vocabularyCatalogRevision]);
   const boundBatch = Boolean(boundVocabularyAssessment(fb.state, planId) && boundPlan && currentBatch && currentBatch.mode === boundPlan.target.assessmentMode && JSON.stringify(currentBatch.selection.cards) === JSON.stringify(boundPlan.target.cards));
   const meaningUpdate = useMemo(() => {
     if (status !== 'ready' || !boundPlan) return;
     try { return previewLearningPlanMeaningUpdate(state, planRow); } catch { return; }
-  }, [state, status, boundPlan, planRow, fb.vocabularyCatalogRevision]);
+  }, [state.vocabulary, state.wordbookProgress, status, boundPlan, planRow, fb.vocabularyCatalogRevision]);
   const previewingMeanings = Boolean(meaningUpdate && keepTaskMeanings !== meaningUpdateKey);
   const displayCards = useMemo(() => {
     if (previewingMeanings) return meaningUpdate!.batch.selection.cards;
     if (meaningUpdate || !boundPlan || (planRow?.target.type === 'vocabulary' && planRow.target.selectedMeanings?.length)) return currentBatch?.selection.cards || boundPlan?.target.cards;
     return boundPlan.target.cards.map(ref => currentGroupLearningRef(state, {bookId, unitId}, ref));
-  }, [previewingMeanings, meaningUpdate, boundPlan, currentBatch, planRow, state, bookId, unitId, fb.vocabularyCatalogRevision]);
+  }, [previewingMeanings, meaningUpdate, boundPlan, currentBatch, planRow, state.vocabulary, state.wordbookProgress, bookId, unitId, fb.vocabularyCatalogRevision]);
   const showingUpdatedReference = !meaningUpdate && Boolean(boundPlan?.target.cards.some((ref, index) => displayCards?.[index]?.senseId !== undefined && displayCards[index].senseId !== ref.senseId));
   const meaningUpdateBusy = meaningUpdateStatus?.key === meaningUpdateKey && meaningUpdateStatus.busy;
   const meaningUpdateError = meaningUpdateStatus?.key === meaningUpdateKey ? meaningUpdateStatus.error : '';
@@ -378,21 +402,51 @@ export function VocabularyGroupLearnPage() {
     else if(row.bottom>bounds.bottom-12)region.scrollTop+=row.bottom-bounds.bottom+12;
   },[word?.entry.id,layout]);
   useLayoutEffect(() => { setRevealedKey(''); }, [learningCardKey]);
-  const visualPresentation = activeResolved ? getVocabularyVisualPresentation(activeResolved) : 'none';
+  const senseDiagram = useVocabularySenseDiagram(activeResolved);
+  const visualPresentation = useMemo(
+    () => (activeResolved ? getVocabularyVisualPresentation(activeResolved, senseDiagram) : 'none'),
+    [activeResolved, senseDiagram],
+  );
   const hasVisual = visualPresentation === 'inline';
-  const presentation = selectedSense ? vocabularySensePresentation(selectedSense) : undefined;
-  const spellingNote = word && regionalSpellingNote(word.entry.term);
-  const readingNote = Boolean(word && selectedSense && isVocabularyReadingNote(word.entry.id, selectedSense));
-  const conciseExample = word && selectedSense && !readingNote ? conciseLearningExamples.find(row =>
-    row.entryId === word.entry.id && row.term === word.entry.term && row.senseId === selectedSense.id &&
-    row.definition === selectedSense.definition && row.pos === selectedSense.pos &&
-    row.source === selectedSense.source && row.sourceExample === selectedSense.example) : undefined;
-  const exampleForm = word && selectedSense ? reviewedExampleForm(word.entry.id, word.entry.term, selectedSense) : undefined;
+  const presentation = useMemo(
+    () => (selectedSense ? vocabularySensePresentation(selectedSense) : undefined),
+    [selectedSense],
+  );
+  const spellingNote = useMemo(() => (word ? regionalSpellingNote(word.entry.term) : undefined), [word]);
+  const readingNote = useMemo(
+    () => Boolean(word && selectedSense && isVocabularyReadingNote(word.entry.id, selectedSense)),
+    [word, selectedSense],
+  );
+  const conciseExample = useMemo(
+    () =>
+      word && selectedSense && !readingNote
+        ? conciseExamplesByEntryId.get(word.entry.id)?.find(
+            row =>
+              row.term === word.entry.term &&
+              row.senseId === selectedSense.id &&
+              row.definition === selectedSense.definition &&
+              row.pos === selectedSense.pos &&
+              row.source === selectedSense.source &&
+              row.sourceExample === selectedSense.example,
+          )
+        : undefined,
+    [word, selectedSense, readingNote],
+  );
+  const exampleForm = useMemo(
+    () => (word && selectedSense ? reviewedExampleForm(word.entry.id, word.entry.term, selectedSense) : undefined),
+    [word, selectedSense],
+  );
   const publicEntry = word ? catalogVocabularyEntry(word.entry.id) : undefined;
   const publicSense = publicEntry && selectedSense ? resolveVocabularyLearningContext(publicEntry, { bookId, unitId, senseId:selectedSense.id }).sense : undefined;
-  const reviewedNotes = Boolean(word && selectedSense && hasVocabularyReadinessNotes(word.entry.id, selectedSense));
+  const reviewedNotes = useMemo(
+    () => Boolean(word && selectedSense && hasVocabularyReadinessNotes(word.entry.id, selectedSense)),
+    [word, selectedSense],
+  );
   const groupTeachingNotes = Boolean(activeResolved?.curriculumCurrent && activeResolved.contentReviewed);
-  const distinctionTask = word && selectedSense ? learningTask(word.entry, selectedSense, 'distinction') : undefined;
+  const distinctionTask = useMemo(
+    () => (word && selectedSense ? learningTask(word.entry, selectedSense, 'distinction') : undefined),
+    [word, selectedSense],
+  );
   const reliableCollocations = reviewedNotes || activeResolved?.contentReviewed || selectedSense?.source === 'Personal note' || Boolean(state.vocabulary.some(entry=>entry.id===word?.entry.id) && publicSense && selectedSense && hasVocabularySenseEdits(selectedSense,[publicSense]));
   const meaningSource = selectedSense?.source === 'Personal note'
     ? 'Your personal notes.'

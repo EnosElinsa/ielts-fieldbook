@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { hasVocabularySenseEdits, learningTask, reviewedEntry } from '../../src/domain/vocabulary/content';
 import { getVocabularyLearningPriority, isVocabularyMeaningGroup, restoredDictionarySenses, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
-const catalogue = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalogue = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
 const ledger = JSON.parse(readFileSync('src/domain/vocabulary/dictionaryReviewLedger.json', 'utf8'));
 const entries = (term: string): VocabularyEntry => catalogue.entries.find((entry: VocabularyEntry) => entry.term === term);

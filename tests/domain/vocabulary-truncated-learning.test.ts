@@ -4,7 +4,7 @@ import { hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabula
 import { supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
 const terms = 'charity|mental|and|bandage|discomfort|irrigation|landscape|lung|ownership|picture|resource|southwest|tube|van|assort|backpack|beach|beggar|bias|breed|corridor|dean|deficiency|driver|exclude|glimpse|hazardous|immense|intelligent|irregular|nutrition|proclaim|psychologist|railway station|royal|secondly|see|sideways|sportsman|toil|trailer|transit|writing|analyze|anthropologist|astound|captive|come|commentary|community|continent|deduce|delegation|depart|desert|eaves|emerge|error|expose|extinction|fraction|guardian|hairdressing|inability|interference|invisible|island|labour|lawn|mainland|martial|negatively|noxious|pacific|pamphlet|paramount|patriot|peer|postpone|preview|pronounce|rake|reasonable|redundant|remind|reside|slum|smooth|stern|subgroup|swarm|swim|tender|thaw|unwelcome|variation|version|viaduct'.split('|');
 const sourceIds: Record<string, string> = {

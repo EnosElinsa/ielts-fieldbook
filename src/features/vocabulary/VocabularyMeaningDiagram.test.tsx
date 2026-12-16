@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeAll, expect, test } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import diagrams from '../../domain/vocabulary/senseDiagrams.json';
+import { loadVocabularySenseDiagrams } from '../../domain/vocabulary/senseDiagrams';
 import type { ResolvedVocabularyLearningContext } from '../../domain/vocabulary/context';
 import { VocabularyLearningVisual } from './VocabularyLearningVisual';
+beforeAll(() => loadVocabularySenseDiagrams());
 afterEach(cleanup);
 
 for (const row of diagrams) test(`${row.term}/${row.senseId} draws only its exact meaning`, async () => {

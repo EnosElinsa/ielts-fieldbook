@@ -1,10 +1,12 @@
 // @ts-nocheck
 import { PanelLoadingState } from '../../components/AsyncState';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Check, Clock3 } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
-import { dateKey, getVocabularyReviewQueue, studyStreak } from '../../domain';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { dateKey } from '../../domain/utils';
+import { studyStreak } from '../../domain/plans';
+import { getVocabularyReviewQueue } from '../../domain/vocabulary';
 import { daysUntilExam } from '../../domain/utils';
 import { nextUnifiedPlan, selectedStudySkills, compareStudyPlans, studyBudget, planSkill, planMinutesLabel, upcomingReviewTime } from '../../lib/planTemplates';
 import { studyPlanTitle, studyTargetSummary } from '../../lib/planTargets';
@@ -36,15 +38,26 @@ function canOpenTodayTask(plan) {
       (plan.kind === 'vocabulary' || ['reading', 'listening'].includes(planSkill(plan))));
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 function UnifiedToday() {
-  const fb=useFieldbook();const schedule=useStudySchedule();const now=schedule.now || new Date();const today=dateKey(now);
+  const fb=useCoreFieldbook();const schedule=useStudySchedule();const now=schedule.now || new Date();const today=dateKey(now);
   const location=useLocation();useVocabularyPosition(location.pathname+location.search+location.hash,!schedule.saving);
-  const plans=(fb.state.plans || []).filter(plan=>!plan.onHold&&!plan.archivedAt);const todays=plans.filter(plan=>plan.dateKey===today).sort(compareStudyPlans);
+  const plans=(fb.state.plans || []).filter(plan=>!plan.onHold&&!plan.archivedAt);
+  const todays=plans.filter(plan=>plan.dateKey===today).sort(compareStudyPlans);
   const active=plans.find(plan=>plan.id===fb.state.activePlanId&&plan.status==='in_progress'&&plan.dateKey<=today);
   const next=active || nextUnifiedPlan(todays,now);
   const laterToday=todays.some(plan=>upcomingReviewTime(plan,now));
-  const examAttempts = planningEvidenceView(fb.state).examAttempts || [];
-  const returnedAttempt = examAttempts.find(attempt => attempt.status !== 'discarded' && location.hash === examAttemptHash(attempt.id));
+  const examAttempts = useMemo(()=>planningEvidenceView(fb.state).examAttempts || [],[fb.state]);
+  const returnedAttempt = useMemo(()=>examAttempts.find(attempt => attempt.status !== 'discarded' && location.hash === examAttemptHash(attempt.id)),[examAttempts,location.hash]);
   const currentAttempt = returnedAttempt || examAttempts.filter(attempt =>
     unfinishedExamSession(attempt) && (!attempt.planId || !plans.some(plan => plan.id === attempt.planId && ['pending','in_progress'].includes(plan.status)))
   ).sort((a,b) => String(b.updatedAt || b.startedAt).localeCompare(String(a.updatedAt || a.startedAt)))[0];
@@ -69,18 +82,20 @@ function UnifiedToday() {
   const previous=overdue.filter(plan=>plan.id!==next?.id).sort((a,b)=>a.dateKey.localeCompare(b.dateKey)||a.id.localeCompare(b.id));
   const returnTarget=plans.find(plan=>location.hash===`#task-${plan.id}`&&plan.dateKey<today&&plan.id!==next?.id);
   const visiblePrevious=[...(returnTarget?[returnTarget]:[]),...previous.filter(plan=>plan.id!==returnTarget?.id)].slice(0,3);
-  const skills=[...selectedStudySkills(fb.state.settings),'vocabulary'];
-  const budget=studyBudget(fb.state.settings,today).daily;const planned=todays.filter(plan=>plan.status!=='skipped').reduce((sum,plan)=>sum+Number(plan.estimatedMinutes||0),0);
+  const skills=useMemo(()=>[...selectedStudySkills(fb.state.settings),'vocabulary'],[fb.state.settings]);
+  const budget=useMemo(()=>studyBudget(fb.state.settings,today).daily,[fb.state.settings,today]);
+  const planned=todays.filter(plan=>plan.status!=='skipped').reduce((sum,plan)=>sum+Number(plan.estimatedMinutes||0),0);
   const upcoming=plans.filter(plan=>plan.dateKey>today&&plan.status==='pending').sort((a,b)=>a.dateKey.localeCompare(b.dateKey))[0];
-  const setup=needsStudySetup(fb.state);const counted=todays.filter(plan=>plan.status!=='skipped');
+  const setup=useMemo(()=>needsStudySetup(fb.state),[fb.state]);
+  const counted=todays.filter(plan=>plan.status!=='skipped');
   const doneMinutes=done.reduce((total,plan)=>total+Number(plan.estimatedMinutes||0),0);
   const summarySkills=skills.filter(skill=>counted.some(plan=>planSkill(plan)===skill));
-  const examDays = daysUntilExam(fb.state.settings?.examDate, now);
-  const streak = studyStreak(planningEvidenceView(fb.state), now);
-  const dueVocabCount = getVocabularyReviewQueue(fb.state, { now, dueOnly: true }).length;
-  const hasLearnedVocab = (fb.state.vocabularyStates || []).some(item =>
+  const examDays = useMemo(()=>daysUntilExam(fb.state.settings?.examDate, now),[fb.state.settings?.examDate,now]);
+  const streak = useMemo(()=>studyStreak(planningEvidenceView(fb.state), now),[fb.state,now]);
+  const dueVocabCount = useMemo(()=>getVocabularyReviewQueue(fb.state, { now, dueOnly: true }).length,[fb.state,now]);
+  const hasLearnedVocab = useMemo(()=>(fb.state.vocabularyStates || []).some(item =>
     Object.values(item?.cards || {}).some(card => card && (card.due || card.reps > 0)),
-  );
+  ),[fb.state.vocabularyStates]);
   return <section className="view active study-today">
     <header className="study-page-head"><div><p className="kicker">{now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p><h2>Today</h2></div><Link className="btn line" to="/planning"><CalendarDays size={16} aria-hidden="true"/>Planning</Link></header>
     {!setup && (

@@ -10,7 +10,7 @@ import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
 
 const initial = structuredClone(VOCABULARY_CATALOG);
-const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const group = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-13-group-01' };
 beforeEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(released)));
 afterEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(initial)));

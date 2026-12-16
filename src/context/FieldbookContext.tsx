@@ -16,38 +16,31 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { navigateWithPracticeGuard } from '../lib/practiceNavigation';
 import {
   STATE_VERSION,
-  addVocabularyItem,
-  addStory,
-  buildAssessmentRequest,
-  buildSpeakingAssessmentRequest,
-  completeVocabularyPlan,
+  createAttempt,
+  draftText,
+  normalizeDraft,
+  persistShape,
+} from '../domain/state';
+import {
+  bindSpeakingPlan,
+  completePlan,
   completePlanIfMatched,
   completeReview,
   completeStoriesPlan,
-  createAttempt,
-  dateKey,
-  draftText,
-  dueVocabulary,
-  importAssessmentText,
-  mergeBackup,
-  normalizeDraft,
-  parseAssessmentFile,
-  persistShape,
-  removeVocabularyItem,
-  removeStory,
-  resolveAssessmentEssay,
+  completeVocabularyPlan,
+  ensureMockPlan,
+  errorReviewSatisfied,
   resolveError,
   reviewError,
   selectSpeakingTopic,
   selectWritingQuestion,
-  ensureMockPlan,
   startPlan as domainStartPlan,
-  syncAssessmentErrors,
-  updateVocabularyItem,
-  updateStory,
-  validateBackup,
-  wordCount,
-} from '../domain';
+} from '../domain/plans';
+import { addStory, removeStory, updateStory } from '../domain/stories';
+import { dateKey, wordCount } from '../domain/utils';
+import { dayBudget, normalizePlanning } from '../domain/planningPreferences';
+import { buildAssessmentRequestWithVocabulary as buildAssessmentRequest } from '../domain/assessment';
+import { buildSpeakingAssessmentRequest, speakingPrompts, speakingResponseDraft, updateSpeakingResponse } from '../domain/speaking';
 import { downloadFile, hydrateState, loadState, saveState, saveVocabularyImport, saveVocabularySession, loadVocabularyCatalog as readVocabularyCatalog, ensureAccountModule as readAccountModule, ensureCompleteAccount as readCompleteAccount, getCollectionStatuses, ensureQuestionBank as readQuestionBank, ensureSpeakingSample as readSpeakingSample } from '../storage';
 import { ACCOUNT_MODULES } from '../storage/accountModules';
 import * as remoteModule from '../storage/remote';
@@ -57,9 +50,6 @@ import type { VocabularyEntry, VocabularySkill, VocabularySource } from '../doma
 import { vocabularySourceKey } from '../domain/vocabulary/sources';
 import { normalizeVocabularyPreferences } from '../domain/vocabulary/preferences';
 import { clearVocabularyDraft, readVocabularyDraft } from '../storage/vocabularyDrafts';
-import { ensurePlans, ensureUnifiedPlans, ensureUnifiedPlansAsync, inferredDeskMode, planMatchesSkill, planningSettingsKey, mutateStudyPlan, applyBacklogPreview, compareStudyPlans, describeScheduleChanges, upcomingReviewTime } from '../lib/planTemplates';
-import { bindSpeakingPlan, completePlan, errorReviewSatisfied } from '../domain/plans';
-import { speakingPrompts, speakingResponseDraft, updateSpeakingResponse } from '../domain/speaking';
 import { useConfirmationDialog } from '../components/useConfirmationDialog';
 import { loadExamCatalog, loadExamSections } from '../storage/examCatalog';
 import { sectionQuestionCount, sectionQuestionsComplete } from '../domain/exam/integrity';
@@ -71,9 +61,8 @@ import { safeExamReturn, withExamReturn } from '../lib/examNavigation';
 import { safeVocabularyReturn, rememberVocabularyPosition } from '../features/vocabulary/vocabularyNavigation';
 import { studySourceUrl } from '../lib/studyNavigation';
 import { captureReceptiveCompletion, completeReceptivePlanIfMatched, receptivePlanPath, isListeningCheckPlan } from '../lib/receptivePlans';
-import { bindStudyPlanTargets } from '../lib/planTargets';
 import { normalizeVocabularyIdentities } from '../domain/vocabulary/identities';
-import { sessionSkill } from '../lib/format';
+import { sessionSkill, speakingKinds } from '../lib/format';
 import { attemptSections } from '../domain/desk';
 import { captureDraftRecovery, differentDrafts, discardDraftRecovery, readDraftRecovery, writeDraftRecovery, writeDraftRecoveryEntry, type DraftRecoveryVersions } from '../storage/recovery';
 import { deletePendingAudio } from '../storage/pendingAudio';
@@ -85,6 +74,43 @@ import { SyncStatusContext, useSyncStatus } from './SyncStatusContext';
 export { useToast, useModal, useDraftStatus, useSyncStatus };
 
 const vocabularyLists = ACCOUNT_MODULES.vocabulary;
+
+function inferredDeskMode(plan: any) {
+  if (plan && plan.deskMode) return plan.deskMode;
+  const blob = `${(plan && plan.title) || ''}${(plan && plan.description) || ''}`;
+  if (plan && plan.kind === 'speaking-p2' && /不看提纲|no notes/i.test(blob)) return 'speak-blind';
+  if (/读图|Read the chart|Overview/i.test(blob)) return 'overview';
+  if (/提纲|审题|\bPlan\b/i.test(blob)) return 'outline';
+  if (/比较|Compare/i.test(blob)) return 'compare';
+  if (/主体段|\bBody\b/i.test(blob)) return 'body';
+  if (/限时|Timed/i.test(blob)) return 'timed';
+  return 'full';
+}
+
+function planMatchesSkill(plan: any, activeSkill: string) {
+  if (!plan) return false;
+  if (String(plan.kind).startsWith('reading')) return activeSkill === 'reading';
+  if (String(plan.kind).startsWith('listening')) return activeSkill === 'listening';
+  if (activeSkill === 'reading' || activeSkill === 'listening') return false;
+  if (plan.kind === 'review' || plan.kind === 'vocabulary') return true;
+  if (plan.kind === 'writing-mock') return activeSkill === 'writing';
+  if (plan.kind === 'speaking-mock') return activeSkill === 'speaking';
+  if (activeSkill === 'speaking') return speakingKinds().includes(plan.kind);
+  return !speakingKinds().includes(plan.kind);
+}
+
+function selectedStudySkills(settings: any) {
+  if (Array.isArray(settings.skills)) return ['writing', 'speaking', 'reading', 'listening'].filter(skill => settings.skills.includes(skill));
+  return ['writing', 'speaking', 'reading', 'listening'].includes(settings.skillMix) ? [settings.skillMix] : ['writing', 'speaking', 'reading', 'listening'];
+}
+
+function planningSettingsKey(settings: any) {
+  return JSON.stringify([3, settings.days, dayBudget(settings).daily, normalizePlanning(settings.planning, settings.dailyMinutes), selectedStudySkills(settings), settings.focus, settings.speakingFocus, settings.vocabulary?.learningBatchSize || 10, settings.vocabulary?.mode || 'dictation']);
+}
+
+function compareStudyPlans(a: any, b: any) {
+  return String(a.dateKey).localeCompare(String(b.dateKey)) || (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.id).localeCompare(String(b.id));
+}
 
 const fallbackCloneCollections = <T extends Record<string, any>>(state: T, collections: readonly string[]): T => {
   const next = Object.defineProperties(
@@ -239,6 +265,45 @@ function useFieldbookValue() {
   const committedStudySettings = useRef([]);
   const committedPlanChanges = useRef([]);
   const committedExamExpansions = useRef([]);
+  const nextEnqueueSeq = useRef(0);
+  const pendingOps = useRef(new Set<number>());
+  const beginSaveOp = () => {
+    const seq = ++nextEnqueueSeq.current;
+    pendingOps.current.add(seq);
+    return seq;
+  };
+  const pruneCommittedRefs = () => {
+    let minSeq = Infinity;
+    for (const seq of pendingOps.current) {
+      if (seq < minSeq) minSeq = seq;
+    }
+    const owner = accountId();
+    const epoch = loadEpoch.current;
+    const keep = (item: any) => item.owner === owner && (item.epoch === undefined || item.epoch === epoch) && (item.commitSeq ?? 0) >= minSeq;
+    const bound = <T,>(items: T[]) => {
+      const filtered = items.filter(keep);
+      return filtered.length > 64 ? filtered.slice(-64) : filtered;
+    };
+    committedVocabularyImports.current = bound(committedVocabularyImports.current);
+    committedVocabularyFields.current = bound(committedVocabularyFields.current);
+    committedVocabularyPreferences.current = bound(committedVocabularyPreferences.current);
+    committedStudySettings.current = bound(committedStudySettings.current);
+    committedPlanChanges.current = bound(committedPlanChanges.current);
+    committedExamExpansions.current = bound(committedExamExpansions.current);
+  };
+  const endSaveOp = (seq: number) => {
+    pendingOps.current.delete(seq);
+    pruneCommittedRefs();
+  };
+  const clearCommittedRefs = () => {
+    committedVocabularyImports.current = [];
+    committedVocabularyFields.current = [];
+    committedVocabularyPreferences.current = [];
+    committedStudySettings.current = [];
+    committedPlanChanges.current = [];
+    committedExamExpansions.current = [];
+    pendingOps.current.clear();
+  };
   const saveQueue = useRef(Promise.resolve());
   const pendingAutomaticSave = useRef(null);
   const acceptedPlanningRows = useRef(new Map());
@@ -297,7 +362,17 @@ function useFieldbookValue() {
   }
 
   function acknowledgeSaved(next, collections) {
-    if (!collections) { lastSaved.current = structuredClone(next); return; }
+    if (!collections) {
+      if (!lastSaved.current) { lastSaved.current = structuredClone(next); return; }
+      const previous = { ...lastSaved.current };
+      for (const key of Object.keys(next)) {
+        if (key !== 'lexicon' && previous[key] !== next[key]) {
+          previous[key] = structuredClone(next[key]);
+        }
+      }
+      lastSaved.current = previous;
+      return;
+    }
     const previous = { ...(lastSaved.current || loadState()) };
     collections.forEach(key => {
       if (key === 'profile') {
@@ -370,12 +445,15 @@ function useFieldbookValue() {
     const epoch = loadEpoch.current;
     let collections = readySaveCollections();
     if (options?.collections) collections = options.collections.filter(key => !collections || collections.includes(key));
-    const mutatedCommitKeys = () => [
-      ...(acceptedPlanningRows.current.size > 0 || committedPlanChanges.current.length > 0 ? ['plans', 'activePlanId', 'settings'] : []),
-      ...(committedVocabularyFields.current.length > 0 || committedVocabularyImports.current.length > 0 ? vocabularyLists : []),
-      ...(committedStudySettings.current.length > 0 || committedVocabularyPreferences.current.length > 0 ? ['settings', 'plans', 'activePlanId'] : []),
-      ...(committedExamExpansions.current.length > 0 ? ['examAttempts', 'plans'] : []),
-    ];
+    const mutatedCommitKeys = () => {
+      const keys: string[] = [];
+      if (acceptedPlanningRows.current.size > 0 || committedPlanChanges.current.length > 0) keys.push('plans', 'activePlanId', 'settings');
+      for (const change of committedVocabularyFields.current) keys.push(change.key);
+      for (const change of committedVocabularyImports.current) keys.push(change.key);
+      if (committedStudySettings.current.length > 0 || committedVocabularyPreferences.current.length > 0) keys.push('settings', 'plans', 'activePlanId');
+      if (committedExamExpansions.current.length > 0) keys.push('examAttempts', 'plans');
+      return [...new Set(keys)];
+    };
     const enqueueKeys = collections
       ? [...new Set([
           ...collections.flatMap(key => key === 'profile' ? ['settings', 'activePlanId', 'reviewedAt'] : [key]),
@@ -387,8 +465,9 @@ function useFieldbookValue() {
     let clonedKeys = enqueueKeys ? new Set(enqueueKeys) : null;
     let planningRowsAtEnqueue = new Map(acceptedPlanningRows.current);
     let planningRevisionAtEnqueue = planningStateRevision.current;
-    let scopes = changedDraftScopes(frozen);
-    if (completion) {
+    const draftsExcluded = Boolean(collections && !collections.includes('drafts'));
+    let scopes = draftsExcluded ? [] : changedDraftScopes(frozen);
+    if (!draftsExcluded && completion) {
       const combined = new Map([...scopes, ...changedDraftScopes(stateRef.current)].map(scope => [scope.key, scope]));
       scopes = [...combined.values()].map(scope => ({ ...scope, stamp: JSON.stringify(draftScopeValue(stateRef.current, scope.id, scope.promptKey)) }));
     }
@@ -397,7 +476,7 @@ function useFieldbookValue() {
       writeDraftRecovery(owner, Object.fromEntries([...new Set(scopes.map(scope => scope.id))]
         .filter(id => Object.hasOwn(drafts, id)).map(id => [id, drafts[id]])));
     }
-    if (collections && !collections.includes('drafts')) scopes = [];
+    let opSeq = beginSaveOp();
     markDraftScopes(scopes, 'pending', true);
     let recoveryVersions = scopes.length || options?.submittedDraftId ? captureDraftRecovery(owner) : undefined;
     const submittedDraftId = options?.submittedDraftId;
@@ -405,6 +484,8 @@ function useFieldbookValue() {
     setSaveStatus('saving');
     if (!silent) pendingAutomaticSave.current = null;
     if (silent && pendingAutomaticSave.current?.epoch === epoch) {
+      pendingOps.current.delete(pendingAutomaticSave.current.opSeq);
+      pendingAutomaticSave.current.opSeq = opSeq;
       pendingAutomaticSave.current.snapshot = frozen;
       pendingAutomaticSave.current.clonedKeys = clonedKeys;
       pendingAutomaticSave.current.generation = generation;
@@ -415,10 +496,11 @@ function useFieldbookValue() {
       pendingAutomaticSave.current.planningRevisionAtEnqueue = planningRevisionAtEnqueue;
       return pendingAutomaticSave.current.operation;
     }
-    const automatic = silent ? { snapshot:frozen, clonedKeys, generation, collections, scopes, recoveryVersions, planningRowsAtEnqueue, planningRevisionAtEnqueue, epoch, operation:null } : null;
+    const automatic = silent ? { opSeq, snapshot:frozen, clonedKeys, generation, collections, scopes, recoveryVersions, planningRowsAtEnqueue, planningRevisionAtEnqueue, epoch, operation:null } : null;
     if (automatic) pendingAutomaticSave.current = automatic;
     const operation = saveQueue.current.catch(() => {}).then(async () => {
       if (automatic) {
+        opSeq = automatic.opSeq;
         frozen = automatic.snapshot; clonedKeys = automatic.clonedKeys; generation = automatic.generation;
         collections = automatic.collections;
         scopes = automatic.scopes;
@@ -427,6 +509,7 @@ function useFieldbookValue() {
         planningRevisionAtEnqueue = automatic.planningRevisionAtEnqueue;
         if (pendingAutomaticSave.current === automatic) pendingAutomaticSave.current = null;
       }
+      try {
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
       if (planningRevisionAtEnqueue !== planningStateRevision.current && (!collections || collections.some(key => key === 'profile' || key === 'plans'))) {
         saveFeedback(options)('Your schedule was refreshed while this save was waiting. Review the latest tasks and retry saving.');
@@ -447,7 +530,7 @@ function useFieldbookValue() {
         if (planningRowsAtEnqueue.get(id) !== plan && !frozen.plans.some(row => row.id === id)) frozen.plans.push(structuredClone(plan));
       }
       applyCommittedVocabulary(frozen, owner);
-      if (!completion) {
+      if (!completion && !(collections && !collections.includes('drafts'))) {
         const outstanding = new Set(changedDraftScopes(frozen).map(scope => scope.key));
         scopes = scopes.filter(scope => outstanding.has(scope.key));
       }
@@ -502,6 +585,9 @@ function useFieldbookValue() {
         setSaveStatus(saved ? 'saved' : 'failed');
       }
       return saved;
+      } finally {
+        endSaveOp(opSeq);
+      }
     });
     saveQueue.current = operation;
     if (automatic) automatic.operation = operation;
@@ -706,7 +792,7 @@ function useFieldbookValue() {
       if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) throw new Error('Account load superseded');
       const next = mergeAccountData(data, before);
       if (module === 'productive') {
-        repairAssessments(next);
+        await repairAssessments(next);
         const recovery = readDraftRecovery(owner);
         recoveryOfferVersions.current = recovery?.versions;
         const changed = recovery ? differentDrafts(recovery.drafts, next.drafts) : {};
@@ -753,7 +839,7 @@ function useFieldbookValue() {
   },[acceptPlanningRows]);
   const loadPlanningHistoryPage=useCallback(options=>queuePlanningRead(()=>readPlanningHistoryPage(options)),[queuePlanningRead]);
   const ensurePlanningRows=useCallback(async ids=>{
-    await queuePlanningRead(()=>loadPlanningRows(ids));return structuredClone(stateRef.current);
+    await queuePlanningRead(()=>loadPlanningRows(ids));return cloneScope(stateRef.current, ['plans', 'settings', 'activePlanId']);
   },[queuePlanningRead]);
   const ensureCompleteAccount=useCallback(async()=>{
     await Promise.all(['productive','vocabulary','receptive'].map(module=>ensureAccountModule(module)));
@@ -761,7 +847,7 @@ function useFieldbookValue() {
       const complete=await readCompleteAccount();
       return {plans:complete?.plans||[],rows:complete?.planningRows||[]};
     });
-    return structuredClone(stateRef.current);
+    return cloneScope(stateRef.current, ['plans', 'settings', 'activePlanId']);
   },[ensureAccountModule,queuePlanningRead]);
 
   const ensureVocabularySession = useCallback(async (id) => {
@@ -925,12 +1011,14 @@ function useFieldbookValue() {
     const frozen=structuredClone(expanded);
     const expected=options?.expectedQuestionIds?.slice().sort();
     const fail=(message: string)=>{if(alive.current && owner===accountId() && epoch===loadEpoch.current){saveFeedback(options)(message);if(generation===saveGeneration.current){setSaveStatus('failed');setSaveFailed(!options?.onError);}}return false;};
+    const opSeq=beginSaveOp();
     setSaveStatus('saving');pendingAutomaticSave.current=null;
     const operation=saveQueue.current.catch(()=>{}).then(async()=>{
+      try {
       if(!alive.current||owner!==accountId()||epoch!==loadEpoch.current||completingAttempt.current)return false;
       const statuses=getCollectionStatuses();
       if(statuses && (statuses.examAttempts!=='ready'||statuses.plans!=='ready'))return fail('Your session is still loading. Retry adding the missing questions.');
-      const current=structuredClone(stateRef.current);applyCommittedVocabulary(current,owner);
+      const current=cloneScope(stateRef.current,['examAttempts','plans','settings','activePlanId']);applyCommittedVocabulary(current,owner);
       const prior=current.examAttempts.find(row=>row.id===frozen.id);
       const plan=current.plans.find(row=>row.id===frozen.planId);
       const questions=frozen.questionSnapshot || [],ids=examQuestionIds(frozen);
@@ -945,18 +1033,22 @@ function useFieldbookValue() {
         after.elapsedSeconds=Math.max(Number(prior.elapsedSeconds)||0,Number(frozen.elapsedSeconds)||0);
         if(newer)for(const field of ['status','hintsEnabled','answerRevealed','checkedQuestionIds','audioPosition','updatedAt'])after[field]=structuredClone(prior[field]);
       }
-      const change={owner,epoch,before:structuredClone(prior),after,beforeScope:JSON.stringify(original),afterScope:JSON.stringify(ids),planId:plan.id,sectionId:plan.target.sectionId,beforePlanScope:JSON.stringify(original),quantity:questions.reduce((total,question)=>total+questionSlotCount(question),0)};
+      const change={owner,epoch,before:structuredClone(prior),after,beforeScope:JSON.stringify(original),afterScope:JSON.stringify(ids),planId:plan.id,sectionId:plan.target.sectionId,beforePlanScope:JSON.stringify(original),quantity:questions.reduce((total,question)=>total+questionSlotCount(question),0),commitSeq:nextEnqueueSeq.current};
       applyExamExpansion(current,change);
       let saved=false;
       try{saved=await saveState(current,saveFeedback(options),{collections:['examAttempts','plans']});}catch{saved=false;}
       if(!alive.current||owner!==accountId()||epoch!==loadEpoch.current)return false;
       if(generation===saveGeneration.current){setSaveStatus(saved?'saved':'failed');setSaveFailed(!saved&&!options?.onError);}
       if(saved){
+        change.commitSeq=nextEnqueueSeq.current;
         committedExamExpansions.current.push(change);acknowledgeSaved(current,['examAttempts','plans']);
-        const latest=structuredClone(stateRef.current);applyCommittedVocabulary(latest,owner);stateRef.current=latest;setState(latest);
+        const latest=cloneScope(stateRef.current,['examAttempts','plans']);applyCommittedVocabulary(latest,owner);stateRef.current=latest;setState(latest);
         setPlansRevision(value => value + 1);
       }
       return saved;
+      } finally {
+        endSaveOp(opSeq);
+      }
     });
     saveQueue.current=operation;return operation;
   },[toast]);
@@ -998,9 +1090,11 @@ function useFieldbookValue() {
     const owner = accountId();
     const epoch = loadEpoch.current;
     const generation = ++saveGeneration.current;
+    const opSeq = beginSaveOp();
     setSaveStatus('saving');
     pendingAutomaticSave.current = null;
     const operation = saveQueue.current.catch(() => {}).then(async () => {
+      try {
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current || completingAttempt.current) return false;
       try { await ensureAccountModule('vocabulary'); } catch {
         if (alive.current && accountId() === owner && epoch === loadEpoch.current && generation === saveGeneration.current) {
@@ -1010,9 +1104,17 @@ function useFieldbookValue() {
         return false;
       }
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current || completingAttempt.current) return false;
-      const before = structuredClone(stateRef.current);
+      const vocabKeys = ['vocabulary', 'vocabularyStates', 'wordbookProgress'];
+      const extraKeys = [
+        ...committedVocabularyFields.current.map(c => c.key),
+        ...committedVocabularyImports.current.map(c => c.key),
+        ...(committedPlanChanges.current.length > 0 ? ['plans', 'activePlanId', 'settings'] : []),
+        ...(committedStudySettings.current.length > 0 || committedVocabularyPreferences.current.length > 0 ? ['settings', 'plans', 'activePlanId'] : []),
+        ...(committedExamExpansions.current.length > 0 ? ['examAttempts', 'plans'] : []),
+      ];
+      const before = cloneScope(stateRef.current, [...new Set([...vocabKeys, ...extraKeys])]);
       applyCommittedVocabulary(before, owner);
-      const next = structuredClone(before);
+      const next = cloneScope(before, vocabKeys);
       const targets = prepare(next);
       if (!targets) { setSaveStatus('failed'); setSaveFailed(!options?.onError); saveFeedback(options)('This vocabulary entry is unavailable. Reload it and retry.'); return false; }
       const changes = targets.flatMap(({key,id,fields}) => {
@@ -1030,12 +1132,17 @@ function useFieldbookValue() {
       if (generation === saveGeneration.current) { setSaveFailed(!saved && !options?.onError); setSaveStatus(saved ? 'saved' : 'failed'); }
       if (saved) {
         acknowledgeSaved(next, collections);
-        committedVocabularyFields.current.push(...changes);
-        const current = structuredClone(stateRef.current);
+        const commitSeq = nextEnqueueSeq.current;
+        committedVocabularyFields.current.push(...changes.map(c => ({ ...c, commitSeq })));
+        const appliedKeys = [...new Set(changes.map(c => c.key))];
+        const current = cloneScope(stateRef.current, appliedKeys);
         applyCommittedVocabulary(current, owner);
         stateRef.current = current; setState(current);
       }
       return saved;
+      } finally {
+        endSaveOp(opSeq);
+      }
     });
     saveQueue.current = operation;
     return operation;
@@ -1121,9 +1228,11 @@ function useFieldbookValue() {
     const epoch = loadEpoch.current;
     const before = cloneScope(stateRef.current, vocabularyLists);
     const frozen = cloneScope(draft, vocabularyLists);
+    const opSeq = beginSaveOp();
     setSaveStatus('saving');
     pendingAutomaticSave.current = null;
     const operation = saveQueue.current.catch(() => {}).then(async () => {
+      try {
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
       applyCommittedVocabulary(frozen, owner);
       const saved = await saveVocabularyImport(frozen, batchId, saveFeedback(options));
@@ -1131,10 +1240,11 @@ function useFieldbookValue() {
       if (alive.current && accountId() === owner) {
         setSaveFailed(!saved && !options?.onError); setSaveStatus(saved ? 'saved' : 'failed');
         if (saved) {
+          const commitSeq = nextEnqueueSeq.current;
           vocabularyLists.forEach(key => {
             const prior = new Map((before[key] || []).map(row => [row.id, JSON.stringify(row)]));
             frozen[key].forEach(row => {
-              if (prior.get(row.id) !== JSON.stringify(row)) committedVocabularyImports.current.push({ owner, key, before: prior.get(row.id), after: structuredClone(row) });
+              if (prior.get(row.id) !== JSON.stringify(row)) committedVocabularyImports.current.push({ owner, key, before: prior.get(row.id), after: structuredClone(row), commitSeq });
             });
           });
           const next = cloneScope(stateRef.current, vocabularyLists);
@@ -1143,6 +1253,9 @@ function useFieldbookValue() {
         }
       }
       return saved;
+      } finally {
+        endSaveOp(opSeq);
+      }
     });
     saveQueue.current = operation;
     return operation;
@@ -1153,9 +1266,12 @@ function useFieldbookValue() {
     const keys=[...vocabularyLists,'vocabularySessions'];
     const before=cloneScope(stateRef.current, keys);const frozen=cloneScope(draft, keys);
     const epoch = loadEpoch.current;
-    const generation=++saveGeneration.current;setSaveStatus('saving');
+    const generation=++saveGeneration.current;
+    const opSeq=beginSaveOp();
+    setSaveStatus('saving');
     pendingAutomaticSave.current = null;
     const operation=saveQueue.current.catch(()=>{}).then(async()=>{
+      try {
       if(!alive.current || accountId()!==owner || epoch !== loadEpoch.current)return false;
       applyCommittedVocabulary(frozen,owner);
       let saved=false;try{saved=await saveVocabularySession(frozen,sessionId,saveFeedback(options));}catch{saved=false;}
@@ -1163,11 +1279,15 @@ function useFieldbookValue() {
       if(alive.current&&accountId()===owner){
         if(generation===saveGeneration.current){setSaveFailed(!saved && !options?.onError);setSaveStatus(saved?'saved':'failed');}
         if(saved){
-          keys.forEach(key=>{const previous=new Map((before[key]||[]).map(row=>[row.id,JSON.stringify(row)]));(frozen[key]||[]).forEach(row=>{if(previous.get(row.id)!==JSON.stringify(row))committedVocabularyImports.current.push({owner,key,before:previous.get(row.id),after:structuredClone(row)});});});
+          const commitSeq=nextEnqueueSeq.current;
+          keys.forEach(key=>{const previous=new Map((before[key]||[]).map(row=>[row.id,JSON.stringify(row)]));(frozen[key]||[]).forEach(row=>{if(previous.get(row.id)!==JSON.stringify(row))committedVocabularyImports.current.push({owner,key,before:previous.get(row.id),after:structuredClone(row),commitSeq});});});
           const next=cloneScope(stateRef.current, keys);applyCommittedVocabulary(next,owner);stateRef.current=next;setState(next);
         }
       }
       return saved;
+      } finally {
+        endSaveOp(opSeq);
+      }
     });
     saveQueue.current=operation;
     // Queue the plan write only after this operation settles. Awaiting a write
@@ -1221,11 +1341,14 @@ function useFieldbookValue() {
     setStudySettingsError('');
     const owner=accountId();const changes=structuredClone(input);
     const epoch = loadEpoch.current;
-    const generation=++saveGeneration.current;setSaveStatus('saving');
+    const generation=++saveGeneration.current;
+    const opSeq=beginSaveOp();
+    setSaveStatus('saving');
     pendingAutomaticSave.current = null;
     const operation=saveQueue.current.catch(()=>{}).then(async()=>{
+      try {
       if(!alive.current || accountId()!==owner || epoch !== loadEpoch.current)return false;
-      const current=structuredClone(stateRef.current);applyCommittedVocabulary(current,owner);
+      const current=cloneScope(stateRef.current,['settings']);applyCommittedVocabulary(current,owner);
       const preferences=normalizeVocabularyPreferences({...current.settings.vocabulary,...changes});current.settings.vocabulary=preferences;
       const previousPreferences=JSON.stringify(stateRef.current.settings.vocabulary);
       const collections = ['profile'];
@@ -1240,8 +1363,11 @@ function useFieldbookValue() {
       } else {
         studySettingsErrorCodeRef.current = null;
       }
-      if(alive.current&&accountId()===owner){if(generation===saveGeneration.current){setSaveFailed(false);setSaveStatus(saved?'saved':'failed');}if(saved){committedVocabularyPreferences.current.push({owner,before:previousPreferences,after:structuredClone(preferences)});const next=structuredClone(stateRef.current);next.settings.vocabulary=preferences;stateRef.current=next;setState(next);}}
+      if(alive.current&&accountId()===owner){if(generation===saveGeneration.current){setSaveFailed(false);setSaveStatus(saved?'saved':'failed');}if(saved){committedVocabularyPreferences.current.push({owner,before:previousPreferences,after:structuredClone(preferences),commitSeq:nextEnqueueSeq.current});const next=cloneScope(stateRef.current,['settings']);next.settings.vocabulary=preferences;stateRef.current=next;setState(next);}}
       return saved;
+      } finally {
+        endSaveOp(opSeq);
+      }
     });saveQueue.current=operation;return operation;
   },[toast]);
 
@@ -1253,8 +1379,10 @@ function useFieldbookValue() {
     const owner = accountId();
     const epoch = loadEpoch.current;
     try {
-      await ensureAccountModule('planning');
-      await ensureAccountModule('vocabularyCore',{entryIds:[]});
+      await Promise.all([
+        ensureAccountModule('planning'),
+        ensureAccountModule('vocabularyCore', { entryIds: [] }),
+      ]);
       if (stateRef.current.wordbookEnrollments?.length) await loadVocabularyCatalog();
     } catch (error) {
       if(alive.current && owner===accountId() && epoch===loadEpoch.current){
@@ -1268,15 +1396,17 @@ function useFieldbookValue() {
     if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return false;
     const changes = structuredClone(input);
     const generation = ++saveGeneration.current;
+    const opSeq = beginSaveOp();
     setSaveStatus('saving');
     pendingAutomaticSave.current = null;
     const operation = saveQueue.current.catch(() => {}).then(async () => {
+      try {
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
-      const current = structuredClone(stateRef.current);
+      const current = cloneScope(stateRef.current, ['settings', 'plans', 'activePlanId']);
       applyCommittedVocabulary(current, owner);
       const beforeVocabulary = JSON.stringify(current.settings.vocabulary);
       const studyChanges = Object.fromEntries(Object.entries(changes).filter(([key]) => key !== 'vocabulary'));
-      const change = {
+      const change: any = {
         owner,
         before: Object.fromEntries(Object.keys(studyChanges).map(key => [key, JSON.stringify(current.settings[key])])),
         after: studyChanges,
@@ -1292,7 +1422,10 @@ function useFieldbookValue() {
       if (Object.prototype.hasOwnProperty.call(changes, 'vocabulary')) current.settings.vocabulary = normalizeVocabularyPreferences({ ...current.settings.vocabulary, ...changes.vocabulary });
       if (planningSettingsKey(current.settings) !== previousPlanningKey) {
         const previousPlans = structuredClone(current.plans);
-        ensureUnifiedPlans(current);
+        const { ensureUnifiedPlansAsync } = await import('../lib/planTemplates');
+        if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
+        await ensureUnifiedPlansAsync(current);
+        if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
         try { await bindCurrentPlanTargets(current); }
         catch (error) {
           if(alive.current && owner===accountId() && epoch===loadEpoch.current && generation===saveGeneration.current){
@@ -1344,9 +1477,11 @@ function useFieldbookValue() {
       }
       if (generation === saveGeneration.current) { setSaveFailed(false); setSaveStatus(saved ? 'saved' : 'failed'); }
       if (saved) {
+        const commitSeq = nextEnqueueSeq.current;
+        change.commitSeq = commitSeq;
         committedStudySettings.current.push(change);
-        if (Object.prototype.hasOwnProperty.call(changes, 'vocabulary')) committedVocabularyPreferences.current.push({ owner, before: beforeVocabulary, after: structuredClone(current.settings.vocabulary) });
-        const next = structuredClone(stateRef.current);
+        if (Object.prototype.hasOwnProperty.call(changes, 'vocabulary')) committedVocabularyPreferences.current.push({ owner, before: beforeVocabulary, after: structuredClone(current.settings.vocabulary), commitSeq });
+        const next = cloneScope(stateRef.current, ['settings', 'plans', 'activePlanId']);
         applyCommittedVocabulary(next, owner);
         stateRef.current = next;
         setState(next);
@@ -1354,6 +1489,9 @@ function useFieldbookValue() {
         setPlansRevision(value => value + 1);
       }
       return saved;
+      } finally {
+        endSaveOp(opSeq);
+      }
     });
     saveQueue.current = operation;
     return operation;
@@ -1508,7 +1646,7 @@ function useFieldbookValue() {
       if (!['writing', 'speaking','reading','listening'].includes(skill)) return;
       persist((draft) => {
         draft.settings.activeSkill = skill;
-      });
+      }, { collections: ['profile'] });
       if (typeof path === 'string' && path) navigate(path);
     },
     [navigate, persist],
@@ -1569,7 +1707,11 @@ function useFieldbookValue() {
     return true;
   }, []);
 
-  const repairAssessments = useCallback((draft) => {
+  const repairAssessments = useCallback(async (draft) => {
+    const hasAssessments = Array.isArray(draft.assessments) && draft.assessments.length > 0;
+    const hasSessionAssessments = Array.isArray(draft.sessions) && draft.sessions.some((s) => s.assessmentId);
+    if (!hasAssessments && !hasSessionAssessments) return;
+    const { parseAssessmentFile, resolveAssessmentEssay, syncAssessmentErrors } = await import('../domain/assessment');
     const assessmentIds = new Set(draft.assessments.map((a) => a.id));
     draft.sessions.forEach((session) => {
       if (session.assessmentId && !assessmentIds.has(session.assessmentId)) session.assessmentId = null;
@@ -1610,6 +1752,7 @@ function useFieldbookValue() {
   useEffect(() => {
     let cancelled = false;
     loadEpoch.current += 1;
+    clearCommittedRefs();
     acceptedPlanningRows.current.clear();
     draftStatusesRef.current = {};
     setDraftStatuses({});
@@ -1622,7 +1765,9 @@ function useFieldbookValue() {
       let draft;
       setLoadError('');
       const finishTiming = timeOperation('workspace');
-      const prefetchModules = accountRoute.startsWith('/vocabulary') ? [/^\/vocabulary\/(progress|import)(?:\/|$)/.test(accountRoute)?'vocabulary':'vocabularyCore']
+      const prefetchModules = accountRoute === '/' || accountRoute === '/today' || accountRoute === '/planning' || accountRoute.startsWith('/settings')
+        ? ['planning', 'vocabularyCore']
+        : accountRoute.startsWith('/vocabulary') ? [/^\/vocabulary\/(progress|import)(?:\/|$)/.test(accountRoute)?'vocabulary':'vocabularyCore']
         : /^\/(reading|listening)/.test(accountRoute) ? ['receptive']
         : accountRoute.startsWith('/write') || accountRoute.startsWith('/speak') ? ['productive']
         : accountRoute.startsWith('/review') ? ['productive','vocabulary']
@@ -1655,10 +1800,15 @@ function useFieldbookValue() {
       const changedDrafts = recovery ? differentDrafts(recovery.drafts, draft.drafts) : {};
       if (Object.keys(changedDrafts).length) setRecoveryDrafts(changedDrafts);
       if (!statuses) {
-        repairAssessments(draft);
+        await repairAssessments(draft);
+        if (cancelled) return;
         // Source metadata must replace editorial starter groups before reserving
         // any wordbook task. The schedule flow performs that async load.
-        if(!draft.wordbookEnrollments?.length)ensurePlans(draft, draft.settings.activeSkill || 'writing', null);
+        if (!draft.wordbookEnrollments?.length) {
+          const { ensurePlans } = await import('../lib/planTemplates');
+          if (cancelled) return;
+          ensurePlans(draft, draft.settings.activeSkill || 'writing', null);
+        }
       }
       if (!cancelled) {
         setSelectedQuestionId(String((draft.questions[0] || FALLBACK_QUESTIONS[0]).id));
@@ -1677,7 +1827,9 @@ function useFieldbookValue() {
             const text = await response.text();
             await ensureCompleteAccount();
             if (cancelled) return;
-            draft = structuredClone(stateRef.current);
+            const { importAssessmentText } = await import('../domain/assessment');
+            if (cancelled) return;
+            draft = cloneScope(stateRef.current, ['sessions', 'assessments', 'errors', 'plans', 'activePlanId', 'settings', 'vocabularyStates', 'vocabularyEvidence', 'vocabularyReviews', 'vocabularyActivities']);
             const result = importAssessmentText(draft, text, filename);
             if (result.invalid) {
               toast(result.reason);
@@ -1816,7 +1968,9 @@ function useFieldbookValue() {
       }
       if (plan.kind === 'vocabulary') {
         setVocabularyDueOnly(true);
-        setVocabularyDueAtVisit(dueVocabulary(draft).length);
+        void import('./fieldbookVocabulary').then(({ dueVocabulary }) => {
+          setVocabularyDueAtVisit(dueVocabulary(draft).length);
+        });
         navigate('/vocabulary/review');
         return;
       }
@@ -1876,23 +2030,25 @@ function useFieldbookValue() {
   const mutatePlans = useCallback((mutate, options?: { onError?: (message: string) => void; onErrorDetail?: (detail: remoteModule.SaveErrorDetail) => void }, readOnlyEvidence = false) => {
     if (completingAttempt.current) return Promise.resolve(false);
     const owner=accountId();const epoch=loadEpoch.current;const generation=++saveGeneration.current;
+    const opSeq = beginSaveOp();
     planningErrorCodeRef.current = null;
     pendingAutomaticSave.current=null;setSaveStatus('saving');
     const operation=saveQueue.current.catch(()=>{}).then(async()=>{
+      try {
       if(!alive.current||accountId()!==owner||epoch!==loadEpoch.current)return false;
       const statuses=getCollectionStatuses();
       if(statuses && (statuses.plans!=='ready'||statuses.profile!=='ready'))throw new Error('Your plan is still loading. Retry shortly.');
       let current,before,beforeActivePlanId,beforeActiveSkill,source;
       do {
         source=stateRef.current;
-        current=readOnlyEvidence ? {...source,plans:structuredClone(source.plans),settings:structuredClone(source.settings)} : structuredClone(source);
+        current=cloneScope(source,['plans','activePlanId','settings']);
         if(readOnlyEvidence)applyCommittedPlans(current,owner);else applyCommittedVocabulary(current,owner);
         before=structuredClone(current.plans);beforeActivePlanId=current.activePlanId;beforeActiveSkill=current.settings.activeSkill;
         await mutate(current);
         if(!alive.current||accountId()!==owner||epoch!==loadEpoch.current)return false;
         // Evidence can change while a browser-friendly scan yields. Rebase before saving its proposals.
       } while(readOnlyEvidence && source!==stateRef.current);
-      const change={owner,epoch,before,after:structuredClone(current.plans),beforeActivePlanId,afterActivePlanId:current.activePlanId,beforeActiveSkill,afterActiveSkill:current.settings.activeSkill};
+      const change={owner,epoch,before,after:structuredClone(current.plans),beforeActivePlanId,afterActivePlanId:current.activePlanId,beforeActiveSkill,afterActiveSkill:current.settings.activeSkill,commitSeq:nextEnqueueSeq.current};
       if(JSON.stringify(before)===JSON.stringify(change.after)&&beforeActivePlanId===change.afterActivePlanId&&beforeActiveSkill===change.afterActiveSkill){if(generation===saveGeneration.current)setSaveStatus('saved');planningErrorCodeRef.current = null;return true;}
       const collections=readySaveCollections()?.filter(key=>key==='profile'||key==='plans');
       let saved=false;
@@ -1914,13 +2070,17 @@ function useFieldbookValue() {
       }
       if(generation===saveGeneration.current){setSaveFailed(!saved && !options?.onError);setSaveStatus(saved?'saved':'failed');}
       if(saved){
+        change.commitSeq=nextEnqueueSeq.current;
         committedPlanChanges.current.push(change);
-        const next=readOnlyEvidence ? {...stateRef.current,plans:structuredClone(stateRef.current.plans),settings:structuredClone(stateRef.current.settings)} : structuredClone(stateRef.current);
+        const next=cloneScope(stateRef.current,['plans','activePlanId','settings']);
         if(readOnlyEvidence)applyCommittedPlans(next,owner);else applyCommittedVocabulary(next,owner);
         stateRef.current=next;setState(next);acknowledgeSaved(current,collections);
         setPlansRevision(value => value + 1);
       }
       return saved;
+      } finally {
+        endSaveOp(opSeq);
+      }
     }).catch(error=>{planningErrorCodeRef.current = classifyError(error).code;if(alive.current&&accountId()===owner&&epoch===loadEpoch.current&&generation===saveGeneration.current){setSaveStatus('failed');setSaveFailed(!options?.onError);}throw error;});
     saveQueue.current=operation;return operation;
   },[toast]);
@@ -1933,6 +2093,7 @@ function useFieldbookValue() {
       planningErrorCodeRef.current = classifyError(error).code;
       throw error;
     }
+    const { ensureUnifiedPlansAsync, describeScheduleChanges } = await import('../lib/planTemplates');
     let changes = [];
     const saved = await mutatePlans(async draft=>{
       const before = structuredClone(draft.plans);
@@ -1949,6 +2110,7 @@ function useFieldbookValue() {
 
   async function bindCurrentPlanTargets(draft, planIds?: Set<string>) {
     if(draft.wordbookEnrollments?.length)await loadVocabularyCatalog();
+    const { bindStudyPlanTargets } = await import('../lib/planTargets');
     await bindStudyPlanTargets(draft,{
       bank:ensureQuestionBank,catalog:loadExamCatalog,section:loadExamSections,
       vocabulary:async(bookId,unitId)=>{await loadVocabularyCatalog(bookId,{unitId});draft.vocabulary=stateRef.current.vocabulary;},
@@ -1956,14 +2118,19 @@ function useFieldbookValue() {
   }
 
   const changePlan = useCallback((planId,action,options?)=>mutatePlans(async draft=>{
+    const { mutateStudyPlan } = await import('../lib/planTemplates');
     mutateStudyPlan(draft,planId,action);
     if(['replace','add','duplicate','resize'].includes(action.type))await bindCurrentPlanTargets(draft);
   },options),[mutatePlans,loadVocabularyCatalog,ensureQuestionBank]);
 
-  const saveBacklogPreview = useCallback((preview,options?)=>mutatePlans(draft=>applyBacklogPreview(draft,preview),options),[mutatePlans]);
+  const saveBacklogPreview = useCallback((preview,options?)=>mutatePlans(async draft=>{
+    const { applyBacklogPreview } = await import('../lib/planTemplates');
+    applyBacklogPreview(draft,preview);
+  },options),[mutatePlans]);
 
   const startPlan = useCallback(async(planId:string, options={})=>{
     const owner=accountId();const epoch=loadEpoch.current;
+    const accountLocation = latestAccountLocation.current;
     const taskSource = ['/planning','/today','/'].includes(accountLocation.pathname);
     const sourceHash = taskSource ? `#task-${planId}` : accountLocation.hash;
     const sourceUrl = safeVocabularyReturn(studySourceUrl(accountLocation, sourceHash), '/vocabulary');
@@ -1988,6 +2155,8 @@ function useFieldbookValue() {
     let dynamicReviewCapacity: number | undefined;
     let plan=structuredClone(stateRef.current.plans.find(row=>row.id===planId));
     if(!plan)throw new Error('Task is unavailable. Reload your plan.');
+    const { upcomingReviewTime } = await import('../lib/planTemplates');
+    if(!alive.current||owner!==accountId()||epoch!==loadEpoch.current)return false;
     const available = upcomingReviewTime(plan);
     if (available) throw new Error(`This review is expected from ${available.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}. It remains on your plan.`);
     const skill=plan.skill || (String(plan.kind).startsWith('reading')?'reading':String(plan.kind).startsWith('listening')?'listening':String(plan.kind).startsWith('speaking')||plan.kind==='stories'?'speaking':plan.kind==='vocabulary'?'vocabulary':'writing');
@@ -2009,7 +2178,7 @@ function useFieldbookValue() {
       return true;
     }
     if(plan.kind==='stories'){
-      await ensureAccountModule('productive');await ensureQuestionBank('speaking',Boolean(options.force));
+      await Promise.all([ensureAccountModule('productive'),ensureQuestionBank('speaking',Boolean(options.force))]);
       if(!alive.current||owner!==accountId()||epoch!==loadEpoch.current)return false;
       if(!stateRef.current.stories.length){navigate('/stories');return true;}
       legacyStartPlan(planId);return true;
@@ -2040,21 +2209,34 @@ function useFieldbookValue() {
       if(target?.type!=='vocabulary')throw new Error('Replace this old vocabulary task to bind a learning batch.');
       const vocab = await import('./fieldbookVocabulary');
       if(target.mode==='learning-batch'){
+        const resolvedFromBook=!target.unitId;
         if(!target.unitId){
           await loadVocabularyCatalog();
           const groups=vocab.VOCABULARY_CATALOG.units.filter(unit=>unit.bookId===target.bookId&&unit.kind!=='chapter').slice().sort((a,b)=>(a.order||0)-(b.order||0)||String(a.id).localeCompare(String(b.id)));
+          const savedArchived=new Set((stateRef.current.vocabulary||[]).filter(entry=>entry.tags?.includes('archived')).map(entry=>entry.id));
           let localIndex=target.batchOrdinal ?? target.batchIndex ?? 0;let group;
           for(const candidate of groups){
-            await loadVocabularyCatalog(target.bookId,{unitId:candidate.id});
-            const source=vocab.vocabularyLearningSource(stateRef.current,target.bookId,candidate.id);
-            if(!source.complete)throw new Error('The wordbook group is unavailable. Retry loading it.');
-            const total=Math.ceil(source.count/(target.batchSize||10));
+            let count: number | null = null;
+            const candidateArchived=new Set(candidate.archivedEntryIds||[]);
+            if (Array.isArray(candidate.entryIds) && candidate.entryIds.length > 0) {
+              count = candidate.entryIds.filter(id => !candidateArchived.has(id) && !savedArchived.has(id)).length;
+            } else if (candidate.entryCount != null || candidate.totalSourceWords != null) {
+              count = Math.max(0, Number(candidate.entryCount ?? candidate.totalSourceWords ?? 0) - candidateArchived.size);
+            }
+            if (count === null) {
+              await loadVocabularyCatalog(target.bookId,{unitId:candidate.id});
+              const source=vocab.vocabularyLearningSource(stateRef.current,target.bookId,candidate.id);
+              if(!source.complete)throw new Error('The wordbook group is unavailable. Retry loading it.');
+              count = source.count;
+            }
+            const total=Math.ceil(count/(target.batchSize||10));
             if(localIndex<total){group=candidate;break;}localIndex-=total;
           }
           if(!group)throw new Error('The wordbook group is unavailable. Retry loading it.');
           target={...target,unitId:group.id,batchIndex:localIndex};
         }
         await loadVocabularyCatalog(target.bookId,{unitId:target.unitId});
+        if(resolvedFromBook && !vocab.vocabularyLearningSource(stateRef.current,target.bookId,target.unitId).complete)throw new Error('The wordbook group is unavailable. Retry loading it.');
         let exact=target.cards?.length?target.cards:undefined;
         if(!exact&&target.selectionPolicy==='exact'){
           const source=vocab.vocabularyLearningSource(stateRef.current,target.bookId,target.unitId);
@@ -2180,7 +2362,7 @@ function useFieldbookValue() {
       chooseQuestion(plan.questionId, { planned: true });
     }
     return true;
-  },[legacyStartPlan,ensureAccountModule,ensureQuestionBank,loadVocabularyCatalog,mutatePlans,navigate,startSpeakingPractice,chooseQuestion,setSpeakingDraft,setWritingDraft,scheduleDraftPersist,accountLocation]);
+  },[legacyStartPlan,ensureAccountModule,ensureQuestionBank,loadVocabularyCatalog,mutatePlans,navigate,startSpeakingPractice,chooseQuestion,setSpeakingDraft,setWritingDraft,scheduleDraftPersist]);
 
   const saveAttempt = useCallback(
     async (exportForReview: boolean, saveFields: { focus: string; next: string; errors: string }, options?) => {
@@ -2190,12 +2372,12 @@ function useFieldbookValue() {
       const completionEpoch = loadEpoch.current;
       if (currentPending.owner && currentPending.owner !== completionOwner) return false;
       completingAttempt.current = true;
-      try { await ensureAccountModule('productive'); await ensureAccountModule('vocabulary'); } catch {
+      try { await Promise.all([ensureAccountModule('productive'), ensureAccountModule('vocabulary')]); } catch {
         completingAttempt.current = false; saveFeedback(options)('Could not load your study data. Your response is still here.'); return false;
       }
       if (!alive.current || completionOwner !== accountId() || loadEpoch.current !== completionEpoch) { completingAttempt.current = false; return false; }
       if (draftTimer.current) { window.clearTimeout(draftTimer.current); draftTimer.current = null; }
-      const draft = structuredClone(stateRef.current);
+      const draft = cloneScope(stateRef.current, ['drafts', 'sessions', 'errors', 'plans', 'activePlanId', 'settings', 'vocabularyStates', 'vocabularyEvidence', 'vocabularyActivities']);
       const speaking = currentPending.skill === 'speaking';
       const completionDrafts = structuredClone(draft.drafts);
       const question = currentPending.question;
@@ -2414,7 +2596,9 @@ function useFieldbookValue() {
     try { await ensureCompleteAccount(); }
     catch (cause) { if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return { saved: false }; throw cause; }
     if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return { saved: false };
-    const draft = structuredClone(stateRef.current);
+    const { importAssessmentText } = await import('../domain/assessment');
+    if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return { saved: false };
+    const draft = cloneScope(stateRef.current, ['sessions', 'assessments', 'errors', 'plans', 'activePlanId', 'settings', 'vocabularyStates', 'vocabularyEvidence', 'vocabularyReviews', 'vocabularyActivities']);
     const result = importAssessmentText(draft, text, filename);
     if (result.invalid) return { ...result, saved: false };
     let error = '';
@@ -2461,7 +2645,7 @@ function useFieldbookValue() {
     if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return false;
     const live = speaking && targetedPrompt ? speakingResponseDraft(stateRef.current.drafts[id], targetedPrompt.promptKey) : normalizeDraft(stateRef.current.drafts[id]);
     if (content(live) !== content(existing)) { toast('The draft changed while confirmation was open. Try again.'); return false; }
-    const draft = structuredClone(stateRef.current);
+    const draft = cloneScope(stateRef.current, ['drafts', 'settings', 'activePlanId']);
     draft.activePlanId = null;
     draft.drafts[id] = speaking ? normalizeDraft({ ...updateSpeakingResponse(draft.drafts[id], nextDraft), ...(targetedPrompt ? { targetPrompt: targetedPrompt } : { targetPrompt: undefined }) }) : nextDraft;
     draft.settings.activeSkill = speaking ? 'speaking' : 'writing';
@@ -2681,16 +2865,22 @@ function useFieldbookValue() {
   const writingDraft = useCallback((id: string) => draftText(state.drafts[id], 'writing'), [state.drafts]);
   const speakingDraft = useCallback((id: string, promptKey?: string) => speakingResponseDraft(state.drafts[id], promptKey), [state.drafts]);
   const ensurePlansForSkill = useCallback(() => {
-    const draft = stateRef.current;
+    const current = stateRef.current;
     const statuses = getCollectionStatuses();
-    if (statuses && Object.values(ACCOUNT_MODULES).flat().some(key => statuses[key] !== 'ready')) return draft.plans.filter(plan => planMatchesSkill(plan, activeSkill));
-    if (['writing', 'speaking'].includes(activeSkill) && bankStatus[activeSkill] !== 'ready') return draft.plans.filter(plan => planMatchesSkill(plan, activeSkill));
-    let changed = false;
-    const plans = ensurePlans(draft, activeSkill, () => {
-      changed = true;
+    if (statuses && Object.values(ACCOUNT_MODULES).flat().some(key => statuses[key] !== 'ready')) return current.plans.filter(plan => planMatchesSkill(plan, activeSkill));
+    if (['writing', 'speaking'].includes(activeSkill) && bankStatus[activeSkill] !== 'ready') return current.plans.filter(plan => planMatchesSkill(plan, activeSkill));
+    const owner = accountId();
+    const epoch = loadEpoch.current;
+    void import('../lib/planTemplates').then(({ ensurePlans }) => {
+      if (!alive.current || accountId() !== owner || loadEpoch.current !== epoch) return;
+      const draft = cloneScope(stateRef.current, ['plans']);
+      let changed = false;
+      ensurePlans(draft, activeSkill, () => {
+        changed = true;
+      });
+      if (changed) persistNow(draft);
     });
-    if (changed) persistNow(draft);
-    return plans;
+    return current.plans.filter(plan => planMatchesSkill(plan, activeSkill));
   }, [activeSkill, bankStatus, persistNow]);
   const completeReviewAction = useCallback((draft, details) => completeReview(draft, details), []);
 
@@ -2786,10 +2976,6 @@ function useFieldbookValue() {
       downloadFile,
       persistShape,
       dateKey,
-      addVocabularyItem,
-      updateVocabularyItem,
-      removeVocabularyItem,
-      dueVocabulary,
       persistVocabularyImport,
       persistVocabularySession,
       saveVocabularyLearning,
@@ -2809,9 +2995,6 @@ function useFieldbookValue() {
       completeReview: completeReviewAction,
       reviewError,
       resolveError,
-      importAssessmentText,
-      validateBackup,
-      mergeBackup,
       selectWritingQuestion,
       selectSpeakingTopic,
       ensureMockPlan,
@@ -2957,9 +3140,8 @@ function useFieldbookValue() {
       ...modalValue,
       ...draftStatusValue,
       ...syncStatusValue,
-      confirmationDialog,
     }),
-    [coreValue, toastValue, modalValue, draftStatusValue, syncStatusValue, confirmationDialog],
+    [coreValue, toastValue, modalValue, draftStatusValue, syncStatusValue],
   );
 
   return { coreValue, toastValue, modalValue, draftStatusValue, syncStatusValue, combinedValue, confirmationDialog };

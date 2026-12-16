@@ -18,6 +18,7 @@ import { useElapsedCountdown } from '../../lib/useElapsedCountdown';
 import { navigateTabs } from '../../lib/tabNavigation';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
+import '../../styles/desk.css';
 
 const FRAGMENT_MODES = new Set(['overview', 'outline', 'compare', 'body']);
 const retrySrc = (src: string, retry: number) => {

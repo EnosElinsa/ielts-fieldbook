@@ -10,7 +10,9 @@ import {
 import { ArrowRight, ChevronDown, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { modeLabel } from './practicePresentation';
-import { useFieldbook } from "../../context/FieldbookContext";
+import * as FieldbookModule from "../../context/FieldbookContext";
+import { useModal } from "../../context/ModalContext";
+import { useToast } from "../../context/ToastContext";
 import { FilterMenu } from "../../components/ui";
 import { formatDateTime } from "../../lib/format";
 import {
@@ -39,7 +41,8 @@ import {
   aggregateMediaCredits,
   getVocabularyIllustration,
   type VocabularyRecording,
-} from "../../domain/vocabulary/media";
+} from "../../domain/vocabulary/audioMedia";
+import { useVocabularySenseDiagram } from "../../domain/vocabulary/senseDiagrams";
 import { getVocabularyVisualPresentation } from '../../domain/vocabulary/visualPresentation';
 import { normalizeVocabularyPreferences } from "../../domain/vocabulary/preferences";
 import { isRegionalSpellingDifference } from "../../domain/vocabulary/spelling";
@@ -60,7 +63,7 @@ import { loadTermDictionary, resetDictionaryCache } from './dictionary';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { VocabularyCredits, senseCredits } from "./VocabularyCredits";
 import { VocabularyLearningVisual } from "./VocabularyLearningVisual";
-import { VocabularyNavigation } from "./VocabularyPages";
+import { VocabularyNavigation } from "./VocabularyNav";
 import { Pronunciation } from "./Pronunciation";
 import {
   groupPath,
@@ -82,6 +85,16 @@ const eventDate = (at: string | null | undefined) =>
   at && Number.isFinite(Date.parse(at))
     ? formatDateTime(at)
     : "Date unavailable";
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 function cloneVocabularyScope<T extends Record<string, any>>(state: T): T {
   try {
     if (typeof RemoteModule.cloneCollections === 'function') {
@@ -90,10 +103,24 @@ function cloneVocabularyScope<T extends Record<string, any>>(state: T): T {
   } catch {
     // Fallback for tests that partially mock storage/remote.
   }
-  return structuredClone(state);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  if (Object.prototype.hasOwnProperty.call(state, 'vocabulary')) {
+    Object.defineProperty(next, 'vocabulary', {
+      value: structuredClone(state.vocabulary),
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  return next;
 }
 export function VocabularyEntryPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { toast } = useToast();
+  const { setEditingVocabularyId, setVocabularySeed, openModal } = useModal();
   const state = fb.state as unknown as VocabularyStore & {
     settings?: {
       vocabulary?: unknown;
@@ -249,7 +276,8 @@ export function VocabularyEntryPage() {
     };
   },[nextPractice?.nextChangeAt,practiceClock,routeKey]);
   const image = resolved ? getVocabularyIllustration(resolved) : undefined;
-  const visualPresentation = resolved ? getVocabularyVisualPresentation(resolved) : 'none';
+  const diagram = useVocabularySenseDiagram(resolved);
+  const visualPresentation = resolved ? getVocabularyVisualPresentation(resolved, diagram) : 'none';
   const hasVisual = visualPresentation === 'inline';
   const saved = state.vocabulary?.some((item) => item.id === entry?.id);
   const timeline = entry ? vocabularyLearningTimeline(state, entry.id) : [];
@@ -369,7 +397,7 @@ export function VocabularyEntryPage() {
           )
         : await fb.persistNow(draft, { ...options, collections: ['vocabulary', 'vocabularyStates'] });
       if (!active()) return;
-      if (didSave) fb.toast("Mastery preference saved.");
+      if (didSave) toast("Mastery preference saved.");
       else setSaveError(feedback || "Familiarity could not be saved. Try again.");
     } catch {
       if (active()) setSaveError("Familiarity could not be saved. Try again.");
@@ -428,7 +456,7 @@ export function VocabularyEntryPage() {
         onError: (message: string) => { feedback = message; },
       });
       if (!active() || accountId() !== confirmOwner) return;
-      if (didSave) fb.toast('Restored to My words.');
+      if (didSave) toast('Restored to My words.');
       else setSaveError(feedback || 'Vocabulary could not be restored. Try again.');
     } catch {
       if (active()) setSaveError('Vocabulary could not be restored. Try again.');
@@ -573,9 +601,9 @@ export function VocabularyEntryPage() {
                     type="button"
                     className="btn line"
                     onClick={() => {
-                      fb.setEditingVocabularyId(entry.id as never);
-                      fb.setVocabularySeed({ ...raw, editSense: primary } as never);
-                      fb.openModal("vocabulary");
+                      setEditingVocabularyId(entry.id as never);
+                      setVocabularySeed({ ...raw, editSense: primary } as never);
+                      openModal("vocabulary");
                     }}
                   >
                     <Pencil size={16} aria-hidden="true" />
@@ -588,12 +616,12 @@ export function VocabularyEntryPage() {
                       aria-label="Archive vocabulary"
                       onClick={async () => {
                         if (!await confirm({ title: 'Archive this vocabulary?', description: entry.term, confirmLabel: 'Archive vocabulary', destructive: true }) || accountId() !== confirmOwner) return;
-                        const draft = structuredClone(
+                        const draft = cloneVocabularyScope(
                           fb.stateRef.current,
                         ) as unknown as VocabularyStore;
                         removeVocabularyItem(draft, entry.id);
                         if (await fb.persistNow(draft))
-                          fb.toast("Vocabulary archived.");
+                          toast("Vocabulary archived.");
                         else
                           setSaveError(
                             "Vocabulary could not be archived. Try again.",

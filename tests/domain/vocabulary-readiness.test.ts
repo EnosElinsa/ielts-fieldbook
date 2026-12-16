@@ -8,7 +8,7 @@ import { createVocabularySession, buildVocabularySessionCommit, updateVocabulary
 import { getVocabularyReviewQueue } from '../../src/domain/vocabulary';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
 const original={...VOCABULARY_CATALOG};
-const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 beforeEach(()=>Object.assign(VOCABULARY_CATALOG,released));
 afterEach(()=>Object.assign(VOCABULARY_CATALOG,original));
 
@@ -184,4 +184,22 @@ test.each(['Adelaide','Boston','Victoria','widow','introverted','lemon tree'])('
  expect(commit.results[0].result).toBe('success');
  expect(commit.state.vocabulary[0].senses.some(s=>s.id===card.senseId)).toBe(true);
  expect(commit.state.vocabulary[0].senses.some(s=>s.id===raw.senses[0].id)).toBe(true);
+});
+
+test('normalizedVocabularyContent reuses cached canonical representations and invalidates on in-place edits', async () => {
+ const { hasVocabularyContentVariant, getVocabularyLearningPriority } = await import('../../src/domain/vocabulary/readiness');
+ const raw = structuredClone(released.entries.find((entry: VocabularyEntry) => entry.term === 'field work'))!;
+ const scope = { kind: 'default' as const };
+ const resolved = resolveVocabularyLearningContext(raw);
+ const targetSense = resolved.sense!;
+ const hasVariantFirst = hasVocabularyContentVariant(raw.id, targetSense, scope);
+ const priorityFirst = getVocabularyLearningPriority(raw.id, targetSense);
+ expect(hasVocabularyContentVariant(raw.id, targetSense, scope)).toBe(hasVariantFirst);
+ expect(getVocabularyLearningPriority(raw.id, targetSense)).toBe(priorityFirst);
+
+ const copy = structuredClone(targetSense);
+ copy.definition = targetSense.definition;
+ expect(hasVocabularyContentVariant(raw.id, copy, scope)).toBe(hasVariantFirst);
+ copy.definition = 'Completely custom user definition.';
+ expect(hasVocabularyContentVariant(raw.id, copy, scope)).toBe(false);
 });

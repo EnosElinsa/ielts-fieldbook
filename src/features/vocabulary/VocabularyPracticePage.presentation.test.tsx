@@ -6,7 +6,7 @@ import { VocabularyPracticePage } from './VocabularyPracticePage';
 
 const state = vi.hoisted(() => ({ controller: {} as any }));
 vi.mock('./useVocabularyPracticeController', () => ({ useVocabularyPracticeController: () => state.controller }));
-vi.mock('./VocabularyPages', () => ({ VocabularyNavigation: () => <nav /> }));
+vi.mock('./VocabularyNav', () => ({ VocabularyNavigation: () => <nav /> }));
 vi.mock('./VocabularyPracticeSetup', () => ({ VocabularyPracticeSetup: () => <p>Free practice setup</p> }));
 vi.mock('../../storage/remote', () => ({ accountId: () => 'isolated-presentation' }));
 afterEach(cleanup);

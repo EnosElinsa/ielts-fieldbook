@@ -9,7 +9,7 @@ import registry from '../../src/domain/vocabulary/sensePronunciations.json';
 import type { VocabularyEntry, VocabularySense, VocabularyStore } from '../../src/domain/vocabulary/types';
 
 const corrections=JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 function fixture(id='kaikki:5386f9871d2cf75669') {
   const row=corrections.find((r:any)=>r.senseId===id);
   const sense:VocabularySense={...row.originalSense,definition:row.definition,example:row.example,pos:row.pos||row.originalSense.pos};

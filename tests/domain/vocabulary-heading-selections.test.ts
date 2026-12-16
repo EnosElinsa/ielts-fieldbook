@@ -7,7 +7,7 @@ import {isVocabularyMeaningGroup,supplementVocabularySense} from '../../src/doma
 import {vocabularyTeaching} from '../../src/domain/vocabulary/runtimeData';
 import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
 
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 const original={...VOCABULARY_CATALOG};
 beforeEach(()=>Object.assign(VOCABULARY_CATALOG,catalog));
 afterEach(()=>Object.assign(VOCABULARY_CATALOG,original));

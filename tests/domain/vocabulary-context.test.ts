@@ -10,7 +10,7 @@ import { writeVocabularyDraft, readVocabularyDraft } from '../../src/storage/voc
 import type { VocabularyEntry, VocabularyStore } from '../../src/domain/vocabulary/types';
 
 const original = structuredClone(VOCABULARY_CATALOG);
-const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const entry = (term: string) => structuredClone(released.entries.find((e: VocabularyEntry) => e.term === term)) as VocabularyEntry;
 const fresh = (entries: VocabularyEntry[] = []): VocabularyStore => ({ vocabulary: entries, vocabularyStates: [], vocabularyReviews: [], vocabularyEvidence: [], vocabularyActivities: [], vocabularyImportBatches: [], wordbookProgress: [], wordbookEnrollments: [] });
 const resolve = (term: string, unitId: string) => resolveVocabularyLearningContext(entry(term), { bookId: 'ielts-vocabulary', unitId });

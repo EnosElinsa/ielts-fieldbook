@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { ModalFrame } from '../../components/ModalFrame';
 import { SelectField } from '../../components/SelectField';
 import { DateField } from '../../components/ui';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { TaskStartButton } from '../planning/StudySchedule';
 import { dateKey } from '../../domain/utils';
 import { normalizeReviewScope } from '../../domain/vocabulary/reviewPlanning';
@@ -11,6 +11,16 @@ import type { VocabularyPracticeController } from './useVocabularyPracticeContro
 import type { StudyPlan } from '../../domain/plans';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { formatDateKey } from '../../lib/format';
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
 
 function reviewRange(plan:StudyPlan){
  const target=plan.target;if(target.type!=='vocabulary')return '';
@@ -21,7 +31,7 @@ function reviewRange(plan:StudyPlan){
 }
 
 export function PlannedReviewList(){
- const fb=useFieldbook();
+ const fb=useCoreFieldbook();
  const tasks=((fb.state.plans||[]) as StudyPlan[]).filter(plan=>plan.skill==='vocabulary'&&plan.target?.type==='vocabulary'&&plan.target.mode==='due-review'&&!plan.archivedAt&&!plan.onHold&&['pending','in_progress'].includes(plan.status)).sort((a,b)=>a.dateKey.localeCompare(b.dateKey));
  const today=dateKey(new Date());
  const current=tasks.filter(plan=>plan.dateKey<=today),upcoming=tasks.filter(plan=>plan.dateKey>today);
@@ -37,7 +47,7 @@ export function PlannedReviewList(){
 
 export function ScheduleVocabularyReview({controller:c}:{controller:VocabularyPracticeController}){
  const dateId=useId();
- const fb=useFieldbook();const [open,setOpen]=useState(false),[date,setDate]=useState(dateKey(new Date())),[binding,setBinding]=useState('dynamic'),[extra,setExtra]=useState(false),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
+ const fb=useCoreFieldbook();const [open,setOpen]=useState(false),[date,setDate]=useState(dateKey(new Date())),[binding,setBinding]=useState('dynamic'),[extra,setExtra]=useState(false),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
  const assessed=!['audio','production'].includes(c.mode),type=c.wrongOnly?'wrong':c.dueOnly?'due':'custom';
  const cards=c.queue.slice(0,c.preferences.sessionSize).map(({entryId,senseId})=>({entryId,senseId}));
  async function save(){setSaving(true);setMessage('');let error='';try{const count=binding==='frozen'?cards.length:c.preferences.sessionSize;const saved=await fb.changePlan(null,{type:'add',skill:'vocabulary',practice:'due-review',assessmentMode:c.mode,dateKey:date,estimatedMinutes:count,reviewType:type,binding,reviewFilter:normalizeReviewScope(c.filter),questionOrder:c.preferences.order,...(c.customCardIds!==null&&type==='custom'?{selectedMeanings:c.queue.map(({entryId,senseId})=>({entryId,senseId}))}:{}),...(binding==='frozen'?{cards}:{}),allowOverBudget:extra},{onError:(value:string)=>{error=value;}});if(saved){setMessage('Review task saved. It is available in Planned review and Planning.');setOpen(false);}else setMessage(error||'Could not save this review task. Your choices are retained.');}catch(cause){setMessage(cause instanceof Error?cause.message:'Could not save this review task.');}finally{setSaving(false);}}

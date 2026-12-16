@@ -1,9 +1,19 @@
 import { InlineLoadingState } from '../../components/AsyncState';
 import { useEffect, useState } from 'react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
 
 export function useSpeakingSample(topicId?: string) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [status, setStatus] = useState('');
   const [revision, setRevision] = useState(0);
   useEffect(() => {

@@ -1,7 +1,11 @@
 // @ts-nocheck
 import { Link, useParams } from 'react-router-dom';
 import { reconstructAssessmentMarkdown, isBandScore } from '../../domain';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useModal } from '../../context/ModalContext';
+import '../../styles/review.css';
+import '../../styles/assessment.css';
+import '../../styles/stories.css';
 import { displayName, formatDate, vocabularyLabels, markdownLines, sessionSkill } from '../../lib/format';
 import { StateMessage } from '../../components/AsyncState';
 import { SessionAudioPlayer } from '../../components/SessionAudioPlayer';
@@ -22,9 +26,20 @@ function Lines({ text }: { text: string }) {
   );
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function AssessmentDetailPage() {
   const { id } = useParams();
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { setEditingVocabularyId, setVocabularySeed, openModal } = useModal();
   const assessment = fb.state.assessments.find((item) => item.id === id);
   if (!assessment) {
     return (
@@ -49,9 +64,9 @@ export function AssessmentDetailPage() {
   const hasOverall = isBandScore(assessment.overall);
 
   const quickVocabulary = (seed) => {
-    fb.setEditingVocabularyId(null);
-    fb.setVocabularySeed({ ...seed, sourceId: assessment.id, sourceType: 'assessment', sessionId: session?.id, context: session?.essay });
-    fb.openModal('vocabulary');
+    setEditingVocabularyId(null);
+    setVocabularySeed({ ...seed, sourceId: assessment.id, sourceType: 'assessment', sessionId: session?.id, context: session?.essay });
+    openModal('vocabulary');
   };
 
   return (

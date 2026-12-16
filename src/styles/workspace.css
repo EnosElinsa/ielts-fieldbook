@@ -1,17 +1,9 @@
 /* Authenticated workspace styles — loaded after login.css when AppRoutes mounts. */
+@import './workspaceFonts.css';
 @import './shell.css';
-@import './today.css';
-@import './bank.css';
-@import './desk.css';
-@import './review.css';
-@import './progress.css';
+@import './sharedPrimitives.css';
 @import './modals.css';
-@import './vocabulary.css';
-@import './stories.css';
-@import './assessment.css';
-@import './speaking.css';
 @import './controls.css';
-@import './account.css';
 @import './responsive.css';
 @import './workbench.css';
 @import './rail-details.css';

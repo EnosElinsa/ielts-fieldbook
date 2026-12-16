@@ -7,7 +7,7 @@ import { vocabularySensePresentation } from '../../src/domain/vocabulary/diction
 import { isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
 const terms = ['Xerox', 'accountants', 'barrel', 'bead', 'broom', 'cannon', 'clause', 'cosmetics', 'criteria', 'detergent', 'family room', 'glue', 'incidentally', 'livestock', 'living room', 'logogram', 'masquerade', 'missionary', 'motor', 'packing list', 'pan', 'paraphrase', 'print off', 'propaganda', 'quantitative', 'scissors', 'spectrum', 'stale', 'synonym', 'textile'];
 function selected(term: string) {

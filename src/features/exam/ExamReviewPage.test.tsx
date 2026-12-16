@@ -8,6 +8,7 @@ import { ExamReviewPage } from './ExamReviewPage';
 const mocks = vi.hoisted(() => ({
   fb: null as any,
   recovery: new Map<string, any>(),
+  catalog: { papers: [], sections: [] as any[], passages: [], questions: [], assets: [] },
 }));
 
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
@@ -23,7 +24,7 @@ vi.mock('../../storage/examRecovery', () => ({
 }));
 vi.mock('./useExamCatalog', async importOriginal => ({
   ...await importOriginal<typeof import('./useExamCatalog')>(),
-  useExamCatalog: () => ({ catalog: { papers: [], sections: [], passages: [], questions: [], assets: [] }, loading: false, error: '', reload: vi.fn() }),
+  useExamCatalog: () => ({ catalog: mocks.catalog, loading: false, error: '', reload: vi.fn() }),
 }));
 
 function makeAttempt(skill: 'reading' | 'listening', overrides: Record<string, unknown> = {}) {
@@ -53,16 +54,19 @@ function makeAttempt(skill: 'reading' | 'listening', overrides: Record<string, u
 
 beforeEach(() => {
   mocks.recovery.clear();
+  mocks.catalog = { papers: [], sections: [], passages: [], questions: [], assets: [] };
   const state = {
     settings: { examTrack: 'academic' },
     plans: [],
     examAttempts: [],
+    vocabulary: [],
   };
   mocks.fb = {
     state,
     stateRef: { current: state },
     setState: vi.fn((next: any) => { mocks.fb.state = next; mocks.fb.stateRef.current = next; }),
     persistNow: vi.fn(async () => true),
+    ensureAccountModule: vi.fn(async () => state),
   };
 });
 
@@ -177,4 +181,26 @@ test('unsaved annotation edits activate beforeunload, sticky save bar, and style
   const linkDialog = await screen.findByRole('dialog', { name: 'Leave without saving?' });
   await userEvent.click(within(linkDialog).getByRole('button', { name: 'Leave review' }));
   expect(await screen.findByText('Review queue destination')).toBeInTheDocument();
+});
+
+test('defers mounting PartVocabularyPanel until Vocabulary from this part disclosure opens', async () => {
+  mocks.catalog = {
+    papers: [],
+    sections: [{ id: 'sec-1', paperId: 'paper-1', skill: 'reading', part: 1, title: 'Passage 1', sentences: [] }],
+    passages: [],
+    questions: [],
+    assets: [],
+  };
+  mocks.fb.state.examAttempts = [makeAttempt('reading', { id: 'r-vocab' })];
+
+  const user = userEvent.setup();
+  renderReview('reading', 'r-vocab');
+
+  const summary = screen.getByText('Vocabulary from this part');
+  expect(mocks.fb.ensureAccountModule).not.toHaveBeenCalled();
+  expect(screen.queryByRole('region', { name: 'Part vocabulary' })).not.toBeInTheDocument();
+
+  await user.click(summary);
+  expect(mocks.fb.ensureAccountModule).toHaveBeenCalledWith('vocabulary');
+  expect(await screen.findByRole('heading', { name: 'Part vocabulary' })).toBeInTheDocument();
 });

@@ -157,3 +157,32 @@ test.each(['failure', 'success'])('late saved vocabulary hydration %s cannot rep
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Saved (1)' })).toBeInTheDocument();
 });
+
+test('saveSelected batches multiple meanings into one persistNow transaction when available', async () => {
+  const batchedCatalog = {
+    ...catalog,
+    passages: [{ id: 'p1', sectionId: 'one', paragraphs: [{ id: 'A', text: 'The bank holds river water and river stone.' }], provenance }],
+  } as unknown as ExamCatalog;
+  mocks.fb.persistNow = vi.fn(async (draft: any) => {
+    mocks.fb.state = draft;
+    mocks.fb.stateRef.current = draft;
+    return true;
+  });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('index.json')) return { ok: true, json: async () => ({ bank: 'aa.json', water: 'ab.json' }) };
+    if (url.includes('aa.json')) return { ok: true, json: async () => ({ senses: [senses[0]] }) };
+    return { ok: true, json: async () => ({ senses: [{ id: 'liquid', definition: 'Clear liquid.', pos: 'noun', example: '' }] }) };
+  }));
+  const user = userEvent.setup();
+  render(<MemoryRouter><PartVocabularyPanel catalog={batchedCatalog} attempt={attempt} sectionId="one" /></MemoryRouter>);
+  await user.click(screen.getByRole('button', { name: /Vocabulary candidates/ }));
+  await user.click(await screen.findByRole('button', { name: 'Choose meanings for bank' }));
+  await user.click(await screen.findByRole('checkbox', { name: /Land beside a river/ }));
+  await user.click(screen.getByRole('button', { name: 'Choose meanings for water' }));
+  await user.click(await screen.findByRole('checkbox', { name: /Clear liquid/ }));
+  await user.click(screen.getByRole('button', { name: 'Save selected meanings (2)' }));
+  await screen.findByText('2 words saved.');
+  expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
+  expect(mocks.fb.persistNow).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ collections: ['vocabulary', 'vocabularyStates'] }));
+  expect(mocks.fb.saveVocabularyEntry).not.toHaveBeenCalled();
+});

@@ -21,6 +21,6 @@
 .edit-table th{font:11px Manrope,Arial,sans-serif;color:var(--muted);background:var(--surface-soft)}
 .edit-table tr:last-child td{border-bottom:0}
 .assessment-page .rewrite-comparison pre{font:14px/1.8 Manrope,Arial,sans-serif;color:var(--ink)}
-.assessment-page .warn-note,.warn-note{color:var(--red);background:var(--soft-red);border-left:3px solid var(--red);padding:9px 10px;margin:0 0 10px}
-@media(max-width:740px){.assessment-page .assessment-main,.assessment-page .assessment-aside{padding:0;border:0}}
+.assessment-page .warn-note{color:var(--red);background:var(--soft-red);border-left:3px solid var(--red);padding:9px 10px;margin:0 0 10px}
+@media(max-width:740px){.assessment-page-layout{grid-template-columns:1fr}.assessment-page .criteria-grid{grid-template-columns:1fr}.assessment-page .history-copy{max-height:none}.assessment-page .assessment-main,.assessment-page .assessment-aside{padding:0;border:0}}
 @media(max-width:740px),(pointer:coarse){.raw-details summary{min-height:44px;align-content:center}}

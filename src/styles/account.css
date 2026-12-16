@@ -20,8 +20,6 @@
 }
 .account-id{display:flex;align-items:center;gap:12px}
 .account-id h2,.account-id h4{margin:0;font:650 22px/1.2 Manrope,Arial,sans-serif;color:var(--ink)}
-.avatar{width:44px;height:44px;border-radius:50%;background:var(--red);color:var(--sheet);display:grid;place-items:center;font:600 16px Manrope,Arial,sans-serif;flex:none}
-.avatar-nav{width:16px;height:16px;font-size:8px;line-height:1}
 .account-email-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin-top:6px;font:500 12px/1.4 Manrope,Arial,sans-serif}
 .account-email-status.is-confirmed{color:var(--success)}
 .account-email-status.is-pending{color:var(--red)}

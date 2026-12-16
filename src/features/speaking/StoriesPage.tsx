@@ -2,7 +2,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInRouterContext, useLocation } from 'react-router-dom';
 import { useWorkspacePageState } from '../../lib/workspacePageState';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
+import '../../styles/stories.css';
+import '../../styles/speaking.css';
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
 import { formatDate, plural } from '../../lib/format';
 import { Empty } from '../../components/ui';
 import { FilterMenu } from '../../components/ui';
@@ -21,7 +35,17 @@ function cloneStateCollections(state, collections) {
   } catch {
     // Fallback for unit tests that partially mock storage/remote with only accountId.
   }
-  return structuredClone(state);
+  if (!state || typeof state !== 'object') return state;
+  const copy = Object.create(
+    Object.getPrototypeOf(state),
+    Object.getOwnPropertyDescriptors(state),
+  );
+  for (const key of collections || []) {
+    if (key in state && state[key] !== undefined) {
+      copy[key] = structuredClone(state[key]);
+    }
+  }
+  return copy;
 }
 
 function storySummary(story) {
@@ -36,7 +60,9 @@ function storySummary(story) {
 }
 
 export function StoriesPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { toast } = useToast();
+  const { openModal, setEditingStoryId, setStoryPresetTopicIds } = useModal();
   const owner = accountId();
   const inRouter = useInRouterContext();
   const routerLocation = inRouter ? useLocation() : null;
@@ -141,9 +167,9 @@ export function StoriesPage() {
           className="btn primary"
           type="button"
           onClick={() => {
-            fb.setEditingStoryId(null);
-            fb.setStoryPresetTopicIds([]);
-            fb.openModal('story');
+            setEditingStoryId(null);
+            setStoryPresetTopicIds([]);
+            openModal('story');
           }}
         >
           <Plus size={16} aria-hidden="true" /> Write a story
@@ -199,9 +225,9 @@ export function StoriesPage() {
                       onClick={() => {
                         const topicId = part2TopicIds[0];
                         if (!topicId) {
-                          fb.setEditingStoryId(story.id);
-                          fb.openModal('story');
-                          fb.toast('Choose a Part 2 topic first.');
+                          setEditingStoryId(story.id);
+                          openModal('story');
+                          toast('Choose a Part 2 topic first.');
                           return;
                         }
                         fb.startSpeakingPractice(topicId, '2', story.id);
@@ -213,9 +239,9 @@ export function StoriesPage() {
                       label={`Edit ${story.title || 'Untitled story'}`}
                       className="story-icon-action"
                       onClick={() => {
-                        fb.setEditingStoryId(story.id);
-                        fb.setStoryPresetTopicIds([]);
-                        fb.openModal('story');
+                        setEditingStoryId(story.id);
+                        setStoryPresetTopicIds([]);
+                        openModal('story');
                       }}
                     >
                       <Pencil size={16} aria-hidden="true" />
@@ -243,7 +269,7 @@ export function StoriesPage() {
                           });
                           if (!mounted.current || accountId() !== deleteOwner) return;
                           if (saved) {
-                            fb.toast('Story deleted.');
+                            toast('Story deleted.');
                           } else {
                             const live = fb.stateRef.current;
                             if (!(live.stories || []).some((item) => item.id === priorStory.id)) {
@@ -282,9 +308,9 @@ export function StoriesPage() {
             label={fb.state.stories.length ? 'Clear filters' : 'Write a story'}
             onAction={() => {
               if (fb.state.stories.length) { setSearch(''); setTag('all'); setTopic('all'); return; }
-              fb.setEditingStoryId(null);
-              fb.setStoryPresetTopicIds([]);
-              fb.openModal('story');
+              setEditingStoryId(null);
+              setStoryPresetTopicIds([]);
+              openModal('story');
             }}
           />
         )}

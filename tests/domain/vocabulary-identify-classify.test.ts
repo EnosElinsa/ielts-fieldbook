@@ -12,7 +12,7 @@ import {getVocabularySenseDiagram} from '../../src/domain/vocabulary/media';
 import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
 const terms=['identify','recognise','recognize','classify'];
 const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 const originals=Object.fromEntries(terms.map(term=>[term,JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses as VocabularySense[]]));
 const raw=(term:string,n:number)=>originals[term][n];
 const records=ledger.records.filter(r=>terms.includes(r.term));

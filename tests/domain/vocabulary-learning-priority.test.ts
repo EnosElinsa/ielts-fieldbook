@@ -45,7 +45,7 @@ const matrix: Record<string, string[]> = {
   sensitive: ['specialist',...Array(6).fill('general'),'specialist','historical','specialist'],
 };
 test.each(Object.entries(matrix))('%s priorities are authored for each reviewed source meaning without entering learner snapshots', (term, priorities) => {
-  const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const entry = catalog.entries.find((entry: any) => entry.term === term);
   const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
   const dictionary = JSON.parse(readFileSync(`public/dictionary/${index[term]}`, 'utf8'));

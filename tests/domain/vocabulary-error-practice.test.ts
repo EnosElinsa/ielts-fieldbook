@@ -8,7 +8,7 @@ import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/cont
 
 const past='2026-10-16T09:00:00.000Z',now='2026-10-17T10:00:00.000Z',future='2026-10-18T10:00:00.000Z';
 const corrections=JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 
 function failed(mode:VocabularyMode='dictation',response='practse',publicSense?:string){
   const store={} as VocabularyStore;

@@ -113,3 +113,28 @@ it('retains a pending shadowing recording when replacement is cancelled and reco
   await user.click(screen.getByRole('button',{name:'Record shadowing'}));await user.click(screen.getByRole('button',{name:'Record again'}));
   expect(await screen.findByRole('button',{name:'Stop recording'})).toBeEnabled();expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
 });
+
+it('defers mounting SessionAudioPlayer for previous completed cycles until the disclosure opens', async () => {
+  mocks.fb.state.intensiveSessions = [{
+    ...createIntensiveSession('part', 's1', '2026-01-01'),
+    stage: 3,
+    listened: true,
+    revealed: true,
+    dictationResult: 'partial',
+    transcriptInput: 'The train leaves at nine.',
+    reviewHistory: [{
+      completedAt: '2026-01-01T10:00:00Z',
+      dictationResult: 'wrong',
+      selfRating: 3,
+      shadowingAudioId: 'cycle-audio-1',
+      errorReasons: [],
+      errorNote: '',
+    }],
+  }];
+  const user = userEvent.setup();
+  open();
+  const summary = await screen.findByText('Previous completed cycles');
+  expect(screen.queryByText('Saved recording')).not.toBeInTheDocument();
+  await user.click(summary);
+  expect(await screen.findByText('Saved recording')).toBeInTheDocument();
+});

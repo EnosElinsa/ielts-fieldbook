@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -49,7 +49,7 @@ test('selects causes across groups and restores Other notes without changing the
   await user.click(within(language).getByRole('checkbox', { name: 'Grammar or word endings' }));
   await user.click(screen.getByRole('checkbox', { name: 'Other' }));
   await user.type(screen.getByRole('textbox', { name: 'Diagnosis note (optional)' }), 'I lost the word boundary.');
-  expect(saved()).toMatchObject({ errorReasons: ['Known word not recognized', 'Word boundaries', 'Grammar or word endings', 'Other'], errorNote: 'I lost the word boundary.', stage: 2, dictationResult: 'partial' });
+  await waitFor(() => expect(saved()).toMatchObject({ errorReasons: ['Known word not recognized', 'Word boundaries', 'Grammar or word endings', 'Other'], errorNote: 'I lost the word boundary.', stage: 2, dictationResult: 'partial' }));
   await user.click(screen.getByRole('button', { name: 'Save progress' }));
   view.unmount(); open();
   expect(await screen.findByRole('checkbox', { name: 'Word boundaries' })).toBeChecked();
@@ -58,7 +58,7 @@ test('selects causes across groups and restores Other notes without changing the
   expect(screen.getByRole('textbox', { name: 'Diagnosis note (optional)' })).toHaveValue('I lost the word boundary.');
   await user.click(screen.getByRole('checkbox', { name: 'Other' }));
   expect(screen.getByRole('textbox', { name: 'Diagnosis note (optional)' })).toHaveValue('I lost the word boundary.');
-  expect(saved().dictationResult).toBe('partial');
+  await waitFor(() => expect(saved().dictationResult).toBe('partial'));
 });
 
 test('keeps every saved legacy reason visible and literal when another diagnosis is selected', async () => {
@@ -67,9 +67,9 @@ test('keeps every saved legacy reason visible and literal when another diagnosis
   const user = userEvent.setup(); open();
   for (const reason of legacy) expect(await screen.findByRole('checkbox', { name: reason })).toBeChecked();
   await user.click(screen.getByRole('checkbox', { name: 'Grammar or word endings' }));
-  expect(saved().errorReasons).toEqual([...legacy, 'Grammar or word endings']);
+  await waitFor(() => expect(saved().errorReasons).toEqual([...legacy, 'Grammar or word endings']));
   await user.click(screen.getByRole('checkbox', { name: 'Weak forms' }));
-  expect(saved().errorReasons).toEqual([...legacy.filter(reason => reason !== 'Weak forms'), 'Grammar or word endings']);
+  await waitFor(() => expect(saved().errorReasons).toEqual([...legacy.filter(reason => reason !== 'Weak forms'), 'Grammar or word endings']));
 });
 
 test('lets a perfect dictation continue with no diagnosis and does not describe it as an error', async () => {

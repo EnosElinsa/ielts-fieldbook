@@ -7,7 +7,7 @@ import { hasVocabularyReadinessNotes, isVocabularyMeaningGroup, isVocabularyUsag
 import { buildVocabularySessionCommit, createVocabularySession, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const groups = corrections.filter(row => 'meaningGroup' in row && row.meaningGroup);
 
 test.each(groups)('$entryId/$senseId is a source grouping, not a new practice meaning', row => {

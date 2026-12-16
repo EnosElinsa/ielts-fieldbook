@@ -5,7 +5,7 @@ import { getVocabularyLearningPriority, isVocabularyReadingNote, supplementVocab
 import { freezeVocabularyPronunciation, getVocabularyPronunciation } from '../../src/domain/vocabulary/sensePronunciation';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
 function selected(term: string, id: string) {
   const entry: VocabularyEntry = catalog.entries.find((row: VocabularyEntry) => row.term === term);

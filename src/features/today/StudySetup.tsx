@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Clock3, Save } from 'lucide-react';
-import { DEFAULT_SETTINGS, dateKey, enrollWordbook } from '../../domain';
+import { DEFAULT_SETTINGS } from '../../domain/state';
+import { dateKey } from '../../domain/utils';
+import { enrollWordbook } from '../../domain/vocabulary';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { planningEvidenceView } from '../../domain/planningEvidence';
 import { SelectField } from '../../components/SelectField';
 import { DateField } from '../../components/ui';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { settingsChanges, settingsDraft } from '../settings/settingsDraft';
@@ -47,8 +49,18 @@ export function needsStudySetup(source: any): boolean {
   return !Object.values(state.drafts || {}).some((draft: any) => [draft.text, draft.transcript, draft.notes, ...Object.values(draft.sections || {})].some(value => String(value || '').trim()));
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function StudySetup() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const owner = accountId();
   const baseline = useRef(settingsDraft(fb.state.settings));
   const [draft, setDraft] = useState(baseline.current);

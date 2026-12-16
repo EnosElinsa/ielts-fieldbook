@@ -17,6 +17,8 @@ export type RowDiff = {
   deletes: string[];
 };
 
+const stableCache = new WeakMap<object, string>();
+
 function stable(value: unknown) {
   // PostgreSQL jsonb and client normalization may order the same keys differently.
   // Object order is not a change; array order and actual field edits still are.
@@ -24,12 +26,24 @@ function stable(value: unknown) {
     ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
 }
 
+function stableCached(value: unknown): string {
+  if (value && typeof value === 'object') {
+    let cached = stableCache.get(value);
+    if (cached === undefined) {
+      cached = stable(value);
+      stableCache.set(value, cached);
+    }
+    return cached;
+  }
+  return stable(value);
+}
+
 export function diffList(previous: unknown[], next: unknown[]): RowDiff {
-  const before = new Map<string, string>();
+  const before = new Map<string, { row: unknown; serialized?: string }>();
   (previous || []).forEach((item, index) => {
     const record = item && typeof item === 'object' ? (item as { id?: string }) : {};
     const id = String(record.id || `legacy-${index}`);
-    before.set(id, stable(item));
+    before.set(id, { row: item });
   });
   const after = new Map<string, unknown>();
   (next || []).forEach((item, index) => {
@@ -40,9 +54,16 @@ export function diffList(previous: unknown[], next: unknown[]): RowDiff {
   const upserts: RowDiff['upserts'] = [];
   const deletes: string[] = [];
   after.forEach((payload, id) => {
-    if (before.get(id) !== stable(payload)) upserts.push({ id, payload });
+    const prev = before.get(id);
+    if (!prev) {
+      upserts.push({ id, payload });
+      return;
+    }
+    if (prev.row === payload) return;
+    if (prev.serialized === undefined) prev.serialized = stableCached(prev.row);
+    if (prev.serialized !== stableCached(payload)) upserts.push({ id, payload });
   });
-  before.forEach((_payload, id) => {
+  before.forEach((_entry, id) => {
     if (!after.has(id)) deletes.push(id);
   });
   return { upserts, deletes };

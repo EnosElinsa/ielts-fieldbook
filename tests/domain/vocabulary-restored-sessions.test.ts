@@ -10,7 +10,7 @@ import { isVocabularyReadingNote, supplementVocabularySense } from '../../src/do
 import { learningTask } from '../../src/domain/vocabulary/content';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const fine = catalog.entries.find((entry: VocabularyEntry) => entry.term === 'fine') as VocabularyEntry;
 
 test.each(['dictation', 'definition'] as const)('an independently restored top-level meaning can complete its first %s session', mode => {

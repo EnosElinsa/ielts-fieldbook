@@ -1,7 +1,7 @@
 import { learningTask } from './content';
 import { isVocabularyPracticeReference } from './readiness';
 import { resolveVocabularyLearningContext } from './context';
-import { createVocabularyMasteryIndex, getVocabularySliceVersion, touchVocabularySlice, vocabularyStatusSource } from './mastery';
+import { createVocabularyMasteryIndex, getVocabularyFailureCounts, getVocabularySliceVersion, touchVocabularySlice, vocabularyStatusSource } from './mastery';
 import { matchesVocabularySource, vocabularySourceKey, normalizeVocabularySource, normalizeVocabularySources } from './sources';
 import { matchesDictationSpelling } from './spelling';
 import { regularWordForms } from './wordForms';
@@ -85,39 +85,21 @@ export function isVocabularyLeech(state?: Partial<VocabularyState>, snapshot?: P
     return maxCardLapses >= (state.leech.lapses || 0) + 2;
   }
   if (maxCardLapses >= LEECH_LAPSE_THRESHOLD) return true;
+  if (!state.wrong?.active) return false;
   const dimFailures = Object.values(state.dimensions || {}).reduce(
     (max, dim) => Math.max(max, Number(dim?.failures || 0)),
     0,
   );
-  let evidenceFailures = 0;
-  if (snapshot?.vocabularyEvidence && state.entryId) {
-    const seenEvidenceReviews = new Set<string>();
-    for (const event of snapshot.vocabularyEvidence) {
-      if (
-        event.entryId !== state.entryId
-        || (event.senseId && state.senseId && event.senseId !== state.senseId)
-        || event.result !== 'failure'
-      ) {
-        continue;
-      }
-      const suffix = `:${event.dimension}`;
-      const reviewKey = event.id
-        ? (event.id.endsWith(suffix) ? event.id.slice(0, -suffix.length) : event.id)
-        : `${event.sessionId || event.sourceId || ''}:${event.mode}:${event.occurredAt}`;
-      seenEvidenceReviews.add(reviewKey);
-    }
-    evidenceFailures = seenEvidenceReviews.size;
-  }
-  const reviewFailures = snapshot?.vocabularyReviews && state.entryId
-    ? snapshot.vocabularyReviews.filter(
-        review =>
-          review.entryId === state.entryId
-          && (!state.senseId || review.senseId === state.senseId)
-          && review.result === 'failure',
-      ).length
-    : 0;
+  if (dimFailures >= LEECH_LAPSE_THRESHOLD) return true;
+  if (!state.entryId || (!snapshot?.vocabularyEvidence && !snapshot?.vocabularyReviews)) return false;
+  const { evidenceFailures, reviewFailures } = getVocabularyFailureCounts(
+    snapshot.vocabularyEvidence,
+    snapshot.vocabularyReviews,
+    state.entryId,
+    state.senseId,
+  );
   const totalFailures = Math.max(dimFailures, evidenceFailures, reviewFailures);
-  return Boolean(state.wrong?.active && totalFailures >= LEECH_LAPSE_THRESHOLD);
+  return totalFailures >= LEECH_LAPSE_THRESHOLD;
 }
 const han = /[\u3400-\u9fff\uf900-\ufaff]/u;
 const english = (value: unknown) => typeof value === 'string' && !han.test(value) ? value.trim() : '';

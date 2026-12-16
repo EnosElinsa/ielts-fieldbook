@@ -7,7 +7,7 @@ import { supplementVocabularySense } from '../../src/domain/vocabulary/readiness
 import { buildVocabularySessionCommit, createVocabularySession, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const references = corrections.filter(row => 'referenceOnly' in row && row.referenceOnly);
 
 for (const row of references) test(`${row.entryId}/${row.senseId} keeps the spelling note out of every new exercise mode`, () => {

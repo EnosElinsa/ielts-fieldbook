@@ -8,7 +8,7 @@ import { createVocabularySession, evaluateVocabularySessionAnswer } from '../../
 import { vocabularyTeaching } from '../../src/domain/vocabulary/runtimeData';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
 
-const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const previous = structuredClone(VOCABULARY_CATALOG);
 const scope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-17-group-01' };
 const entry = (term: string): VocabularyEntry => structuredClone(released.entries.find((row: VocabularyEntry) => row.term === term));

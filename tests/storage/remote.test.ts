@@ -1000,3 +1000,131 @@ test('saveState ignores invalid planStamp on non-plans commits', async () => {
   expect(await saveState(state)).toBe(true);
   expect(mocks.rpcCalls.at(-1).args.batch.baseline.planStamp).toBe('a'.repeat(32));
 });
+
+test('remote.ts and storage/index.ts use direct leaf domain imports instead of the ../domain barrel', async () => {
+  const { readFileSync } = await import('node:fs');
+  const remoteSrc = readFileSync('src/storage/remote.ts', 'utf8');
+  const indexSrc = readFileSync('src/storage/index.ts', 'utf8');
+  expect(remoteSrc).not.toMatch(/from\s+['"]\.\.\/domain['"]/);
+  expect(indexSrc).not.toMatch(/from\s+['"]\.\.\/domain['"]/);
+});
+
+test('ensureAccountModule(vocabularyCore) runs table reads and vocabulary_sessions pagination concurrently and bounds failed session payload batches at 4', async () => {
+  let releaseVocabulary!: () => void;
+  mocks.readPromises.vocabulary = new Promise<void>(resolve => { releaseVocabulary = resolve; });
+
+  const failedIds = Array.from({ length: 400 }, (_, i) => `vs-fail-${String(i).padStart(3, '0')}`);
+  const ts = (i: number) => `2026-10-01T00:00:${String(i % 60).padStart(2, '0')}.000Z`;
+  mocks.rows.vocabulary = failedIds.map((_, i) => ({
+    id: `e-${i}`,
+    payload: {
+      id: `e-${i}`,
+      term: `term${i}`,
+      category: 'word',
+      meaning: 'Meaning',
+      example: 'Example.',
+      tags: [],
+      sources: [],
+      senses: [{ id: 's1', definition: 'Meaning', example: 'Example.', pos: 'noun' }],
+      createdAt: ts(i),
+      updatedAt: ts(i),
+    },
+  }));
+  mocks.rows.vocabulary_states = failedIds.map((_, i) => ({
+    id: `state-${i}`,
+    payload: {
+      id: `state-${i}`,
+      entryId: `e-${i}`,
+      senseId: 's1',
+      wrong: { active: true, modes: { dictation: { active: true, lastFailureAt: ts(i) } } },
+    },
+  }));
+  mocks.rows.vocabulary_evidence = failedIds.map((sessionId, i) => ({
+    id: `ev-${i}`,
+    payload: {
+      id: `ev-${i}`,
+      entryId: `e-${i}`,
+      senseId: 's1',
+      mode: 'dictation',
+      dimension: 'spelling',
+      result: 'failure',
+      occurredAt: ts(i),
+      sessionId,
+    },
+  }));
+  mocks.rows.vocabulary_sessions = failedIds.map(id => ({
+    id,
+    payload: { id, mode: 'dictation', status: 'submitted', results: [] },
+  }));
+
+  const remote = await import('../../src/storage/remote');
+  await remote.hydrateState({ modules: [] });
+
+  const loading = remote.ensureAccountModule('vocabularyCore');
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  // vocabulary_sessions metadata pagination must start concurrently with vocabulary table reads.
+  expect(mocks.reads).toContain('vocabulary');
+  expect(mocks.reads).toContain('vocabulary_sessions');
+
+  let sessionInFlight = 0;
+  let sessionPeakInFlight = 0;
+  let releaseSessions!: () => void;
+  let markFourInFlight!: () => void;
+  const fourInFlight = new Promise<void>(resolve => { markFourInFlight = resolve; });
+  let sessionGate = new Promise<void>(resolve => { releaseSessions = resolve; });
+  mocks.readPromises.vocabulary_sessions = {
+    then(onFulfilled: (value: void) => void, onRejected?: (reason: unknown) => void) {
+      sessionInFlight += 1;
+      sessionPeakInFlight = Math.max(sessionPeakInFlight, sessionInFlight);
+      if (sessionInFlight === 4) markFourInFlight();
+      return sessionGate.then(() => { sessionInFlight -= 1; }).then(onFulfilled, onRejected);
+    },
+  };
+
+  releaseVocabulary();
+  await Promise.race([
+    fourInFlight,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Expected 4 concurrent vocabulary_sessions batch reads')), 5000)),
+  ]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(sessionPeakInFlight).toBe(4);
+  releaseSessions();
+  sessionGate = Promise.resolve();
+  delete mocks.readPromises.vocabulary_sessions;
+
+  const result = await loading;
+  expect((result.data.vocabularySessions as unknown[]).length).toBe(400);
+});
+
+test('loadPlanningRows fetches 80-ID chunks with bounded concurrency of 4', async () => {
+  const ids = Array.from({ length: 400 }, (_, i) => `plan-${String(i).padStart(3, '0')}`);
+  mocks.rows.plans = ids.map(id => ({ id, payload: { id, status: 'completed', dateKey: '2026-10-01' } }));
+
+  const remote = await import('../../src/storage/remote');
+  await remote.hydrateState({ modules: [] });
+
+  let inFlight = 0;
+  let peakInFlight = 0;
+  let releaseNext!: () => void;
+  let gate = new Promise<void>(resolve => { releaseNext = resolve; });
+
+  mocks.readPromises.plans = {
+    then(onFulfilled: (value: void) => void, onRejected?: (reason: unknown) => void) {
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      return gate.then(() => { inFlight -= 1; }).then(onFulfilled, onRejected);
+    },
+  };
+
+  const pending = remote.loadPlanningRows(ids);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  expect(peakInFlight).toBe(4);
+  releaseNext();
+  gate = Promise.resolve();
+  delete mocks.readPromises.plans;
+
+  const loaded = await pending;
+  expect(loaded.plans).toHaveLength(400);
+});

@@ -658,22 +658,79 @@ export function ensureMockPlan(
   return plan;
 }
 
+const streakDateKeyCache = new Map<string, string | null>();
+const MAX_STREAK_DATE_KEY_CACHE = 4096;
+const streakSliceDateCache = new WeakMap<readonly unknown[], { length: number; version: number; keys: Set<string> }>();
+
+function addStreakActivityDate(activity: Set<string>, value: unknown): void {
+  if (typeof value !== 'string' || !value) return;
+  let key = streakDateKeyCache.get(value);
+  if (key === undefined) {
+    key = Number.isFinite(Date.parse(value)) ? dateKey(value) : null;
+    if (streakDateKeyCache.size >= MAX_STREAK_DATE_KEY_CACHE) streakDateKeyCache.clear();
+    streakDateKeyCache.set(value, key);
+  }
+  if (key !== null) activity.add(key);
+}
+
+function addCachedVocabularyDates<T extends { occurredAt?: unknown }>(
+  activity: Set<string>,
+  items: readonly T[] | undefined,
+): void {
+  if (!items || !items.length) return;
+  const cached = streakSliceDateCache.get(items);
+  if (cached && cached.length === items.length) {
+    for (const key of cached.keys) activity.add(key);
+    return;
+  }
+  const keys = new Set<string>();
+  for (let i = 0; i < items.length; i += 1) {
+    addStreakActivityDate(keys, items[i]?.occurredAt);
+  }
+  streakSliceDateCache.set(items, { length: items.length, version: 0, keys });
+  for (const key of keys) activity.add(key);
+}
+
 export function studyStreak(state: PlansStateLike, now?: Date | string | number): number {
   const scheduled = new Set(((state.settings && state.settings.days) || []).map(Number));
   if (!scheduled.size) return 0;
-  const listeningReviewDates = (state.intensiveSessions || []).flatMap(item =>
-    Array.isArray(item?.listeningReviews) ? item.listeningReviews.map(review => review?.reviewedAt) : [],
-  );
-  const activity = new Set([
-    ...(Array.isArray(state.studyActivityDates) ? state.studyActivityDates : []),
-    ...(state.sessions || []).map(item => item.date),
-    ...(state.examAttempts || []).filter(item => item.status === 'completed').map(item => item.completedAt),
-    ...(state.intensiveSessions || []).filter(item => item.stage === 6).map(item => item.completedAt),
-    ...listeningReviewDates,
-    ...(state.vocabularySessions || []).filter(item => item.status === 'submitted').map(item => item.submittedAt),
-    ...(state.vocabularyReviews || []).map(item => item.occurredAt),
-    ...(state.vocabularyActivities || []).map(item => item.occurredAt),
-  ].filter((value): value is string => typeof value === 'string' && Boolean(value) && Number.isFinite(Date.parse(value))).map(value => dateKey(value)));
+  const activity = new Set<string>();
+  if (Array.isArray(state.studyActivityDates)) {
+    for (let i = 0; i < state.studyActivityDates.length; i += 1) {
+      addStreakActivityDate(activity, state.studyActivityDates[i]);
+    }
+  }
+  const sessions = state.sessions;
+  if (sessions) {
+    for (let i = 0; i < sessions.length; i += 1) addStreakActivityDate(activity, sessions[i]?.date);
+  }
+  const examAttempts = state.examAttempts;
+  if (examAttempts) {
+    for (let i = 0; i < examAttempts.length; i += 1) {
+      const item = examAttempts[i];
+      if (item?.status === 'completed') addStreakActivityDate(activity, item.completedAt);
+    }
+  }
+  const intensiveSessions = state.intensiveSessions;
+  if (intensiveSessions) {
+    for (let i = 0; i < intensiveSessions.length; i += 1) {
+      const item = intensiveSessions[i];
+      if (item?.stage === 6) addStreakActivityDate(activity, item.completedAt);
+      const reviews = item?.listeningReviews;
+      if (Array.isArray(reviews)) {
+        for (let j = 0; j < reviews.length; j += 1) addStreakActivityDate(activity, reviews[j]?.reviewedAt);
+      }
+    }
+  }
+  const vocabularySessions = state.vocabularySessions;
+  if (vocabularySessions) {
+    for (let i = 0; i < vocabularySessions.length; i += 1) {
+      const item = vocabularySessions[i];
+      if (item?.status === 'submitted') addStreakActivityDate(activity, item.submittedAt);
+    }
+  }
+  addCachedVocabularyDates(activity, state.vocabularyReviews);
+  addCachedVocabularyDates(activity, state.vocabularyActivities);
   const cursor = now ? new Date(now) : new Date();
   cursor.setHours(0, 0, 0, 0);
   const todayDow = cursor.getDay() || 7;

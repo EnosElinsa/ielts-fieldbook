@@ -13,7 +13,7 @@ import contextOverlay from '../../src/domain/vocabulary/contextSenseOverlay.json
 
 const terms=['describe','explain','illustrate','demonstrate'];
 const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 const raw=(term:string,n:number):VocabularySense=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[n];
 const records=ledger.records.filter(r=>terms.includes(r.term));
 const rows=corrections.filter(r=>records.some(l=>l.entryId===r.entryId&&l.senseId===r.senseId));

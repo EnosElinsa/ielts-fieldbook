@@ -209,3 +209,21 @@ test('StoriesPage pre-indexes linked story topicIds instead of scanning stories 
   expect(trackedStories.stats().methodCalls).toBeLessThanOrEqual(8);
   expect(trackedStories.stats().elementReads).toBeLessThan(rawStories.length * 8);
 });
+
+test('senseDiagrams pre-indexes entries by entryId Map for O(1) lookup without linear scan', async () => {
+  const diagramsMod = await import('../../domain/vocabulary/senseDiagrams');
+  const loaded = await diagramsMod.loadVocabularySenseDiagrams();
+  expect(loaded.length).toBeGreaterThan(0);
+  const byEntryId = diagramsMod.getVocabularySenseDiagramsByEntryId();
+  expect(byEntryId).toBeInstanceOf(Map);
+  const sample = loaded[0];
+  expect(byEntryId.get(sample.entryId)?.some((row: any) => row.senseId === sample.senseId)).toBe(true);
+  const resolved = {
+    entry: { id: sample.entryId, term: sample.term, senses: [{ id: sample.senseId, definition: sample.definition, pos: sample.pos, example: '' }] },
+    sense: { id: sample.senseId, definition: sample.definition, pos: sample.pos, example: '' },
+  } as any;
+  expect(diagramsMod.getLoadedVocabularySenseDiagram(resolved)).toMatchObject({
+    entryId: sample.entryId,
+    senseId: sample.senseId,
+  });
+});

@@ -233,3 +233,33 @@ test('returning plans from loadPlanningHistoryPage updates tasks without trigger
   });
   expect(mocks.fb.loadPlanningHistoryPage).toHaveBeenCalledTimes(1);
 });
+
+test('Phase 4 M4: saving a backlog preview deduplicates reload and plansRevision so history fetches only once', async () => {
+  const user = userEvent.setup();
+  let view!: ReturnType<typeof render>;
+  const renderTree = () => (
+    <MemoryRouter initialEntries={['/planning']}>
+      <TaskCollection tasks={mocks.fb.state.plans} kind="history" renderTask={plan => <article>{plan.title}</article>} />
+    </MemoryRouter>
+  );
+  mocks.fb.plansRevision = 0;
+  mocks.fb.saveBacklogPreview = vi.fn(async () => {
+    mocks.fb.plansRevision = 1;
+    view.rerender(renderTree());
+    return true;
+  });
+  view = render(renderTree());
+  await screen.findByText('Historical task 0');
+  mocks.fb.loadPlanningHistoryPage.mockClear();
+
+  await user.click(screen.getByRole('button', { name: 'Select this page' }));
+  await user.click(screen.getByRole('button', { name: 'Preview archive' }));
+  await screen.findByRole('dialog');
+  await user.click(screen.getByRole('button', { name: 'Save task changes' }));
+  await waitFor(() => expect(mocks.fb.saveBacklogPreview).toHaveBeenCalledTimes(1));
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(mocks.fb.loadPlanningHistoryPage).toHaveBeenCalledTimes(1);
+});

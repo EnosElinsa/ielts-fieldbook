@@ -611,4 +611,142 @@ describe('unified vocabulary', () => {
     const next = getVocabularyNextPracticeFromCards(state, bareEntry, { senseId: 's1', now: '2026-10-15T12:00:00Z' }, prepared);
     expect(next).toMatchObject({ status: 'ready', reason: 'leech', mode: 'distinction' });
   });
+
+  test('isVocabularyLeech indexes evidence and reviews in O(V + E + R) instead of rescanning per entry', () => {
+    const state = fresh();
+    const states: any[] = [];
+    for (let i = 0; i < 60; i += 1) {
+      const item = vocabulary.addVocabularyItem(state, {
+        term: `term${i}`,
+        meaning: `Meaning ${i}`,
+        example: `Example ${i}.`,
+      }).item!;
+      const learning = state.vocabularyStates[i];
+      learning.wrong = { active: true, successesSinceFailure: 0, modes: {} };
+      states.push({ item, learning });
+    }
+
+    // Target entry 0 gets 5 distinct failed reviews (some multi-dimension evidence events + untagged senseId)
+    for (let k = 0; k < 5; k += 1) {
+      state.vocabularyEvidence.push({
+        id: `ev-${k}:meaning`,
+        entryId: states[0].item.id,
+        senseId: states[0].learning.senseId,
+        sourceType: 'personal',
+        sourceId: 'personal',
+        mode: 'cloze',
+        dimension: 'meaning',
+        result: 'failure',
+        occurredAt: `2026-10-0${k + 1}T10:00:00Z`,
+      });
+      state.vocabularyEvidence.push({
+        id: `ev-${k}:usage`,
+        entryId: states[0].item.id,
+        senseId: states[0].learning.senseId,
+        sourceType: 'personal',
+        sourceId: 'personal',
+        mode: 'cloze',
+        dimension: 'usage',
+        result: 'failure',
+        occurredAt: `2026-10-0${k + 1}T10:00:00Z`,
+      });
+    }
+
+    // Target entry 1 gets 5 failed review rows (reviews only)
+    for (let k = 0; k < 5; k += 1) {
+      state.vocabularyReviews.push({
+        id: `rev-${k}`,
+        entryId: states[1].item.id,
+        senseId: states[1].learning.senseId,
+        mode: 'definition',
+        result: 'failure',
+        occurredAt: `2026-10-0${k + 1}T11:00:00Z`,
+      });
+    }
+
+    // Probe row on entry 2 to assert snapshot is indexed once, not scanned 60 times
+    let probeReads = 0;
+    const probeEvent: Record<string, unknown> = {
+      id: 'probe:meaning',
+      senseId: states[2].learning.senseId,
+      sourceType: 'personal',
+      sourceId: 'personal',
+      mode: 'definition',
+      dimension: 'meaning',
+      result: 'failure',
+      occurredAt: '2026-10-01T12:00:00Z',
+    };
+    Object.defineProperty(probeEvent, 'entryId', {
+      enumerable: true,
+      get() {
+        probeReads += 1;
+        return states[2].item.id;
+      },
+    });
+    state.vocabularyEvidence.push(probeEvent);
+
+    const results = states.map(({ learning }) => vocabulary.isVocabularyLeech(learning, state));
+    expect(results[0]).toBe(true);
+    expect(results[1]).toBe(true);
+    expect(results.slice(2).every(Boolean)).toBe(false);
+    expect(probeReads).toBeLessThanOrEqual(2);
+
+    // Mutating evidence in-place and touching slice refreshes the index accurately
+    for (let k = 0; k < 5; k += 1) {
+      state.vocabularyEvidence.push({
+        id: `ev-late-${k}:meaning`,
+        entryId: states[3].item.id,
+        senseId: states[3].learning.senseId,
+        sourceType: 'personal',
+        sourceId: 'personal',
+        mode: 'definition',
+        dimension: 'meaning',
+        result: 'failure',
+        occurredAt: `2026-10-1${k}T10:00:00Z`,
+      });
+    }
+    expect(vocabulary.isVocabularyLeech(states[3].learning, state)).toBe(true);
+  });
+
+  test('getVocabularyPronunciation indexes bindings by entryId instead of scanning registry.bindings on every call', async () => {
+    const { vi } = await import('vitest');
+    vi.resetModules();
+    let otherEntryIdReads = 0;
+    const otherBinding: Record<string, unknown> = {
+      id: 'bind-other',
+      term: 'other',
+      senseId: 's-other',
+      definition: 'Other def',
+      pos: 'noun',
+      groupId: 'grp-other',
+    };
+    Object.defineProperty(otherBinding, 'entryId', {
+      enumerable: true,
+      get() {
+        otherEntryIdReads += 1;
+        return 've-other';
+      },
+    });
+    vi.doMock('../../src/domain/vocabulary/sensePronunciations.json', () => ({
+      default: {
+        protectedTerms: ['record'],
+        groups: [{ id: 'grp-target', term: 'record', scope: 'sense', sourceUrl: 'https://example.com', ipa: { us: '/r/' }, audioMarkup: [], recordings: { us: 'rec-1' } }],
+        recordings: [{ id: 'rec-1', accent: 'us', url: 'https://example.com/1.mp3', title: '1.mp3', author: 'A', license: 'CC0', sourceUrl: 'https://example.com?oldid=1', fileSha1: '0'.repeat(40), fileRevision: 1 }],
+        bindings: [
+          otherBinding,
+          { id: 'bind-target', entryId: 've-target', term: 'record', senseId: 's-target', definition: 'Target def', pos: 'noun', groupId: 'grp-target' },
+        ],
+      },
+    }));
+    const { getVocabularyPronunciation } = await import('../../src/domain/vocabulary/sensePronunciation');
+    const readsAtInit = otherEntryIdReads;
+    const result = getVocabularyPronunciation(
+      { id: 've-target', term: 'record', category: 'word', meaning: 'Target def', example: '', tags: [], sources: [], senses: [{ id: 's-target', definition: 'Target def', example: '', pos: 'noun' }], createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z' },
+      { id: 's-target', definition: 'Target def', example: '', pos: 'noun' },
+    );
+    expect(result.binding?.id).toBe('bind-target');
+    expect(otherEntryIdReads).toBe(readsAtInit);
+    vi.doUnmock('../../src/domain/vocabulary/sensePronunciations.json');
+    vi.resetModules();
+  });
 });

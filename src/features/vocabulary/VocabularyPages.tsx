@@ -6,8 +6,8 @@ import { TooltipProvider } from '../../components/IconButton';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { SelectField as ThemedSelectField } from '../../components/SelectField';
 import { VocabularyLink as Link, VocabularyBackLink } from './VocabularyRouteLink';
-import { useEffect, useMemo, useRef, useState } from "react";
-import { NavLink, useParams, useLocation } from "react-router-dom";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useLocation } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,7 +18,11 @@ import {
   Plus,
   Upload,
 } from "lucide-react";
-import { useFieldbook } from "../../context/FieldbookContext";
+import * as FieldbookModule from "../../context/FieldbookContext";
+import { useModal } from "../../context/ModalContext";
+import { useToast } from "../../context/ToastContext";
+import { VocabularyNavigation } from "./VocabularyNav";
+export { VocabularyNavigation } from "./VocabularyNav";
 import { FilterMenu } from "../../components/ui";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import {
@@ -53,6 +57,16 @@ import { createVocabularyMasteryIndex } from '../../domain/vocabulary/mastery';
 import { vocabularyPartOfSpeech } from '../../domain/vocabulary/dictionaryPresentation';
 import { groupPath, practiceUrl, rememberVocabularyPosition, useVocabularyPosition } from './vocabularyNavigation';
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 function cloneStateCollections(state, collections) {
   try {
     if (typeof RemoteModule.cloneCollections === 'function') {
@@ -61,7 +75,21 @@ function cloneStateCollections(state, collections) {
   } catch {
     // Fallback for unit tests that partially mock storage/remote with only accountId.
   }
-  return structuredClone(state);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  );
+  for (const key of collections) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Object.defineProperty(next, key, {
+        value: structuredClone(state[key]),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return next;
 }
 
 const STATUS = [
@@ -96,33 +124,69 @@ const books = (state = {}) =>
       ]),
     ],
   }));
+const unitsCache = new WeakMap();
+const hierarchyCache = new WeakMap();
+const EMPTY_VOCAB_ARRAY = [];
+
 function units(state = {}) {
+  const vocabKey = Array.isArray(state.vocabulary) ? state.vocabulary : EMPTY_VOCAB_ARRAY;
+  const sig = `${vocabKey.length}:${VOCABULARY_CATALOG.units?.length || 0}:${VOCABULARY_CATALOG.memberships?.length || 0}:${VOCABULARY_CATALOG.entries?.length || 0}`;
+  const cached = unitsCache.get(vocabKey);
+  if (
+    cached &&
+    cached.sig === sig &&
+    cached.unitsRef === VOCABULARY_CATALOG.units &&
+    cached.membershipsRef === VOCABULARY_CATALOG.memberships &&
+    cached.entriesRef === VOCABULARY_CATALOG.entries
+  ) {
+    return cached.value;
+  }
   const entries = new Map([...(VOCABULARY_CATALOG.entries || []), ...(state.vocabulary || [])].map(entry => [entry.id, entry]));
   const memberships = new Map();
   [...(VOCABULARY_CATALOG.memberships || [])].sort((a, b) => (a.order || 0) - (b.order || 0)).forEach(item => {
     const key = `${item.bookId}:${item.unitId}`;
-    memberships.set(key, [...(memberships.get(key) || []), item.entryId]);
+    let list = memberships.get(key);
+    if (!list) { list = []; memberships.set(key, list); }
+    list.push(item.entryId);
   });
   const personal = new Map();
   (state.vocabulary || []).forEach(entry => (entry.sources || []).forEach(source => {
     const key = `${source.bookId}:${source.unitId}`;
-    personal.set(key, [...(personal.get(key) || []), entry.id]);
+    let list = personal.get(key);
+    if (!list) { list = []; personal.set(key, list); }
+    list.push(entry.id);
   }));
-  return (VOCABULARY_CATALOG.units || []).map(unit => {
+  const value = (VOCABULARY_CATALOG.units || []).map(unit => {
     const entryIds = [...new Set([
       ...(memberships.get(`${unit.bookId}:${unit.id}`) || []), ...(unit.entryIds || []), ...(personal.get(`${unit.bookId}:${unit.id}`) || []),
     ])];
     const studyEntryIds = entryIds.filter(id => entries.has(id) ? !(entries.get(id)?.tags || []).includes('archived') : !(unit.archivedEntryIds || []).includes(id));
     return { ...unit, entryIds, studyEntryIds, archivedCount: entryIds.length - studyEntryIds.length };
   });
+  unitsCache.set(vocabKey, {
+    sig,
+    unitsRef: VOCABULARY_CATALOG.units,
+    membershipsRef: VOCABULARY_CATALOG.memberships,
+    entriesRef: VOCABULARY_CATALOG.entries,
+    value,
+  });
+  return value;
 }
 function bookHierarchy(state, bookId) {
-  const bookUnits = units(state).filter(unit => unit.bookId === bookId);
+  const allUnits = units(state);
+  let byBook = hierarchyCache.get(allUnits);
+  if (byBook && byBook.has(bookId)) return byBook.get(bookId);
+  const bookUnits = allUnits.filter(unit => unit.bookId === bookId);
   // The bundled editorial starter only stands in for a book until its released groups are known.
   const released = bookUnits.some(unit => unit.kind !== 'starter' && unit.kind !== 'chapter' && unit.entryIds.length);
   const rows = released ? bookUnits.filter(unit => unit.kind !== 'starter') : bookUnits;
   const byParent = new Map();
-  rows.forEach(unit => byParent.set(unit.parentId || '', [...(byParent.get(unit.parentId || '') || []), unit]));
+  rows.forEach(unit => {
+    const parentKey = unit.parentId || '';
+    let list = byParent.get(parentKey);
+    if (!list) { list = []; byParent.set(parentKey, list); }
+    list.push(unit);
+  });
   byParent.forEach(children => children.sort((a, b) => (a.order || 0) - (b.order || 0)));
   const visited = new Set();
   const ordered = [];
@@ -133,6 +197,8 @@ function bookHierarchy(state, bookId) {
   };
   (byParent.get('') || []).forEach(visit);
   rows.forEach(visit);
+  if (!byBook) { byBook = new Map(); hierarchyCache.set(allUnits, byBook); }
+  byBook.set(bookId, ordered);
   return ordered;
 }
 function groupStudied(state, unit, learnedIds) { return vocabularyGroupProgress(state, unit, learnedIds) === 'Studied'; }
@@ -171,10 +237,10 @@ const wordbookDescription = book => ({
 }[book.id] || book.description || 'Develop useful English vocabulary one group at a time.');
 const studyLink = unit => `/vocabulary/wordbooks/${encodeURIComponent(unit.bookId)}/groups/${encodeURIComponent(unit.id)}/learn`;
 const assessmentLink = unit => `/vocabulary/study?bookId=${encodeURIComponent(unit.bookId)}&unitId=${encodeURIComponent(unit.id)}&dueOnly=false`;
-function editEntry(fb, entry = null) {
-  fb.setEditingVocabularyId(entry?.id || null);
-  fb.setVocabularySeed(entry || {});
-  fb.openModal("vocabulary");
+function editEntry(modalActions, entry = null) {
+  modalActions.setEditingVocabularyId(entry?.id || null);
+  modalActions.setVocabularySeed(entry || {});
+  modalActions.openModal("vocabulary");
 }
 const savedDefinitionSense = entry => (entry.senses || []).find(sense => sense.definition?.trim());
 function dateLabel(value) {
@@ -184,32 +250,6 @@ function dateLabel(value) {
         month: "short",
       })
     : "Due now";
-}
-export function VocabularyNavigation() {
-  const { pathname } = useLocation();
-  const inStudy = pathname === "/vocabulary/study";
-  return (
-    <nav className="vocabulary-tabs" aria-label="Vocabulary views">
-      {[
-        ["/vocabulary", "Overview"],
-        ["/vocabulary/wordbooks", "Wordbooks"],
-        ["/vocabulary/review", "Review"],
-        ["/vocabulary/words", "My words"],
-        ["/vocabulary/history", "History"],
-      ].map(([path, title]) => inStudy && path === "/vocabulary/wordbooks" ? (
-        <Link key={path} to={path} aria-current="page" className="is-active">{title}</Link>
-      ) : (
-        <NavLink
-          key={path}
-          to={path}
-          end={path === "/vocabulary"}
-          className={({ isActive }) => (isActive ? "is-active" : undefined)}
-        >
-          {title}
-        </NavLink>
-      ))}
-    </nav>
-  );
 }
 
 function VocabularyLayout({ children, ready = true, embedded = false, showNavigation = true }) {
@@ -295,7 +335,7 @@ export function VocabularyPage({ wordsOnly = false } = {}) {
 }
 
 function VocabularyHomePage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const owner = accountId();
   const savedEntryIds = JSON.stringify((fb.state.vocabulary || []).filter(entry=>!entry.tags.includes('archived')).map(entry=>entry.id).sort());
   const catalogKey = JSON.stringify([owner,savedEntryIds]);
@@ -309,12 +349,16 @@ function VocabularyHomePage() {
     const entryIds = JSON.parse(savedEntryIds);
     Promise.all([
       fb.loadVocabularyCatalog(undefined, { force: retry > 0 }),
-      entryIds.length ? loadReleasedVocabularyTeaching({entryIds,allowMissingEntryIds:true,force:retry>0}) : Promise.resolve(),
+      entryIds.length
+        ? typeof fb.ensureVocabularyTeaching === 'function'
+          ? fb.ensureVocabularyTeaching([], { entryIds, force: retry > 0 })
+          : loadReleasedVocabularyTeaching({entryIds,allowMissingEntryIds:true,force:retry>0})
+        : Promise.resolve(),
     ]).then(([result]) => {
       if (active && accountId() === owner) setCatalogLoad({key:catalogKey,status:result===false?'error':'ready'});
     }, () => { if (active && accountId() === owner) setCatalogLoad({key:catalogKey,status:'error'}); });
     return () => { active = false; };
-  }, [fb.loadVocabularyCatalog, catalogKey, retry]);
+  }, [fb.loadVocabularyCatalog, fb.ensureVocabularyTeaching, catalogKey, retry]);
   const guidance = useMemo(()=>catalogStatus==='ready' ? getVocabularyHomePractice(fb.state) : {dueCards:[]},
     [fb.state,catalogStatus,fb.vocabularyCatalogRevision,owner,practiceClock]);
   useEffect(()=>{
@@ -418,12 +462,47 @@ function VocabularyHomePage() {
 }
 
 function VocabularyWordsView({ wordsOnly = true } = {}) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { toast } = useToast();
+  const modalActions = useModal();
   const location = useLocation();
   const [wordParams, setWordParams] = useVocabularySearchParams();
   const rawScope = wordParams.get('scope') || 'all';
   const scope = ['all', 'due', 'wrong', 'leech', 'archived'].includes(rawScope) ? rawScope : 'all';
-  const search = wordParams.get('search') || '';
+  const urlSearch = wordParams.get('search') || '';
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const pendingSearch = useRef(null);
+  const searchTimer = useRef(null);
+  const setWordParamsRef = useRef(setWordParams);
+  setWordParamsRef.current = setWordParams;
+  const locationStateRef = useRef(location.state);
+  locationStateRef.current = location.state;
+  const flushSearch = useCallback(() => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    const nextValue = pendingSearch.current;
+    if (nextValue === null) return;
+    pendingSearch.current = null;
+    setWordParamsRef.current(current => {
+      const next = new URLSearchParams(current);
+      if (!nextValue) next.delete('search');
+      else next.set('search', nextValue);
+      next.delete('page');
+      return next;
+    }, { replace: true, state: locationStateRef.current });
+  }, []);
+  useEffect(() => {
+    if (pendingSearch.current === null) setSearchInput(urlSearch);
+  }, [urlSearch]);
+  useEffect(() => () => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    pendingSearch.current = null;
+  }, []);
   const status = wordParams.get('status') || 'all';
   const source = wordParams.get('source') || 'all';
   const skill = wordParams.get('skill') || 'all';
@@ -442,7 +521,15 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
     return next;
   }, { replace: true, state: location.state });
   const setScope = value => updateFilter('scope', value);
-  const setSearch = value => updateFilter('search', value);
+  const setSearch = value => {
+    setSearchInput(value);
+    pendingSearch.current = value;
+    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => {
+      searchTimer.current = null;
+      flushSearch();
+    }, 250);
+  };
   const setStatus = value => updateFilter('status', value);
   const setSource = value => updateFilter('source', value);
   const setSkill = value => updateFilter('skill', value);
@@ -495,6 +582,20 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
     [entries, masteryIndex],
   );
   const scopeEntries = scope === 'archived' ? archivedEntries : entries;
+  const deferredSearch = useDeferredValue(searchInput);
+  const normalizedSearch = deferredSearch.toLowerCase().trim();
+  const searchTextById = useMemo(() => {
+    const map = new Map();
+    for (const entry of scopeEntries) {
+      map.set(
+        entry.id,
+        [entry.term, entry.meaning, entry.example, ...(entry.tags || [])]
+          .join(" ")
+          .toLowerCase(),
+      );
+    }
+    return map;
+  }, [scopeEntries]);
   const filtered = useMemo(
     () =>
       scopeEntries.filter((entry) => {
@@ -504,36 +605,29 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
           const states = masteryIndex.statesByEntryId.get(entry.id) || [];
           if (!states.some((item) => isVocabularyLeech(item, fb.state))) return false;
         }
-        const ready = Boolean(savedDefinitionSense(entry));
-        const text = [
-          entry.term,
-          entry.meaning,
-          entry.example,
-          ...(entry.tags || []),
-        ]
-          .join(" ")
-          .toLowerCase();
-        return (
-          text.includes(search.toLowerCase().trim()) &&
-          (readiness === 'all' || readiness === 'ready' && ready || readiness === 'pending' && !ready) &&
-          (status === "all" || masteryIndex.getMastery(entry.id).effective === status) &&
-          (source === "all" ||
-            (entry.sources || []).some((item) => item.type === source)) &&
-          (skill === "all" ||
-            (entry.sources || []).some(
-              (item) => item.skill === skill || item.type === skill,
-            ))
-        );
+        if (normalizedSearch) {
+          const text = searchTextById.get(entry.id) || '';
+          if (!text.includes(normalizedSearch)) return false;
+        }
+        if (status !== "all" && masteryIndex.getMastery(entry.id).effective !== status) return false;
+        if (source !== "all" && !(entry.sources || []).some((item) => item.type === source)) return false;
+        if (skill !== "all" && !(entry.sources || []).some((item) => item.skill === skill || item.type === skill)) return false;
+        if (readiness !== 'all') {
+          const ready = Boolean(savedDefinitionSense(entry));
+          if (readiness === 'ready' ? !ready : ready) return false;
+        }
+        return true;
       }),
-    [scopeEntries, scope, dueEntryIds, wrongEntryIds, masteryIndex, fb.state, search, status, source, skill, readiness],
+    [scopeEntries, scope, dueEntryIds, wrongEntryIds, masteryIndex, fb.state.vocabularyEvidence, fb.state.vocabularyReviews, normalizedSearch, searchTextById, status, source, skill, readiness],
   );
-  const filterKey = [scope,search,status,source,skill,readiness].join('|');
+  const filterKey = [scope,searchInput,status,source,skill,readiness].join('|');
   const maxPage = Math.max(0, Math.ceil(filtered.length / 100) - 1);
-  const page = Math.min(maxPage, Number.isInteger(requestedPage) && requestedPage >= 0 ? requestedPage : 0);
+  const effectiveRequestedPage = searchInput !== urlSearch ? 0 : requestedPage;
+  const page = Math.min(maxPage, Number.isInteger(effectiveRequestedPage) && effectiveRequestedPage >= 0 ? effectiveRequestedPage : 0);
   const setPage = value => setWordParams(current => { const next = new URLSearchParams(current); next.set('page', String(Math.max(0, Math.min(maxPage, value)))); return next; }, {replace:true,state:location.state});
   useEffect(() => { setSelected(new Set()); }, [filterKey, page]);
-  useEffect(() => { if (requestedPage !== page) setWordParams(current => { const next = new URLSearchParams(current); next.set('page', String(page)); return next; }, { replace: true, state: location.state }); }, [requestedPage, page, setWordParams]);
-  const visibleEntries = filtered.slice(page * 100, page * 100 + 100);
+  useEffect(() => { if (pendingSearch.current === null && requestedPage !== page) setWordParams(current => { const next = new URLSearchParams(current); next.set('page', String(page)); return next; }, { replace: true, state: location.state }); }, [requestedPage, page, setWordParams]);
+  const visibleEntries = useMemo(() => filtered.slice(page * 100, page * 100 + 100), [filtered, page]);
   const applyBulk = async (retry = false) => {
     const operation = retry ? pendingBulk : { ids: [...selected], status: bulk, owner: accountId() };
     if (bulkLock.current || !operation?.ids.length || operation.owner !== accountId()) return;
@@ -552,7 +646,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
       const options = { onError: message => { feedback = message; } };
       const saved = await (fb.saveVocabularyStatuses ? fb.saveVocabularyStatuses(operation.ids, operation.status, options) : fb.persistNow(draft, { ...options, collections: ['vocabularyStates'] }));
       if (accountId() !== owner) return;
-      if (saved) { setPendingBulk(null); setSelected(new Set()); fb.toast('Familiarity updated.'); }
+      if (saved) { setPendingBulk(null); setSelected(new Set()); toast('Familiarity updated.'); }
       else setBulkError(`${feedback || 'Could not save familiarity.'} Your requested change is kept; retry saving.`);
     } catch { if (accountId() === owner) setBulkError('Could not save familiarity. Your requested change is kept; retry saving.'); }
     finally { bulkLock.current = false; if (accountId() === owner) setBulkSaving(false); }
@@ -567,7 +661,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
           <button
             type="button"
             className="btn line"
-            onClick={() => fb.openModal("vocabularyImport")}
+            onClick={() => modalActions.openModal("vocabularyImport")}
           >
             <Upload size={16} aria-hidden="true" />
             Import
@@ -575,7 +669,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
           <button
             type="button"
             className="btn primary"
-            onClick={() => editEntry(fb)}
+            onClick={() => editEntry(modalActions)}
           >
             <Plus size={16} aria-hidden="true" />
             Add vocabulary
@@ -614,8 +708,12 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
           className="search"
           aria-label="Search vocabulary"
           placeholder="Search vocabulary"
-          value={search}
+          value={searchInput}
           onChange={(event) => setSearch(event.target.value)}
+          onBlur={flushSearch}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') flushSearch();
+          }}
         />
         <SelectField
           label="Scope"
@@ -801,7 +899,7 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
                   aria-label={`Edit ${entry.term}`}
                   aria-describedby={pendingDefinition ? `vocabulary-definition-help-${entry.id}` : undefined}
                   title={pendingDefinition ? 'Add a meaning before practice' : 'Edit vocabulary'}
-                  onClick={() => editEntry(fb, entry)}
+                  onClick={() => editEntry(modalActions, entry)}
                 >
                   <Pencil size={16} aria-hidden="true" />
                 </button>
@@ -820,8 +918,14 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
           }
         >
           <button type="button" className="btn line" onClick={() => {
-            if (!hasVocabulary) editEntry(fb);
+            if (!hasVocabulary) editEntry(modalActions);
             else {
+              if (searchTimer.current !== null) {
+                window.clearTimeout(searchTimer.current);
+                searchTimer.current = null;
+              }
+              pendingSearch.current = null;
+              setSearchInput('');
               setWordParams(current => { const next = new URLSearchParams(current); ['scope','search','status','source','skill','readiness','page'].forEach(key => next.delete(key)); return next; }, { replace: true, state: location.state });
             }
           }}>{hasVocabulary ? "Clear filters" : "Add vocabulary"}</button>
@@ -833,7 +937,8 @@ function VocabularyWordsView({ wordsOnly = true } = {}) {
 }
 
 export function VocabularyWordbooksPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { toast } = useToast();
   const [params] = useVocabularySearchParams();
   const { bookId: pathBookId } = normalizeVocabularyScope(useParams());
   const [selectedBook, setSelectedBook] = useState(pathBookId || params.get("bookId") || "");
@@ -893,7 +998,7 @@ export function VocabularyWordbooksPage() {
       await loadCatalog(id);
       const draft = cloneStateCollections(fb.stateRef.current, ['wordbookEnrollments', 'vocabulary', 'vocabularyStates']);
       enrollWordbook(draft, id);
-      if (await fb.persistNow(draft)) fb.toast("Wordbook added.");
+      if (await fb.persistNow(draft)) toast("Wordbook added.");
       else setCatalogError("Wordbook could not be saved. Retry adding it.");
     } catch {
       setCatalogError("Wordbook could not be saved. Retry adding it.");
@@ -1000,7 +1105,7 @@ export { VocabularyEntryPage } from './VocabularyEntryPage';
 export function VocabularyProgressPage({ since: selectedSince, embedded = false }: { since?: number; embedded?: boolean } = {}) {
   const Heading = embedded ? 'h2' : 'h1';
   const SectionHeading = embedded ? 'h3' : 'h2';
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [params, setParams] = useVocabularySearchParams();
   const range = ['7', '30', '90', 'all'].includes(params.get('range')) ? params.get('range') : '30';
   const since = selectedSince ?? progressRangeStart(range);
@@ -1207,7 +1312,7 @@ export function VocabularyProgressPage({ since: selectedSince, embedded = false 
 }
 
 export function VocabularyHistoryPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const location = useLocation();
   const owner=accountId();
   const [historyParams, setHistoryParams] = useVocabularySearchParams();

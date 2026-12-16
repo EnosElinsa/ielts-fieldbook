@@ -1,12 +1,14 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeAll, expect, test } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import diagrams from '../../domain/vocabulary/senseDiagrams.json';
+import { loadVocabularySenseDiagrams } from '../../domain/vocabulary/senseDiagrams';
 import type { ResolvedVocabularyLearningContext } from '../../domain/vocabulary/context';
 import { VocabularyLearningVisual } from './VocabularyLearningVisual';
 import { VocabularySenseContent } from './VocabularySenseContent';
 
+beforeAll(() => loadVocabularySenseDiagrams());
 afterEach(cleanup);
 
 function meaning(kind: string): ResolvedVocabularyLearningContext {

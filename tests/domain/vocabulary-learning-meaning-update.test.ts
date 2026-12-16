@@ -5,7 +5,7 @@ import { previewLearningMeaningUpdate, previewLearningPlanMeaningUpdate, updateL
 import type { VocabularyLearningBatchSelection } from '../../src/domain/vocabulary/selection';
 
 const original = structuredClone(VOCABULARY_CATALOG);
-const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 beforeEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(released)));
 afterEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(original)));
 function fixture() {

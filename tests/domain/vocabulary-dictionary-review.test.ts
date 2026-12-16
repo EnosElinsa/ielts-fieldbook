@@ -14,7 +14,7 @@ import { evaluateVocabularySessionAnswer } from '../../src/domain/vocabulary/ses
 import type { ReviewCard } from '../../src/domain/vocabulary/types';
 import { emptyState } from '../../src/domain';
 const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const entry = catalog.entries.find((e: VocabularyEntry) => e.term === 'bank') as VocabularyEntry;
 const raw = JSON.parse(readFileSync(`public/dictionary/${index.bank}`, 'utf8')).senses.find((s: VocabularySense) => s.id === 'kaikki:c130710755a265600e') as VocabularySense;
 

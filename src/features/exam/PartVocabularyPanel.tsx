@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import type { ExamAttempt, ExamCatalog } from '../../domain/exam/types';
 import type { VocabularyEntry, VocabularySense } from '../../domain/vocabulary';
@@ -11,8 +12,43 @@ import { StateMessage, InlineLoadingState } from '../../components/AsyncState';
 import { buildPartVocabularyCandidates } from './partVocabulary';
 import '../../styles/part-vocabulary.css';
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function cloneVocabularyScope<T extends Record<string, any>>(state: T): T {
+  let remoteClone: typeof remoteModule.cloneCollections | undefined;
+  try {
+    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
+  } catch {
+    remoteClone = undefined;
+  }
+  if (remoteClone) return remoteClone(state, ['vocabulary', 'vocabularyStates']);
+  const next = Object.defineProperties(
+    Object.create(Object.getPrototypeOf(state)),
+    Object.getOwnPropertyDescriptors(state),
+  ) as T;
+  for (const key of ['vocabulary', 'vocabularyStates']) {
+    if (Object.prototype.hasOwnProperty.call(state, key)) {
+      Object.defineProperty(next, key, {
+        value: structuredClone(state[key]),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+  }
+  return next;
+}
+
 export function PartVocabularyPanel({ catalog, attempt, sectionId }: { catalog: ExamCatalog; attempt: ExamAttempt; sectionId: string }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const owner = accountId();
   const identity = `${owner}:${attempt.id}:${sectionId}`;
   const live = useRef(identity); live.current = identity;
@@ -90,13 +126,36 @@ export function PartVocabularyPanel({ catalog, attempt, sectionId }: { catalog: 
     let count = 0;
     let feedback = '';
     try {
-      for (const { candidate, senses } of batch) {
+      if (typeof fb.persistNow === 'function') {
+        const { addVocabularyItem } = await import('../../domain/vocabulary');
         if (!current(requested, version)) return;
-        const input = { term: candidate.term, senses, sources: senses.flatMap(sense => candidate.sources.map(source => ({ ...source, senseId: sense.id }))) };
-        const ok = await fb.saveVocabularyEntry(input, { onError: (message: string) => { feedback = message; } });
+        const draft = cloneVocabularyScope(fb.stateRef.current);
+        for (const { candidate, senses } of batch) {
+          const input = { term: candidate.term, senses, sources: senses.flatMap(sense => candidate.sources.map(source => ({ ...source, senseId: sense.id }))) };
+          addVocabularyItem(draft as never, input as never);
+        }
+        const ok = await fb.persistNow(draft, {
+          collections: ['vocabulary', 'vocabularyStates'],
+          onError: (message: string) => { feedback = message; },
+        });
         if (!current(requested, version)) return;
         if (!ok) throw new Error('save');
-        count++; setChosen(value => { const next = { ...value }; delete next[candidate.term]; return next; }); setSavedRevision(value => value + 1);
+        count = batch.length;
+        setChosen(value => {
+          const next = { ...value };
+          for (const { candidate } of batch) delete next[candidate.term];
+          return next;
+        });
+        setSavedRevision(value => value + 1);
+      } else {
+        for (const { candidate, senses } of batch) {
+          if (!current(requested, version)) return;
+          const input = { term: candidate.term, senses, sources: senses.flatMap(sense => candidate.sources.map(source => ({ ...source, senseId: sense.id }))) };
+          const ok = await fb.saveVocabularyEntry(input, { onError: (message: string) => { feedback = message; } });
+          if (!current(requested, version)) return;
+          if (!ok) throw new Error('save');
+          count++; setChosen(value => { const next = { ...value }; delete next[candidate.term]; return next; }); setSavedRevision(value => value + 1);
+        }
       }
       if (current(requested, version)) setStatus(`${count} ${count === 1 ? 'word' : 'words'} saved.`);
     } catch { if (current(requested, version)) setError(`${count ? `${count} ${count === 1 ? 'word was' : 'words were'} saved. ` : ''}${feedback || 'Selected meanings could not be saved.'} Your remaining selections are kept; retry saving.`); }

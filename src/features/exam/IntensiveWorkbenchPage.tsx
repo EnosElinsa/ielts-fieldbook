@@ -6,6 +6,7 @@ import { audioFileExtension } from '../../lib/audioExtension';
 import { Check, Mic, Save, Square } from 'lucide-react';
 import { ExamBackLink, ExamStudyLink } from './ExamNavigation';
 import * as FieldbookModule from '../../context/FieldbookContext';
+import { useModal } from '../../context/ModalContext';
 import { RecordingPlayer, SessionAudioPlayer } from '../../components/SessionAudioPlayer';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
@@ -218,6 +219,7 @@ export function IntensiveWorkbenchPage({ sectionId: suppliedId }: { sectionId?: 
 }
 
 function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner: string | null; fb: ReturnType<typeof useCoreFieldbook> }) {
+  const { openModal, setEditingVocabularyId, setVocabularySeed } = useModal();
   const location = useLocation();
   const [search, setSearch] = useSearchParams();
   const backLink = <ExamBackLink fallback={search.get('review')==='sentence'?'/listening/review':`/listening/${encodeURIComponent(sectionId)}`} fallbackLabel={search.get('review')==='sentence'?'Back to listening review':'Listening practice'} />;
@@ -243,6 +245,7 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
   const blindReplayStarted = useRef(false);
   const [advancedStep, setAdvancedStep] = useState(0);
   const [openSteps, setOpenSteps] = useState<number[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [comparedInputs, setComparedInputs] = useState<Record<string, string>>({});
   const recoveryKey = `intensive:${sectionId}`;
   const mounted = useRef(true);
@@ -340,15 +343,19 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
   function resetCyclePresentation() {
     setBlind(false); setBlindReplayRequest(0); blindReplayStarted.current = false; setAdvancedStep(0);
   }
-  useEffect(() => { resetCyclePresentation(); setStatus(''); setSaveError(''); setDirtyEdits(false); }, [sentence?.id]);
+  useEffect(() => { resetCyclePresentation(); setHistoryOpen(false); setStatus(''); setSaveError(''); setDirtyEdits(false); }, [sentence?.id]);
   const activeStep = Math.max(activeStepFor(session?.stage ?? 0), advancedStep);
   // Only the step in progress opens on its own; finished steps stay one click away.
   useEffect(() => { setOpenSteps([activeStep]); }, [activeStep, sentence?.id]);
   useEffect(() => { if(blind&&blindReplayRequest>0)audioPlayer.current?.replay(); }, [blind,blindReplayRequest]);
 
   const pendingRecovery = useRef<{ owner: string | null; key: string; sessions: SessionMap } | null>(null);
-  const recoveryQueued = useRef(false);
+  const recoveryTimer = useRef<number | null>(null);
   const flushRecovery = useCallback(() => {
+    if (recoveryTimer.current !== null) {
+      window.clearTimeout(recoveryTimer.current);
+      recoveryTimer.current = null;
+    }
     const pending = pendingRecovery.current;
     if (!pending) return;
     pendingRecovery.current = null;
@@ -367,26 +374,30 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
     };
   }, [flushRecovery, owner, recoveryKey]);
 
-  function change(mutator: (value: IntensiveSession) => IntensiveSession) {
-    if (!sentence || accountId() !== owner) return;
-    const latest = sessionRef.current[sentence.id] || createIntensiveSession(sectionId, sentence.id);
-    const changed = { ...mutator(latest), ...(search.get('planId') ? { planId: search.get('planId')! } : {}), updatedAt: stamp() };
-    const next = { ...sessionRef.current, [sentence.id]: changed };
+  const change = useCallback((mutator: (value: IntensiveSession) => IntensiveSession) => {
+    const currentSentence = sentenceRef.current;
+    if (!currentSentence || accountId() !== owner) return;
+    const latest = sessionRef.current[currentSentence.id] || createIntensiveSession(sectionId, currentSentence.id);
+    const planParam = searchRef.current.get('planId');
+    const changed = { ...mutator(latest), ...(planParam ? { planId: planParam } : {}), updatedAt: stamp() };
+    const next = { ...sessionRef.current, [currentSentence.id]: changed };
     sessionRef.current = next; setSessions(next);
     pendingRecovery.current = { owner, key: recoveryKey, sessions: next };
-    if (!recoveryQueued.current) {
-      recoveryQueued.current = true;
-      queueMicrotask(() => {
-        recoveryQueued.current = false;
-        flushRecovery();
-      });
-    }
+    if (recoveryTimer.current !== null) window.clearTimeout(recoveryTimer.current);
+    recoveryTimer.current = window.setTimeout(() => {
+      recoveryTimer.current = null;
+      flushRecovery();
+    }, 250);
     setDirtyEdits(true);
     setStatus('');
-  }
+  }, [owner, sectionId, recoveryKey, flushRecovery]);
 
   const save = useCallback(async (override?: SessionMap, onPrepared?: (draft: any) => void) => {
     if (accountId() !== owner || !mounted.current) return false;
+    if (recoveryTimer.current !== null) {
+      window.clearTimeout(recoveryTimer.current);
+      recoveryTimer.current = null;
+    }
     pendingRecovery.current = null;
     const snapshot = structuredClone(override || sessionRef.current);
     const savingSessions = singleSentence ? Object.fromEntries(Object.entries(snapshot).filter(([id])=>id===requestedSentence)) : snapshot;
@@ -518,9 +529,9 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
     if (accountId() !== owner || sourceMockActive() || !sentence || blind || !session?.revealed || session.dictationResult === 'pending') return;
     const seed = examVocabularySeed(selection, { catalog: catalog!, sectionId, skill: 'listening' });
     if (!seed || seed.sources.some(source => source.exam?.sentenceId !== sentence.id)) return;
-    fb.setEditingVocabularyId(null);
-    fb.setVocabularySeed(seed);
-    fb.openModal('vocabulary');
+    setEditingVocabularyId(null);
+    setVocabularySeed(seed);
+    openModal('vocabulary');
   }
 
   usePracticeNavigationGuard({
@@ -539,6 +550,32 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
     },
   });
 
+  const sentenceRef = useRef(sentence);
+  sentenceRef.current = sentence;
+  const hasTiming = Boolean(sentence && (session?.correctedStart ?? sentence.start) !== undefined && (session?.correctedEnd ?? sentence.end) !== undefined);
+  const start = session?.correctedStart ?? sentence?.start;
+  const end = session?.correctedEnd ?? sentence?.end;
+  const hasTimingRef = useRef(hasTiming);
+  hasTimingRef.current = hasTiming;
+  const blindRef = useRef(blind);
+  blindRef.current = blind;
+  const chooseRef = useRef(choose);
+  chooseRef.current = choose;
+  const handlePlaybackInvalidated = useCallback(() => { blindReplayStarted.current = false; }, []);
+  const handleAudioPrevious = useCallback(() => chooseRef.current(sentenceIndex - 1), [sentenceIndex]);
+  const handleAudioNext = useCallback(() => chooseRef.current(sentenceIndex + 1), [sentenceIndex]);
+  const handleSpeedChange = useCallback((speed: number) => change(value => ({ ...value, speed })), [change]);
+  const handleLoopChange = useCallback((loop: boolean) => change(value => ({ ...value, loop })), [change]);
+  const handleAudioReplay = useCallback(() => {
+    if (blindRef.current) blindReplayStarted.current = true;
+    change(value => ({ ...value, replayCount: value.replayCount + 1 }));
+  }, [change]);
+  const handleSentenceEnd = useCallback(() => {
+    if (!hasTimingRef.current || (blindRef.current && !blindReplayStarted.current)) return;
+    blindReplayStarted.current = false;
+    change(value => applyIntensiveStage(value, blindRef.current ? 'blind-replayed' : 'listened'));
+  }, [change]);
+
   if (loadingError) return <section className="panel intensive-workbench">{leaveDialog}{backLink}<h2>Intensive listening</h2><StateMessage kind="error" message={loadingError} onRetry={() => setRetry(value => value + 1)} retryLabel="Retry material" /></section>;
   if (!catalog) return <section className="intensive-workbench">{backLink}<PageLoadingState variant="workbench" message="Loading intensive listening material…" onRetry={() => setRetry(value => value + 1)} retryLabel="Retry material" /></section>;
   if (!section || section.skill !== 'listening') return <section className="intensive-workbench">{backLink}<StateMessage title="Listening section unavailable" /></section>;
@@ -547,9 +584,6 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
   if(planId&&!boundTask)return <section className="intensive-workbench">{backLink}<StateMessage title="Planned sentence unavailable" message="This task could not be found. Return to your plan and open its current sentence." /></section>;
   if(singleSentence&&(!sentence||boundTask&&(boundTask.target.sectionId||boundTask.sectionId)&&(boundTask.target.sectionId||boundTask.sectionId)!==sectionId))return <section className="intensive-workbench">{backLink}<StateMessage title="Sentence unavailable" message="This link does not identify an available sentence in this section." /></section>;
   if(sentenceReview&&!session?.completedAt&&!(session?.reviewHistory?.length))return <section className="intensive-workbench">{backLink}<StateMessage title="Sentence review unavailable" message="Complete this sentence's intensive practice before starting a listening review." /><ExamStudyLink className="btn line" to={`/listening/intensive/${encodeURIComponent(sectionId)}?sentence=${encodeURIComponent(sentence!.id)}`}>Open intensive practice</ExamStudyLink></section>;
-  const hasTiming = Boolean(sentence && (session?.correctedStart ?? sentence.start) !== undefined && (session?.correctedEnd ?? sentence.end) !== undefined);
-  const start = session?.correctedStart ?? sentence?.start;
-  const end = session?.correctedEnd ?? sentence?.end;
   const completedCount = section.sentences.filter(row => sessions[row.id]?.completedAt && savedCompletions[row.id] === sessions[row.id].completedAt).length;
   const completionSaved = Boolean(session?.completedAt && savedCompletions[sentence?.id || ''] === session.completedAt);
   const comparedText = sentence ? comparedInputs[sentence.id] : undefined;
@@ -579,7 +613,7 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
         <IntensivePlayerPanel><div className="intensive-player-heading"><h2>Sentence {sentenceIndex + 1}{!singleSentence ? ` / ${section.sentences.length}` : ''}</h2>{!singleSentence && <SelectField aria-label="Jump to sentence" value={index} onChange={event => choose(Number(event.target.value))}>{section.sentences.map((row, rowIndex) => <option key={row.id} value={rowIndex}>Sentence {rowIndex + 1}</option>)}</SelectField>}</div>
           {!sentence.text.trim() ? <p role="status">Transcript unavailable for this sentence.</p> : null}
           {!hasTiming ? <p role="status">Sentence timing unavailable. Listen to the full track, or set accurate A/B points below.</p> : null}
-          {audioUrl ? <IntensiveAudio ref={audioPlayer} scope={`${owner}:${sectionId}:${sentence.id}:${blind?'blind':'normal'}`} src={audioUrl} start={start} end={end} full={!hasTiming} speed={session.speed} loop={session.loop} onAvailabilityChange={setAudioReady} onRetrySource={reloadAudio} onPlaybackInvalidated={()=>{blindReplayStarted.current=false;}} previousDisabled={singleSentence || index === 0} nextDisabled={singleSentence || index === section.sentences.length - 1} onPrevious={() => choose(index - 1)} onNext={() => choose(index + 1)} onSpeedChange={speed => change(value => ({ ...value, speed }))} onLoopChange={loop => change(value => ({ ...value, loop }))} onReplay={() => { if (blind) blindReplayStarted.current = true; change(value => ({ ...value, replayCount: value.replayCount + 1 })); }} onSentenceEnd={() => { if (!hasTiming || blind && !blindReplayStarted.current) return; blindReplayStarted.current=false; change(value => applyIntensiveStage(value, blind ? 'blind-replayed' : 'listened')); }} /> : <div>{audioError ? <StateMessage kind="error" message={audioError} onRetry={reloadAudio} retryLabel="Retry audio link" /> : !asset ? <StateMessage message="Listening audio unavailable for this section." /> : <InlineLoadingState message="Loading listening audio…" onRetry={reloadAudio} retryLabel="Retry audio link" />}</div>}
+          {audioUrl ? <IntensiveAudio ref={audioPlayer} scope={`${owner}:${sectionId}:${sentence.id}:${blind?'blind':'normal'}`} src={audioUrl} start={start} end={end} full={!hasTiming} speed={session.speed} loop={session.loop} onAvailabilityChange={setAudioReady} onRetrySource={reloadAudio} onPlaybackInvalidated={handlePlaybackInvalidated} previousDisabled={singleSentence || index === 0} nextDisabled={singleSentence || index === section.sentences.length - 1} onPrevious={handleAudioPrevious} onNext={handleAudioNext} onSpeedChange={handleSpeedChange} onLoopChange={handleLoopChange} onReplay={handleAudioReplay} onSentenceEnd={handleSentenceEnd} /> : <div>{audioError ? <StateMessage kind="error" message={audioError} onRetry={reloadAudio} retryLabel="Retry audio link" /> : !asset ? <StateMessage message="Listening audio unavailable for this section." /> : <InlineLoadingState message="Loading listening audio…" onRetry={reloadAudio} retryLabel="Retry audio link" />}</div>}
         </IntensivePlayerPanel>
         <div className="panel intensive-practice-tools">
           <p className="file-hint">{session.replayCount} plays · {session.listened ? 'Blind listening completed' : 'Listen once before comparing'}</p>
@@ -611,7 +645,7 @@ function IntensiveWorkbench({ sectionId, owner, fb }: { sectionId: string; owner
         </IntensiveStep>
         <IntensiveStep id="intensive-review" {...stepProps(4)}><p>Rate your understanding and shadowing after the blind replay. Mistaken dictations enter review by default; you can change this below.</p><label htmlFor="intensive-rating">Self rating</label><SelectField id="intensive-rating" value={session.selfRating || ''} onChange={event => change(value => ({ ...value, selfRating: Number(event.target.value) as IntensiveSession['selfRating'] }))}><option value="">Choose a rating</option>{[1, 2, 3, 4, 5].map(rating => <option key={rating} value={rating}>{rating} · {['Need help', 'Difficult', 'Some gaps', 'Mostly clear', 'Clear and fluent'][rating - 1]}</option>)}</SelectField><label className="intensive-review-choice"><input type="checkbox" checked={intensiveReviewEnabled(session)} disabled={saving || Boolean(session.completedAt)} onChange={event => change(value => ({ ...value, reviewEnabled: event.target.checked }))} /><span>Add this sentence to listening review</span></label><p className="intensive-action-hint">Wrong and partially correct dictations are selected by default. You can include a correct sentence or skip a mistaken one.</p><ul className="intensive-checklist" aria-label="Sentence completion checklist">{checklist.map(item => <li key={item.label} className={item.done ? 'is-done' : ''}><span aria-hidden="true">{item.done ? <Check size={13} aria-hidden="true" /> : '○'}</span>{item.label}<span className="sr-only">{item.done ? ' · Complete' : ' · Pending'}</span></li>)}</ul><div className="intensive-actions"><button type="button" className="btn primary" disabled={saving || completionSaved || !session.blindReplayDone || !(session.shadowingAudioId || session.silentShadowing) || !session.selfRating || session.dictationResult === 'pending' || comparisonStale} onClick={() => { if (!session.completedAt) change(value => applyIntensiveStage(value, 'complete')); void save(); }}>{saving && session.completedAt ? 'Saving practice…' : session.completedAt ? 'Retry saving practice' : 'Finish practice'}</button></div>
           {intensiveReviewEnabled(session) && session.nextReviewAt ? <p role="status">Next review: {new Date(session.nextReviewAt).toLocaleDateString()} · {!completionSaved && session.completedAt ? 'Pending save' : new Date(session.nextReviewAt) <= new Date() ? 'Due now' : 'Scheduled'}</p> : null}
-          {session.stage >= 2 && !blind && session.reviewHistory?.length ? <details><summary>Previous completed cycles</summary>{session.reviewHistory.map((cycle, cycleIndex) => <div key={cycleIndex}><p>{cycle.completedAt ? new Date(cycle.completedAt).toLocaleDateString() : 'Previous review'} · {cycle.dictationResult} · Rating {cycle.selfRating || '—'}</p><IntensiveDiagnosisSummary diagnosis={cycle} />{cycle.shadowingAudioId ? <SessionAudioPlayer audioId={cycle.shadowingAudioId} label={`Previous shadowing ${cycleIndex + 1}`} /> : null}</div>)}</details> : null}
+          {session.stage >= 2 && !blind && session.reviewHistory?.length ? <details open={historyOpen} onToggle={event => setHistoryOpen(event.currentTarget.open)}><summary>Previous completed cycles</summary>{historyOpen ? session.reviewHistory.map((cycle, cycleIndex) => <div key={cycleIndex}><p>{cycle.completedAt ? new Date(cycle.completedAt).toLocaleDateString() : 'Previous review'} · {cycle.dictationResult} · Rating {cycle.selfRating || '—'}</p><IntensiveDiagnosisSummary diagnosis={cycle} />{cycle.shadowingAudioId ? <SessionAudioPlayer audioId={cycle.shadowingAudioId} label={`Previous shadowing ${cycleIndex + 1}`} /> : null}</div>) : null}</details> : null}
         </IntensiveStep>
         </>}
       </div>

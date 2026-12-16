@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { emptyState, migrateState, persistShape, STATE_VERSION, dateKey } from '../domain';
-import { migrateStateAsync, type StudyState } from '../domain/state';
+import { emptyState, migrateState, migrateStateAsync, persistShape, STATE_VERSION, type StudyState } from '../domain/state';
+import { dateKey } from '../domain/utils';
 import { ensureLegacyVocabularyIdentities, normalizeVocabularyIdentities, normalizeVocabularyScope } from '../domain/vocabulary/identities';
 import type { VocabularyStore } from '../domain/vocabulary/types';
 import { normalizeWritingQuestion } from '../domain/writingQuestions';
@@ -364,6 +364,44 @@ async function readPlanningVocabularyEvidence(plans: StudyState['plans'], genera
   return [{ id: 'vocabularySessions', rows: normalizeVocabularyIdentities({ vocabularySessions: rows }).vocabularySessions }];
 }
 
+async function mapBounded<T, R>(items: readonly T[], concurrency: number, worker: (item: T) => Promise<R>): Promise<R[]> {
+  if (!items.length) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (!failed) {
+        const index = next++;
+        if (index >= items.length) return;
+        try {
+          results[index] = await worker(items[index]);
+        } catch (error) {
+          failed = true;
+          throw error;
+        }
+      }
+    }),
+  );
+  return results;
+}
+
+async function readVocabularyGroupAttempts(generation: number, id: string | null): Promise<VocabularyStore['vocabularyGroupAttempts']> {
+  const attempts: unknown[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    // Progress needs the attempt's scope, not frozen cards or answers.
+    // Reviews already loaded by vocabularyCore supply the answered IDs.
+    const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('vocabulary_sessions').select('id,mode:payload->>mode,status:payload->>status,selection:payload->selection,filter:payload->filter').eq('payload->>status', 'submitted').order('id', { ascending: true }).range(offset, offset + PAGE - 1)), 15_000);
+    assertAccount(generation, id); if (error) throw error;
+    const pageRows = data || [];
+    await ensureLegacyVocabularyIdentities(pageRows);
+    assertAccount(generation, id);
+    attempts.push(...normalizeVocabularyIdentities(pageRows));
+    if (pageRows.length < PAGE) break;
+  }
+  return attempts as VocabularyStore['vocabularyGroupAttempts'];
+}
+
 export async function ensureAccountModule(module: AccountModule): Promise<AccountModuleResult> {
   const keys = ACCOUNT_MODULES[module];
   if (!keys) throw new Error('Unknown account module');
@@ -400,10 +438,14 @@ export async function ensureAccountModule(module: AccountModule): Promise<Accoun
   const generation = accountGeneration();
   const id = accountId();
   const collections = accountModuleCollections(module);
+  const loadVocabularySessionsMeta = module === 'vocabularyCore' && statuses.vocabularySessions !== 'ready';
   collections.forEach(key => { statuses[key] = 'loading'; });
   const promise = (async (): Promise<AccountModuleResult> => {
     try {
-      const rows = await readAccountModuleRows(module, generation, id, true) as StorageRow[][];
+      const [rows, groupAttempts] = await Promise.all([
+        readAccountModuleRows(module, generation, id, true) as Promise<StorageRow[][]>,
+        loadVocabularySessionsMeta ? readVocabularyGroupAttempts(generation, id) : Promise.resolve(null),
+      ]);
       assertAccount(generation, id);
       const raw = Object.fromEntries(collections.map((key, index) => [key, key === 'drafts' ? rowsToDrafts(rows[index]) : rowsToList(rows[index])]));
       const normalized = await migrateStateAsync({ ...emptyState(), ...raw });
@@ -423,29 +465,24 @@ export async function ensureAccountModule(module: AccountModule): Promise<Accoun
         activeSnapshot.drafts = structuredClone(accountState.drafts);
       }
       if (planningLoaded) accountState.planningEvidence = (accountState.planningEvidence || []).filter(row => !(keys as readonly string[]).includes(row.id));
-      if (module === 'vocabularyCore' && statuses.vocabularySessions !== 'ready') {
-        const attempts: unknown[] = [];
-        for (let offset = 0; ; offset += PAGE) {
-          // Progress needs the attempt's scope, not frozen cards or answers.
-          // Reviews already loaded by vocabularyCore supply the answered IDs.
-          const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('vocabulary_sessions').select('id,mode:payload->>mode,status:payload->>status,selection:payload->selection,filter:payload->filter').eq('payload->>status', 'submitted').order('id', { ascending: true }).range(offset, offset + PAGE - 1)), 15_000);
-          assertAccount(generation, id); if (error) throw error;
-          const pageRows = data || [];
-          await ensureLegacyVocabularyIdentities(pageRows);
-          assertAccount(generation, id);
-          attempts.push(...normalizeVocabularyIdentities(pageRows));
-          if (pageRows.length < PAGE) break;
-        }
-        accountState.vocabularyGroupAttempts = attempts as VocabularyStore['vocabularyGroupAttempts'];
+      if (groupAttempts !== null) {
+        accountState.vocabularyGroupAttempts = groupAttempts;
       }
-      if (module === 'vocabularyCore' && statuses.vocabularySessions !== 'ready') {
+      if (loadVocabularySessionsMeta) {
         const failed = new Set((normalized.vocabularyStates || []).flatMap(row => Object.entries(row.wrong?.modes || {}).filter(([, value]) => value?.active && value.lastFailureAt).map(([mode, value]) => JSON.stringify([row.entryId, row.senseId, mode, value.lastFailureAt]))));
         const ids = [...new Set((normalized.vocabularyEvidence || []).filter(row => row.sessionId && failed.has(JSON.stringify([row.entryId, row.senseId, row.mode, row.occurredAt]))).map(row => row.sessionId as string))];
-        for (let offset = 0; offset < ids.length; offset += 80) {
-          const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('vocabulary_sessions').select('id,payload').in('id', ids.slice(offset, offset + 80)).range(0, 79)), 15_000);
-          assertAccount(generation, id); if (error) throw error;
-          const loaded = ((data || []) as StorageRow[]).map(row => ({ ...(row.payload || {}), id: String(row.id) })) as StudyState['vocabularySessions'];
-          const combined = new Map((accountState.vocabularySessions || []).map(row => [row.id, row])); loaded.forEach(row => combined.set(row.id, row));
+        if (ids.length) {
+          const chunks: string[][] = [];
+          for (let offset = 0; offset < ids.length; offset += 80) chunks.push(ids.slice(offset, offset + 80));
+          const batches = await mapBounded(chunks, 4, async chunk => {
+            const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('vocabulary_sessions').select('id,payload').in('id', chunk).range(0, 79)), 15_000);
+            assertAccount(generation, id); if (error) throw error;
+            return ((data || []) as StorageRow[]).map(row => ({ ...(row.payload || {}), id: String(row.id) })) as StudyState['vocabularySessions'];
+          });
+          const combined = new Map((accountState.vocabularySessions || []).map(row => [row.id, row]));
+          for (const batch of batches) {
+            for (const row of batch) combined.set(row.id, row);
+          }
           accountState.vocabularySessions = [...combined.values()];
           activeSnapshot.lists.vocabularySessions = structuredClone(accountState.vocabularySessions);
         }
@@ -522,11 +559,14 @@ export function rememberPlanningRows(rows: { id: string; payload: unknown }[]) {
 export async function loadPlanningRows(ids: string[]) {
   const owner = accountId(), generation = accountGeneration();
   if (!owner || !accountReady) throw new Error('Sign in to load these tasks.');
-  const rows: { id: string; payload: unknown }[] = [];
-  for (let offset = 0; offset < ids.length; offset += 80) {
-    const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('plans').select('id,payload').in('id', ids.slice(offset, offset + 80)).range(0, 79)), 15_000);
-    assertAccount(generation, owner); if (error) throw error; rows.push(...((data || []) as { id: string; payload: unknown }[]));
-  }
+  const chunks: string[][] = [];
+  for (let offset = 0; offset < ids.length; offset += 80) chunks.push(ids.slice(offset, offset + 80));
+  const batches = await mapBounded(chunks, 4, async chunk => {
+    const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('plans').select('id,payload').in('id', chunk).range(0, 79)), 15_000);
+    assertAccount(generation, owner); if (error) throw error;
+    return (data || []) as { id: string; payload: unknown }[];
+  });
+  const rows = batches.flat();
   return { rows, plans: migrateState({ ...emptyState(), plans: rowsToList(rows) }).plans };
 }
 

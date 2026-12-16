@@ -7,7 +7,7 @@ import sources from '../../src/domain/vocabulary/dictionarySenseSources.json';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
 
 const terms = ['change', 'clear', 'date', 'spring'];
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
 const entry = (term: string) => catalog.entries.find((row: VocabularyEntry) => row.term === term) as VocabularyEntry;
 const raw = (term: string, at: number) => JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses[at] as VocabularySense;

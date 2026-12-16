@@ -653,7 +653,7 @@ async function installPhase3Routes(page: Page, options: Phase3RouteOptions = {})
   const corsHeaders = (reqHeaders: Record<string, string>) => ({
     'access-control-allow-origin': '*',
     'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'access-control-allow-headers': reqHeaders['access-control-request-headers'] || '*',
+    'access-control-allow-headers': reqHeaders['access-control-request-headers'] || 'apikey, authorization, content-type, x-client-info, accept-profile, content-profile, prefer, range, x-supabase-api-version',
     'access-control-expose-headers': 'Content-Range',
   });
 
@@ -1046,6 +1046,8 @@ test('R3 Safety & Leave Guards: second-0 mock exam, Writing checklist/timer/leav
   await expect(mockLeaveDialog).toBeVisible();
   await mockLeaveDialog.getByRole('button', { name: 'Leave practice' }).click();
   await expect(page).toHaveURL(/\/(?:today)?$/);
+  await waitForPageReady(page, '/today after mock leave');
+  await waitForSettled();
 
   // 2. WritingDeskPage + Shell Keep cloud drafts confirmation: Reset timer confirmation, checklist highlight/focus, AccountMenu Sign out guard
   await page.goto('/write');

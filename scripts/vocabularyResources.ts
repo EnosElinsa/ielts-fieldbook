@@ -65,6 +65,102 @@ type ResourceBuildCache = {
   prepared: WeakMap<Catalog, PreparedCatalog>;
 };
 const BASELINE_FIELDS = new Set(['id', 'definition', 'example', 'pos', 'collocations', 'usage', 'synonyms', 'antonyms', 'distinctions', 'distinctionTask', 'wordFamily', 'register', 'source']);
+const RESTORED_BASELINE_FIELDS = new Set([...BASELINE_FIELDS, 'sourceUrl', 'license', 'attribution']);
+
+function trimBaselineSense<T extends Record<string, unknown>>(sense: T, allowedFields: Set<string> = BASELINE_FIELDS): T {
+  return Object.fromEntries(Object.entries(sense).filter(([field]) => allowedFields.has(field))) as T;
+}
+
+function compactPreviousSenses<T extends Record<string, unknown>>(previousSenses: T[] | undefined): T[] | undefined {
+  if (!previousSenses?.length) return undefined;
+  const seen = new Set<string>();
+  const compacted: T[] = [];
+  for (const item of previousSenses) {
+    const trimmed = trimBaselineSense(item);
+    const key = JSON.stringify(trimmed);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    compacted.push(trimmed);
+  }
+  return compacted.length ? compacted : undefined;
+}
+
+function compactCurriculumRows<T extends VocabularyTeachingData['curriculum']['common']>(rows: T): T {
+  return rows.map(row => {
+    const keepReason = Boolean((row.originalSense && row.originalSense.id !== row.sense.id) || row.previousSenses?.length);
+    const compacted: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(row)) {
+      if (field === 'term') continue;
+      if (field === 'reason' && !keepReason) continue;
+      if (field === 'originalSense') {
+        if (value) compacted.originalSense = trimBaselineSense(value as Record<string, unknown>);
+        continue;
+      }
+      if (field === 'previousSenses') {
+        const previousSenses = compactPreviousSenses(value as Record<string, unknown>[] | undefined);
+        if (previousSenses) compacted.previousSenses = previousSenses;
+        continue;
+      }
+      compacted[field] = value;
+    }
+    return compacted;
+  }) as unknown as T;
+}
+
+function compactBaselineRow<T extends { originalSense?: unknown; previousSenses?: unknown[] }>(row: T, preserveRestoredAttribution = false): T {
+  const candidate = row as { dictionaryParentSenseId?: string; dictionarySourceAnchorSenseId?: string };
+  const isRestored = preserveRestoredAttribution && Boolean((candidate.dictionaryParentSenseId || candidate.dictionarySourceAnchorSenseId) && !(candidate.dictionaryParentSenseId && candidate.dictionarySourceAnchorSenseId));
+  const compacted: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(row)) {
+    if (field === 'originalSense') {
+      if (value && typeof value === 'object') {
+        compacted.originalSense = trimBaselineSense(value as Record<string, unknown>, isRestored ? RESTORED_BASELINE_FIELDS : BASELINE_FIELDS);
+      } else {
+        compacted.originalSense = value;
+      }
+      continue;
+    }
+    if (field === 'previousSenses') {
+      const previousSenses = compactPreviousSenses(value as Record<string, unknown>[] | undefined);
+      if (previousSenses) compacted.previousSenses = previousSenses;
+      continue;
+    }
+    compacted[field] = value;
+  }
+  return compacted as T;
+}
+
+function compactTeaching(teaching: VocabularyTeachingData): VocabularyTeachingData {
+  return {
+    senseBaselines: teaching.senseBaselines,
+    curriculum: {
+      common: compactCurriculumRows(teaching.curriculum.common),
+      topics: compactCurriculumRows(teaching.curriculum.topics),
+      source: compactCurriculumRows(teaching.curriculum.source),
+      repairs: compactCurriculumRows(teaching.curriculum.repairs),
+      modern: compactCurriculumRows(teaching.curriculum.modern),
+    },
+    readiness: {
+      core: teaching.readiness.core.map(row => compactBaselineRow(row)),
+      corrections: teaching.readiness.corrections.map(row => {
+        const compacted = compactBaselineRow(row, true);
+        if (compacted.contentVariant) {
+          const { sourceView, beforeContent, afterContent, scopes } = compacted.contentVariant;
+          return { ...compacted, contentVariant: { sourceView, beforeContent, afterContent, scopes } as typeof compacted.contentVariant };
+        }
+        return compacted;
+      }),
+      defaults: teaching.readiness.defaults.map(row => compactBaselineRow(row)),
+    },
+    learning: teaching.learning,
+    tasks: teaching.tasks,
+    context: {
+      ...teaching.context,
+      bindings: teaching.context.bindings.map(row => compactBaselineRow(row)),
+      defaults: teaching.context.defaults.map(row => compactBaselineRow(row)),
+    },
+  };
+}
 // Keep the retained corpus as UTF-8 bytes. Decoding every historical file into
 // long-lived JS strings exhausts the heap as content releases accumulate.
 class VocabularyResourceFiles {
@@ -84,11 +180,17 @@ class VocabularyResourceFiles {
 }
 const REVALIDATE = 'public, max-age=0, must-revalidate';
 const IMMUTABLE = 'public, max-age=31536000, immutable';
-export function vocabularyResourceHeaders(manifestUrl: string, teachingIndexUrl: string): string {
-  return [
-    [manifestUrl, REVALIDATE], [teachingIndexUrl, REVALIDATE],
-    ['/vocabulary-resources/groups/*', IMMUTABLE], ['/vocabulary-resources/entries/*', IMMUTABLE], ['/vocabulary-resources/teaching/*', IMMUTABLE],
-  ].map(([url, policy]) => `${url}\n  Cache-Control: ${policy}\n`).join('\n');
+export function vocabularyResourceHeaders(manifestUrl: string, teachingIndexUrl: string, previousManifestUrl?: string): string {
+  const entries: [string, string][] = [
+    [manifestUrl, REVALIDATE],
+    ...(previousManifestUrl && previousManifestUrl !== manifestUrl ? [[previousManifestUrl, REVALIDATE] as [string, string]] : []),
+    [teachingIndexUrl, REVALIDATE],
+    ['/vocabulary-resources/groups/*', IMMUTABLE],
+    ['/vocabulary-resources/entries/*', IMMUTABLE],
+    ['/vocabulary-resources/teaching/*', IMMUTABLE],
+    ['/vocabulary-resources/term-index.*', IMMUTABLE],
+  ];
+  return entries.map(([url, policy]) => `${url}\n  Cache-Control: ${policy}\n`).join('\n');
 }
 export function buildVocabularyResources(
   root: string,
@@ -96,7 +198,7 @@ export function buildVocabularyResources(
 ) {
   const { includeHistory = true, historyDir = process.env.FIELDBOOK_VOCABULARY_HISTORY_DIR } = options;
   const read = (file: string) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
-  const source = read('public/vocabulary-catalog.json') as Catalog;
+  const source = read('scripts/data/vocabulary-catalog.json') as Catalog;
   const data = (file: string) => read(`src/domain/vocabulary/${file}.json`);
   const resolvedHistoryDir = historyDir ? path.resolve(root, historyDir) : undefined;
   const readHistory = (file: string) => {
@@ -123,7 +225,7 @@ export function buildVocabularyResources(
   const resources = new VocabularyResourceFiles();
   // Reconstruct both manifest forms. Open clients may retain the newer manifest
   // containing termIndexUrl as well as the earlier manifest without it.
-  const generated = buildResourceCatalog(source, teaching, cache, resources, true);
+  const generated = buildResourceCatalog(source, compactTeaching(teaching), cache, resources, true);
   if (!includeHistory) return generated;
   // Reverse each published correction batch in order to preserve its exact URLs and bytes.
   // Merge directly into the shared resource store so historical catalog objects can be collected.
@@ -560,7 +662,7 @@ function buildResourceCatalog(source: Catalog, teaching: VocabularyTeachingData,
   const termIndexUrl = includeTermIndex ? emit('term-index', prepared.terms, () => JSON.stringify(prepared.terms)) : undefined;
   const manifest = { ...previousManifest, ...(termIndexUrl ? { termIndexUrl } : {}) };
   const manifestUrl = termIndexUrl ? emit('manifest', manifest, () => JSON.stringify(manifest), 'manifest') : previousManifestUrl;
-  return { manifest, resources, manifestUrl, teachingIndex, teachingIndexUrl };
+  return { manifest, resources, manifestUrl, previousManifestUrl, teachingIndex, teachingIndexUrl };
 }
 
 export function vocabularyResourcesPlugin(
@@ -600,7 +702,7 @@ export function vocabularyResourcesPlugin(
           bytes = current.resources.getBytes(pathname);
         }
         if (bytes === undefined) return next();
-        res.setHeader('Cache-Control', pathname === current.manifestUrl || pathname === current.teachingIndexUrl ? REVALIDATE : IMMUTABLE);
+        res.setHeader('Cache-Control', pathname === current.manifestUrl || pathname === current.teachingIndexUrl || pathname === current.previousManifestUrl ? REVALIDATE : IMMUTABLE);
         res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(bytes);
       });
     },
@@ -609,7 +711,7 @@ export function vocabularyResourcesPlugin(
       for (const [url, source] of current.resources.byteEntries()) this.emitFile({ type: 'asset', fileName: url.slice(1), source });
       const headersPath = path.join(root, 'public/_headers');
       const existing = fs.existsSync(headersPath) ? fs.readFileSync(headersPath, 'utf8').trimEnd() + '\n\n' : '';
-      this.emitFile({ type: 'asset', fileName: '_headers', source: existing + vocabularyResourceHeaders(current.manifestUrl, current.teachingIndexUrl) });
+      this.emitFile({ type: 'asset', fileName: '_headers', source: existing + vocabularyResourceHeaders(current.manifestUrl, current.teachingIndexUrl, current.previousManifestUrl) });
     },
   };
 }

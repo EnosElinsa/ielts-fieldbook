@@ -3,7 +3,7 @@ import { withExamReturn } from '../../lib/examNavigation';
 import { questionEndNumber, questionLabel, questionNumberLabel, questionSlotCount } from '../../domain/exam/questionSlots';
 import { SelectField } from '../../components/SelectField';
 import { InlineLoadingState, PageLoadingState, StateMessage } from '../../components/AsyncState';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { RotateCcw, Bookmark, Check, Headphones, Save, LocateFixed } from 'lucide-react';
 import type { ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
@@ -13,7 +13,7 @@ import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import * as FieldbookModule from '../../context/FieldbookContext';
 import { useExamCatalog, QUESTION_TYPE_NAMES } from './useExamCatalog';
-import { ExamImage, ExamStimulus } from './ExamPracticePage';
+import { ExamImage, ExamStimulus } from './ExamStimulus';
 import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { clearExamRecovery, readExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
@@ -60,9 +60,20 @@ function ReviewNotes({ hasNotes, children }: { hasNotes: boolean; children: Reac
 }
 
 let sharedReviewParser: DOMParser | null = null;
-function parseReviewHtml(html: string): Document {
+const reviewHtmlTextCache = new Map<string, string>();
+const MAX_REVIEW_HTML_CACHE = 256;
+function parseReviewHtmlText(html: string): string {
+  if (!html) return '';
+  const cached = reviewHtmlTextCache.get(html);
+  if (cached !== undefined) return cached;
   if (!sharedReviewParser) sharedReviewParser = new DOMParser();
-  return sharedReviewParser.parseFromString(html, 'text/html');
+  const text = (sharedReviewParser.parseFromString(html, 'text/html').body.textContent || '').replace(/\s+/g, ' ');
+  if (reviewHtmlTextCache.size >= MAX_REVIEW_HTML_CACHE) {
+    const oldest = reviewHtmlTextCache.keys().next().value;
+    if (oldest !== undefined) reviewHtmlTextCache.delete(oldest);
+  }
+  reviewHtmlTextCache.set(html, text);
+  return text;
 }
 
 function useCoreFieldbook() {
@@ -100,12 +111,12 @@ function cloneReviewScope<T extends Record<string, any>>(state: T): T {
   return next;
 }
 
-function ReferenceChoices({ question }: { question: ExamQuestion }) {
+const ReferenceChoices = memo(function ReferenceChoices({ question }: { question: ExamQuestion }) {
   if (!['matching', 'heading'].includes(question.type) || !question.options?.some(option => option.trim().length > 2)) return null;
-  const source = question.stimulusHtml ? (parseReviewHtml(question.stimulusHtml).body.textContent || '').replace(/\s+/g, ' ') : '';
+  const source = question.stimulusHtml ? parseReviewHtmlText(question.stimulusHtml) : '';
   const present = question.options.every(option => source.includes(option.replace(/^(?:[A-Z]|[IVXLCDM]+)[.)]?\s+/, '').replace(/\s+/g, ' ').trim()));
   return present ? null : <ul className="exam-heading-list" aria-label="Answer choices">{question.options.map(option => <li key={option}>{option}</li>)}</ul>;
-}
+});
 
 export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const { attemptId } = useParams(); const navigate = useNavigate(); const fb = useCoreFieldbook(); const attempt = (fb.state.examAttempts || []).find((row: ExamAttempt) => row.id === attemptId && row.skill === skill) as ExamAttempt | undefined;
@@ -124,8 +135,9 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const [sourceDismissed, setSourceDismissed] = useState(false);
   const compactSourceMedia = useMemo(() => window.matchMedia?.('(max-width: 1049px)') ?? null, []);
   const [sourceOpen, setSourceOpen] = useState(() => !compactSourceMedia?.matches);
+  const [vocabOpen, setVocabOpen] = useState(false);
   const evidenceTrigger = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { setEvidenceId(''); setSourceDismissed(false); setSourceOpen(!compactSourceMedia?.matches); }, [owner, attemptId, compactSourceMedia]);
+  useEffect(() => { setEvidenceId(''); setSourceDismissed(false); setSourceOpen(!compactSourceMedia?.matches); setVocabOpen(false); }, [owner, attemptId, compactSourceMedia]);
   const [selectedSection, setSelectedSection] = useWorkspacePageState(`exam-review:${skill}:${attemptId}:section`, '');
   const [filter, setFilter] = useWorkspacePageState<'all' | 'wrong'>(`exam-review:${skill}:${attemptId}:filter`, 'wrong', (value): value is 'all' | 'wrong' => value === 'all' || value === 'wrong');
 
@@ -204,6 +216,31 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
     const target = document.getElementById(location.hash.slice(1));
     target?.scrollIntoView?.({ block: 'center' }); target?.focus({ preventScroll: true });
   }, [location.hash, catalog, selectedSection, filter]);
+  const questionRows = useMemo(
+    () =>
+      !attempt
+        ? []
+        : questions.length
+          ? questions
+          : Object.keys(attempt.results || {}).map(id => ({ id, number: 0, type: attempt.questionTypes?.[id] || 'gap', prompt: 'Historical question content unavailable.', answer: '', sectionId: attempt.sectionIds[0], paperId: attempt.sourceId, skill, provenance: { sourceUrl: '', sourceVersion: '', fetchedAt: '', contentHash: '', authorization: '' } } as ExamQuestion)),
+    [attempt, questions, skill],
+  );
+  const score = attempt?.score ?? Object.values(attempt?.results || {}).filter(Boolean).length;
+  const total = attempt?.total ?? questionRows.length;
+  const wrong = useMemo(
+    () => (attempt ? questionRows.filter(question => !(attempt.results?.[question.id] ?? gradeQuestion(question, attempt.responses[question.id] || ''))) : []),
+    [attempt, questionRows],
+  );
+  const sectionId = attempt ? (attempt.sectionIds.includes(selectedSection) ? selectedSection : attempt.sectionIds[0]) : '';
+  const partRows = useMemo(() => questionRows.filter(question => question.sectionId === sectionId), [questionRows, sectionId]);
+  const partWrong = useMemo(() => wrong.filter(question => question.sectionId === sectionId), [wrong, sectionId]);
+  const visibleRows = useMemo(() => (filter === 'wrong' && partWrong.length ? partWrong : partRows), [filter, partWrong, partRows]);
+  const hasPooled = useMemo(() => questionRows.some(question => questionSlotCount(question) > 1), [questionRows]);
+  const presentation = useMemo(() => questionPresentation(visibleRows), [visibleRows]);
+  const references = useMemo(
+    () => visibleRows.filter((question, index) => question.stimulusHtml && presentation[index].hasMaterial && presentation[index].groupStart),
+    [visibleRows, presentation],
+  );
   if (!attempt) return <section className="view active">
 <ExamBackLink fallback={`/${skill}`} fallbackLabel="Back to bank" />
 <StateMessage title="This attempt isn't in your account" message="It may have been discarded or saved under another account."><Link className="btn line" to={`/${skill}/review`}>Back to {skill} review</Link></StateMessage>
@@ -218,15 +255,6 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   if (error && !attempt.questionSnapshot) return <section className="view active">
 <StateMessage kind="error" message={error} onRetry={reload} />
 </section>;
-  const questionRows = questions.length ? questions : Object.keys(attempt.results || {}).map(id => ({ id, number: 0, type: attempt.questionTypes?.[id] || 'gap', prompt: 'Historical question content unavailable.', answer: '', sectionId: attempt.sectionIds[0], paperId: attempt.sourceId, skill, provenance: { sourceUrl: '', sourceVersion: '', fetchedAt: '', contentHash: '', authorization: '' } } as ExamQuestion));
-  const score = attempt.score ?? Object.values(attempt.results || {}).filter(Boolean).length; const total = attempt.total ?? questionRows.length; const wrong = questionRows.filter(question => !(attempt.results?.[question.id] ?? gradeQuestion(question, attempt.responses[question.id] || '')));
-  const sectionId = attempt.sectionIds.includes(selectedSection) ? selectedSection : attempt.sectionIds[0];
-  const partRows = questionRows.filter(question => question.sectionId === sectionId);
-  const partWrong = wrong.filter(question => question.sectionId === sectionId);
-  const visibleRows = filter === 'wrong' && partWrong.length ? partWrong : partRows;
-  const hasPooled = questionRows.some(question => questionSlotCount(question) > 1);
-  const presentation = questionPresentation(visibleRows);
-  const references = visibleRows.filter((question, index) => question.stimulusHtml && presentation[index].hasMaterial && presentation[index].groupStart);
   const sourceQuestion = skill === 'reading' && !sourceDismissed
     ? visibleRows.find(question => question.id === evidenceId) || visibleRows[0] : undefined;
   const hasSavedNotes = savedThisVisit || [attempt.evidence, attempt.keywords, attempt.errorReasons].some(fields => Object.values(fields || {}).some(value => value.trim()));
@@ -309,7 +337,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   </button>
   <span className="sr-only" role="status">{saving ? '' : dirty ? 'Unsaved review notes' : savedThisVisit ? 'Review notes saved' : ''}</span>
 </div>
-</div>{saveError && <p role="alert" className="exam-notice">{saveError}</p>}<div className="exam-review-tools">{wrong.length > 0 && <details className="exam-review-retry"><summary>Optional practice</summary><p>Answer only the missed questions with fresh evidence. This is a new practice attempt; your original score stays unchanged.</p><button type="button" className="btn line" disabled={dirty || saving} onClick={retry}><RotateCcw size={15} aria-hidden="true" />Retry wrong answers</button>{dirty && <p>Save your notes before starting.</p>}</details>}{attempt.sectionIds.length > 1 && <nav className="exam-part-tabs" aria-label="Result Parts">{attempt.sectionIds.map((id, i) => { const section = catalog.sections.find(row => row.id === id); return <button type="button" key={id} aria-pressed={sectionId === id} className={sectionId === id ? 'active' : ''} onClick={() => setSelectedSection(id)}>{skill === 'reading' ? 'Passage' : 'Part'} {section?.part || i + 1}</button>; })}</nav>}{catalog.sections.some(row => row.id === sectionId) && <details className="exam-review-vocabulary"><summary>Vocabulary from this part</summary><PartVocabularyPanel key={`${owner}:${attempt.id}:${sectionId}`} catalog={catalog} attempt={attempt} sectionId={sectionId} /></details>}<ExamSessionHistory sessions={sessions.filter(row => row.mode === attempt.mode && row.sourceId === attempt.sourceId)} currentId={attempt.id} /></div>
+</div>{saveError && <p role="alert" className="exam-notice">{saveError}</p>}<div className="exam-review-tools">{wrong.length > 0 && <details className="exam-review-retry"><summary>Optional practice</summary><p>Answer only the missed questions with fresh evidence. This is a new practice attempt; your original score stays unchanged.</p><button type="button" className="btn line" disabled={dirty || saving} onClick={retry}><RotateCcw size={15} aria-hidden="true" />Retry wrong answers</button>{dirty && <p>Save your notes before starting.</p>}</details>}{attempt.sectionIds.length > 1 && <nav className="exam-part-tabs" aria-label="Result Parts">{attempt.sectionIds.map((id, i) => { const section = catalog.sections.find(row => row.id === id); return <button type="button" key={id} aria-pressed={sectionId === id} className={sectionId === id ? 'active' : ''} onClick={() => setSelectedSection(id)}>{skill === 'reading' ? 'Passage' : 'Part'} {section?.part || i + 1}</button>; })}</nav>}{catalog.sections.some(row => row.id === sectionId) && <details className="exam-review-vocabulary" open={vocabOpen} onToggle={event => setVocabOpen(event.currentTarget.open)}><summary>Vocabulary from this part</summary>{vocabOpen ? <PartVocabularyPanel key={`${owner}:${attempt.id}:${sectionId}`} catalog={catalog} attempt={attempt} sectionId={sectionId} /> : null}</details>}<ExamSessionHistory sessions={sessions.filter(row => row.mode === attempt.mode && row.sourceId === attempt.sourceId)} currentId={attempt.id} /></div>
 <div className="exam-review-filter">
 <div className="exam-part-tabs" role="group" aria-label="Answers to review">
 <button type="button" aria-pressed={filter === 'wrong' && partWrong.length > 0} className={filter === 'wrong' && partWrong.length > 0 ? 'active' : ''} disabled={!partWrong.length} onClick={() => setFilter('wrong')}>{hasPooled ? 'Wrong answer groups' : 'Wrong answers'} ({partWrong.length})</button>

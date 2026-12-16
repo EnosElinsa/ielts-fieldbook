@@ -740,3 +740,35 @@ test('history persists source and page in URL search params across navigation', 
   await waitFor(() => expect(fb.current.loadVocabularyHistoryPage).toHaveBeenLastCalledWith({ source: 'all', offset: 0, limit: 20 }));
   expect(screen.getByLabelText('History URL').textContent).toBe('');
 });
+
+test('navigating away within the 250ms search debounce does not snap back to the search route', async () => {
+  fb.current.state.vocabulary = [{ id: 'v1', term: 'resilient', meaning: 'strong', senses: [], sources: [], tags: [] }];
+  const { Link: RouterLink } = await import('react-router-dom');
+  function LocationProbe() {
+    const loc = useLocation();
+    return <output aria-label="Active location">{loc.pathname + loc.search}</output>;
+  }
+  render(
+    <MemoryRouter initialEntries={['/vocabulary/words']}>
+      <Routes>
+        <Route
+          path="/vocabulary/words"
+          element={
+            <>
+              <RouterLink to="/today">Go today</RouterLink>
+              <VocabularyWordsPage />
+            </>
+          }
+        />
+        <Route path="/today" element={<p>Today view</p>} />
+      </Routes>
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search vocabulary' }), { target: { value: 'res' } });
+  fireEvent.click(screen.getByRole('link', { name: 'Go today' }));
+  expect(await screen.findByText('Today view')).toBeInTheDocument();
+  expect(screen.getByLabelText('Active location')).toHaveTextContent('/today');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  expect(screen.getByLabelText('Active location')).toHaveTextContent('/today');
+});

@@ -39,13 +39,135 @@ export function exactVocabularyContent(left:VocabularySense,right:VocabularySens
  const snapshot=(sense:VocabularySense)=>Object.fromEntries((['id',...vocabularyEditableSenseFields] as const).filter(field=>Object.hasOwn(sense,field)).map(field=>[field,sense[field]]));
  return JSON.stringify(stableContent(snapshot(left)))===JSON.stringify(stableContent(snapshot(right)));
 }
+type NormalizedSenseCacheEntry = {
+  hasMask: number;
+  id: string;
+  definition: unknown;
+  example: unknown;
+  pos: unknown;
+  usage: unknown;
+  register: unknown;
+  collocations: unknown;
+  collocationsItems: unknown[] | null;
+  synonyms: unknown;
+  synonymsItems: unknown[] | null;
+  antonyms: unknown;
+  antonymsItems: unknown[] | null;
+  distinctions: unknown;
+  distinctionsItems: unknown[] | null;
+  wordFamily: unknown;
+  wordFamilyItems: unknown[] | null;
+  distinctionTask: unknown;
+  distinctionTaskPrompt: unknown;
+  distinctionTaskAnswer: unknown;
+  distinctionTaskExplanation: unknown;
+  distinctionTaskOptions: unknown;
+  distinctionTaskOptionsItems: unknown[] | null;
+  canonical: string;
+};
+const normalizedSenseCache = new WeakMap<object, NormalizedSenseCacheEntry>();
+
+function sameArrayShallow(value: unknown, snapshot: unknown[] | null): boolean {
+  if (!Array.isArray(value)) return snapshot === null;
+  if (!snapshot || value.length !== snapshot.length) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    if (value[i] !== snapshot[i]) return false;
+  }
+  return true;
+}
+
+function senseHasMask(sense: object): number {
+  let mask = Object.hasOwn(sense, 'id') ? 1 : 0;
+  for (let i = 0; i < vocabularyEditableSenseFields.length; i += 1) {
+    if (Object.hasOwn(sense, vocabularyEditableSenseFields[i])) mask |= 1 << (i + 1);
+  }
+  return mask;
+}
+
+function normalizedSenseCanonical(sense: VocabularySense | (Record<string, unknown> & { id: string })): string {
+  const rec = sense as Record<string, unknown>;
+  const mask = senseHasMask(sense);
+  const cached = normalizedSenseCache.get(sense);
+  if (
+    cached
+    && cached.hasMask === mask
+    && cached.id === rec.id
+    && cached.definition === rec.definition
+    && cached.example === rec.example
+    && cached.pos === rec.pos
+    && cached.usage === rec.usage
+    && cached.register === rec.register
+    && cached.collocations === rec.collocations
+    && sameArrayShallow(rec.collocations, cached.collocationsItems)
+    && cached.synonyms === rec.synonyms
+    && sameArrayShallow(rec.synonyms, cached.synonymsItems)
+    && cached.antonyms === rec.antonyms
+    && sameArrayShallow(rec.antonyms, cached.antonymsItems)
+    && cached.distinctions === rec.distinctions
+    && sameArrayShallow(rec.distinctions, cached.distinctionsItems)
+    && cached.wordFamily === rec.wordFamily
+    && sameArrayShallow(rec.wordFamily, cached.wordFamilyItems)
+    && cached.distinctionTask === rec.distinctionTask
+    && (
+      !rec.distinctionTask
+      || typeof rec.distinctionTask !== 'object'
+      || (
+        (rec.distinctionTask as Record<string, unknown>).prompt === cached.distinctionTaskPrompt
+        && (rec.distinctionTask as Record<string, unknown>).answer === cached.distinctionTaskAnswer
+        && (rec.distinctionTask as Record<string, unknown>).explanation === cached.distinctionTaskExplanation
+        && (rec.distinctionTask as Record<string, unknown>).options === cached.distinctionTaskOptions
+        && sameArrayShallow((rec.distinctionTask as Record<string, unknown>).options, cached.distinctionTaskOptionsItems)
+      )
+    )
+  ) {
+    return cached.canonical;
+  }
+
+  const normalizedObj: Record<string, unknown> = {};
+  if (Object.hasOwn(sense, 'id')) normalizedObj.id = rec.id;
+  for (const field of vocabularyEditableSenseFields) {
+    if (!Object.hasOwn(sense, field)) continue;
+    const value = rec[field];
+    normalizedObj[field] = Array.isArray(value)
+      ? [...new Set(value.map(item => (typeof item === 'string' ? item.trim() : item)).filter(Boolean))]
+      : typeof value === 'string'
+        ? value.trim()
+        : value;
+  }
+  const canonical = JSON.stringify(stableContent(normalizedObj));
+  const dt = rec.distinctionTask && typeof rec.distinctionTask === 'object' ? (rec.distinctionTask as Record<string, unknown>) : null;
+  normalizedSenseCache.set(sense, {
+    hasMask: mask,
+    id: String(rec.id || ''),
+    definition: rec.definition,
+    example: rec.example,
+    pos: rec.pos,
+    usage: rec.usage,
+    register: rec.register,
+    collocations: rec.collocations,
+    collocationsItems: Array.isArray(rec.collocations) ? rec.collocations.slice() : null,
+    synonyms: rec.synonyms,
+    synonymsItems: Array.isArray(rec.synonyms) ? rec.synonyms.slice() : null,
+    antonyms: rec.antonyms,
+    antonymsItems: Array.isArray(rec.antonyms) ? rec.antonyms.slice() : null,
+    distinctions: rec.distinctions,
+    distinctionsItems: Array.isArray(rec.distinctions) ? rec.distinctions.slice() : null,
+    wordFamily: rec.wordFamily,
+    wordFamilyItems: Array.isArray(rec.wordFamily) ? rec.wordFamily.slice() : null,
+    distinctionTask: rec.distinctionTask,
+    distinctionTaskPrompt: dt?.prompt,
+    distinctionTaskAnswer: dt?.answer,
+    distinctionTaskExplanation: dt?.explanation,
+    distinctionTaskOptions: dt?.options,
+    distinctionTaskOptionsItems: dt && Array.isArray(dt.options) ? dt.options.slice() : null,
+    canonical,
+  });
+  return canonical;
+}
+
 /** Account normalization trims text and deduplicates lists without changing meaning. */
-function normalizedVocabularyContent(left:VocabularySense,right:VocabularySense):boolean {
- const normalize=(sense:VocabularySense)=>Object.fromEntries((['id',...vocabularyEditableSenseFields] as const).filter(field=>Object.hasOwn(sense,field)).map(field=>{
-  const value=sense[field];
-  return [field,Array.isArray(value)?[...new Set(value.map(item=>typeof item==='string'?item.trim():item).filter(Boolean))]:typeof value==='string'?value.trim():value];
- }));
- return JSON.stringify(stableContent(normalize(left)))===JSON.stringify(stableContent(normalize(right)));
+function normalizedVocabularyContent(left: VocabularySense | { id: string }, right: VocabularySense | { id: string }): boolean {
+  return normalizedSenseCanonical(left) === normalizedSenseCanonical(right);
 }
 function matchingVariant(entryId:string,sense:VocabularySense,scope:VocabularyContentScope|undefined,afterOnly=false):Supplement|undefined {
  const rows=(variants.get(identity(entryId,sense.id))||[]).filter(row=>row.contentVariant && (!scope || row.contentVariant.scopes.some(candidate=>exactScope(candidate,scope))) &&

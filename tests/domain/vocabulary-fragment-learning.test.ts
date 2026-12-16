@@ -8,7 +8,7 @@ import { buildUnitPracticeQueue } from '../../src/domain/vocabulary/selection';
 import { isVocabularyMeaningGroup, isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
 const entry = (term: string): VocabularyEntry => catalog.entries.find((row: VocabularyEntry) => row.term === term);
 const raw = (term: string, id: string): VocabularySense => JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses.find((sense: VocabularySense) => sense.id === id);

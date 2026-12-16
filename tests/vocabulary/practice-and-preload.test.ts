@@ -24,8 +24,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../src/context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../src/storage/remote', () => ({ accountId: () => mocks.owner }));
 vi.mock('../../src/features/vocabulary/playback', () => ({ createVocabularyPlayback: () => mocks.player }));
-vi.mock('../../src/features/vocabulary/VocabularyPages', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/features/vocabulary/VocabularyPages')>()),
+vi.mock('../../src/features/vocabulary/VocabularyNav', () => ({
   VocabularyNavigation: () => h('nav', { 'aria-label': 'Vocabulary views' }),
 }));
 vi.mock('../../src/domain/vocabulary/import', () => ({

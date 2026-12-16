@@ -3,7 +3,9 @@ import { Save } from 'lucide-react';
 import { ModalFrame } from '../../components/ModalFrame';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { SelectField } from '../../components/SelectField';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
 import { accountId } from '../../storage/remote';
 import type { VocabularyEntry, VocabularySource } from '../../domain/vocabulary';
 import { lookupVocabularyCapture, type VocabularyCaptureLookup } from './vocabularyCaptureLookup';
@@ -27,8 +29,20 @@ const collectionSnapshot = (
   selected: string,
 ) => JSON.stringify({ term, form, category, skill, selected });
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed?: Seed | null }) {
-  const fb = useFieldbook() as any;
+  const fb = useCoreFieldbook() as any;
+  const { toast } = useToast();
+  const { setVocabularySeed, setEditingVocabularyId, closeModal } = useModal();
   const formId = useId();
   const owner = accountId();
   const [term, setTerm] = useState('');
@@ -102,7 +116,7 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
       const ok = await fb.collectVocabularyEntry({ term: term.trim(), entry: targetEntry, ...(personal ? { category } : {}),
         sense, sources, ...(personal ? { tags: split(form.tags) } : {}) }, { onError: (message: string) => { feedback = message; } });
       if (!mounted.current || generation.current !== version || accountId() !== saveOwner) return;
-      if (ok) { fb.setVocabularySeed(null); fb.setEditingVocabularyId(null); fb.closeModal(); fb.toast('Saved to My words.'); }
+      if (ok) { setVocabularySeed(null); setEditingVocabularyId(null); closeModal(); toast('Saved to My words.'); }
       else setError(`${feedback || 'Vocabulary could not be saved.'} Your selections and edits are kept; retry saving.`);
     } catch {
       if (mounted.current && generation.current === version && accountId() === saveOwner) setError('Vocabulary could not be saved. Your selections and edits are kept; retry saving.');
@@ -129,7 +143,7 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
       });
       if (!accepted || !mounted.current || accountId() !== currentOwner) return;
     }
-    fb.closeModal();
+    closeModal();
   };
   return <><ModalFrame open={open} busy={saving} title="Add vocabulary" size="md" onClose={() => void requestClose()}
     description="Save to My words. Collecting does not mark a word as learned or start a review schedule."

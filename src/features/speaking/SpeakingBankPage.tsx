@@ -5,7 +5,9 @@ import { Star, List, LayoutGrid, ArrowRight } from 'lucide-react';
 import { normalizeDraft } from '../../domain';
 import { draftIsPrepared } from '../../domain/speaking';
 import { splitList } from '../../domain/utils';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import '../../styles/bank.css';
+import '../../styles/speaking.css';
 import { coverageClass, coverageLabel, formatCount, plural } from '../../lib/format';
 import { Empty, FilterMenu } from '../../components/ui';
 import { BANK_PAGE_SIZE, BankPagination, bankPage } from '../../components/BankPagination';
@@ -15,8 +17,18 @@ function topicPreview(topic) {
   return topic.cueCard || (topic.questions || [])[0] || topic.title;
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function SpeakingBankPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();

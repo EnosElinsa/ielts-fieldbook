@@ -39,6 +39,11 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
   const server=kind==='history'&&Boolean(fb.loadPlanningHistoryPage);
   const [remote,setRemote]=useState({plans:[] as StudyPlan[],total:0,offset:0}),[loading,setLoading]=useState(server),[reload,setReload]=useState(0),[preparing,setPreparing]=useState(false);
   const located=useRef('');
+  const plansRevisionRef=useRef(fb.plansRevision);
+  plansRevisionRef.current=fb.plansRevision;
+  const savingBacklogRef=useRef(false);
+  const suppressNextPlansRevisionRef=useRef<number|undefined>(undefined);
+  const prevHistoryDepsRef=useRef<{server:boolean;readHistory:unknown;filters:typeof filters;page:number;reload:number;targetId:string;archivedTarget:boolean;plansRevision:unknown}|null>(null);
   const filtered=useMemo(()=>tasks.filter(plan=>(filters.status==='all'?!plan.archivedAt:filters.status==='archived'?Boolean(plan.archivedAt):filters.status==='system'?!plan.archivedAt&&SYSTEM_REASONS.includes(plan.skipReason||''):filters.status==='held'?!plan.archivedAt&&Boolean(plan.onHold):plan.status===filters.status&&!plan.archivedAt&&(filters.status!=='skipped'||!SYSTEM_REASONS.includes(plan.skipReason||'')))&&(filters.skill==='all'||plan.skill===filters.skill)&&(filters.origin==='all'||(plan.origin||'automatic')===filters.origin)&&(filters.reason==='all'||plan.skipReason===filters.reason)&&(!filters.from||plan.dateKey>=filters.from)&&(!filters.to||plan.dateKey<=filters.to)),[tasks,filters]);
   const targetId = planTaskIdFromHash(location.hash);
   const targetIndex=filtered.findIndex(plan=>plan.id===targetId);
@@ -48,6 +53,26 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
   useEffect(()=>{located.current='';},[targetId,archivedTarget]);
   const readHistory=fb.loadPlanningHistoryPage;
   useEffect(()=>{
+    const prev=prevHistoryDepsRef.current;
+    const onlyPlansRevisionChanged=Boolean(
+      prev&&
+      prev.server===server&&
+      prev.readHistory===readHistory&&
+      prev.filters===filters&&
+      prev.page===page&&
+      prev.reload===reload&&
+      prev.targetId===targetId&&
+      prev.archivedTarget===archivedTarget&&
+      prev.plansRevision!==fb.plansRevision,
+    );
+    prevHistoryDepsRef.current={server,readHistory,filters,page,reload,targetId,archivedTarget,plansRevision:fb.plansRevision};
+    if(onlyPlansRevisionChanged&&(savingBacklogRef.current||(suppressNextPlansRevisionRef.current!==undefined&&fb.plansRevision===suppressNextPlansRevisionRef.current))){
+      suppressNextPlansRevisionRef.current=undefined;
+      return;
+    }
+    if(prev&&prev.reload===reload&&fb.plansRevision===suppressNextPlansRevisionRef.current){
+      suppressNextPlansRevisionRef.current=undefined;
+    }
     if(!server)return;let active=true;setLoading(true);setError('');
     readHistory({...filters,offset:page*PAGE_SIZE,limit:PAGE_SIZE,...(targetId&&located.current!==targetId?{targetId}:{})}).then(result=>{
       if(!active)return;
@@ -66,7 +91,7 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
   async function prepare(type:string,ids=selection,extra={}){setError('');setPreparing(true);setSavedChanges([]);try{const state=server?await fb.ensurePlanningRows(ids):fb.state;if(ids.some(id=>!state.plans.some((plan:StudyPlan)=>plan.id===id)))throw new Error('Some tasks are unavailable. Refresh planning before changing them.');setPending({type,ids,extra});setPreview(previewBacklogChange(state,{type,ids,includeStarted,...extra}));}catch(cause){setError(cause instanceof Error?cause.message:'The selected change is unavailable.');}finally{setPreparing(false);}}
   async function selectAll(){setError('');if(!server){setSelected(filtered.filter(eligible).map(plan=>plan.id));return;}setPreparing(true);try{const result=await readHistory({...filters,allIds:true});setSelected(result.ids||[]);}catch(cause){setError(cause instanceof Error?cause.message:'Selection could not load.');}finally{setPreparing(false);}}
   async function archiveSkipped(){if(!server){void prepare('archive',filtered.filter(plan=>plan.status==='skipped'&&!plan.archivedAt).map(plan=>plan.id));return;}setPreparing(true);setError('');try{const result=await readHistory({...filters,allIds:true,skippedOnly:true});if(!result.ids?.length)throw new Error('No skipped tasks match these filters.');await prepare('archive',result.ids);}catch(cause){setError(cause instanceof Error?cause.message:'Skipped tasks could not load.');}finally{setPreparing(false);}}
-  async function save(){if(!preview)return;setSaving(true);setError('');let message='';try{if(await fb.saveBacklogPreview(preview,{onError:(value:string)=>{message=value;}})){setSavedChanges(preview.changes);setPreview(null);setPending(null);setSelected([]);setReload(value=>value+1);}else setError(message||'Changes could not be saved. Your selection is retained for retry.');}catch(cause){setError(cause instanceof Error?cause.message:'Changes could not be saved.');}finally{setSaving(false);}}
+  async function save(){if(!preview)return;setSaving(true);setError('');let message='';const revAtSaveStart=plansRevisionRef.current;savingBacklogRef.current=true;try{if(await fb.saveBacklogPreview(preview,{onError:(value:string)=>{message=value;}})){setSavedChanges(preview.changes);setPreview(null);setPending(null);setSelected([]);if(typeof revAtSaveStart==='number'&&plansRevisionRef.current===revAtSaveStart){suppressNextPlansRevisionRef.current=revAtSaveStart+1;}setReload(value=>value+1);}else setError(message||'Changes could not be saved. Your selection is retained for retry.');}catch(cause){setError(cause instanceof Error?cause.message:'Changes could not be saved.');}finally{savingBacklogRef.current=false;setSaving(false);}}
   const filtersActive=Object.entries(DEFAULT_FILTERS).some(([key,value])=>filters[key as keyof typeof filters]!==value);
   const showFilters=kind==='history'||filtersActive||total>0||loading||Boolean(error);
   const controlsDisabled=saving||preparing;

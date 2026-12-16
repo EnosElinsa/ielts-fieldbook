@@ -1,12 +1,13 @@
 // @ts-nocheck
 import { CardSkeleton, InlineLoadingState } from '../../components/AsyncState';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { CalendarClock, Clock3, Replace, RotateCcw, SkipForward, Check, Plus, Copy, SlidersHorizontal, ArrowUp, ArrowDown, MoreHorizontal, ChevronLeft, ChevronRight, ChevronDown, BookOpen } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useToast } from '../../context/ToastContext';
 
 import { dateKey, addLocalDays } from '../../domain/utils';
 import { calendarDays, studyBudget, compareStudyPlans, planSkill, planMinutesLabel, nextUnifiedPlan, previewScheduleReview } from '../../lib/planTemplates';
@@ -27,8 +28,30 @@ import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 
 export function PlanningPage(){return <PlanningCalendar/>;}
 
+function useCoreFieldbook(){
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
+function usePlanningViewport(){
+  const [isMobile,setIsMobile]=useState(()=>Boolean(window.matchMedia?.('(max-width: 640px)').matches));
+  useEffect(()=>{
+    const media=window.matchMedia?.('(max-width: 640px)');if(!media)return;
+    const resize=()=>setIsMobile(Boolean(media.matches));
+    resize();
+    media.addEventListener('change',resize);return()=>media.removeEventListener('change',resize);
+  },[]);
+  return isMobile;
+}
+
 function PlanningCalendar(){
-  const fb=useFieldbook();const schedule=useStudySchedule();const now=schedule.now || new Date();const today=dateKey(now);const [editor,setEditor]=useState(null);
+  const fb=useCoreFieldbook();const schedule=useStudySchedule();const now=schedule.now || new Date();const today=dateKey(now);const [editor,setEditor]=useState(null);
+  const isMobile=usePlanningViewport();
   const location=useLocation();const [search,setSearch]=useSearchParams();useVocabularyPosition(location.pathname+location.search+location.hash,!schedule.saving);
   const requestedDate=search.get('date');
   const validDate=Boolean(requestedDate&&/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)&&dateKey(new Date(`${requestedDate}T12:00:00`))===requestedDate);
@@ -43,9 +66,9 @@ function PlanningCalendar(){
   const explicitView=['schedule','waiting','history','task'].includes(requestedView);
   const tab=explicitView?requestedView:linkedTask?['completed','skipped'].includes(linkedTask.status)?'history':linkedTask.dateKey<today||linkedTask.onHold?'waiting':'schedule':'schedule';
   const anchor=validDate?requestedDate:tab==='schedule'&&linkedTask?linkedTask.dateKey:today;
-  const days=calendarDays(new Date(`${anchor}T12:00:00`));
-  const horizon=calendarDays(now).at(-1);
-  const dateRange=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric'}).formatRange(new Date(`${days[0]}T12:00:00`),new Date(`${days[6]}T12:00:00`));
+  const days=useMemo(()=>calendarDays(new Date(`${anchor}T12:00:00`)),[anchor]);
+  const horizon=useMemo(()=>calendarDays(now).at(-1),[today]);
+  const dateRange=useMemo(()=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric'}).formatRange(new Date(`${days[0]}T12:00:00`),new Date(`${days[6]}T12:00:00`)),[days]);
   useEffect(()=>{setTargetError('');if(!targetId||linkedTask)return;let active=true;fb.ensurePlanningRows([targetId]).then(state=>{if(active&&!state.plans.some(plan=>plan.id===targetId))setTargetError('This task is unavailable. Check its link or refresh planning.');}).catch(cause=>{if(active)setTargetError(cause.message);});return()=>{active=false;};},[targetId,Boolean(linkedTask),fb.ensurePlanningRows,targetRetry]);
   useEffect(()=>{
     const target=linkedTask;if(!target)return;setTargetError('');
@@ -58,6 +81,15 @@ function PlanningCalendar(){
   const focus=tab==='schedule'&&days.includes(today)?nextUnifiedPlan(fb.state.plans.filter(plan=>plan.dateKey===today),now):undefined;
   const proposal=useMemo(()=>tab==='schedule'?previewScheduleReview(fb.state,now):null,[fb.state,tab,schedule.saving,anchor,today,schedule.clock]);
   const needsWordbook=!(fb.state.wordbookEnrollments||[]).length&&!fb.state.plans.some(plan=>plan.target?.mode==='learning-batch'&&!plan.onHold&&!plan.archivedAt&&['pending','in_progress'].includes(plan.status));
+  const tasksByDay=(()=>{
+    const daySet=new Set(days);
+    const map=new Map(days.map(day=>[day,[] as any[]]));
+    for(const plan of fb.state.plans){
+      if(daySet.has(plan.dateKey)&&plan.status!=='skipped'&&!plan.onHold&&!plan.archivedAt)map.get(plan.dateKey)!.push(plan);
+    }
+    for(const list of map.values())list.sort(compareStudyPlans);
+    return map;
+  })();
   const planningConflict = Boolean(schedule.error && fb.getPlanningErrorCode?.() === 'PLANNING_CONFLICT' && fb.refreshPlanningState);
   return <section className="view active study-planning"><header className="study-page-head"><h2>Planning</h2></header>
     {schedule.error&&<div className="study-alert" role="alert"><span>{schedule.error}</span>{planningConflict&&<button type="button" className="btn line" disabled={schedule.saving} onClick={()=>void fb.refreshPlanningState().then(()=>schedule.refresh())}>Refresh plan</button>}<button type="button" className="btn line" disabled={schedule.saving} onClick={()=>void schedule.refresh()}>Retry plan</button></div>}
@@ -83,7 +115,7 @@ function PlanningCalendar(){
       <p>Set up new-word tasks for your daily goal.</p>
     </aside>}
     <div className="study-calendar" aria-busy={schedule.saving}>{days.map(day=>{
-      const tasks=fb.state.plans.filter(plan=>plan.dateKey===day&&plan.status!=='skipped'&&!plan.onHold&&!plan.archivedAt).sort(compareStudyPlans);
+      const tasks=tasksByDay.get(day)||[];
       const used=tasks.filter(plan=>plan.status!=='skipped').reduce((sum,plan)=>sum+Number(plan.estimatedMinutes||0),0);
       const dayBudget=studyBudget(fb.state.settings,day),budget=dayBudget.daily;
       const newWords=tasks.filter(plan=>plan.status!=='skipped'&&plan.target?.mode==='learning-batch').reduce((sum,plan)=>sum+(plan.target.cards?.length||plan.target.entryIds?.length||plan.quantity||plan.target.batchSize||0),0);
@@ -97,7 +129,7 @@ function PlanningCalendar(){
       if(!tasks.length&&!(schedule.saving&&budget&&day>=today&&day<=horizon))return <section className={`study-day is-empty${budget?'':' is-rest'}${day===today?' is-today':''}`} key={day}>
         <header className="study-day-header">{heading}<p className="study-day-empty">{!budget?'Rest day':day>horizon?'Outside the current planning window':`No tasks yet · ${budget} min available${goal>0?` · ${goal} new words goal`:''}`}</p>{addTask}</header>
       </section>;
-      return <ScheduleDay className={`study-day${day===today?' is-today':''}`} key={day} current={day===today} forceOpen={tasks.some(plan=>plan.id===targetId||plan.status==='in_progress')} heading={toggleHeading} summary={`${tasks.length} ${tasks.length===1?'task':'tasks'} · ${used} min`}>
+      return <ScheduleDay className={`study-day${day===today?' is-today':''}`} key={day} current={day===today} isMobile={isMobile} forceOpen={tasks.some(plan=>plan.id===targetId||plan.status==='in_progress')} heading={toggleHeading} summary={`${tasks.length} ${tasks.length===1?'task':'tasks'} · ${used} min`}>
         <div className="study-day-content"><header className="study-day-header">
           {heading}
           <div className="study-day-summary" role="group" aria-label="Daily plan summary"><dl className="study-day-stats">
@@ -114,20 +146,22 @@ function PlanningCalendar(){
   </section>;
 }
 
-function ScheduleDay({current,forceOpen,heading,summary,className,children}){
-  const [expanded,setExpanded]=useState(()=>current||forceOpen||!window.matchMedia?.('(max-width: 640px)').matches);
+function ScheduleDay({current,isMobile,forceOpen,heading,summary,className,children}){
+  const [expanded,setExpanded]=useState(()=>current||forceOpen||!isMobile);
+  const prevMobile=useRef(isMobile);
   useEffect(()=>{if(forceOpen)setExpanded(true);},[forceOpen]);
   useEffect(()=>{
-    const media=window.matchMedia?.('(max-width: 640px)');if(!media)return;
-    const resize=()=>setExpanded(current||forceOpen||!media.matches);
-    media.addEventListener('change',resize);return()=>media.removeEventListener('change',resize);
-  },[current,forceOpen]);
+    if(prevMobile.current!==isMobile){
+      prevMobile.current=isMobile;
+      setExpanded(current||forceOpen||!isMobile);
+    }
+  },[current,forceOpen,isMobile]);
   if(current)return <section className={className}>{children}</section>;
   return <details className={`${className} study-day-foldable`} open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}><summary className="study-day-toggle">{heading}<span>{summary}<ChevronDown size={17} aria-hidden="true"/></span></summary>{children}</details>;
 }
 
 function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
-  const fb=useFieldbook();const [dialog,setDialog]=useState(null);const [saving,setSaving]=useState(false);const [error,setError]=useState('');const [errorCode,setErrorCode]=useState(null);const [resumeExtra,setResumeExtra]=useState(0);
+  const fb=useCoreFieldbook();const {toast}=useToast();const [dialog,setDialog]=useState(null);const [saving,setSaving]=useState(false);const [error,setError]=useState('');const [errorCode,setErrorCode]=useState(null);const [resumeExtra,setResumeExtra]=useState(0);
   const {confirm:confirmSkip,dialog:confirmDialog}=useConfirmationDialog(accountId()||'anonymous');
   const completed=plan.status==='completed';
   async function change(action){setSaving(true);setError('');setErrorCode(null);setResumeExtra(0);let feedback='';try{if(await fb.changePlan(plan.id,action,{onError:message=>{feedback=message;}})){setDialog(null);return true;}const message=feedback||'Your task could not be saved. Retry the change.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);return false;}catch(cause){const message=cause instanceof Error?cause.message:'Your task could not be saved.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);return false;}finally{setSaving(false);}}
@@ -144,7 +178,7 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
     }
     const skipped=await change({type:'skip'});
     if(!skipped||accountId()!==skipOwner)return;
-    fb.toast?.('Task skipped.',{
+    toast?.('Task skipped.',{
       action:{
         label:'Undo',
         onAction:()=>{
@@ -156,12 +190,12 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
             .then(restored=>{
               if(accountId()!==skipOwner)return;
               if(!restored){
-                fb.toast?.(feedback||'Could not restore task. Open History to restore it.');
+                toast?.(feedback||'Could not restore task. Open History to restore it.');
               }
             })
             .catch(cause=>{
               if(accountId()!==skipOwner)return;
-              fb.toast?.(cause instanceof Error&&cause.message?cause.message:'Could not restore task. Open History to restore it.');
+              toast?.(cause instanceof Error&&cause.message?cause.message:'Could not restore task. Open History to restore it.');
             });
         },
       },

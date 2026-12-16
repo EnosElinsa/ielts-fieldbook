@@ -225,7 +225,7 @@ test('placing a waiting task onto a full automatic day reclaims an automatic slo
 
 test('metadata-only planning does not freeze saved account sense IDs before group memberships and teaching load', async () => {
   const { readFileSync } = await import('node:fs');
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const scope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01' };
   const unitMeta = structuredClone(released.units.find((row: any) => row.bookId === scope.bookId && row.id === scope.unitId));
   const groupMembers = released.memberships.filter((row: any) => row.bookId === scope.bookId && row.unitId === scope.unitId);

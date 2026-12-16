@@ -17,7 +17,7 @@ const { fb, player, owner } = vi.hoisted(() => ({
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => fb.current }));
 vi.mock('../../storage/remote', () => ({ accountId: () => owner.current }));
 vi.mock('./playback', () => ({ createVocabularyPlayback: () => player }));
-vi.mock('./VocabularyPages', () => ({ VocabularyNavigation: () => <nav aria-label="Vocabulary views" /> }));
+vi.mock('./VocabularyNav', () => ({ VocabularyNavigation: () => <nav aria-label="Vocabulary views" /> }));
 
 function makeState() {
   const vocabulary = [

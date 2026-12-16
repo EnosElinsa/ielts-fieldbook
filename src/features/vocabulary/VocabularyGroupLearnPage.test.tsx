@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import { loadVocabularySenseDiagrams } from '../../domain/vocabulary/senseDiagrams';
 import { readFileSync } from 'node:fs';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { VocabularyGroupLearnPage } from './VocabularyGroupLearnPage';
@@ -12,9 +13,10 @@ import { getVocabularyVisualPresentation } from '../../domain/vocabulary/visualP
 import { vocabularySessionDrafts } from '../../storage/vocabularySessionDrafts';
 
 const mocks = vi.hoisted(() => ({ fb: null as any, owner: 'account-one' as string | null, onCardReady: undefined as (() => void) | undefined }));
+beforeAll(() => loadVocabularySenseDiagrams());
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../storage/remote', () => ({ accountId: () => mocks.owner }));
-vi.mock('./VocabularyPages', () => ({ VocabularyNavigation: () => <nav>Vocabulary</nav> }));
+vi.mock('./VocabularyNav', () => ({ VocabularyNavigation: () => <nav>Vocabulary</nav> }));
 vi.mock('./playback', () => ({ createVocabularyPlayback: () => ({ stop: vi.fn(), play: vi.fn(async () => ({ ok: true, source: 'speech' })) }) }));
 vi.mock('./Pronunciation', async () => {
   const { useEffect } = await import('react');
@@ -42,7 +44,7 @@ test('a learning card offers one detail link retaining its exact meaning and ret
 });
 
 test('an older frozen shed batch teaches its assigned meaning without creating a second batch', async () => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   Object.assign(VOCABULARY_CATALOG, released);
   const entry = released.entries.find((row: any) => row.term === 'shed');
   const member = released.memberships.find((row: any) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
@@ -60,7 +62,7 @@ test('an older frozen shed batch teaches its assigned meaning without creating a
 });
 
 function legacyTravelBatch() {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   Object.assign(VOCABULARY_CATALOG, released);
   const bookId = 'ielts-vocabulary';
   const unitId = 'ielts-vocabulary-chapter-14-group-01';
@@ -160,7 +162,7 @@ test('planned learning has one assigned test and keeps optional group practice s
 
 const path = '/vocabulary/wordbooks/book/groups/group/learn';
 function legacyImposePlan() {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   Object.assign(VOCABULARY_CATALOG, released);
   const entry = released.entries.find((row: any) => row.term === 'impose');
   const member = released.memberships.find((row: any) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
@@ -187,7 +189,7 @@ test('a frozen meaning without an explicit syllabus correction keeps its assessm
 });
 
 function legacyEscalatorPlan() {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   Object.assign(VOCABULARY_CATALOG, released);
   const entry = released.entries.find((row:any) => row.term === 'escalator');
   const member = released.memberships.find((row:any) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
@@ -256,7 +258,7 @@ test.each(['completed','submitted'])('a %s legacy task displays current teaching
 });
 
 test.each(['porch', 'hut', 'nursery', 'impose'])('existing direct %s meaning links load the exact curriculum definition and assessment', async term => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   Object.assign(VOCABULARY_CATALOG, released);
   const entry = released.entries.find((row: any) => row.term === term);
   const member = released.memberships.find((row: any) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
@@ -493,7 +495,7 @@ test('a fully viewed final batch presents completion instead of dead end navigat
 });
 
 test('a supplementary dictionary diagram opens inside the learning copy without reserving an illustration column', async () => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   Object.assign(VOCABULARY_CATALOG, released);
   const bank = released.entries.find((entry: any) => entry.term === 'bank');
   const member = released.memberships.find((row: any) => row.entryId === bank.id);
@@ -510,7 +512,7 @@ test('a supplementary dictionary diagram opens inside the learning copy without 
 });
 
 test('an inline learning illustration stays with the meaning and example, leaving notes in the secondary column', async () => {
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
   Object.assign(VOCABULARY_CATALOG,released);
   const entry=released.entries.find((entry:any)=>getVocabularyVisualPresentation(resolveVocabularyLearningContext(entry))==='inline');
   expect(entry).toBeDefined();
@@ -860,7 +862,7 @@ test('changing a selected word set cannot reuse another set’s assessment cards
 });
 
 test('a direct learning link assesses the explicit meaning displayed on its card',async()=>{
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
   Object.assign(VOCABULARY_CATALOG,released);
   const entry=released.entries.find((row:any)=>row.term==='book');
   const selected='kaikki:7d09dc41b99ae33c32';
@@ -880,7 +882,7 @@ test('an unavailable explicit meaning cannot launch an assessment for a differen
 });
 
 test('multiple meanings preserve explicit selection in the details return link and clear it for the next word',async()=>{
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
   Object.assign(VOCABULARY_CATALOG,released);
   const book=released.entries.find((e:any)=>e.term==='book');
   const url=`/vocabulary/wordbooks/ielts-listening-essentials/groups/ielts-listening-essentials-chapter-04-group-01/learn?word=${book.id}`;
@@ -909,7 +911,7 @@ test('multiple meanings preserve explicit selection in the details return link a
 });
 
 test('paste learning card uses the existing complete reviewed meaning, example and combinations', async () => {
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
   Object.assign(VOCABULARY_CATALOG,released);
   const paste=released.entries.find((e:any)=>e.term==='paste');
   mount(`/vocabulary/wordbooks/ielts-vocabulary/groups/ielts-vocabulary-chapter-12-group-02/learn?word=${paste.id}`);
@@ -920,7 +922,7 @@ test('paste learning card uses the existing complete reviewed meaning, example a
 });
 
 test('law-group teaching shows useful contrasts and opens practice for the exact displayed meaning', async () => {
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
   Object.assign(VOCABULARY_CATALOG,released);
   const controversy=released.entries.find((entry:any)=>entry.term==='controversy');
   const url=`/vocabulary/wordbooks/ielts-vocabulary/groups/ielts-vocabulary-chapter-17-group-01/learn?word=${controversy.id}`;
@@ -973,7 +975,7 @@ test('batch meaning update shows old-to-new preview with reason and post-save da
 });
 
 test('frozen promotion task with legacy saved entry previews Society and economy Group 1 meaning and reacts to catalog revision updates', async () => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const scope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01' };
   const promotion = structuredClone(released.entries.find((row: any) => row.term === 'promotion'));
   const member = released.memberships.find((row: any) => row.bookId === scope.bookId && row.unitId === scope.unitId && row.entryId === promotion.id);
@@ -1027,7 +1029,7 @@ test('frozen promotion task with legacy saved entry previews Society and economy
 });
 
 test('meaningful Check SVGs expose role="img" and all non-submit buttons declare type="button"', async () => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   Object.assign(VOCABULARY_CATALOG, released);
   const book = released.entries.find((e: any) => e.term === 'book');
   mocks.fb.state.wordbookProgress = [{ bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-04-group-01', learning: { viewedEntryIds: [book.id], currentEntryId: book.id } }];

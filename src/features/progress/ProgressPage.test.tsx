@@ -12,17 +12,18 @@ vi.mock('../vocabulary/VocabularyPages',()=>({VocabularyProgressPage:({since}: {
 beforeEach(() => { mock.owner = 'account-one'; mock.state.sessions = []; mock.state.assessments = []; mock.state.plans = []; mock.state.examAttempts = []; mock.state.settings = {}; mock.lineChartRender.mockClear(); mock.lineProps = []; mock.readPlans.mockReset().mockImplementation(async () => ({ plans: mock.state.plans, total: mock.state.plans.length, offset: 0, limit: 20 })); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 function Location(){return <output>{useLocation().search}</output>}
-test('legacy vocabulary category opens vocabulary and selector persists category',()=>{
+test('legacy vocabulary category opens vocabulary and selector persists category',async ()=>{
 render(<MemoryRouter initialEntries={['/progress?category=vocabulary']}><ProgressPage/><Location/></MemoryRouter>);
-expect(screen.getByText('Vocabulary evidence panel')).toBeInTheDocument();
+expect(await screen.findByText('Vocabulary evidence panel')).toBeInTheDocument();
 fireEvent.click(screen.getByRole('combobox', { name: 'Progress skill'}));fireEvent.click(screen.getByRole('option',{name:'Speaking'}));
 expect(screen.getByText('?category=speaking')).toBeInTheDocument();
 });
 
-test('vocabulary category hides task filters and passes the selected range to activity', () => {
+test('vocabulary category hides task filters and passes the selected range to activity', async () => {
   render(<MemoryRouter initialEntries={['/progress?category=vocabulary']}><ProgressPage /></MemoryRouter>);
   expect(screen.queryByRole('combobox', { name: 'Task or part' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Review vocabulary' })).toHaveAttribute('href', '/vocabulary/review');
+  await screen.findByText('Vocabulary evidence panel');
   fireEvent.click(screen.getByRole('combobox', { name: 'Time range' }));
   fireEvent.click(screen.getByRole('option', { name: 'All time' }));
   expect(screen.getByLabelText('Vocabulary range')).toHaveTextContent('0');

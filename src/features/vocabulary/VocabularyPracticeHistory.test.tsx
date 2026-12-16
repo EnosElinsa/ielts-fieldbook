@@ -18,7 +18,7 @@ const { fb, player } = vi.hoisted(() => ({
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => fb.current }));
 vi.mock('../../storage/remote', () => ({ accountId: () => 'history-account' }));
 vi.mock('./playback', () => ({ createVocabularyPlayback: () => player }));
-vi.mock('./VocabularyPages', () => ({ VocabularyNavigation: () => <nav aria-label="Vocabulary views" /> }));
+vi.mock('./VocabularyNav', () => ({ VocabularyNavigation: () => <nav aria-label="Vocabulary views" /> }));
 
 const originalCatalog = { books: [...VOCABULARY_CATALOG.books], units: [...VOCABULARY_CATALOG.units], entries: [...VOCABULARY_CATALOG.entries], memberships: [...VOCABULARY_CATALOG.memberships] };
 const originalScrollTo = window.scrollTo;
@@ -97,7 +97,7 @@ test('historical rows show the tested part of speech for an unmodified sense and
 });
 
 test('a matching recording is passed to playback so a failed card can retry its audio', async () => {
-  const raw = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8')).entries.find((e: any) => e.term === 'record');
+  const raw = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8')).entries.find((e: any) => e.term === 'record');
   const correction = JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json', 'utf8')).find((r: any) => r.senseId === 'kaikki:5386f9871d2cf75669');
   const sense = { ...correction.originalSense, definition: correction.definition, example: correction.example };
   fb.current.state.vocabulary = [{ ...raw, senses: [sense] }];

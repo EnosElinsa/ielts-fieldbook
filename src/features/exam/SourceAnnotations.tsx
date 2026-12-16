@@ -82,7 +82,10 @@ function textPosition(block: Node, offset: number): [Node, number] {
   return [block, block.childNodes.length];
 }
 
-export function AnnotatedText({ blockId, text, version, hiddenPrefixLength = 0, trimWhitespace = false, evidenceRanges = [] }: { blockId: string; text: string; version: string; hiddenPrefixLength?: number; trimWhitespace?: boolean; evidenceRanges?: EvidenceRange[] }) {
+const EMPTY_RANGES: EvidenceRange[] = [];
+const EMPTY_QUESTIONS: (Pick<ExamQuestion, 'id' | 'number'> & Partial<Pick<ExamQuestion, 'type' | 'points'>>)[] = [];
+
+export function AnnotatedText({ blockId, text, version, hiddenPrefixLength = 0, trimWhitespace = false, evidenceRanges = EMPTY_RANGES }: { blockId: string; text: string; version: string; hiddenPrefixLength?: number; trimWhitespace?: boolean; evidenceRanges?: EvidenceRange[] }) {
   const context = useContext(SourceContext);
   const register = context?.register;
   useEffect(() => register?.(blockId, { text, version }), [register, blockId, text, version]);
@@ -123,7 +126,7 @@ function applyRecovery(rows: ExamAnnotation[], pending: Recovery): ExamAnnotatio
   return [...result.values()];
 }
 
-export function SourceAnnotations({ sourceId, skill, mock = false, disabled = false, allowedBlockIds, questions = [], focusedQuestion = '', onQuestionChange, onEvidence, onVocabulary, onRevealBlock, children }: {
+export function SourceAnnotations({ sourceId, skill, mock = false, disabled = false, allowedBlockIds, questions = EMPTY_QUESTIONS, focusedQuestion = '', onQuestionChange, onEvidence, onVocabulary, onRevealBlock, children }: {
   sourceId: string; skill: ExamSkill; mock?: boolean; disabled?: boolean;
   questions?: (Pick<ExamQuestion, 'id' | 'number'> & Partial<Pick<ExamQuestion, 'type' | 'points'>>)[]; focusedQuestion?: string;
   onQuestionChange?: (id: string) => void; onEvidence?: (id: string, quote: string) => void;

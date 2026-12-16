@@ -61,3 +61,25 @@ test('duplicate foreground events share a refresh without requeueing identical w
  await act(async()=>{finish(true);});
  expect(mocks.refresh).toHaveBeenCalledTimes(2);
 });
+
+test('Phase 4 M4: focus and visibility return respects 30s cooldown when no day or review boundary crossed, and avoids clock thrash',async()=>{
+ vi.setSystemTime(new Date(2026,9,19,12,0,0));
+ const view=renderHook(()=>useStudySchedule());await act(async()=>{});
+ expect(mocks.refresh).toHaveBeenCalledTimes(1);
+ const initialClock=view.result.current.clock;
+
+ // First foreground return runs and establishes the cooldown window.
+ await act(async()=>{fireEvent.focus(window);});
+ expect(mocks.refresh).toHaveBeenCalledTimes(2);
+
+ // Focus/visibility within 30s (same minute & no boundary) must not refresh or update clock.
+ await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});
+ await act(async()=>{fireEvent(document,new Event('visibilitychange'));fireEvent.focus(window);});
+ expect(mocks.refresh).toHaveBeenCalledTimes(2);
+ expect(view.result.current.clock).toBe(initialClock);
+
+ // After >= 30s cooldown elapses, foreground return refreshes again.
+ await act(async()=>{await vi.advanceTimersByTimeAsync(25000);});
+ await act(async()=>{fireEvent.focus(window);});
+ expect(mocks.refresh).toHaveBeenCalledTimes(3);
+});

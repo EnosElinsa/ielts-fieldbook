@@ -8,7 +8,7 @@ import { claimReviewPackage, createReviewJobs, transitionReviewTerm, verifyRevie
 export function currentQualitySourceSnapshot(root = process.cwd()) {
   const domain = 'src/domain/vocabulary/';
   const index = JSON.parse(fs.readFileSync(path.join(root, 'public/dictionary/index.json'), 'utf8')) as Record<string, string>;
-  const files = ['public/vocabulary-catalog.json', 'public/dictionary/index.json', 'scripts/vocabulary-quality.ts', 'scripts/audit-vocabulary-quality.ts', 'scripts/audit-vocabulary-dictionary.mjs',
+  const files = ['scripts/data/vocabulary-catalog.json', 'public/dictionary/index.json', 'scripts/vocabulary-quality.ts', 'scripts/audit-vocabulary-quality.ts', 'scripts/audit-vocabulary-dictionary.mjs',
     ...fs.readdirSync(path.join(root, domain)).filter(name => name.endsWith('.json') || ['content.ts', 'context.ts', 'curriculum.ts', 'readiness.ts', 'dictionaryPresentation.ts'].includes(name)).sort().map(name => domain + name),
     ...Object.values(index).map(file => 'public/dictionary/' + file)];
   const digest = createHash('sha256');

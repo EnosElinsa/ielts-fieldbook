@@ -1,9 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileUp } from 'lucide-react';
 import { ModalFrame } from '../../components/ModalFrame';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
 import { accountId } from '../../storage/remote';
 import { isUnscoredPronunciation, parseAssessmentFile } from '../../domain/assessment';
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
 
 const isSupportedFeedbackFile = (file: File) => {
   const name = String(file.name || '').toLowerCase();
@@ -23,7 +35,9 @@ type ImportFeedbackResult = {
 };
 
 export function AssessmentImportModal() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { modal, closeModal } = useModal();
+  const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +47,7 @@ export function AssessmentImportModal() {
   const busyRef = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const open = fb.modal === 'assessment';
+  const open = modal === 'assessment';
   useEffect(() => {
     if (!open) setDragging(false);
   }, [open]);
@@ -78,9 +92,9 @@ export function AssessmentImportModal() {
     if (!result.saved) { setError(`${result.error || 'Could not save feedback to your account.'} Your text is still here. Retry importing.`); return; }
     setError('');
     setText('');
-    fb.closeModal();
+    closeModal();
     fb.navigate(result.assessment ? `/review/${result.assessment.id}` : '/review');
-    fb.toast(result.duplicate ? 'This feedback is already saved.' : result.updatedPlan ? 'Feedback imported. Your next practice is ready.' : 'Feedback imported.');
+    toast(result.duplicate ? 'This feedback is already saved.' : result.updatedPlan ? 'Feedback imported. Your next practice is ready.' : 'Feedback imported.');
   };
   const readFile = async (file: File) => {
     if (busyRef.current) return;
@@ -124,7 +138,7 @@ export function AssessmentImportModal() {
     <ModalFrame
       open={open}
       busy={busy}
-      onClose={() => fb.closeModal()}
+      onClose={() => closeModal()}
       header="Feedback"
       title="Import feedback"
       description="Paste the completed Markdown feedback from your marker, or drop a .md or .txt file here."

@@ -300,7 +300,7 @@ it('does not report all changes saved when newer dictation is still pending', as
   resolveSave(true);
   expect(await screen.findByText('New changes waiting to save.')).toBeInTheDocument();
   expect(screen.queryByText('Progress saved.')).not.toBeInTheDocument();
-  expect(mocks.recovery.get('one:intensive:part').s1.transcriptInput).toBe('first newer');
+  await waitFor(() => expect(mocks.recovery.get('one:intensive:part').s1.transcriptInput).toBe('first newer'));
 });
 
 it('keeps the transcript blind until listening and dictation, recovers per account', async () => {
@@ -549,7 +549,7 @@ it('restarts full practice only after an explicit choice during a listening revi
   expect(screen.getByLabelText('Main idea or situation')).toHaveValue('');
   expect(screen.getByLabelText('Sentence dictation')).toHaveValue('');
   expect(screen.getByRole('button', { name: 'Record shadowing' })).toBeDisabled();
-  expect(mocks.recovery.get('one:intensive:part').s1.reviewHistory[0]).toMatchObject({ completedAt: completed.completedAt, shadowingAudioId: completed.shadowingAudioId, dictationResult: completed.dictationResult });
+  await waitFor(() => expect(mocks.recovery.get('one:intensive:part').s1.reviewHistory[0]).toMatchObject({ completedAt: completed.completedAt, shadowingAudioId: completed.shadowingAudioId, dictationResult: completed.dictationResult }));
   await user.click(screen.getByRole('button', { name: 'Play test sentence' }));
   await expectStep(2);
   expect(sections()[1]).toHaveClass('is-current');

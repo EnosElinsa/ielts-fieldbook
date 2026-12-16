@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, cleanup, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { loadVocabularySenseDiagrams } from '../../domain/vocabulary/senseDiagrams';
 import { addVocabularyItem } from "../../domain/vocabulary";
 import { emptyState } from "../../domain";
 import { DictionarySenses, resetDictionaryCache } from "./DictionarySenses";
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({ current: null as any }));
 vi.mock("../../context/FieldbookContext", () => ({
   useFieldbook: () => mocks.current,
 }));
+beforeAll(() => loadVocabularySenseDiagrams());
 beforeEach(() => resetDictionaryCache());
 afterEach(() => {
   cleanup();
@@ -45,7 +47,7 @@ test('one additional dictionary meaning is readable without redundant search and
 
 function priorityFixture(term: string) {
   const { save } = fixture();
-  const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const entry = catalog.entries.find((entry: any) => entry.term === term);
   const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
   const dictionary = JSON.parse(readFileSync(`public/dictionary/${index[term]}`, 'utf8'));
@@ -106,7 +108,7 @@ test('specialist and historical meanings do not become a learning recommendation
 
 test('explicit All, search and POS survive late priority teaching while unclassified source meanings stay reachable', async () => {
   const { entry } = fixture();
-  const originalCorrections = vocabularyTeaching.readiness.corrections;
+  const originalCorrections = vocabularyTeaching.readiness.corrections.slice();
   const noun = { ...sourceSense, id: 'priority-noun', definition: 'A consideration of severity.', pos: 'noun' };
   const fetch = dictionaryFetch([sourceSense, noun]);
   vi.stubGlobal('fetch', fetch);
@@ -139,14 +141,14 @@ test('explicit All, search and POS survive late priority teaching while unclassi
     expect(screen.getByText('Try different words or choose All meanings.')).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(2);
   } finally {
-    vocabularyTeaching.readiness.corrections = originalCorrections;
+    vocabularyTeaching.readiness.corrections.splice(0, vocabularyTeaching.readiness.corrections.length, ...originalCorrections);
     registerVocabularyTeaching(vocabularyTeaching);
   }
 });
 
 test('source headings remain in All meanings without being offered as meanings to practise', async () => {
   fixture();
-  const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const entry = catalog.entries.find((entry: any) => entry.term === 'address');
   const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
   const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.address}`, 'utf8'));
@@ -165,7 +167,7 @@ test('source headings remain in All meanings without being offered as meanings t
 
 test('a source phrase list is accessible under All meanings as a usage reference', async () => {
   fixture();
-  const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const entry = catalog.entries.find((entry: any) => entry.term === 'lead');
   const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
   const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.lead}`, 'utf8'));
@@ -187,7 +189,7 @@ test('late teaching updates displayed meanings while retaining filters and the c
   const { entry } = fixture();
   const fetch = dictionaryFetch([sourceSense, { ...sourceSense, id:'late-other', definition:'A separate consideration.', pos:'noun' }]);
   vi.stubGlobal('fetch', fetch);
-  const corrections = vocabularyTeaching.readiness.corrections;
+  const corrections = vocabularyTeaching.readiness.corrections.slice();
   const view = render(<MemoryRouter><DictionarySenses entry={entry} /></MemoryRouter>);
   try {
     await screen.findByText(sourceSense.definition);
@@ -207,14 +209,14 @@ test('late teaching updates displayed meanings while retaining filters and the c
     expect(screen.getByRole('combobox')).toHaveTextContent('Verb');
     expect(fetch).toHaveBeenCalledTimes(2);
   } finally {
-    vocabularyTeaching.readiness.corrections = corrections;
+    vocabularyTeaching.readiness.corrections.splice(0, vocabularyTeaching.readiness.corrections.length, ...corrections);
     registerVocabularyTeaching(vocabularyTeaching);
   }
 });
 
 test('a spelling-error reference remains readable without offering it as a correct meaning to practise', async () => {
   fixture();
-  const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const entry = catalog.entries.find((entry: any) => entry.term === 'effect');
   const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
   const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.effect}`, 'utf8'));

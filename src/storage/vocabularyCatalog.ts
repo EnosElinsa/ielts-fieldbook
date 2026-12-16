@@ -95,12 +95,11 @@ function selectedMetadata(manifest: Manifest, options: ReleasedVocabularyOptions
   if (options.unitId && (!group || !group.resource || !group.teachingResource)) throw new VocabularyScopeUnavailableError('group');
   return { books, units, group };
 }
-function registerTeaching(url: string, data: VocabularyTeachingData) {
+function registerTeaching(url: string, data: VocabularyTeachingData | undefined) {
+  if (registeredResources.has(url)) return;
   if (!data?.senseBaselines || !data.curriculum || !data.readiness || !data.context || !data.learning || !data.tasks) throw new Error('Invalid vocabulary teaching resource.');
-  if (!registeredResources.has(url)) {
-    registerVocabularyTeaching(data);
-    registeredResources.add(url);
-  }
+  registerVocabularyTeaching(data);
+  registeredResources.add(url);
 }
 
 /** Remote catalog fallback must restore public teaching before exposing raw dictionary entries. */
@@ -144,7 +143,10 @@ export async function loadReleasedVocabularyTeaching(options: ReleasedVocabulary
   const packs = await resourceBatch<TeachingPack>(urls, options.force);
   for (const {url, pack} of packs) {
     if (!Array.isArray(pack.memberships)) throw new Error('Invalid vocabulary teaching memberships.');
-    registerTeaching(url, pack.teaching);
+    if (!registeredResources.has(url)) {
+      registerTeaching(url, pack.teaching);
+      delete (pack as Partial<TeachingPack>).teaching;
+    }
     for (const row of pack.memberships) {
       if (requestedIds.has(row.entryId) || row.bookId === options.bookId && row.unitId === options.unitId) memberships.set(row.id, row);
     }
@@ -173,8 +175,11 @@ export async function loadReleasedVocabulary(options: ReleasedVocabularyOptions 
   const entries = new Map<string, VocabularyEntry>();
   const memberships = new Map<string, Membership>();
   for (const { url, pack } of packs) {
-    if (!Array.isArray(pack.entries) || !Array.isArray(pack.memberships) || !pack.teaching) throw new Error('Invalid vocabulary resource pack.');
-    registerTeaching(url, pack.teaching);
+    if (!Array.isArray(pack.entries) || !Array.isArray(pack.memberships) || (!registeredResources.has(url) && !pack.teaching)) throw new Error('Invalid vocabulary resource pack.');
+    if (!registeredResources.has(url)) {
+      registerTeaching(url, pack.teaching);
+      delete (pack as Partial<Pack>).teaching;
+    }
     for (const entry of pack.entries) if (groupIds.has(entry.id) || requestedIds.has(entry.id)) entries.set(entry.id, entry);
     for (const row of pack.memberships) memberships.set(row.id, row);
   }

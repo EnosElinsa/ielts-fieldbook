@@ -9,7 +9,7 @@ import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/
 
 const terms=['observe','perceive','notice','detect'];
 const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 const originals=Object.fromEntries(terms.map(term=>[term,JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses as VocabularySense[]]));
 const entry=(term:string)=>catalog.entries.find((item:VocabularyEntry)=>item.term===term) as VocabularyEntry;
 const raw=(term:string,at:number)=>originals[term][at];

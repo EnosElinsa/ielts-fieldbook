@@ -1,7 +1,9 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
 import { Download, Eye, Upload } from "lucide-react";
-import { useFieldbook } from "../../context/FieldbookContext";
+import * as FieldbookModule from "../../context/FieldbookContext";
+import { useModal } from "../../context/ModalContext";
+import { useToast } from "../../context/ToastContext";
 import { accountId } from "../../storage/remote";
 import { ModalFrame } from "../../components/ModalFrame";
 import {
@@ -17,9 +19,21 @@ const SAMPLE_VOCABULARY_CSV = [
   'mitigate,make something less severe or painful,"Public transport investment can help mitigate urban congestion.",verb,"ielts;policy","To make something less harmful, unpleasant, or severe.","mitigate risk;mitigate the impact"',
 ].join("\n");
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function VocabularyImportModal() {
-  const fb = useFieldbook();
-  const open = fb.modal === "vocabularyImport";
+  const fb = useCoreFieldbook();
+  const { modal, closeModal } = useModal();
+  const { toast } = useToast();
+  const open = modal === "vocabularyImport";
   const [text, setText] = useState("");
   const [filename, setFilename] = useState("vocabulary.csv");
   const [preview, setPreview] = useState(null);
@@ -147,8 +161,8 @@ export function VocabularyImportModal() {
       );
       if (!mounted.current || accountId() !== saveOwner) return;
       if (ok) {
-        fb.closeModal();
-        fb.toast("Vocabulary import saved.");
+        closeModal();
+        toast("Vocabulary import saved.");
         pending.current = null;
       } else {
         setError(`${feedback || 'Import could not be saved.'} Retry to save this same batch.`);
@@ -196,14 +210,14 @@ export function VocabularyImportModal() {
       description="Choose a CSV file or paste its contents, then preview before importing."
       busy={saving}
       onClose={() => {
-        if (!saving) fb.closeModal();
+        if (!saving) closeModal();
       }}
       footer={<>
         <button
           className="btn line"
           type="button"
           disabled={saving}
-          onClick={() => fb.closeModal()}
+          onClick={() => closeModal()}
         >
           Cancel
         </button>

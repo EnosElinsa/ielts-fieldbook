@@ -31,9 +31,17 @@ test('runtime identities reproduce every authoring row and normalize all legacy 
 
 const bookId = 'ielts-vocabulary';
 const unitId = 'ielts-vocabulary-chapter-01-group-01';
+function readPriorCatalog() {
+  try {
+    return execFileSync('git', ['show', 'HEAD:scripts/data/vocabulary-catalog.json'], { encoding: 'utf8', maxBuffer: 30 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch {
+    return execFileSync('git', ['show', 'HEAD:public/vocabulary-catalog.json'], { encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 });
+  }
+}
+
 test('fixed mapping covers released identities and preserves every entry and sense byte for byte', async () => {
-  const original = JSON.parse(execFileSync('git',['show','HEAD:public/vocabulary-catalog.json'],{encoding:'utf8',maxBuffer:30*1024*1024}));
-  const current = JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const original = JSON.parse(readPriorCatalog());
+  const current = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
   expect(VOCABULARY_IDENTITIES.books).toHaveLength(6);
   expect(VOCABULARY_IDENTITIES.units).toHaveLength(206);
   await ensureLegacyVocabularyIdentities('guixue:10174');
@@ -66,7 +74,7 @@ test('only structural fields migrate, including numeric-looking content and answ
   expect(normalizeVocabularyRoute('/vocabulary/wordbooks/guixue%3A10174/groups/21795/learn?bookId=guixue%3A10174&unitId=21795')).toBe(`/vocabulary/wordbooks/${bookId}/groups/${unitId}/learn?bookId=${bookId}&unitId=${unitId}`);
 });
 test('legacy frozen draft and device recovery migrate only the selected account', () => {
-  Object.assign(VOCABULARY_CATALOG,JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8')));
+  Object.assign(VOCABULARY_CATALOG,JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')));
   const batch=buildLearningBatch(emptyState(),bookId,unitId,0,1);
   const session=createVocabularySession(batch.cards,batch.mode,{}, {bookId,unitId},batch.selection);
   session.selection={...batch.selection,bookId:'guixue:10174',unitId:'21795'};

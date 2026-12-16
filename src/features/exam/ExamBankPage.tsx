@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Star, ArrowRight, RotateCcw } from 'lucide-react';
@@ -7,6 +7,7 @@ import { ExamBankFilters } from './ExamBankFilters';
 import type { ExamAttempt, ExamSkill, QuestionType } from '../../domain/exam/types';
 import { genericSectionTitle, QUESTION_TYPE_NAMES, useExamCatalog } from './useExamCatalog';
 import '../../styles/exam.css';
+import '../../styles/progress.css';
 import { ExamSessionHistory } from './ExamSessionHistory';
 import { recoveredExamSessions } from './sessionRecovery';
 import * as remoteModule from '../../storage/remote';
@@ -77,7 +78,38 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
   const part = params.get('part') || 'all';
   const type = params.get('type') || 'all';
   const status = params.get('status') || 'all';
-  const search = params.get('q') || '';
+  const urlSearch = params.get('q') || '';
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const pendingSearch = useRef<string | null>(null);
+  const searchTimer = useRef<number | null>(null);
+  const setParamsRef = useRef(setParams);
+  setParamsRef.current = setParams;
+  const flushSearch = useCallback(() => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    const nextValue = pendingSearch.current;
+    if (nextValue === null) return;
+    pendingSearch.current = null;
+    setParamsRef.current(current => {
+      const next = new URLSearchParams(current);
+      if (nextValue) next.set('q', nextValue);
+      else next.delete('q');
+      next.delete('page');
+      return next;
+    }, { replace: true });
+  }, []);
+  useEffect(() => {
+    if (pendingSearch.current === null) setSearchInput(urlSearch);
+  }, [urlSearch]);
+  useEffect(() => () => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    pendingSearch.current = null;
+  }, []);
   const { catalog, loading, error, reload } = useExamCatalog(skill, book === 'all' ? undefined : Number(book));
   const hasCatalogSections = catalog.sections.some(section => section.skill === skill);
   const owner = accountId();
@@ -89,8 +121,25 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
     next.delete('page');
     return next;
   }, { replace: true });
-  const clearFilters = () => setParams({});
-  const hasFilters = [book, test, part, type, status].some(value => value !== 'all') || Boolean(search);
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    pendingSearch.current = value;
+    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => {
+      searchTimer.current = null;
+      flushSearch();
+    }, 250);
+  };
+  const clearFilters = () => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    pendingSearch.current = null;
+    setSearchInput('');
+    setParams({});
+  };
+  const hasFilters = [book, test, part, type, status].some(value => value !== 'all') || Boolean(searchInput);
   const papers = useMemo(() => catalog.papers.filter(paper => (book === 'all' || paper.book === Number(book)) && (test === 'all' || paper.test === Number(test))).sort((a, b) => a.book - b.book || a.test - b.test), [catalog, book, test]);
   const paperById = new Map(papers.map(paper => [paper.id, paper]));
   const practised = new Set(attempts.filter(attempt => attempt.status === 'completed').flatMap(attempt => attempt.sectionIds));
@@ -100,12 +149,12 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
     const haystack = `${section.title} ${paper.title} Cambridge ${paper.book} Test ${paper.test} ${sectionLabel} ${section.part}`.toLowerCase();
     return (part === 'all' || section.part === Number(part))
       && (type === 'all' || section.questionTypes.includes(type as QuestionType))
-      && search.toLowerCase().trim().split(/\s+/).every(word => haystack.includes(word))
+      && searchInput.toLowerCase().trim().split(/\s+/).every(word => haystack.includes(word))
       && (status === 'all' || (status === 'ready' && section.status === 'ready') || (status === 'incomplete' && section.status !== 'ready') || (status === 'favorites' && favorites.has(section.id)) || (status === 'practised' && practised.has(section.id)) || (status === 'new' && !practised.has(section.id)));
   });
   const matchingPapers = papers.filter(paper => sections.some(section => section.paperId === paper.id));
   const pageCount = Math.max(1, Math.ceil(matchingPapers.length / PAPERS_PER_PAGE));
-  const requestedPage = Number(params.get('page') || 1);
+  const requestedPage = searchInput !== urlSearch ? 1 : Number(params.get('page') || 1);
   const page = Math.min(pageCount, Math.max(1, Number.isSafeInteger(requestedPage) ? requestedPage : 1));
   const visiblePapers = matchingPapers.slice((page - 1) * PAPERS_PER_PAGE, page * PAPERS_PER_PAGE);
   const changePage = (nextPage: number) => {
@@ -145,7 +194,7 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
       <div className="exam-bank-actions"><Link className="btn line" to={`/${skill}/review`}><RotateCcw size={15} aria-hidden="true" />Review mistakes</Link></div>
     </div>
     {(loading || hasCatalogSections || hasFilters) && <div className="toolbar exam-toolbar">
-      <input className="search" value={search} onChange={event => update('q', event.target.value)} aria-label={`Search ${skill} sections`} placeholder="Search a title, book or test…" />
+      <input className="search" value={searchInput} onChange={event => handleSearchChange(event.target.value)} onBlur={flushSearch} onKeyDown={event => { if (event.key === 'Enter') flushSearch(); }} aria-label={`Search ${skill} sections`} placeholder="Search a title, book or test…" />
       <ExamBankFilters onChange={update} filters={[
         {key:'book',label:'Book',value:book,options:[{value:'all',label:'All books'},...Array.from({length:14},(_,index)=>({value:String(index+8),label:`Cambridge ${index+8}`}))]},
         {key:'test',label:'Test',value:test,options:[{value:'all',label:'All tests'},...[1,2,3,4].map(value=>({value:String(value),label:`Test ${value}`}))]},

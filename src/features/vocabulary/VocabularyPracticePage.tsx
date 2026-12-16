@@ -1,7 +1,7 @@
 import { Settings2, X } from "lucide-react";
 import { IconButton } from "../../components/IconButton";
 import { ModalFrame } from "../../components/ModalFrame";
-import { VocabularyNavigation } from "./VocabularyPages";
+import { VocabularyNavigation } from "./VocabularyNav";
 import { VocabularyPracticeSetup } from "./VocabularyPracticeSetup";
 import { VocabularyPracticeSession } from "./VocabularyPracticeSession";
 import { VocabularyPracticeResults } from "./VocabularyPracticeResults";

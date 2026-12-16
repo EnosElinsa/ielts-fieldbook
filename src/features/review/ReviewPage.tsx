@@ -4,7 +4,11 @@ import { useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Copy, Download, FileInput, ArrowRight, RotateCcw, MoreHorizontal, FileText, Check } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
+import '../../styles/review.css';
+import '../../styles/assessment.css';
 import { accountId } from '../../storage/remote';
 import { isBandScore, reviewError as domainReviewError } from '../../domain';
 import { completePlan, errorReviewSatisfied, pendingErrorReviewIds } from '../../domain/plans';
@@ -56,8 +60,20 @@ function MoreMenu({ label, children }) {
   </DropdownMenu.Root>;
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function ReviewPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { toast } = useToast();
+  const { openModal, setViewedSession } = useModal();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const requestedSkill = params.get('skill');
@@ -195,7 +211,7 @@ export function ReviewPage() {
     : [];
   const awaiting = allSessions.filter((session) => !assessmentFor(session)).length;
 
-  const exportRequest = (session, copy = false) => exportAttemptRequest(fb, session, copy);
+  const exportRequest = (session, copy = false) => exportAttemptRequest({ ...fb, toast }, session, copy);
   const errorSkill = (error) => {
     const sess = error?.sourceSessionId ? sessionById.get(error.sourceSessionId) || null : null;
     if (sess) return sessionSkill(sess);
@@ -227,12 +243,12 @@ export function ReviewPage() {
       if (openingId) return;
       setOpeningId(session.id);
       try { await fb.startTargetedPractice(session); }
-      catch { fb.toast('Could not open this attempt. Try again.'); }
+      catch { toast('Could not open this attempt. Try again.'); }
       finally { setOpeningId(null); }
       return;
     }
-    fb.setViewedSession(session);
-    fb.openModal('history');
+    setViewedSession(session);
+    openModal('history');
   };
 
   /** Complete every bound mistake task whose exact mistakes are now reviewed or fixed. */
@@ -285,13 +301,13 @@ export function ReviewPage() {
     if (!saved) return;
     const session = error.sourceSessionId && fb.stateRef.current.sessions.find((entry) => entry.id === error.sourceSessionId);
     if (!session) {
-      fb.toast(saved.completed.length ? 'Review task complete.' : 'No matching attempt. The review was still saved.');
+      toast(saved.completed.length ? 'Review task complete.' : 'No matching attempt. The review was still saved.');
       return;
     }
     if (session.assessmentId) navigate(`/review/${session.assessmentId}`);
     else openHistory(session, false);
-    if (saved.completed.length) fb.toast('Review task complete.');
-    else fb.toast('Review saved.');
+    if (saved.completed.length) toast('Review task complete.');
+    else toast('Review saved.');
   };
 
   const toggleResolved = async (error) => {
@@ -299,7 +315,7 @@ export function ReviewPage() {
       fb.resolveError(draft, error.id, !error.resolved);
       return { errorIds: [error.id], collections: ['errors'], completed: finishReviewTasks(draft) };
     });
-    if (saved && saved.completed.length) fb.toast('Review task complete.');
+    if (saved && saved.completed.length) toast('Review task complete.');
   };
 
   const submitRecallCheck = async (error) => {
@@ -316,8 +332,8 @@ export function ReviewPage() {
     });
     if (!saved) return;
     setRecallResults((current) => ({ ...current, [error.id]: { typed, expected, matched } }));
-    if (saved.completed.length) fb.toast('Review task complete.');
-    else fb.toast(matched ? 'Exact recall confirmed. Next review scheduled.' : 'Not an exact match yet. Compare the saved fix and review again tomorrow.');
+    if (saved.completed.length) toast('Review task complete.');
+    else toast(matched ? 'Exact recall confirmed. Next review scheduled.' : 'Not an exact match yet. Compare the saved fix and review again tomorrow.');
   };
 
   const markReviewDone = async () => {
@@ -332,7 +348,7 @@ export function ReviewPage() {
       }
       return { errorIds: [], collections: ['plans', 'profile'], completed: [completed.id] };
     });
-    if (saved) fb.toast('Review done.');
+    if (saved) toast('Review done.');
     else if (missing) setReviewNotice(missing);
   };
 

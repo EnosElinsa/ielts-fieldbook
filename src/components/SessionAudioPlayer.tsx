@@ -25,6 +25,14 @@ export function RecordingPlayer({ src, label = 'Recording', onPlaybackChange }: 
   const [position, setPosition] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [retry, setRetry] = useState(0);
+  const lastPosition = useRef(0);
+  const updatePosition = (seconds: number) => {
+    const quantized = Math.round(seconds * 10) / 10;
+    if (Math.abs(quantized - lastPosition.current) >= 0.08) {
+      lastPosition.current = quantized;
+      setPosition(quantized);
+    }
+  };
 
   useEffect(() => {
     if (!container.current || !media.current) return;
@@ -50,7 +58,7 @@ export function RecordingPlayer({ src, label = 'Recording', onPlaybackChange }: 
       themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
       wave.current = player;
       player.on('ready', (seconds) => { if (active) { setDuration(seconds); setStatus('ready'); } });
-      player.on('timeupdate', (seconds) => { if (active) setPosition(seconds); });
+      player.on('timeupdate', (seconds) => { if (active) updatePosition(seconds); });
       player.on('play', () => { if (active) { setPlaying(true); callback.current?.(true); } });
       player.on('pause', () => { if (active) { setPlaying(false); callback.current?.(false); } });
       player.on('finish', () => { if (active) { setPlaying(false); callback.current?.(false); } });
@@ -58,7 +66,7 @@ export function RecordingPlayer({ src, label = 'Recording', onPlaybackChange }: 
     } catch { fail(); }
     return () => { active = false; themeObserver?.disconnect(); wave.current = null; player?.destroy(); };
   }, [src, retry]);
-  useEffect(() => { setPlaying(false); setDuration(0); setPosition(0); setSpeed(1); }, [src]);
+  useEffect(() => { setPlaying(false); setDuration(0); lastPosition.current = 0; setPosition(0); setSpeed(1); }, [src]);
 
   return <div className="audio-player recording-player">
     <div className="audio-player-head"><strong>{label}</strong><a className="btn line" href={src} download="ielts-recording.webm"><Download size={16} aria-hidden="true" /> Download</a></div>
@@ -71,7 +79,7 @@ export function RecordingPlayer({ src, label = 'Recording', onPlaybackChange }: 
       <input className="audio-seek" aria-label="Recording playback position" type="range" disabled={status!=='ready'} min="0" max={duration || 1} step="0.1" value={position} aria-valuetext={`${clock(position)} of ${clock(duration)}`} onChange={(event) => wave.current?.setTime(Number(event.target.value))} />
       <div className="audio-controls"><button type="button" className="btn line icon-btn" disabled={status!=='ready'} aria-label={playing ? 'Pause recording' : 'Play recording'} title={playing ? 'Pause recording' : 'Play recording'} onClick={() => { const current=wave.current; void current?.playPause().catch(() => { if(wave.current===current)setStatus('error'); }); }}>{playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}</button><span className="audio-time">{clock(position)} / {clock(duration)}</span><label className="audio-speed">Speed<SelectField aria-label="Playback speed" value={speed} onChange={(event) => { const rate = Number(event.target.value); setSpeed(rate); if(media.current)media.current.playbackRate=rate; wave.current?.setPlaybackRate(rate, true); }}>{[0.75, 1, 1.25, 1.5, 2].map((rate) => <option key={rate} value={rate}>{rate}x</option>)}</SelectField></label></div>
     </div>
-      <audio ref={media} controls={status !== 'ready'} hidden={status === 'ready'} src={src} preload="metadata" aria-label={`${label} native playback`} onPlay={()=>{setPlaying(true);callback.current?.(true);}} onPause={()=>{setPlaying(false);callback.current?.(false);}} onEnded={()=>{setPlaying(false);callback.current?.(false);}} onTimeUpdate={event=>setPosition(event.currentTarget.currentTime)} onLoadedMetadata={event=>{const seconds=event.currentTarget.duration;if(Number.isFinite(seconds))setDuration(seconds);}} />
+      <audio ref={media} controls={status !== 'ready'} hidden={status === 'ready'} src={src} preload="metadata" aria-label={`${label} native playback`} onPlay={()=>{setPlaying(true);callback.current?.(true);}} onPause={()=>{setPlaying(false);callback.current?.(false);}} onEnded={()=>{setPlaying(false);callback.current?.(false);}} onTimeUpdate={event=>updatePosition(event.currentTarget.currentTime)} onLoadedMetadata={event=>{const seconds=event.currentTarget.duration;if(Number.isFinite(seconds))setDuration(seconds);}} />
   </div>;
 }
 

@@ -23,7 +23,7 @@ const url=new URL(endpoint);
 if (url.protocol!=='https:' && !['localhost','127.0.0.1'].includes(url.hostname)) throw new Error('Use HTTPS for a remote seed endpoint.');
 const client=createClient(endpoint,key,{auth:{persistSession:false,autoRefreshToken:false}});
 let catalogue=VOCABULARY_CATALOG;
-try { catalogue=JSON.parse(await readFile(new URL('../public/vocabulary-catalog.json',import.meta.url),'utf8')); } catch(error) { if(error.code!=='ENOENT')throw error; }
+try { catalogue=JSON.parse(await readFile(new URL('../scripts/data/vocabulary-catalog.json',import.meta.url),'utf8')); } catch(error) { if(error.code!=='ENOENT')throw error; }
 const {entries,books,units,memberships}=catalogue;
 if(entries.some(entry=>entry.sources?.some(source=>source.accountId||source.type==='assessment')) || entries.some(entry=>entry.history||entry.wrongCount||entry.records))throw new Error('A public catalogue cannot contain personal learning records.');
 const senses=entries.flatMap(entry=>entry.senses.map(sense=>({...sense,id:`${entry.id}:${sense.id}`,entryId:entry.id})));

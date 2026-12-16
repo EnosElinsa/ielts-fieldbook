@@ -7,7 +7,7 @@ import { getVocabularyPronunciation } from '../../src/domain/vocabulary/sensePro
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
 import { mergeVocabularyImport, parseVocabularyImport } from '../../src/domain/vocabulary/import';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 
 test.each([
   ['reject', false], ['bound', false], ['reject', true], ['bound', true],

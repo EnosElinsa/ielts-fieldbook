@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ModalFrame } from '../../components/ModalFrame';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useSyncStatus } from '../../context/SyncStatusContext';
 import { normalizeDraft } from '../../domain/state';
 import { wordCount } from '../../domain/utils';
 import { formatDate } from '../../lib/format';
@@ -52,8 +53,19 @@ function draftHasContent(draft: RawDraftShape): boolean {
   );
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { saveFailureMessage } = useSyncStatus();
   const [choices, setChoices] = useState<Record<string, DraftChoice>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -146,7 +158,7 @@ export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: 
     try {
       const ok = await Promise.resolve(fb.resolveDraftRecovery(resolution));
       if (ok === false) {
-        setError(fb.saveFailureMessage || 'Could not save restored drafts. Your local recovery is kept so you can retry.');
+        setError(saveFailureMessage || 'Could not save restored drafts. Your local recovery is kept so you can retry.');
         return;
       }
       onClose();

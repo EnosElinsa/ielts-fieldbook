@@ -2,7 +2,7 @@ import { useVocabularySearchParams, vocabularyResultUrl } from './vocabularyNavi
 import { boundVocabularyAssessment } from '../../domain/vocabulary/plannedAssessment';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { useFieldbook } from "../../context/FieldbookContext";
+import * as FieldbookModule from "../../context/FieldbookContext";
 import { accountId } from "../../storage/remote";
 import { readVocabularyDraft } from "../../storage/vocabularyDrafts";
 import { useVocabularyLocalDrafts } from './useVocabularyLocalDrafts';
@@ -11,18 +11,19 @@ import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import { resolveVocabularyLearningContext } from '../../domain/vocabulary/context';
 import { isVocabularyPracticeReference } from '../../domain/vocabulary/readiness';
 import { normalizeVocabularyPreferences, type VocabularyPracticeMode, type VocabularyPreferences } from "../../domain/vocabulary/preferences";
-import { buildVocabularySessionCommit, createVocabularySession, evaluateVocabularySessionAnswer, updateVocabularySessionAnswer, type VocabularyPracticeSession, type VocabularySessionSelection } from "../../domain/vocabulary/session";
+import { evaluateVocabularySessionAnswer } from "../../domain/vocabulary/sessionEvaluation";
+import { buildVocabularySessionCommit, createVocabularySession, updateVocabularySessionAnswer, type VocabularyPracticeSession, type VocabularySessionSelection } from "../../domain/vocabulary/session";
 import { getLearnedVocabularyIds, vocabularyGroupProgress } from "../../domain/vocabulary/progress";
 import { availableUnitPracticeModes, buildUnitPracticeQueue } from "../../domain/vocabulary/selection";
 import { buildLearningBatch, type LearningBatch } from '../../domain/vocabulary/learningBatch';
 import { resolveVocabularyRetry } from "../../domain/vocabulary/retry";
 import { createVocabularyPlayback } from "./playback";
-import { playbackMessage } from "./Pronunciation";
+import { playbackMessage } from "./playbackMessages";
 import { useVocabularyReturn, vocabularyForwardState } from './VocabularyRouteLink';
 import { practiceKeyboard } from "./practiceKeyboard";
 import { presentVocabularySession } from '../../domain/vocabulary/sessionPresentation';
 import { historicalCatalogRequests } from '../../domain/vocabulary/sessionHydration';
-import type { VocabularyRecording } from '../../domain/vocabulary/media';
+import type { VocabularyRecording } from '../../domain/vocabulary/audioMedia';
 import { MODES, senseFor } from "./practicePresentation";
 import { loadReleasedVocabularyTeaching } from '../../storage/vocabularyCatalog';
 import { type PracticeNavigationRequest, usePracticeNavigationGuard } from '../../lib/practiceNavigation';
@@ -35,8 +36,18 @@ type Prepared = ReturnType<typeof buildVocabularySessionCommit>;
 type SessionLog = Prepared["sessionRecord"];
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function useVocabularyPracticeController() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [params, setParams] = useVocabularySearchParams();
   const requestedPlan = (fb.state.plans as {id:string;status:string;skipReason?:string}[] | undefined)?.find(plan => plan.id === params.get('planId'));
   const noLongerDue = requestedPlan?.status === 'skipped' && requestedPlan?.skipReason === 'no-longer-due';

@@ -14,7 +14,7 @@ const plain = html => {
 const results = [];
 const failures = [];
 let previous;
-try { previous = JSON.parse(await readFile(new URL('../public/vocabulary-dictionary.json', import.meta.url), 'utf8')); } catch { previous = null; }
+try { previous = JSON.parse(await readFile(new URL('../scripts/data/vocabulary-dictionary.json', import.meta.url), 'utf8')); } catch { previous = null; }
 if (previous?.entries) results.push(...previous.entries);
 const previousTerms = new Set(results.map(entry => entry.term));
 const requested = VOCABULARY_CATALOG.entries.filter(entry => !previousTerms.has(entry.term));
@@ -46,8 +46,8 @@ async function worker() {
 }
 await worker();
 results.sort((a,b) => a.term.localeCompare(b.term));
-const output = new URL('../public/vocabulary-dictionary.json', import.meta.url);
-const temporary = new URL('../public/vocabulary-dictionary.json.tmp', import.meta.url);
+const output = new URL('../scripts/data/vocabulary-dictionary.json', import.meta.url);
+const temporary = new URL('../scripts/data/vocabulary-dictionary.json.tmp', import.meta.url);
 await writeFile(temporary, `${JSON.stringify({ schemaVersion: 1, provider: 'dictionary', retrievedAt: new Date().toISOString(), source: 'English Wiktionary REST definitions', entries: results, failures }, null, 2)}\n`, 'utf8');
 await rename(temporary, output);
 console.log(`Fetched ${results.length} English entries, ${results.reduce((sum,entry)=>sum+entry.senses.length,0)} senses; ${failures.length} unavailable.`);

@@ -1,4 +1,4 @@
-import type { VocabularyAccent } from '../../domain/vocabulary/media';
+import type { VocabularyAccent } from '../../domain/vocabulary/audioMedia';
 const key = (accent: VocabularyAccent) => `fieldbook.deviceVoice.${accent}`;
 export function targetVoices(accent: VocabularyAccent): SpeechSynthesisVoice[] {
   if (typeof speechSynthesis === 'undefined') return [];

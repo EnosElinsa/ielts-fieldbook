@@ -3,21 +3,25 @@ import { normalizeVocabularyScope } from '../../domain/vocabulary/identities';
 import { PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { VocabularyLink as Link, VocabularyBackLink } from './VocabularyRouteLink';
 import {
+  useCallback,
+  useEffect,
   useMemo,
+  useRef,
+  useState,
 } from "react";
 import {
   useLocation,
   useParams,
 } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { useFieldbook } from "../../context/FieldbookContext";
+import * as FieldbookModule from "../../context/FieldbookContext";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import { resolveVocabularyLearningContext } from "../../domain/vocabulary/context";
 import { getLearnedVocabularyIds } from "../../domain/vocabulary/progress";
 import { createVocabularyMasteryIndex } from "../../domain/vocabulary/mastery";
 import type { VocabularyStore } from "../../domain/vocabulary/types";
 import { normalizeVocabularyPreferences } from "../../domain/vocabulary/preferences";
-import { VocabularyNavigation } from "./VocabularyPages";
+import { VocabularyNavigation } from "./VocabularyNav";
 import { vocabularyPartOfSpeech } from "../../domain/vocabulary/dictionaryPresentation";
 import { Pronunciation, pronunciationIpa } from "./Pronunciation";
 
@@ -31,8 +35,18 @@ import {
   useVocabularyPosition,
 } from "./vocabularyNavigation";
 import "../../styles/vocabulary-workbench.css";
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function VocabularyGroupWordsPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const state = fb.state as unknown as VocabularyStore & {
     settings?: {
       vocabulary?: unknown;
@@ -79,10 +93,52 @@ export function VocabularyGroupWordsPage() {
     ),
     [rows, bookId, unitId],
   );
-  const search = params.get("search") || "";
+  const urlSearch = params.get("search") || "";
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const pendingSearch = useRef<string | null>(null);
+  const searchTimer = useRef<number | null>(null);
+  const setParamsRef = useRef(setParams);
+  setParamsRef.current = setParams;
+  const locationStateRef = useRef(location.state);
+  locationStateRef.current = location.state;
+  const flushSearch = useCallback(() => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    const nextValue = pendingSearch.current;
+    if (nextValue === null) return;
+    pendingSearch.current = null;
+    setParamsRef.current((current) => {
+      const next = new URLSearchParams(current);
+      if (nextValue) next.set("search", nextValue);
+      else next.delete("search");
+      next.delete("page");
+      return next;
+    }, { replace: true, state: locationStateRef.current });
+  }, []);
+  useEffect(() => {
+    if (pendingSearch.current === null) setSearchInput(urlSearch);
+  }, [urlSearch]);
+  useEffect(() => () => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    pendingSearch.current = null;
+  }, []);
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    pendingSearch.current = value;
+    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => {
+      searchTimer.current = null;
+      flushSearch();
+    }, 250);
+  };
   const filtered = useMemo(
     () => {
-      const q = search.trim().toLowerCase();
+      const q = searchInput.trim().toLowerCase();
       return q
         ? words.filter((row) =>
             `${row.entry.term} ${row.resolved.sense?.definition || ""}`
@@ -91,13 +147,11 @@ export function VocabularyGroupWordsPage() {
           )
         : words;
     },
-    [words, search],
+    [words, searchInput],
   );
   const maxPage = Math.max(0, Math.ceil(filtered.length / 50) - 1);
-  const page = Math.min(
-    maxPage,
-    Math.max(0, Math.floor(Number(params.get("page")) || 0)),
-  );
+  const rawPage = searchInput !== urlSearch ? 0 : Math.max(0, Math.floor(Number(params.get("page")) || 0));
+  const page = Math.min(maxPage, rawPage);
   const shown = filtered.slice(page * 50, page * 50 + 50);
   const learned = useMemo(
     () => getLearnedVocabularyIds(state, { ignoreVocabularyStates: true }),
@@ -153,8 +207,12 @@ export function VocabularyGroupWordsPage() {
               className="search"
               aria-label="Search group words"
               placeholder="Search words or meanings"
-              value={search}
-              onChange={(event) => setParam("search", event.target.value)}
+              value={searchInput}
+              onChange={(event) => handleSearchChange(event.target.value)}
+              onBlur={flushSearch}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") flushSearch();
+              }}
             />
             <span className="vocabulary-muted">
               {filtered.length} matching words

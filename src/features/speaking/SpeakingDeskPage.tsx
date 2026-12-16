@@ -25,6 +25,9 @@ import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 import { audioFileExtension } from '../../lib/audioExtension';
 import { normalizeVocabularyPreferences } from '../../domain/vocabulary/preferences';
+import '../../styles/desk.css';
+import '../../styles/speaking.css';
+import '../../styles/stories.css';
 
 function speakSecondsFor(part) {
   if (String(part) === '1') return 30;

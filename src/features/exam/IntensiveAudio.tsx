@@ -84,7 +84,8 @@ export const IntensiveAudio = forwardRef<IntensiveAudioHandle, Props>(function I
       });
       player.on('timeupdate', (seconds) => {
         if (!active) return;
-        setPosition(seconds);
+        const quantized = Math.round(seconds * 10) / 10;
+        setPosition(prev => (Math.abs(quantized - prev) >= 0.08 ? quantized : prev));
         const config = current.current;
         const pass=sentencePass.current;
         if(!pass||!playingRef.current)return;

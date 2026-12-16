@@ -8,7 +8,7 @@ import registry from '../../src/domain/vocabulary/sensePronunciations.json';
 import senseDiagrams from '../../src/domain/vocabulary/senseDiagrams.json';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8')) as { entries: VocabularyEntry[] };
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8')) as { entries: VocabularyEntry[] };
 const entries = new Map(catalog.entries.map(entry => [entry.id, entry]));
 const curriculumRows = Object.values(vocabularyTeaching.curriculum).flat();
 const key = (entryId: string, sense: VocabularySense) => JSON.stringify([entryId, sense.id, sense.pos, sense.definition]);

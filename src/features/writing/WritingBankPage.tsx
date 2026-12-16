@@ -2,15 +2,26 @@
 import { useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Star, List, LayoutGrid, PenLine } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import '../../styles/bank.css';
 import { clipAtWord } from '../../domain';
 import { chartLabels, displayName, formatLabel, safeImage, typeName } from '../../lib/format';
 import { Empty, FilterMenu } from '../../components/ui';
 import { BANK_PAGE_SIZE, BankPagination, bankPage } from '../../components/BankPagination';
 import { WritingChartPreview } from './WritingChartPreview';
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function WritingBankPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [params, setParams] = useSearchParams();
   const results = useRef<HTMLElement>(null);
   const search = params.get('q') || '';

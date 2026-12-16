@@ -36,6 +36,7 @@ export type VocabularyMasteryIndex = {
   reviewsByKey: Map<string, VocabularyReview[]>;
   reviewsByEntryId: Map<string, VocabularyReview[]>;
   getMastery: (entryId: string, senseId?: string) => VocabularyMastery;
+  getFailureCounts: (entryId: string, senseId?: string) => { evidenceFailures: number; reviewFailures: number };
 };
 
 /** Read old backups without changing their labels, scheduling or evidence. */
@@ -327,7 +328,7 @@ function hasPositiveDimensionMetric(state: VocabularyState): boolean {
 }
 
 function computeMasteryFromIndex(
-  index: Omit<VocabularyMasteryIndex, 'getMastery'>,
+  index: Omit<VocabularyMasteryIndex, 'getMastery' | 'getFailureCounts'>,
   entryId: string,
   senseId?: string,
   timeCache?: Map<string, number>,
@@ -567,8 +568,110 @@ function buildVocabularyMasteryIndex(
       senseMasteryCache.set(cacheKey, cached);
       return cached;
     },
+    getFailureCounts(entryId: string, senseId?: string) {
+      return getVocabularyFailureCounts(vocabularyEvidence, vocabularyReviews, entryId, senseId);
+    },
   };
   return index;
+}
+
+type FailureIndexEntry = {
+  signature: string;
+  getFailureCounts: (entryId: string, senseId?: string) => { evidenceFailures: number; reviewFailures: number };
+};
+
+const failureIndexCache = new WeakMap<
+  readonly VocabularyEvidence[],
+  WeakMap<readonly VocabularyReview[], FailureIndexEntry>
+>();
+
+function buildFailureIndex(
+  vocabularyEvidence: readonly VocabularyEvidence[],
+  vocabularyReviews: readonly VocabularyReview[],
+): FailureIndexEntry['getFailureCounts'] {
+  const evidenceByKey = new Map<string, Set<string>>();
+  const evidenceByEntry = new Map<string, Set<string>>();
+  for (let i = 0; i < vocabularyEvidence.length; i += 1) {
+    const event = vocabularyEvidence[i];
+    const entryId = event.entryId;
+    if (!entryId || event.result !== 'failure') continue;
+    const suffix = `:${event.dimension}`;
+    const reviewKey = event.id
+      ? (event.id.endsWith(suffix) ? event.id.slice(0, -suffix.length) : event.id)
+      : `${event.sessionId || event.sourceId || ''}:${event.mode}:${event.occurredAt}`;
+
+    let byEntry = evidenceByEntry.get(entryId);
+    if (!byEntry) {
+      byEntry = new Set<string>();
+      evidenceByEntry.set(entryId, byEntry);
+    }
+    byEntry.add(reviewKey);
+
+    const senseKey = `${entryId}\0${event.senseId || ''}`;
+    let byKey = evidenceByKey.get(senseKey);
+    if (!byKey) {
+      byKey = new Set<string>();
+      evidenceByKey.set(senseKey, byKey);
+    }
+    byKey.add(reviewKey);
+  }
+
+  const reviewsByKey = new Map<string, number>();
+  const reviewsByEntry = new Map<string, number>();
+  for (let i = 0; i < vocabularyReviews.length; i += 1) {
+    const review = vocabularyReviews[i];
+    if (!review.entryId || review.result !== 'failure') continue;
+    reviewsByEntry.set(review.entryId, (reviewsByEntry.get(review.entryId) || 0) + 1);
+    const key = `${review.entryId}\0${review.senseId || ''}`;
+    reviewsByKey.set(key, (reviewsByKey.get(key) || 0) + 1);
+  }
+
+  return (entryId: string, senseId?: string) => {
+    if (!entryId) return { evidenceFailures: 0, reviewFailures: 0 };
+    let evidenceFailures = 0;
+    if (!senseId) {
+      evidenceFailures = evidenceByEntry.get(entryId)?.size || 0;
+    } else {
+      const senseSet = evidenceByKey.get(`${entryId}\0${senseId}`);
+      const untaggedSet = evidenceByKey.get(`${entryId}\0`);
+      if (!untaggedSet) {
+        evidenceFailures = senseSet ? senseSet.size : 0;
+      } else if (!senseSet) {
+        evidenceFailures = untaggedSet.size;
+      } else {
+        const merged = new Set<string>(senseSet);
+        for (const key of untaggedSet) merged.add(key);
+        evidenceFailures = merged.size;
+      }
+    }
+    const reviewFailures = senseId
+      ? (reviewsByKey.get(`${entryId}\0${senseId}`) || 0)
+      : (reviewsByEntry.get(entryId) || 0);
+    return { evidenceFailures, reviewFailures };
+  };
+}
+
+/** Pre-index failure counts per (entryId, senseId) for O(1) leech checks across large snapshots. */
+export function getVocabularyFailureCounts(
+  vocabularyEvidence: readonly VocabularyEvidence[] | undefined,
+  vocabularyReviews: readonly VocabularyReview[] | undefined,
+  entryId: string,
+  senseId?: string,
+): { evidenceFailures: number; reviewFailures: number } {
+  const evidence = vocabularyEvidence || EMPTY_EVIDENCE;
+  const reviews = vocabularyReviews || EMPTY_REVIEWS;
+  const signature = `${evidence.length}:${getVocabularySliceVersion(evidence)}|${reviews.length}:${getVocabularySliceVersion(reviews)}`;
+  let byReviews = failureIndexCache.get(evidence);
+  if (!byReviews) {
+    byReviews = new WeakMap();
+    failureIndexCache.set(evidence, byReviews);
+  }
+  let existing = byReviews.get(reviews);
+  if (!existing || existing.signature !== signature) {
+    existing = { signature, getFailureCounts: buildFailureIndex(evidence, reviews) };
+    byReviews.set(reviews, existing);
+  }
+  return existing.getFailureCounts(entryId, senseId);
 }
 
 /** Build or reuse an O(V + S + E + R) mastery lookup index memoized on exact vocabulary slices. */

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import forms from '../../src/domain/vocabulary/sentenceGapForms.json';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
-import catalog from '../../public/vocabulary-catalog.json';
+import catalog from '../../scripts/data/vocabulary-catalog.json';
 import { learningTask, hasVocabularySenseEdits } from '../../src/domain/vocabulary/content';
 import { supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { createVocabularySession, evaluateVocabularySessionAnswer, buildVocabularySessionCommit } from '../../src/domain/vocabulary/session';

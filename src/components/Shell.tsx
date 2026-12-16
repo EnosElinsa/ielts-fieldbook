@@ -2,10 +2,9 @@
 import { PageLoadingState, PanelLoadingState, StateMessage } from './AsyncState';
 import { cloneElement, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { studyStreak } from '../domain';
+import { studyStreak } from '../domain/plans';
 import { planningEvidenceView } from '../domain/planningEvidence';
 import * as FieldbookModule from '../context/FieldbookContext';
-import { useSyncStatus } from '../context/SyncStatusContext';
 import { displayName } from '../lib/format';
 import { NavIcons } from './ui';
 import { useAuthUser } from '../auth/useAuthUser';
@@ -22,7 +21,7 @@ import { moduleFor, studyLinkActive, workspaceModules } from './workspaceNavigat
 import { useWorkspaceModuleMemory } from './useWorkspaceModuleMemory';
 import { accountId } from '../storage/remote';
 import { AccountDataBoundary } from './AccountDataBoundary';
-import { SaveFailureHost, ShellModalHost, ShellToastHost } from './ShellStatusHosts';
+import { OfflineBannerHost, SaveFailureHost, ShellModalHost, ShellToastHost } from './ShellStatusHosts';
 import { vocabularyTeachingScope } from './vocabularyTeachingScope';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { PageTransition } from './PageTransition';
@@ -143,7 +142,6 @@ function useCoreFieldbook() {
 
 export function Shell() {
   const fb = useCoreFieldbook();
-  const { online } = useSyncStatus();
   const accountUser = useAuthUser();
   const location = useLocation();
   const navigate = useNavigate();
@@ -170,7 +168,7 @@ export function Shell() {
   useEffect(() => {
     if (!fb.recoveryDrafts) setDraftRecoveryOpen(false);
   }, [fb.recoveryDrafts]);
-  const hasPendingProductiveAttempts = (() => {
+  const hasPendingProductiveAttempts = useMemo(() => {
     const evidence = planningEvidenceView(fb.state);
     const sessions = Array.isArray(evidence.sessions) ? evidence.sessions : [];
     if (!sessions.length) return false;
@@ -186,7 +184,7 @@ export function Shell() {
         !session.assessmentId &&
         !(session.id && assessedIds.has(session.id)),
     );
-  })();
+  }, [fb.state.planningEvidence, fb.state.sessions, fb.state.assessments]);
   const isApplePlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
   const shortcutHint = isApplePlatform ? '⌘K' : 'Ctrl+K';
   const module = moduleFor(location.pathname, location.search, fb.activeSkill);
@@ -198,7 +196,17 @@ export function Shell() {
   const secondaryLinks = studyLinks[module] || [];
   const vocabularyOwnHeading = location.pathname.startsWith('/vocabulary');
   const ownHeading = /^\/(today)?$/.test(location.pathname) || location.pathname === '/planning' || EXAM_PATH.test(location.pathname) || location.pathname.startsWith('/speak/topics/');
-  const streak = !fb.moduleStatus || Array.isArray(fb.state.studyActivityDates) || (fb.moduleStatus.productive === 'ready' && fb.moduleStatus.receptive === 'ready' && (fb.moduleStatus.vocabulary === 'ready' || fb.moduleStatus.vocabularyCore === 'ready')) ? studyStreak(fb.state) : null;
+  const streak = useMemo(
+    () =>
+      !fb.moduleStatus ||
+      Array.isArray(fb.state.studyActivityDates) ||
+      (fb.moduleStatus.productive === 'ready' &&
+        fb.moduleStatus.receptive === 'ready' &&
+        (fb.moduleStatus.vocabulary === 'ready' || fb.moduleStatus.vocabularyCore === 'ready'))
+        ? studyStreak(fb.state)
+        : null,
+    [fb.state, fb.moduleStatus],
+  );
   // Filters and answer edits stay still; changing the reviewed skill is a new view.
   const transitionKey = location.pathname + (location.pathname === '/review' ? `:${new URLSearchParams(location.search).get('skill') || fb.activeSkill}` : location.pathname === '/progress' ? `:${new URLSearchParams(location.search).get('category') || fb.activeSkill}` : '');
   // The built-in fallback question would flash its raw name before the bank loads.
@@ -283,7 +291,9 @@ export function Shell() {
         await ensureLegacyVocabularyIdentities(text);
         if (!mounted.current || accountId() !== importOwner) return;
         const payload = JSON.parse(text);
-        const validation = fb.validateBackup(payload);
+        const { validateBackup } = await import('../domain/backup');
+        if (!mounted.current || accountId() !== importOwner) return;
+        const validation = (fb.validateBackup ?? validateBackup)(payload);
         if (!validation.valid) {
           fb.toast(`Could not import: ${validation.reason}`);
           return;
@@ -300,15 +310,18 @@ export function Shell() {
     reader.readAsText(file);
   };
 
+  const exportBackupRef = useRef(exportBackup);
+  exportBackupRef.current = exportBackup;
+
   useEffect(() => {
     const requested = (event: Event) => {
       const action = (event as CustomEvent<SettingsBackupAction>).detail;
-      if (action === 'export') void exportBackup();
+      if (action === 'export') void exportBackupRef.current();
       if (action === 'import') backupInput.current?.click();
     };
     document.addEventListener(SETTINGS_BACKUP_EVENT, requested);
     return () => document.removeEventListener(SETTINGS_BACKUP_EVENT, requested);
-  }, [fb]);
+  }, []);
 
   return (
     <>
@@ -405,7 +418,7 @@ export function Shell() {
               />
             </div>
           </header>
-          {!online ? <div className="recovery-banner offline-banner" role="status" aria-live="polite"><span>You are offline. Changes stay saved on this device and will sync when you reconnect.</span></div> : null}
+          <OfflineBannerHost />
           <SaveFailureHost />
           {fb.loadError && fb.booted ? <div className="recovery-banner" role="alert"><span>{fb.loadError}</span><button type="button" className="btn line" onClick={fb.retryLoad}>Retry</button></div> : null}
           {fb.recoveryDrafts ? <div className="recovery-banner"><span role="status">Unsaved drafts from this browser are available.</span><button type="button" className="btn line" onClick={() => setDraftRecoveryOpen(true)}>Review drafts</button><button type="button" className="btn primary" onClick={() => void fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => {

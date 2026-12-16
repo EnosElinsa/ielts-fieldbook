@@ -5,7 +5,7 @@ import {isVocabularyReadingNote,supplementVocabularySense} from '../../src/domai
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
 const terms=['effective','efficient','sensible','sensitive'];
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
 const entry=(term:string)=>catalog.entries.find((e:VocabularyEntry)=>e.term===term) as VocabularyEntry;
 const raw=(term:string,at:number)=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[at] as VocabularySense;

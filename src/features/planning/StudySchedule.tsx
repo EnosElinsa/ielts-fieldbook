@@ -1,29 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, RotateCcw, ArrowRight } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { describeScheduleChanges, planningSettingsKey, upcomingReviewTime } from '../../lib/planTemplates';
-import { dateKey } from '../../domain';
+import { dateKey } from '../../domain/utils';
 import type { StudyPlan } from '../../domain/plans';
 import { planningEvidenceView } from '../../domain/planningEvidence';
 import { intensiveReviewEnabled } from '../../domain/exam/intensive';
 
 type ScheduleChangesList = ReturnType<typeof describeScheduleChanges>;
 
+const FOREGROUND_COOLDOWN_MS = 30_000;
+const minuteBucket = (date: Date) => `${dateKey(date)}:${date.getHours()}:${date.getMinutes()}`;
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function useStudySchedule() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [saving, setSaving] = useState(true);
   const [error, setError] = useState('');
   const [clock, setClock] = useState(() => new Date());
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
   const [changes, setChanges] = useState<ScheduleChangesList>([]);
   const now = new Date(Math.max(clock.getTime(), Date.now()));
-  const settingsKey = planningSettingsKey(fb.state.settings);
+  const settingsKey = useMemo(() => planningSettingsKey(fb.state.settings), [fb.state.settings]);
   const today = dateKey(now);
-  const nextReviewAt = Math.min(
+  const nextReviewAt = useMemo(() => Math.min(
     Infinity,
     ...((fb.state.plans || []) as StudyPlan[])
       .filter(plan => !plan.onHold && !plan.archivedAt && plan.dateKey <= today)
       .map(plan => upcomingReviewTime(plan, now)?.getTime() ?? Infinity),
-  );
+  ), [fb.state.plans, today, clock]);
   const nextEvidenceReviewAt = useMemo(() => {
     const evidence = planningEvidenceView(fb.state);
     let next = Infinity;
@@ -85,11 +100,17 @@ export function useStudySchedule() {
     const foreground = () => {
       if (document.visibilityState === 'hidden') return;
       const nowMs = Date.now();
-      if (nowMs - lastForegroundAt.current < 500) return;
-      lastForegroundAt.current = nowMs;
       const current = new Date(nowMs);
-      setClock(current);
-      if (dateKey(current) === today) void refresh(nextEvidenceReviewAt <= current.getTime());
+      const dayChanged = dateKey(current) !== today;
+      const reviewBoundaryCrossed =
+        (nextReviewAt <= nowMs && nextReviewAt > lastForegroundAt.current) ||
+        (nextEvidenceReviewAt <= nowMs && nextEvidenceReviewAt > lastForegroundAt.current);
+      if (!dayChanged && !reviewBoundaryCrossed && nowMs - lastForegroundAt.current < FOREGROUND_COOLDOWN_MS) return;
+      lastForegroundAt.current = nowMs;
+      if (dayChanged || reviewBoundaryCrossed || minuteBucket(current) !== minuteBucket(clockRef.current)) {
+        setClock(current);
+      }
+      if (!dayChanged) void refresh(nextEvidenceReviewAt <= nowMs);
     };
     window.addEventListener('focus', foreground); document.addEventListener('visibilitychange', foreground);
     return () => { clearTimeout(timer); window.removeEventListener('focus', foreground); document.removeEventListener('visibilitychange', foreground); };
@@ -108,7 +129,7 @@ export function TaskStartButton({
   taskLabel?: string;
   now?: Date;
 }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { setError(''); }, [plan.id]);

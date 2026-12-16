@@ -1,22 +1,37 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { ProgressPlansPanel } from './ProgressPlansPanel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-react';
 import { criterionBands, criterionLabel, criterionSeries, numericOveralls } from '../../domain';
 import { computeIeltsReadiness } from '../../domain/readiness';
 import type { StudySkill } from '../../domain/plans';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useSyncStatus } from '../../context/SyncStatusContext';
 import { formatDate, plural, sessionSkill } from '../../lib/format';
+import '../../styles/progress.css';
 
 import { PanelLoadingState } from '../../components/AsyncState';
 import { Empty, FilterMenu } from '../../components/ui';
-import { VocabularyProgressPage } from '../vocabulary/VocabularyPages';
 import { ExamProgressPanel } from '../exam/ExamProgressPanel';
 import { activityBuckets, activityInRange, progressRangeStart } from './practiceActivity';
+
+const VocabularyProgressPage = lazy(() =>
+  import('../vocabulary/VocabularyPages').then(module => ({ default: module.VocabularyProgressPage })),
+);
 
 const ProgressTrendChart = lazy(() =>
   import('./ProgressTrendChart').then(module => ({ default: module.ProgressTrendChart })),
 );
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
 
 type ProgressSession = {
   id: string;
@@ -53,7 +68,8 @@ const VALID_CATEGORIES: readonly StudySkill[] = ['writing', 'speaking', 'reading
 const VALID_RANGES = ['7', '30', '90', 'all'] as const;
 
 export function ProgressPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { saveStatus } = useSyncStatus();
   const [params, setParams] = useSearchParams();
   const requestedCategory = params.get('category');
   const skill: StudySkill = VALID_CATEGORIES.includes(requestedCategory as StudySkill)
@@ -76,52 +92,98 @@ export function ProgressPage() {
   const [showCriteria, setShowCriteria] = useState(false);
   const speaking = skill === 'speaking';
   const receptive = skill === 'reading' || skill === 'listening';
-  const now = new Date();
-  const since = progressRangeStart(range, now);
-  const inRange = (date: string) => activityInRange(date, since, now);
+  const now = useMemo(
+    () => new Date(),
+    [range, skill, task, fb.state.sessions, fb.state.assessments, fb.state.examAttempts, fb.state.settings],
+  );
+  const since = useMemo(() => progressRangeStart(range, now), [range, now]);
   const allSessions = (fb.state.sessions || []) as ProgressSession[];
   const allAssessments = (fb.state.assessments || []) as ProgressAssessment[];
-  const allSessionsById = new Map(allSessions.map(session => [session.id, session]));
-  const sourceSessions = allSessions.filter((session) => sessionSkill(session) === skill &&
-    (task === 'all' || String(speaking ? session.part || session.type : session.type) === task));
-  const sessions = sourceSessions.filter(session => inRange(session.date));
-  const sourceSessionsById = new Map(sourceSessions.map(session => [session.id, session]));
-  const assessments = allAssessments.filter((assessment) => {
-    const source = assessment.sessionId ? allSessionsById.get(assessment.sessionId) : undefined;
-    const assessmentTask = String(speaking ? assessment.part || '' : String(assessment.task || '').replace('Task ', ''));
-    return inRange(assessment.date) && (source ? sourceSessionsById.has(source.id) : (assessment.skill || 'writing') === skill && (task === 'all' || assessmentTask === task));
-  });
-  const assessmentsById = new Map(assessments.map(entry => [entry.id, entry]));
-  const filteredState = { ...fb.state, sessions: sourceSessions, assessments };
-  const scores = numericOveralls(filteredState, skill, 100) as ProgressScore[];
-  const series = criterionSeries(filteredState, skill, 100) as SeriesPoint[];
-  const seriesById = new Map(series.map(entry => [entry.id, entry]));
-  const bands = criterionBands(filteredState, skill, 100) as { bands: Record<string, number | null | undefined> };
-  const rewrites = sessions.filter((session) => session.parentSessionId);
-  const completedLoops = new Set(rewrites.filter((session) => session.parentSessionId && allSessionsById.get(session.parentSessionId)?.assessmentId).map((session) => session.parentSessionId)).size;
+  const {
+    sessions,
+    assessments,
+    scores,
+    bands,
+    rewrites,
+    completedLoops,
+    chartData,
+    scoreGroups,
+    scoreGroupLabels,
+    keyLabels,
+    keys,
+    colors,
+    groupColors,
+    hasCriteria,
+    activity,
+    weeks,
+    max,
+  } = useMemo(() => {
+    const inRange = (date: string) => activityInRange(date, since, now);
+    const allSessionsById = new Map(allSessions.map(session => [session.id, session]));
+    const sourceSessions = allSessions.filter((session) => sessionSkill(session) === skill &&
+      (task === 'all' || String(speaking ? session.part || session.type : session.type) === task));
+    const filteredSessions = sourceSessions.filter(session => inRange(session.date));
+    const sourceSessionsById = new Map(sourceSessions.map(session => [session.id, session]));
+    const filteredAssessments = allAssessments.filter((assessment) => {
+      const source = assessment.sessionId ? allSessionsById.get(assessment.sessionId) : undefined;
+      const assessmentTask = String(speaking ? assessment.part || '' : String(assessment.task || '').replace('Task ', ''));
+      return inRange(assessment.date) && (source ? sourceSessionsById.has(source.id) : (assessment.skill || 'writing') === skill && (task === 'all' || assessmentTask === task));
+    });
+    const assessmentsById = new Map(filteredAssessments.map(entry => [entry.id, entry]));
+    const filteredState = { ...fb.state, sessions: sourceSessions, assessments: filteredAssessments };
+    const nextScores = numericOveralls(filteredState, skill, 100) as ProgressScore[];
+    const series = criterionSeries(filteredState, skill, 100) as SeriesPoint[];
+    const seriesById = new Map(series.map(entry => [entry.id, entry]));
+    const nextBands = criterionBands(filteredState, skill, 100) as { bands: Record<string, number | null | undefined> };
+    const nextRewrites = filteredSessions.filter((session) => session.parentSessionId);
+    const nextCompletedLoops = new Set(nextRewrites.filter((session) => session.parentSessionId && allSessionsById.get(session.parentSessionId)?.assessmentId).map((session) => session.parentSessionId)).size;
+    const hasPronunciationScore = speaking && (nextBands.bands.PR != null || series.some((point) => point.scores?.PR != null));
+    const nextKeys = speaking ? (hasPronunciationScore ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA']) : ['TA', 'TR', 'CC', 'LR', 'GRA'];
+    const nextColors: Record<string, string> = { TA: 'var(--chart-indigo)', TR: 'var(--chart-plum)', CC: 'var(--chart-cyan)', FC: 'var(--chart-cyan)', LR: 'var(--chart-amber)', GRA: 'var(--red)', PR: 'var(--success)' };
+    const nextGroupColors = ['var(--blue)', 'var(--teal)', 'var(--gold)', 'var(--chart-slate)'];
+    const nextHasCriteria = nextKeys.some((key) => nextBands.bands[key] != null);
+    const nextChartData = nextScores.map((item, index) => {
+      const assessment = assessmentsById.get(item.id);
+      const source = assessment?.sessionId ? sourceSessionsById.get(assessment.sessionId) : undefined;
+      const candidateGroup = String(speaking ? source?.part || assessment?.part || '' : source?.type || String(assessment?.task || '').replace('Task ', '') || '');
+      const group = (speaking ? ['1', '2', '3'] : ['1', '2']).includes(candidateGroup) ? candidateGroup : 'unknown';
+      return { ...item, attempt: index + 1, overall: Number(item.overall), label: formatDate(item.date, true), group,
+        [`group${group}`]: Number(item.overall), ...(seriesById.get(item.id)?.scores || {}) };
+    });
+    const nextScoreGroups = [...new Set(nextChartData.map((item) => item.group))].filter(Boolean);
+    const labelForGroup = (group: string) => group === 'unknown' ? `Unspecified ${speaking ? 'part' : 'task'}` : `${speaking ? 'Part' : 'Task'} ${group}`;
+    const nextScoreGroupLabels = Object.fromEntries(nextScoreGroups.map(group => [group, labelForGroup(group)]));
+    const nextKeyLabels = Object.fromEntries(nextKeys.map(key => [key, String(criterionLabel(key))]));
+    const nextActivity = activityBuckets(filteredSessions.map(session => session.date), since, now);
+    const nextWeeks = nextActivity.buckets;
+    const nextMax = Math.max(1, ...nextWeeks.map((week) => week.count));
+    return {
+      sessions: filteredSessions,
+      assessments: filteredAssessments,
+      scores: nextScores,
+      bands: nextBands,
+      rewrites: nextRewrites,
+      completedLoops: nextCompletedLoops,
+      chartData: nextChartData,
+      scoreGroups: nextScoreGroups,
+      scoreGroupLabels: nextScoreGroupLabels,
+      keyLabels: nextKeyLabels,
+      keys: nextKeys,
+      colors: nextColors,
+      groupColors: nextGroupColors,
+      hasCriteria: nextHasCriteria,
+      activity: nextActivity,
+      weeks: nextWeeks,
+      max: nextMax,
+    };
+  }, [allSessions, allAssessments, fb.state, skill, speaking, task, since, now]);
+  const scoreGroupLabel = (group: string) => scoreGroupLabels[group] || group;
   const target = Number(fb.state.settings.targetBand);
   const hasTarget = Number.isFinite(target) && target >= 1 && target <= 9;
-  const hasPronunciationScore = speaking && (bands.bands.PR != null || series.some((point) => point.scores?.PR != null));
-  const keys = speaking ? (hasPronunciationScore ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA']) : ['TA', 'TR', 'CC', 'LR', 'GRA'];
-  const colors: Record<string, string> = { TA: 'var(--chart-indigo)', TR: 'var(--chart-plum)', CC: 'var(--chart-cyan)', FC: 'var(--chart-cyan)', LR: 'var(--chart-amber)', GRA: 'var(--red)', PR: 'var(--success)' };
-  const groupColors = ['var(--blue)', 'var(--teal)', 'var(--gold)', 'var(--chart-slate)'];
-  const hasCriteria = keys.some((key) => bands.bands[key] != null);
-  const chartData = scores.map((item, index) => {
-    const assessment = assessmentsById.get(item.id);
-    const source = assessment?.sessionId ? sourceSessionsById.get(assessment.sessionId) : undefined;
-    const candidateGroup = String(speaking ? source?.part || assessment?.part || '' : source?.type || String(assessment?.task || '').replace('Task ', '') || '');
-    const group = (speaking ? ['1', '2', '3'] : ['1', '2']).includes(candidateGroup) ? candidateGroup : 'unknown';
-    return { ...item, attempt: index + 1, overall: Number(item.overall), label: formatDate(item.date, true), group,
-      [`group${group}`]: Number(item.overall), ...(seriesById.get(item.id)?.scores || {}) };
-  });
-  const scoreGroups = [...new Set(chartData.map((item) => item.group))].filter(Boolean);
-  const scoreGroupLabel = (group: string) => group === 'unknown' ? `Unspecified ${speaking ? 'part' : 'task'}` : `${speaking ? 'Part' : 'Task'} ${group}`;
-  const scoreGroupLabels = Object.fromEntries(scoreGroups.map(group => [group, scoreGroupLabel(group)]));
-  const keyLabels = Object.fromEntries(keys.map(key => [key, String(criterionLabel(key))]));
-  const activity = activityBuckets(sessions.map(session => session.date), since, now);
-  const weeks = activity.buckets;
-  const max = Math.max(1, ...weeks.map((week) => week.count));
-  const readiness = computeIeltsReadiness(fb.state, now);
+  const readiness = useMemo(
+    () => computeIeltsReadiness(fb.state, now),
+    [fb.state.examAttempts, fb.state.sessions, fb.state.assessments, fb.state.settings, now],
+  );
   const readinessSkills = [
     { key: 'listening', label: 'Listening', info: readiness.skills.listening },
     { key: 'reading', label: 'Reading', info: readiness.skills.reading },
@@ -173,7 +235,7 @@ export function ProgressPage() {
         <FilterMenu label="Time range" value={range} onChange={value => update('range', value)} options={[{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'all', label: 'All time' }]} />
         {!receptive && skill !== 'vocabulary' && <FilterMenu label="Task or part" value={task} onChange={value => update('task', value)} options={speaking ? [{ value: 'all', label: 'All parts' }, { value: '1', label: 'Part 1' }, { value: '2', label: 'Part 2' }, { value: '3', label: 'Part 3' }] : [{ value: 'all', label: 'All tasks' }, { value: '1', label: 'Task 1' }, { value: '2', label: 'Task 2' }]} />}
       </div>
-      {skill === 'vocabulary' ? <VocabularyProgressPage embedded since={since} /> : receptive ? <ExamProgressPanel skill={skill} since={since} /> : <>
+      {skill === 'vocabulary' ? <Suspense fallback={<PanelLoadingState message="Loading vocabulary progress…" />}><VocabularyProgressPage embedded since={since} /></Suspense> : receptive ? <ExamProgressPanel skill={skill} since={since} /> : <>
       <div className="progress-metrics">
         {[{ label: 'Practice attempts', value: sessions.length, icon: PenLine }, { label: 'Feedback received', value: assessments.length, icon: FileCheck2 }, { label: 'Rewrites & retakes', value: rewrites.length, icon: CheckCheck }, { label: 'Feedback followed by practice', value: completedLoops, icon: Repeat2 }].map(({ label, value, icon: Icon }) => <div className="progress-metric" key={label}><Icon size={18} aria-hidden="true" /><strong>{value}</strong><span>{label}</span></div>)}
       </div>
@@ -249,7 +311,7 @@ export function ProgressPage() {
       </div>
       <div className="evidence-grid">
         <section className="progress-section"><h2>{activity.period} practice</h2><div className="week-bars">{weeks.map((week) => <div className="week-bar" key={week.start}><span>{week.label}</span><div className="track"><div className="fill" style={{ width: `${week.count / max * 100}%` }} /></div><strong>{week.count}</strong></div>)}</div></section>
-        <ProgressPlansPanel skill={skill} since={since} revision={fb.saveStatus} />
+        <ProgressPlansPanel skill={skill} since={since} revision={saveStatus} />
       </div>
       </>}
     </section>

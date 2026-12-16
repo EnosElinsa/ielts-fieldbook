@@ -1,7 +1,17 @@
 import { formatDateKey } from '../../lib/format';
 import type { describeScheduleChanges, previewScheduleReview } from '../../lib/planTemplates';
 import { useEffect, useRef, useState } from 'react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
 
 type Change = ReturnType<typeof describeScheduleChanges>[number];
 
@@ -50,7 +60,7 @@ export function ScheduleChanges({ changes = [], open = false }: { changes?: Chan
 }
 
 export function ScheduleReviewSuggestion({ proposal }: { proposal: ReturnType<typeof previewScheduleReview> }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [preview, setPreview] = useState<NonNullable<typeof proposal> | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');

@@ -1,11 +1,11 @@
 import { SelectField } from '../../components/SelectField';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, CalendarDays, Check, Clock3, Download, Headphones, List, Monitor, Moon, RotateCcw, Save, Square, Sun, Target, Upload } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import { useTheme } from '../../context/ThemeContext';
+import { PanelLoadingState } from '../../components/AsyncState';
 import { AccountPage } from '../account/AccountPage';
-import { DeviceVoicePreferences } from '../vocabulary/DeviceVoicePreferences';
 import { VOCABULARY_PRACTICE_MODES, recommendedTargetRetention, type VocabularyPreferences } from '../../domain/vocabulary/preferences';
 import { DateField } from '../../components/ui';
 import { type PracticeNavigationRequest } from '../../lib/practiceNavigation';
@@ -25,6 +25,20 @@ import { studyPlanTitle } from '../../lib/planTargets';
 import { emptyState } from '../../domain/state';
 import { dateKey, daysUntilExam } from '../../domain/utils';
 
+const DeviceVoicePreferences = lazy(() =>
+  import('../vocabulary/DeviceVoicePreferences').then(module => ({ default: module.DeviceVoicePreferences })),
+);
+
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 const categories = [
   ['target', 'Learning goals'], ['schedule', 'Time and modules'], ['overdue', 'Scheduling and overdue'],
   ['vocabulary', 'Vocabulary sources and balance'], ['practice', 'Practice and audio'], ['workspace', 'Appearance and account'],
@@ -43,7 +57,7 @@ const skillNames = ['listening', 'reading', 'writing', 'speaking'];
 const capital = (value: string) => value[0].toUpperCase() + value.slice(1);
 
 export function SettingsPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const { theme, setTheme } = useTheme();
   const owner = accountId();
   const { confirm, dialog } = useConfirmationDialog(owner || 'anonymous');
@@ -354,7 +368,7 @@ export function SettingsPage() {
             {preferenceSelect('Audio loop gap', 'audioGapMs', [0, 500, 1000, 1500, 2000, 3000, 5000].map(value => ({ value, label: `${value / 1000} ${value === 1000 ? 'second' : 'seconds'}` })))}
             <label className="field">Volume {Math.round(draft.vocabulary.volume * 100)}%<input aria-label="Volume" type="range" min={0} max={1} step={0.05} value={draft.vocabulary.volume} onChange={event => vocabulary({ volume: Number(event.target.value) })} /></label>
             {(['autoPlay', 'audioExamples'] as const).map(key => <label className="settings-toggle" key={key}><input type="checkbox" checked={draft.vocabulary[key]} onChange={event => vocabulary({ [key]: event.target.checked })} />{key === 'autoPlay' ? 'Autoplay' : 'Examples in audio loop'}</label>)}
-          </div></SettingsSection><DeviceVoicePreferences disabled={saving} />
+          </div></SettingsSection><Suspense fallback={<PanelLoadingState message="Loading device voice options…" />}><DeviceVoicePreferences disabled={saving} /></Suspense>
         </>}
         {category === 'workspace' && <>
           <SettingsSection title="Appearance" description="Applies immediately on this device."><div className="settings-segment" role="group" aria-label="Appearance">{([['light', Sun], ['dark', Moon], ['system', Monitor]] as const).map(([value, Icon]) => <button key={value} type="button" aria-pressed={theme === value} onClick={() => { setTheme(value); setPendingThemeReset(false); setNote(''); }}><Icon size={17} aria-hidden="true" />{capital(value)}{theme === value && <Check size={15} aria-hidden="true" />}</button>)}</div>{settingsActions}</SettingsSection>

@@ -1,6 +1,7 @@
 import {
   cleanup,
   act,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -33,7 +34,7 @@ vi.mock("../../context/FieldbookContext", () => ({
   useFieldbook: () => mocks.fb,
 }));
 vi.mock("./playback", () => ({ createVocabularyPlayback: () => mocks.player }));
-vi.mock("../../domain/vocabulary/media", async (importOriginal) => ({
+vi.mock("../../domain/vocabulary/audioMedia", async (importOriginal) => ({
   ...(await importOriginal<any>()),
   getVocabularyMedia: vi.fn(async () => ({
     recordings: [
@@ -55,7 +56,7 @@ vi.mock("../../domain/vocabulary/media", async (importOriginal) => ({
 }));
 const original = structuredClone(VOCABULARY_CATALOG);
 const release = JSON.parse(
-  readFileSync("public/vocabulary-catalog.json", "utf8"),
+  readFileSync("scripts/data/vocabulary-catalog.json", "utf8"),
 );
 beforeEach(() => {
   Object.assign(VOCABULARY_CATALOG, structuredClone(release));
@@ -703,10 +704,12 @@ test("235-group search and 50 pagination preserve original indexes and full stud
   await userEvent
     .setup()
     .type(screen.getByRole("textbox", { name: "Search group words" }), term);
-  expect(screen.getByLabelText("Current route")).toHaveTextContent("search=");
-  expect(screen.getByLabelText("Current route")).not.toHaveTextContent(
-    "page=4",
-  );
+  await waitFor(() => {
+    expect(screen.getByLabelText("Current route")).toHaveTextContent("search=");
+    expect(screen.getByLabelText("Current route")).not.toHaveTextContent(
+      "page=4",
+    );
+  });
   expect(
     screen.getByRole("link", { name: /Start assessment/ }),
   ).toHaveAttribute(
@@ -716,6 +719,19 @@ test("235-group search and 50 pagination preserve original indexes and full stud
   expect(
     screen.getAllByRole("row").some((row) => row.textContent?.includes("201")),
   ).toBe(true);
+});
+test("navigating away from VocabularyGroupWordsPage within the 250ms search debounce stays on the destination route", async () => {
+  mount("/vocabulary/wordbooks/ielts-listening-vocabulary/groups/ielts-listening-vocabulary-chapter-03-group-12/words");
+  await screen.findByRole("heading", { name: "Group 12 words" });
+  fireEvent.change(screen.getByRole("textbox", { name: "Search group words" }), {
+    target: { value: "res" },
+  });
+  fireEvent.click(screen.getByRole("link", { name: "Overview" }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Current route")).toHaveTextContent(/^\/vocabulary$/),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(screen.getByLabelText("Current route")).toHaveTextContent(/^\/vocabulary$/);
 });
 test("detail uses distinct confirmed core group content, one bottom credits collection, and the exact origin drill", async () => {
   const raw = core();

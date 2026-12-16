@@ -12,7 +12,7 @@ const entry = (term:string):VocabularyEntry => ({id:`vocab:${term}`,term,meaning
 const store = (e:VocabularyEntry) => ({vocabulary:[e],vocabularyStates:[],vocabularyEvidence:[],vocabularyReviews:[],vocabularyActivities:[],wordbookProgress:[],wordbookEnrollments:[],vocabularyImportBatches:[]} as VocabularyStore);
 describe('reviewed learning content',()=>{
  describe('dictionary task precedence',()=>{
- const catalog=JSON.parse(fs.readFileSync('public/vocabulary-catalog.json','utf8'));
+ const catalog=JSON.parse(fs.readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
  const original=structuredClone(VOCABULARY_CATALOG);
  const releasedEntry = (term: string): VocabularyEntry => {
   const e=structuredClone(catalog.entries.find((row: VocabularyEntry) => row.term === term));
@@ -119,7 +119,7 @@ describe('reviewed learning content',()=>{
 });
 
 test('full corpus task integrity and per-book coverage audit',()=>{
- const catalog=JSON.parse(fs.readFileSync('public/vocabulary-catalog.json','utf8'));
+ const catalog=JSON.parse(fs.readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
  const index=JSON.parse(fs.readFileSync('public/dictionary/index.json','utf8'));
  let dictionarySenses=0; for(const filename of Object.values(index)) dictionarySenses += JSON.parse(fs.readFileSync(`public/dictionary/${filename}`,'utf8')).senses.length;
  const counts=new Map<string,Record<string,number>>(); const replacements:string[]=[];

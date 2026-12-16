@@ -3,7 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { BookOpen, Check, ChevronDown, Download, LogOut, MessageSquare, Monitor, Moon, MoreHorizontal, Settings2, ShieldCheck, Sun, Upload } from 'lucide-react';
 import { useTheme, type Theme } from '../context/ThemeContext';
-import { useFieldbook } from '../context/FieldbookContext';
+import * as FieldbookModule from '../context/FieldbookContext';
+import { useToast } from '../context/ToastContext';
 import { AccountMark } from '../features/account/AccountMark';
 import { signOut } from '../auth/AuthGate';
 import { navigateWithPracticeGuard } from '../lib/practiceNavigation';
@@ -14,8 +15,18 @@ export { CommandSearch, examAttemptTitle } from './CommandSearch';
 
 type IconComponent = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function AccountMenu({ user, onImportBackup, onExportBackup, onLegal }: { user: { id?: string; email?: string; user_metadata?: { display_name?: string } } | null; onImportBackup: () => void; onExportBackup: () => void; onLegal: (view: string) => void }) {
-  const fb = useFieldbook();
+  const { toast } = useToast();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const themeOptions: [Theme, IconComponent, string][] = [
@@ -41,7 +52,7 @@ export function AccountMenu({ user, onImportBackup, onExportBackup, onLegal }: {
         <DropdownMenu.Item className="dropdown-item" onSelect={() => onLegal('privacy')}><ShieldCheck size={16} aria-hidden="true" />Privacy & terms</DropdownMenu.Item>
         <DropdownMenu.Item className="dropdown-item" onSelect={() => onLegal('feedback')}><MessageSquare size={16} aria-hidden="true" />Send feedback</DropdownMenu.Item>
         <DropdownMenu.Separator className="dropdown-separator" />
-        <DropdownMenu.Item className="dropdown-item" onSelect={() => navigateWithPracticeGuard('/sign-out', () => { void Promise.resolve(signOut(user?.id || null)).catch(() => fb.toast('Could not sign out. Try again.')); })}><LogOut size={16} aria-hidden="true" />Sign out</DropdownMenu.Item>
+        <DropdownMenu.Item className="dropdown-item" onSelect={() => navigateWithPracticeGuard('/sign-out', () => { void Promise.resolve(signOut(user?.id || null)).catch(() => toast('Could not sign out. Try again.')); })}><LogOut size={16} aria-hidden="true" />Sign out</DropdownMenu.Item>
       </DropdownMenu.Content></DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
@@ -50,7 +61,7 @@ export function AccountMenu({ user, onImportBackup, onExportBackup, onLegal }: {
 const MOBILE_LABELS: Record<string, string> = { vocabulary: 'Vocab' };
 
 export function MobileNavigation({ onMore, onSelectModule }: { onMore: () => void; onSelectModule?: (id: string) => void }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [studyOpen, setStudyOpen] = useState(false);
   const selectingStudy = useRef(false);
   const studyTrigger = useRef<HTMLButtonElement>(null);

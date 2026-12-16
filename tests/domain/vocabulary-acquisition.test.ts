@@ -13,7 +13,7 @@ import type {VocabularyEntry, VocabularySense} from '../../src/domain/vocabulary
 
 const terms=['acquire','obtain','gain','earn'];
 const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
 const raw=(term:string):VocabularySense[]=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses;
 const entry=(term:string):VocabularyEntry=>catalog.entries.find((e:VocabularyEntry)=>e.term===term);
 const reviews=ledger.records.filter(row=>terms.includes(row.term));

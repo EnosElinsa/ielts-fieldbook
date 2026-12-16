@@ -4,7 +4,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Headphones } from 'lucide-react';
 import { PageLoadingState, StateMessage } from '../../components/AsyncState';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
+import { useModal } from '../../context/ModalContext';
 import type { ExamAttempt, ExamSentence, ExamSkill, IntensiveSession } from '../../domain/exam/types';
 import { hasActiveSourceMock, listeningTranscriptAccess } from '../../domain/exam/sourceAccess';
 import { readExamRecoveries, readExamRecovery } from '../../storage/examRecovery';
@@ -12,7 +13,7 @@ import { accountId } from '../../storage/remote';
 import { genericSectionTitle, useExamCatalog } from './useExamCatalog';
 import { AnnotatedText, SourceAnnotations } from './SourceAnnotations';
 import { ReadingPassage, readingQuestionPrompt, HeadingList } from './ReadingPassage';
-import { ExamImage, ExamStimulus, examStimulusBlockIds } from './ExamPracticePage';
+import { ExamImage, ExamStimulus, examStimulusBlockIds } from './ExamStimulus';
 import { examVocabularySeed } from './vocabularyCapture';
 import { findSourceBlock, revealSourceBlock } from './sourceLocation';
 import { questionPresentation, questionNumberPrefixLength } from './questionPresentation';
@@ -41,10 +42,21 @@ function positionSentencePlay(sentence: HTMLElement, pointerY?: number) {
   link.style.top = `${Math.max(12, Math.min(anchor.top - height, window.innerHeight - height - 12))}px`;
 }
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function ExamSourcePage({ skill }: { skill: ExamSkill }) {
   const { sectionId = '' } = useParams();
   const [params] = useSearchParams();
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { openModal, setEditingVocabularyId, setVocabularySeed } = useModal();
   const { catalog, loading, error, reload } = useExamCatalog(skill, undefined, [sectionId]);
   const container = useRef<HTMLDivElement>(null);
   const section = catalog.sections.find(row => row.id === sectionId && row.skill === skill);
@@ -104,9 +116,9 @@ export function ExamSourcePage({ skill }: { skill: ExamSkill }) {
       if (activeMock) return;
       const seed = examVocabularySeed(selection, { catalog, sectionId, skill }, container.current || document);
       if (!seed) return;
-      fb.setEditingVocabularyId(null);
-      fb.setVocabularySeed(seed);
-      fb.openModal('vocabulary');
+      setEditingVocabularyId(null);
+      setVocabularySeed(seed);
+      openModal('vocabulary');
     }}>
       <div ref={container} className="exam-source-document">
         {questions.length > 0 && <details className="exam-source-questions" aria-label="Original questions" open={Boolean(requestedBlock.startsWith('question:') || !quote && !paragraphId && !sentenceId)}><summary>Original questions</summary>{questions.map((question, index) => {

@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { buildVocabularyResources, vocabularyResourceHeaders } from '../../scripts/vocabularyResources';
+// @ts-expect-error ESM helper script without declaration file
+import { parseHeadersFile, resolveHeadersForPath } from '../../scripts/verify-csp-preview.mjs';
 
 let release: ReturnType<typeof buildVocabularyResources>;
 const resourceBuildTimeout = 120_000;
@@ -112,14 +114,17 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   expect(fightRow(release.manifest)).toMatchObject({ ...newFight, pos: 'verb' });
   expect(greyRow(unit.teachingResource!).sense).toMatchObject(newGrey);
   const currentFightPackUrl = release.manifest.entryTeachingResources[release.manifest.entryShards[fightId]];
-  // Previous packs keep pre-fix content without newFight/newGrey (current packs also hold previousSenses for learner history upgrades).
+  const postFixManifest = JSON.parse(release.resources.get('/vocabulary-resources/manifest.3ce90c4c5b58aa11.json')!);
+  const postFixFightUrl = postFixManifest.entryTeachingResources[postFixManifest.entryShards[fightId]];
+  const postFixGreyUrl = postFixManifest.units.find((row: any) => row.id === unit.id)!.teachingResource!;
+  // Pre-fix packs keep pre-fix content without newFight/newGrey (current & post-fix packs also hold previousSenses for learner history upgrades).
   // Compare bytes: decoding the whole retained corpus into strings exhausts the heap.
-  const packs = (prefix: string, excludeUrl: string, ...needles: string[]) => [...release.resources.byteEntries()]
-    .filter(([url, bytes]) => url.startsWith(prefix) && url !== excludeUrl && needles.every(needle => bytes.includes(needle)));
-  const previousFight = packs('/vocabulary-resources/teaching/entries/', currentFightPackUrl, JSON.stringify(oldFight.example), JSON.stringify(oldFight.definition));
+  const packs = (prefix: string, excludeUrls: string[], ...needles: string[]) => [...release.resources.byteEntries()]
+    .filter(([url, bytes]) => url.startsWith(prefix) && !excludeUrls.includes(url) && needles.every(needle => bytes.includes(needle)));
+  const previousFight = packs('/vocabulary-resources/teaching/entries/', [currentFightPackUrl, postFixFightUrl], JSON.stringify(oldFight.example), JSON.stringify(oldFight.definition));
   expect(previousFight.length).toBeGreaterThan(0);
   expect(previousFight.every(([, bytes]) => !bytes.includes(JSON.stringify(newFight.definition)))).toBe(true);
-  const previousGrey = packs('/vocabulary-resources/teaching/groups/', unit.teachingResource!, JSON.stringify(oldGrey.example), JSON.stringify(oldGrey.definition));
+  const previousGrey = packs('/vocabulary-resources/teaching/groups/', [unit.teachingResource!, postFixGreyUrl], JSON.stringify(oldGrey.example), JSON.stringify(oldGrey.definition));
   expect(previousGrey.length).toBeGreaterThan(0);
   expect(previousGrey.every(([, bytes]) => !bytes.includes(JSON.stringify(newGrey.definition)))).toBe(true);
 });
@@ -192,7 +197,7 @@ test('the release before additional-sense expansion remains available with its i
 });
 
 test('manifest and group packs preserve the released membership order and complete teaching content', () => {
-  const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const { manifest, resources } = release;
   expect(manifest.books).toEqual(catalog.books);
   expect(manifest.entryCount).toBe(catalog.entries.length);
@@ -216,12 +221,48 @@ test('manifest and group packs preserve the released membership order and comple
 
 test('deployment headers revalidate discovery indexes and cache hashed packs immutably', () => {
   const generated = release;
-  const headers = vocabularyResourceHeaders(generated.manifestUrl, generated.teachingIndexUrl);
+  const headers = vocabularyResourceHeaders(generated.manifestUrl, generated.teachingIndexUrl, generated.previousManifestUrl);
   expect(headers).toContain(`${generated.manifestUrl}\n  Cache-Control: public, max-age=0, must-revalidate`);
+  expect(headers).toContain(`${generated.previousManifestUrl}\n  Cache-Control: public, max-age=0, must-revalidate`);
   expect(headers).toContain(`${generated.teachingIndexUrl}\n  Cache-Control: public, max-age=0, must-revalidate`);
   expect(headers).toContain('/vocabulary-resources/groups/*\n  Cache-Control: public, max-age=31536000, immutable');
   expect(headers).toContain('/vocabulary-resources/entries/*\n  Cache-Control: public, max-age=31536000, immutable');
   expect(headers).toContain('/vocabulary-resources/teaching/*\n  Cache-Control: public, max-age=31536000, immutable');
+  expect(headers).toContain('/vocabulary-resources/term-index.*\n  Cache-Control: public, max-age=31536000, immutable');
+  expect(vocabularyResourceHeaders(generated.manifestUrl, generated.teachingIndexUrl, generated.manifestUrl).split(generated.manifestUrl)).toHaveLength(2);
+
+  const staticRules = parseHeadersFile(readFileSync('public/_headers', 'utf8'));
+  expect(resolveHeadersForPath(staticRules, '/vocabulary-media/recordings/apple-uk.1234567890abcdef.mp3')['Cache-Control']).toBe('public, max-age=31536000, immutable');
+  expect(resolveHeadersForPath(staticRules, '/vocabulary-media/audio/0.json')['Cache-Control']).toBe('public, max-age=3600, stale-while-revalidate=86400');
+  expect(resolveHeadersForPath(staticRules, '/dictionary/0123456789abcdef01234567.json')['Cache-Control']).toBe('public, max-age=31536000, immutable');
+  expect(resolveHeadersForPath(staticRules, '/dictionary/index.json')['Cache-Control']).toBe('public, max-age=0, must-revalidate');
+});
+
+test('active release compaction strips authoring-only metadata while preserving edit detection and retirement reasons', () => {
+  const { manifest, resources } = release;
+  const unit = manifest.units.find(item => item.teachingResource)!;
+  const groupTeaching = JSON.parse(resources.get(unit.teachingResource!)!).teaching;
+  for (const bucket of ['common', 'topics', 'source', 'repairs', 'modern'] as const) {
+    for (const row of groupTeaching.curriculum[bucket]) {
+      expect(row.term).toBeUndefined();
+      const expectsReason = Boolean((row.originalSense && row.originalSense.id !== row.sense.id) || row.previousSenses?.length);
+      if (!expectsReason) expect(row.reason).toBeUndefined();
+    }
+  }
+  const retired = groupTeaching.curriculum.topics.find((row: any) => row.originalSense && row.originalSense.id !== row.sense.id);
+  if (retired) expect(typeof retired.reason).toBe('string');
+  for (const shardUrl of Object.values(manifest.entryTeachingResources)) {
+    const teaching = JSON.parse(resources.get(shardUrl)!).teaching;
+    for (const row of teaching.readiness.corrections) {
+      if (row.contentVariant) {
+        expect(Object.keys(row.contentVariant).sort()).toEqual(['afterContent', 'beforeContent', 'scopes', 'sourceView']);
+      }
+      if (row.previousSenses) {
+        const serialized = row.previousSenses.map((item: unknown) => JSON.stringify(item));
+        expect(new Set(serialized).size).toBe(serialized.length);
+      }
+    }
+  }
 });
 
 test('resources use deterministic content-addressed URLs', () => {

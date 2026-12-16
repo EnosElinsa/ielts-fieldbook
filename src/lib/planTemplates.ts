@@ -1,5 +1,7 @@
 // @ts-nocheck
-import { latestPracticeRecommendation, rewritePlanDescription, syncPendingPlan, dateKey, dueErrors, dueVocabulary, examPressure, assignStoryPlanTarget } from '../domain';
+import { latestPracticeRecommendation, rewritePlanDescription, syncPendingPlan, dueErrors, examPressure, assignStoryPlanTarget } from '../domain/plans';
+import { dateKey } from '../domain/utils';
+import { dueVocabulary } from '../domain/vocabulary';
 import { sessionSkill, speakingKinds } from './format';
 import { receptivePlanTemplates, ensureReceptivePlans, retireInactiveSentenceReviews, isListeningCheckPlan } from './receptivePlans';
 import { dueIntensive } from '../domain/exam/store';
@@ -856,7 +858,7 @@ function reclaimAutomaticSlots(draft,key,incoming,excluded,reasons,title,allowOv
 const BACKLOG_REASONS={reschedule:'Moved by you.',hold:'Held by you. It stays out of automatic planning until you return it.',skip:'Skipped by you. You can restore it from History.',archive:'Archived by you.',unarchive:'Unarchived by you.'};
 export function previewBacklogChange(state,action,now=new Date()) {
   if(!['replan','skip','hold','resume','reschedule','archive','unarchive'].includes(action.type))throw new Error('Choose a supported task action.');
-  const draft=structuredClone(state),today=dateKey(now),ids=new Set(action.ids||[]);
+  const draft={...state,plans:structuredClone(state.plans||[])},today=dateKey(now),ids=new Set(action.ids||[]);
   const history=['archive','unarchive'].includes(action.type);
   const selected=draft.plans.filter(plan=>ids.has(plan.id)&&(history?['completed','skipped'].includes(plan.status):['pending','in_progress'].includes(plan.status)&&(action.includeStarted||!startedPlan(plan))));
   if(!selected.length)throw new Error('Select at least one eligible waiting task.');

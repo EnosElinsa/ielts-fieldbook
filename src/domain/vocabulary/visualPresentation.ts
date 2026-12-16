@@ -1,5 +1,6 @@
 import type { ResolvedVocabularyLearningContext } from './context';
-import { getVocabularyIllustration, getVocabularySenseDiagram, getVocabularyVisualConcept } from './media';
+import { getVocabularyIllustration, getVocabularyVisualConcept } from './audioMedia';
+import { getLoadedVocabularySenseDiagram, type VocabularySenseDiagram } from './senseDiagrams';
 
 // Reviewed for information carried by position, scale, structure or visible motion.
 // Other diagrams remain available as supplementary material, not rejected content.
@@ -13,9 +14,12 @@ const inlineDiagramKinds = new Set([
   'gain-increase', 'gain-catchup', 'gain-weight', 'gain-acquisition', 'gain-notch',
 ]);
 
-export function getVocabularyVisualPresentation(resolved: ResolvedVocabularyLearningContext): 'inline' | 'supplementary' | 'none' {
+export function getVocabularyVisualPresentation(
+  resolved: ResolvedVocabularyLearningContext,
+  diagramOverride?: VocabularySenseDiagram,
+): 'inline' | 'supplementary' | 'none' {
   if (getVocabularyIllustration(resolved)) return 'inline';
-  const diagram = getVocabularySenseDiagram(resolved);
+  const diagram = diagramOverride ?? getLoadedVocabularySenseDiagram(resolved);
   if (diagram) return inlineDiagramKinds.has(diagram.kind) ? 'inline' : 'supplementary';
   return getVocabularyVisualConcept(resolved) ? 'inline' : 'none';
 }

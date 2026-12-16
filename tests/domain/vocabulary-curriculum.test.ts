@@ -5,7 +5,7 @@ import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/co
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
 
 const original = structuredClone(VOCABULARY_CATALOG);
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const entry = (term: string) => structuredClone(catalog.entries.find((e: VocabularyEntry) => e.term === term)) as VocabularyEntry;
 beforeEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(catalog)));
 afterEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(original)));

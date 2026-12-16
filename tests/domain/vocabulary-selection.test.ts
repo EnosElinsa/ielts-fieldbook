@@ -6,7 +6,7 @@ import { buildVocabularySessionCommit, createVocabularySession, updateVocabulary
 import { readVocabularyDraft, writeVocabularyDraft } from '../../src/storage/vocabularyDrafts';
 import type { VocabularyEntry, VocabularyStore } from '../../src/domain/vocabulary/types';
 
-const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
 const original = structuredClone(VOCABULARY_CATALOG);
 const fresh = (): VocabularyStore => ({ vocabulary: [], vocabularyStates: [], vocabularyEvidence: [], vocabularyReviews: [], vocabularyActivities: [], wordbookProgress: [], wordbookEnrollments: [], vocabularyImportBatches: [] });
 beforeEach(() => { Object.assign(VOCABULARY_CATALOG, structuredClone(released)); localStorage.clear(); });

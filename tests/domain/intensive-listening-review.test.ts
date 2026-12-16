@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { applyIntensiveStage, createIntensiveSession, recordIntensiveListeningReview, setIntensiveReviewEnabled } from '../../src/domain/exam/intensive';
+import { applyIntensiveStage, createIntensiveSession, lcsDiff, recordIntensiveListeningReview, setIntensiveReviewEnabled } from '../../src/domain/exam/intensive';
 import { dueIntensive, normalizeExamStore } from '../../src/domain/exam/store';
 
 const completed = { ...createIntensiveSession('part', 's1', '2026-11-01T00:00:00Z'), stage: 6, completedAt: '2026-11-01T00:00:00Z', nextReviewAt: '2026-11-05T00:00:00Z', gist: 'Train journey', transcriptInput: 'The train leaves at nine.', shadowingAudioId: 'old-recording', dictationResult: 'partial' as const, selfRating: 4 as const, blindReplayDone: true };
@@ -141,4 +141,28 @@ test('normalizeExamStore preserves legacy graduated reviews matching graduatedAt
 test('malformed listening review history is filtered during account normalization', () => {
   const row = normalizeExamStore({ intensiveSessions: [{ ...completed, listeningReviews: [null, { reviewedAt: 'bad-date', selfRating: 5 }, { ...review, selfRating: 8 }, { ...review, nextReviewAt: '2026-11-15T20:00:00Z' }] }] }).intensiveSessions[0];
   expect(row.listeningReviews).toEqual([{ ...review, nextReviewAt: '2026-11-15T20:00:00Z' }]);
+});
+
+test('lcsDiff fast-paths identical transcripts and memoizes boundedly without corrupting callers', () => {
+  const same = lcsDiff('The train leaves at nine.', 'The train leaves at nine.');
+  expect(same).toEqual([
+    { text: 'The', kind: 'same' },
+    { text: 'train', kind: 'same' },
+    { text: 'leaves', kind: 'same' },
+    { text: 'at', kind: 'same' },
+    { text: 'nine.', kind: 'same' },
+  ]);
+
+  const first = lcsDiff('The train leave at nine.', 'The train leaves at nine.');
+  const second = lcsDiff('The train leave at nine.', 'The train leaves at nine.');
+  expect(second).toEqual(first);
+  first.push({ text: 'extra', kind: 'extra' });
+  expect(lcsDiff('The train leave at nine.', 'The train leaves at nine.')).toHaveLength(6);
+
+  // Exceed 128-entry cache bound and ensure earlier entries still compute accurately on eviction
+  for (let i = 0; i < 140; i += 1) {
+    const tokens = lcsDiff(`word ${i} alpha`, `word ${i} beta`);
+    expect(tokens.some(t => t.kind === 'same' && t.text === 'word')).toBe(true);
+  }
+  expect(lcsDiff('The train leave at nine.', 'The train leaves at nine.')).toEqual(second);
 });

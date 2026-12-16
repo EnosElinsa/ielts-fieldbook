@@ -4,7 +4,7 @@ import { Link, useInRouterContext } from 'react-router-dom';
 import { ModalFrame } from '../../components/ModalFrame';
 import { DateField, FilterMenu } from '../../components/ui';
 import { SelectField } from '../../components/SelectField';
-import { useFieldbook } from '../../context/FieldbookContext';
+import * as FieldbookModule from '../../context/FieldbookContext';
 import type { StudyPlan, StudySkill } from '../../domain/plans';
 import { manualStudyTask, planSkill, studyBudget, validatePlanDuration } from '../../lib/planTemplates';
 import { TASK_PRACTICES } from '../../lib/planningTaskOptions';
@@ -50,6 +50,16 @@ const confirmLabels: Record<TaskEditorMode, string> = {
   resize: 'Save duration',
 };
 
+function useCoreFieldbook() {
+  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
+  try {
+    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
+  } catch {
+    hook = undefined;
+  }
+  return (hook ?? FieldbookModule.useFieldbook)();
+}
+
 export function TaskEditor({
   mode,
   plan,
@@ -61,7 +71,7 @@ export function TaskEditor({
   dateKey?: string;
   onClose: () => void;
 }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const inRouter = useInRouterContext();
   const owner = accountId();
   const [skill, setSkill] = useState<StudySkill>(plan ? planSkill(plan) : 'writing');

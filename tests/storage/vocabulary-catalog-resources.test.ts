@@ -33,7 +33,7 @@ test.each(['teaching', 'entries'] as const)('a large %s load can finish healthy 
   expect(maximum).toBe(4);
   expect(completed).toBe(20);
   expect(result.entries.map((entry: any) => entry.id).sort()).toEqual(kind === 'entries' ? entryIds.slice().sort() : []);
-  const expectedMemberships = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8')).memberships.filter((row: any) => entryIds.includes(row.entryId));
+  const expectedMemberships = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8')).memberships.filter((row: any) => entryIds.includes(row.entryId));
   const membershipIds = new Set(result.memberships.map((row: any) => row.id));
   if (kind === 'teaching') expect(membershipIds).toEqual(new Set(expectedMemberships.map((row: any) => row.id)));
   else expect(result.memberships).toEqual([]); // Entry-body shards do not carry group memberships.
@@ -167,7 +167,7 @@ test('account teaching prefetch preserves standalone content semantics before an
   const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
   const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
   const { reviewedEntry } = await import('../../src/domain/vocabulary/content');
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   resourceFetch();
   await loadTeaching({ entryIds: released.entries.map((entry: any) => entry.id), allowMissingEntryIds: true });
   const sparse = new Map(released.entries.map((entry: any) => [entry.id, JSON.stringify(reviewedEntry(entry))]));
@@ -181,7 +181,7 @@ test('account teaching prefetch restores source-group curriculum without loading
   const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
   const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
   const { resolveVocabularyLearningContext } = await import('../../src/domain/vocabulary/context');
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const core = released.entries.find((entry: any) => entry.term === 'core');
   resourceFetch();
   const teaching = await loadTeaching({ entryIds: [core.id, 'custom-entry'], allowMissingEntryIds: true });
@@ -199,7 +199,7 @@ test('account teaching prefetch protects private edits when the public catalog e
   const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
   const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
   const { resolveVocabularyLearningContext } = await import('../../src/domain/vocabulary/context');
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   const raw = released.entries.find((entry: any) => entry.term === 'atmosphere');
   resourceFetch();
   const teaching = await loadTeaching({ entryIds: [raw.id] });
@@ -214,7 +214,7 @@ test('account teaching prefetch preserves edited source meanings across the rele
   const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
   const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
   const { resolveVocabularyLearningContext } = await import('../../src/domain/vocabulary/context');
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
   resourceFetch();
   const teaching = await loadTeaching({ entryIds: released.entries.map((entry: any) => entry.id) });
   Object.assign(VOCABULARY_CATALOG, teaching);

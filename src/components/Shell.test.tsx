@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { IconButton, TooltipProvider } from './IconButton';
 import { Shell } from './Shell';
+import { SyncStatusContext } from '../context/SyncStatusContext';
 import { SETTINGS_BACKUP_EVENT } from '../features/settings/backupActions';
 
 const { fb, owner, preloadRoute } = vi.hoisted(() => ({
@@ -400,5 +402,50 @@ describe('Phase 4 Shell offline banner, Ctrl+K hint, draft diff dialog, and cond
     const confirmBtn2 = Array.from(dialogEl2.querySelectorAll('button')).find((b) => b.textContent === 'Keep cloud drafts')!;
     fireEvent.click(confirmBtn2);
     expect(fb.resolveDraftRecovery).not.toHaveBeenCalled();
+  });
+
+  test('Phase 4 M4: OfflineBannerHost isolates Shell from SyncStatusContext online updates', () => {
+    let outletRenders = 0;
+    function OutletSpy() {
+      outletRenders += 1;
+      return <div>Today content</div>;
+    }
+    let setSyncOnline!: (value: boolean) => void;
+    function SyncHarness({ children }: { children: ReactNode }) {
+      const [onlineState, setOnlineState] = useState(true);
+      setSyncOnline = setOnlineState;
+      return (
+        <SyncStatusContext.Provider
+          value={{
+            saveStatus: 'saved',
+            saveFailed: false,
+            saveFailureMessage: '',
+            online: onlineState,
+            retryPendingSave: vi.fn(async () => true),
+          }}
+        >
+          {children}
+        </SyncStatusContext.Provider>
+      );
+    }
+    render(
+      <SyncHarness>
+        <MemoryRouter initialEntries={['/today']}>
+          <Routes>
+            <Route element={<Shell />}>
+              <Route path="/today" element={<OutletSpy />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </SyncHarness>,
+    );
+    const rendersBefore = outletRenders;
+    expect(screen.queryByText(/You are offline/i)).not.toBeInTheDocument();
+
+    act(() => {
+      setSyncOnline(false);
+    });
+    expect(screen.getByText(/You are offline/i)).toBeInTheDocument();
+    expect(outletRenders).toBe(rendersBefore);
   });
 });

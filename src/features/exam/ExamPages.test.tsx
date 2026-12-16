@@ -155,9 +155,11 @@ test('Cambridge 18 choice instructions and option letters have separate readable
   await userEvent.setup().click(answer);
   await userEvent.setup().click(screen.getByRole('checkbox', {name:laki.question.options[0]}));
   await userEvent.setup().click(screen.getByRole('checkbox', {name:laki.question.options[1]}));
-  const attempt = mocks.recovery.get('one:listening:practice:source:1048');
-  expect(attempt.responses[laki.question23.id]).toBe(laki.question23.answer);
-  expect(attempt.responses[laki.question.id]).toEqual(laki.question.answer);
+  await waitFor(() => {
+    const attempt = mocks.recovery.get('one:listening:practice:source:1048');
+    expect(attempt.responses[laki.question23.id]).toBe(laki.question23.answer);
+    expect(attempt.responses[laki.question.id]).toEqual(laki.question.answer);
+  });
 });
 
 test('legacy letter and question markers restore real paragraphs without changing annotation anchors', async () => {
@@ -210,7 +212,7 @@ test('heading assignments share a group with their reference and keep full choic
   expect(instruction).toBeVisible();
   await userEvent.setup().click(within(group).getByRole('combobox', { name: 'Answer 1' }));
   await userEvent.setup().click(screen.getByRole('option', { name: /^II\s*\. A closure$/ }));
-  expect(mocks.recovery.get('one:reading:practice:section').responses.q1).toBe('II. A closure');
+  await waitFor(() => expect(mocks.recovery.get('one:reading:practice:section').responses.q1).toBe('II. A closure'));
 });
 
 test('question notes open from a compact accessible button and retain their content after collapsing', async () => {
@@ -238,7 +240,7 @@ test('matching tasks keep shared choices beside answers without changing saved v
   const user = userEvent.setup();
   await user.click(within(group).getByRole('combobox', { name: 'Answer 2' }));
   await user.click(screen.getByRole('option', { name: /B\s+a modern setting/ }));
-  expect(mocks.recovery.get('one:reading:practice:section').responses.q2).toBe('B a modern setting');
+  await waitFor(() => expect(mocks.recovery.get('one:reading:practice:section').responses.q2).toBe('B a modern setting'));
 });
 
 test('saved matching review includes the named choices missing from its imported reference', async () => {
@@ -844,7 +846,7 @@ test('imported numbered blanks stay in the source while shared instructions and 
   expect(screen.getAllByText('Maximum 1 word')).toHaveLength(1);
   await user.click(screen.getByRole('button', { name: 'Evidence & paraphrase for question 2' }));
   await user.type(screen.getByRole('textbox', { name: 'Evidence for question 2' }), 'Fresh proof');
-  expect(mocks.recovery.get('one:reading:practice:section').evidence).toMatchObject({ q2: 'Fresh proof' });
+  await waitFor(() => expect(mocks.recovery.get('one:reading:practice:section').evidence).toMatchObject({ q2: 'Fresh proof' }));
 });
 
 test.each(['reading', 'listening'] as const)('%s inline gaps expose independent notes without a detached current-question card', async skill => {
@@ -875,9 +877,11 @@ test.each(['reading', 'listening'] as const)('%s inline gaps expose independent 
   await user.click(screen.getByRole('button', { name: 'Evidence & paraphrase for question 10' }));
   expect(screen.getByRole('textbox', { name: 'Evidence for question 10' })).toHaveValue('The last source detail');
   expect(screen.getByRole('textbox', { name: 'Keywords & synonyms for question 10' })).toHaveValue('plan → presentation');
-  const saved = mocks.recovery.get(`one:${skill}:practice:section`);
-  expect(saved.evidence).toMatchObject({ q1: 'The first source detail', q10: 'The last source detail' });
-  expect(saved.responses.q1).toBe('first');
+  await waitFor(() => {
+    const saved = mocks.recovery.get(`one:${skill}:practice:section`);
+    expect(saved.evidence).toMatchObject({ q1: 'The first source detail', q10: 'The last source detail' });
+    expect(saved.responses.q1).toBe('first');
+  });
   await user.click(screen.getByRole('button', { name: 'Close question notes' }));
   expect(screen.queryByRole('textbox', { name: 'Evidence for question 10' })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Evidence & paraphrase for question 10' })).toHaveFocus());
@@ -1047,7 +1051,9 @@ test('bank pagination keeps filters and returns to the first page on search', as
   expect(screen.getByLabelText('Search URL')).toHaveTextContent('status=ready&page=2');
   await userEvent.setup().type(screen.getByRole('textbox', { name: 'Search reading sections' }), 'Cambridge 8');
   expect(screen.getAllByRole('article')).toHaveLength(4);
-  expect(screen.getByLabelText('Search URL')).not.toHaveTextContent('page=2');
+  await waitFor(() => {
+    expect(screen.getByLabelText('Search URL')).not.toHaveTextContent('page=2');
+  });
 });
 
 test('pausing listening practice pauses playing audio and resumes it at the same position', async () => { mocks.catalog.sections[0].skill = 'listening'; mocks.catalog.sections[0].assetId = 'recording'; mocks.catalog.questions.forEach((question: any) => question.skill = 'listening'); mocks.catalog.assets = [{ id: 'recording', sectionId: 'section', paperId: 'paper', kind: 'audio', storagePath: 'recording.mp3', sourceUrl: '', duration: 100, provenance }]; const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(); const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {}); const { container } = render(<MemoryRouter initialEntries={['/listening/section']}><Routes><Route path="/listening/:sectionId" element={<ExamPracticePage skill="listening" />} /></Routes></MemoryRouter>); await screen.findByRole('textbox', { name: 'Answer 1' }); const audio = container.querySelector('audio')!; await waitFor(() => expect(audio).toHaveAttribute('src', '/audio.mp3')); audio.currentTime = 25; fireEvent.play(audio); fireEvent.timeUpdate(audio); await userEvent.setup().click(screen.getByRole('button', { name: 'Pause' })); expect(pause).toHaveBeenCalled(); fireEvent.pause(audio); await userEvent.setup().click(screen.getByRole('button', { name: 'Resume' })); expect(play).toHaveBeenCalledTimes(1); expect(audio.currentTime).toBe(25); });
@@ -1484,6 +1490,26 @@ test('backgrounding pauses an active passage, preserves answers, and waits for R
   vi.useRealTimers();
 });
 
+test('pausing, resuming, and hiding the tab without changing audioPosition transitions UI back to paused', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  mocks.catalog.sections[0].skill = 'listening';
+  mocks.catalog.sections[0].assetId = 'recording';
+  mocks.catalog.questions.forEach((question: any) => { question.skill = 'listening'; });
+  mocks.catalog.assets = [{ id: 'recording', sectionId: 'section', paperId: 'paper', kind: 'audio', storagePath: 'recording.mp3', sourceUrl: '', duration: 100, provenance }];
+  render(<MemoryRouter initialEntries={['/listening/section']}><Routes><Route path="/listening/:sectionId" element={<ExamPracticePage skill="listening" />} /></Routes></MemoryRouter>);
+  await screen.findByRole('textbox', { name: 'Answer 1' });
+  fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+  expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+  expect(screen.getByText(/Practice paused\./)).toBeInTheDocument();
+  visibility.mockRestore();
+});
+
 test('review note retry freezes updatedAt across retries and restores prior attempt row on failure', async () => {
   savedReview();
   mocks.fb.state.examAttempts[0].updatedAt = '2026-10-01T10:20:00Z';
@@ -1654,4 +1680,31 @@ test('listening practice exposes playback speed, ±5s skip controls, and Alt+[/]
   expect(screen.queryByRole('button', { name: 'Skip back 5 seconds' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Skip forward 5 seconds' })).not.toBeInTheDocument();
   expect(screen.queryByRole('combobox', { name: 'Playback speed' })).not.toBeInTheDocument();
+});
+
+test('navigating away from ExamBankPage within the 250ms search debounce stays on the destination route', async () => {
+  const { Link: RouterLink } = await import('react-router-dom');
+  render(
+    <MemoryRouter initialEntries={['/reading']}>
+      <Routes>
+        <Route
+          path="/reading"
+          element={
+            <>
+              <RouterLink to="/today">Go today</RouterLink>
+              <ExamBankPage skill="reading" />
+            </>
+          }
+        />
+        <Route path="/today" element={<p>Today view</p>} />
+      </Routes>
+      <FullLocation />
+    </MemoryRouter>,
+  );
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Search reading sections' }), { target: { value: 'Cam' } });
+  fireEvent.click(screen.getByRole('link', { name: 'Go today' }));
+  expect(await screen.findByText('Today view')).toBeInTheDocument();
+  expect(screen.getByLabelText('Full URL')).toHaveTextContent('/today');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  expect(screen.getByLabelText('Full URL')).toHaveTextContent('/today');
 });
