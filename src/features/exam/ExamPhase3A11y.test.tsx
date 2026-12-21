@@ -3,18 +3,34 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { ExamCatalog } from '../../domain/exam/types';
+import type { ExamAttempt, ExamCatalog, IntensiveSession } from '../../domain/exam/types';
 import { createIntensiveSession } from '../../domain/exam/intensive';
 import { ExamPracticePage } from './ExamPracticePage';
 import { ExamReviewPage } from './ExamReviewPage';
 import { IntensiveWorkbenchPage } from './IntensiveWorkbenchPage';
 import { clearReadCache } from '../../lib/readCache';
 
+type MockPhase3State = {
+  examAttempts: Array<Partial<ExamAttempt>>;
+  intensiveSessions: Array<Partial<IntensiveSession>>;
+  settings: { favoriteExamSectionIds: string[] };
+};
+
+type MockPhase3Fieldbook = {
+  state: MockPhase3State;
+  stateRef: { current: MockPhase3State };
+  setState: ReturnType<typeof vi.fn>;
+  ensureAccountModule: ReturnType<typeof vi.fn>;
+  ensurePlanningRows: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+};
+
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
+  fb: null as unknown as MockPhase3Fieldbook,
   owner: 'one',
-  catalog: null as any,
-  recovery: new Map<string, any>(),
+  catalog: null as unknown as ExamCatalog,
+  recovery: new Map<string, unknown>(),
 }));
 
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
@@ -31,7 +47,7 @@ vi.mock('../../storage/examRecovery', () => ({
     [...mocks.recovery]
       .filter(([key]) => key === `${owner}:${scope}` || key.startsWith(`${owner}:${scope}:`))
       .map(([, data]) => structuredClone(data)),
-  writeExamRecovery: (owner: string, key: string, data: any) =>
+  writeExamRecovery: (owner: string, key: string, data: unknown) =>
     mocks.recovery.set(`${owner}:${key}`, structuredClone(data)),
   clearExamRecovery: (owner: string, key: string) => mocks.recovery.delete(`${owner}:${key}`),
 }));
@@ -184,12 +200,12 @@ beforeEach(() => {
   mocks.fb = {
     state,
     stateRef: { current: state },
-    setState: vi.fn((next: any) => {
+    setState: vi.fn((next: MockPhase3State) => {
       mocks.fb.state = next;
     }),
     ensureAccountModule: vi.fn().mockResolvedValue(undefined),
     ensurePlanningRows: vi.fn().mockResolvedValue(undefined),
-    persistNow: vi.fn(async (draft: any) => {
+    persistNow: vi.fn(async (draft: MockPhase3State) => {
       mocks.fb.stateRef.current = draft;
       mocks.fb.state = draft;
       return true;

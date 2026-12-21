@@ -18,7 +18,7 @@ const args = process.argv.slice(2).reduce((all,arg,index,argv) => {
 }, {});
 if (!args.input || !args.terms || !args.output) throw new Error('Usage: --input dictionary.jsonl --terms terms.txt --output enrichments.json');
 const termInput=await readFile(resolve(args.terms),'utf8');
-const requestedTerms=/^\s*[\[{]/.test(termInput)?(()=>{const snapshot=JSON.parse(termInput);return (snapshot.records || snapshot.entries || snapshot.vocabulary || snapshot).map(item=>typeof item==='string'?item:item.term);})():termInput.split(/\r?\n/);
+const requestedTerms=/^\s*[[{]/.test(termInput)?(()=>{const snapshot=JSON.parse(termInput);return (snapshot.records || snapshot.entries || snapshot.vocabulary || snapshot).map(item=>typeof item==='string'?item:item.term);})():termInput.split(/\r?\n/);
 const terms = new Set(requestedTerms.map(term=>String(term || '').trim().toLowerCase()).filter(Boolean));
 const enrichments = [];
 let input;

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Star, ArrowRight, RotateCcw } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { ExamBankFilters } from './ExamBankFilters';
 import type { ExamAttempt, ExamSkill, QuestionType } from '../../domain/exam/types';
 import { genericSectionTitle, QUESTION_TYPE_NAMES, useExamCatalog } from './useExamCatalog';
@@ -10,7 +11,6 @@ import '../../styles/exam.css';
 import '../../styles/progress.css';
 import { ExamSessionHistory } from './ExamSessionHistory';
 import { recoveredExamSessions } from './sessionRecovery';
-import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { examSessionUrl, unfinishedExamSession } from '../../domain/exam/sessions';
 import { dateKey } from '../../domain/utils';
@@ -22,38 +22,6 @@ const paperNamesItself = (paper: { title: string; book: number; test: number }) 
 const latestCompleted = (history: ExamAttempt[]) => history.filter(attempt => attempt.status === 'completed').sort((a, b) => String(b.completedAt || b.updatedAt || '').localeCompare(String(a.completedAt || a.updatedAt || '')))[0];
 const savedOn = (value?: string) => value && !Number.isNaN(Date.parse(value)) ? ` · Saved ${formatDateKey(dateKey(value))}` : '';
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
-
-function cloneProfileScope<T extends Record<string, any>>(state: T): T {
-  let remoteClone: typeof remoteModule.cloneCollections | undefined;
-  try {
-    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
-  } catch {
-    remoteClone = undefined;
-  }
-  if (remoteClone) return remoteClone(state, ['settings']);
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  if (Object.prototype.hasOwnProperty.call(state, 'settings')) {
-    Object.defineProperty(next, 'settings', {
-      value: structuredClone(state.settings),
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
-  }
-  return next;
-}
 
 export function ExamBankPage({ skill }: { skill: ExamSkill }) {
   const fb = useCoreFieldbook();
@@ -167,7 +135,7 @@ export function ExamBankPage({ skill }: { skill: ExamSkill }) {
     favoriteLock.current = true;
     setSavingFavorite(true);
     try {
-      const draft = cloneProfileScope(fb.stateRef.current);
+      const draft = cloneCollections(fb.stateRef.current, ['settings']);
       const next = new Set<string>(draft.settings.favoriteExamSectionIds || []);
       if (wanted) next.add(id); else next.delete(id);
       draft.settings.favoriteExamSectionIds = [...next];

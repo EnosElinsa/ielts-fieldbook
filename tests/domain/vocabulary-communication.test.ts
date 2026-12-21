@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, test } from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
@@ -12,12 +11,11 @@ import { isVocabularyReadingNote, supplementVocabularySense } from '../../src/do
 import { getVocabularySenseDiagram } from '../../src/domain/vocabulary/media';
 import { getVocabularyDiagramPackId } from '../../src/features/vocabulary/diagramPacks';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 const terms = ['communicate', 'express', 'mention', 'report'];
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-const raw = (term: string): VocabularySense[] => JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses;
-const entry = (term: string): VocabularyEntry => catalog.entries.find((e: VocabularyEntry) => e.term === term);
+const raw = (term: string): VocabularySense[] => getDictionaryEntryData(term).senses;
+const entry = (term: string): VocabularyEntry => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
 const records = ledger.records.filter(r => terms.includes(r.term));
 const rows = corrections.filter(r => records.some(l => l.entryId === r.entryId && l.senseId === r.senseId));
 const at = (term: string, i: number) => {
@@ -157,7 +155,7 @@ test('28 new diagrams bind exact meanings to C/E/M/R and stop matching a persona
   for (const row of current) {
     expect(getVocabularyDiagramPackId(row.kind)).toBe(row.term[0]);
     const sense = { id: row.senseId, definition: row.definition, pos: row.pos, example: '' };
-    const resolved = { entry: entry(row.term), sense, contentReviewed: false } as any;
+    const resolved = { entry: entry(row.term), sense };
     expect(getVocabularySenseDiagram(resolved)?.kind).toBe(row.kind);
     expect(getVocabularySenseDiagram({ ...resolved, sense: { ...sense, definition: 'My own definition.' } })).toBeUndefined();
   }

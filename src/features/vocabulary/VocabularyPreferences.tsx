@@ -18,7 +18,7 @@ type FieldsProps = {
   configurationLocked?: boolean;
 };
 
-export function VocabularyPreferencesFields({
+function VocabularyPreferencesFields({
   value,
   onChange,
   disabled = false,
@@ -287,11 +287,13 @@ export function VocabularyPreferencesDialog({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const baseline = useRef(normalizeVocabularyPreferences(preferences));
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
   const [error, setError] = useState("");
   const { confirm, dialog } = useConfirmationDialog(`preferences:${open}`);
   useEffect(() => {
     if (open) {
-      const next = normalizeVocabularyPreferences(preferences);
+      const next = normalizeVocabularyPreferences(preferencesRef.current);
       baseline.current = next;
       setDraft(next);
       setError("");

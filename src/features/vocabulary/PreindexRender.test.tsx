@@ -8,8 +8,31 @@ import { SpeakingBankPage } from '../speaking/SpeakingBankPage';
 import { ReviewPage } from '../review/ReviewPage';
 import { StoriesPage } from '../speaking/StoriesPage';
 
+type TestPreindexFb = {
+  activeSkill: string;
+  state: {
+    questions: unknown[];
+    speakingTopics: Array<Record<string, unknown>>;
+    sessions: Array<Record<string, unknown>>;
+    assessments: Array<Record<string, unknown>>;
+    errors: Array<Record<string, unknown>>;
+    stories: Array<Record<string, unknown>>;
+    drafts: Record<string, unknown>;
+    settings: { favoriteQuestions: string[] };
+  };
+  toast: ReturnType<typeof vi.fn>;
+  downloadFile: ReturnType<typeof vi.fn>;
+  startTargetedPractice: ReturnType<typeof vi.fn>;
+  setEditingVocabularyId: ReturnType<typeof vi.fn>;
+  setVocabularySeed: ReturnType<typeof vi.fn>;
+  setEditingStoryId: ReturnType<typeof vi.fn>;
+  setStoryPresetTopicIds: ReturnType<typeof vi.fn>;
+  openModal: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+};
+
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
+  fb: null as unknown as TestPreindexFb,
   owner: 'preindex-user',
 }));
 
@@ -217,11 +240,11 @@ test('senseDiagrams pre-indexes entries by entryId Map for O(1) lookup without l
   const byEntryId = diagramsMod.getVocabularySenseDiagramsByEntryId();
   expect(byEntryId).toBeInstanceOf(Map);
   const sample = loaded[0];
-  expect(byEntryId.get(sample.entryId)?.some((row: any) => row.senseId === sample.senseId)).toBe(true);
+  expect(byEntryId.get(sample.entryId)?.some(row => row.senseId === sample.senseId)).toBe(true);
   const resolved = {
     entry: { id: sample.entryId, term: sample.term, senses: [{ id: sample.senseId, definition: sample.definition, pos: sample.pos, example: '' }] },
     sense: { id: sample.senseId, definition: sample.definition, pos: sample.pos, example: '' },
-  } as any;
+  } as Parameters<typeof diagramsMod.getLoadedVocabularySenseDiagram>[0];
   expect(diagramsMod.getLoadedVocabularySenseDiagram(resolved)).toMatchObject({
     entryId: sample.entryId,
     senseId: sample.senseId,

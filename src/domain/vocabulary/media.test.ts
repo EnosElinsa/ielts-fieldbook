@@ -6,6 +6,8 @@ import type { VocabularyEntry } from './types';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { VocabularyMedia } from './media';
+import { ensureVocabularyTeachingRegistered, getVocabularyCatalogData } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 const core = { id: 've-7c70dbbe', term: 'core', senses: [supplements.bindings.find(item => item.entryId === 've-7c70dbbe' && item.unitId === 'ielts-vocabulary-chapter-01-group-01')!.originalSense] } as unknown as VocabularyEntry;
 afterEach(() => vi.unstubAllGlobals());
 describe('sense-bound vocabulary media', () => {
@@ -64,7 +66,7 @@ describe('sense-bound vocabulary media', () => {
   ['materialism', 'Steve Shives', 'CC0 1.0'],
   ['hierarchy', 'DroEsperanto', 'Public domain (released by the author)'],
  ])('uses the verified %s recording even when the external metadata is stale or unavailable', async (term, author, license) => {
-  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8')) as { entries: VocabularyEntry[] };
+  const catalog = getVocabularyCatalogData() as { entries: VocabularyEntry[] };
   const entry = catalog.entries.find(item => item.term === term)!;
   const shard = JSON.parse(readFileSync(`public/vocabulary-media/audio/${vocabularyMediaShard(entry.id)}.json`, 'utf8'));
   vi.stubGlobal('fetch', vi.fn()
@@ -80,7 +82,7 @@ describe('sense-bound vocabulary media', () => {
   expect(recording.url).toBe(`/vocabulary-media/recordings/${term}-us.${hash}.mp3`);
  });
  test.each(['ve-eab4f1ac', 've-b8747f4'])('reconciles real rejected wordform aliases for %s without creating an unknown alternative', async id => {
-  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8')) as { entries: VocabularyEntry[] };
+  const catalog = getVocabularyCatalogData() as { entries: VocabularyEntry[] };
   const entry = catalog.entries.find(item => item.id === id)!;
   const shard = JSON.parse(readFileSync(`public/vocabulary-media/audio/${vocabularyMediaShard(id)}.json`, 'utf8')) as Record<string, VocabularyMedia>;
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => shard }));

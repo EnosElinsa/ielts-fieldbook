@@ -38,7 +38,7 @@ function withLock<T>(file: string, operation: () => T): T {
   const lock = file + '.lock';
   let handle: number;
   try { handle = fs.openSync(lock, 'wx'); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('Manifest is busy: exclusive lock already exists.'); throw error; }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('Manifest is busy: exclusive lock already exists.', { cause: error }); throw error; }
   try {
     fs.writeFileSync(handle, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }) + '\n');
     return operation();

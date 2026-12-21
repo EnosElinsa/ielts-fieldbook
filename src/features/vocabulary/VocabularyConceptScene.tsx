@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { VocabularyVisualConcept } from '../../domain/vocabulary/media';
+import { Arrow } from './diagrams/VocabularyDiagramPrimitives';
 
 type DrawnConcept = Exclude<VocabularyVisualConcept, 'pea' | 'carrot' | 'apple' | 'banana' | 'grape' | 'lemon' | 'orange' | 'vegetable' | 'fruit' | 'paste'>;
 const descriptions: Record<DrawnConcept, { alt: string; caption: string }> = {
@@ -86,9 +87,6 @@ function Pot({ pan = false }: { pan?: boolean }) {
 function RisingSteam() {
   return <g fill="none" stroke={blue} strokeWidth="5" strokeLinecap="round">{[202,260,318].map(x => <path key={x} d={`M${x} 140q-18-18 0-35t0-40`} />)}</g>;
 }
-function Arrow() {
-  return <path d="M238 179H284m-14-14 14 14-14 14" fill="none" stroke={outline} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />;
-}
 function Particles({ state, x }: { state: 'gas' | 'liquid' | 'solid' | 'coarse' | 'fine'; x: number }) {
   const fine = state === 'fine';
   return <g>
@@ -96,13 +94,13 @@ function Particles({ state, x }: { state: 'gas' | 'liquid' | 'solid' | 'coarse' 
   </g>;
 }
 function Change({ before, after, labels }: { before: Parameters<typeof Particles>[0]['state']; after: Parameters<typeof Particles>[0]['state']; labels: [string, string] }) {
-  return <><Particles state={before} x={65} /><Arrow /><Particles state={after} x={330} /><text className="visual-diagram-text" x="126" y="308" textAnchor="middle">{labels[0]}</text><text className="visual-diagram-text" x="392" y="308" textAnchor="middle">{labels[1]}</text></>;
+  return <><Particles state={before} x={65} /><Arrow variant="concept" stroke={outline} /><Particles state={after} x={330} /><text className="visual-diagram-text" x="126" y="308" textAnchor="middle">{labels[0]}</text><text className="visual-diagram-text" x="392" y="308" textAnchor="middle">{labels[1]}</text></>;
 }
 function Quantity({ decrease = false }: { decrease?: boolean }) {
   return <>{[decrease ? 8 : 3, decrease ? 3 : 8].map((count, side) => <g key={side}>
     {Array.from({ length: count }, (_, i) => <circle key={i} cx={85 + side * 270 + (i % 3) * 32} cy={119 + Math.floor(i / 3) * 38} r="12" fill={side ? green : blue} />)}
     <text className="visual-diagram-text" x={117 + side * 270} y="269" textAnchor="middle">{side ? 'After' : 'Before'}</text>
-  </g>)}<Arrow /></>;
+  </g>)}<Arrow variant="concept" stroke={outline} /></>;
 }
 function scene(concept: DrawnConcept): ReactNode {
   switch (concept) {

@@ -14,7 +14,7 @@ import {
   useParams,
 } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import * as FieldbookModule from "../../context/FieldbookContext";
+import { useCoreFieldbook } from "../../context/useCoreFieldbook";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import { resolveVocabularyLearningContext } from "../../domain/vocabulary/context";
 import { getLearnedVocabularyIds } from "../../domain/vocabulary/progress";
@@ -35,16 +35,6 @@ import {
   useVocabularyPosition,
 } from "./vocabularyNavigation";
 import "../../styles/vocabulary-workbench.css";
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
-
 export function VocabularyGroupWordsPage() {
   const fb = useCoreFieldbook();
   const state = fb.state as unknown as VocabularyStore & {
@@ -72,10 +62,20 @@ export function VocabularyGroupWordsPage() {
     !VOCABULARY_CATALOG.units.some(
       (row) => row.bookId === bookId && row.parentId === unitId,
     );
-  const rows = useMemo(
-    () => groupWords(state, bookId, unitId),
-    [state.vocabulary, bookId, unitId, status, fb.vocabularyCatalogRevision],
-  );
+  const { vocabularyCatalogRevision } = fb;
+  const {
+    vocabulary: rawVocabulary,
+    vocabularyStates: rawStates,
+    vocabularyEvidence: rawEvidence,
+    vocabularyReviews: rawReviews,
+    vocabularySessions: rawSessions,
+    wordbookProgress: rawWordbookProgress,
+  } = state;
+  const rows = useMemo(() => {
+    void status;
+    void vocabularyCatalogRevision;
+    return groupWords({ vocabulary: rawVocabulary }, bookId, unitId);
+  }, [rawVocabulary, bookId, unitId, status, vocabularyCatalogRevision]);
   const words = useMemo(
     () => rows.flatMap((row) =>
       row.entry
@@ -153,20 +153,36 @@ export function VocabularyGroupWordsPage() {
   const rawPage = searchInput !== urlSearch ? 0 : Math.max(0, Math.floor(Number(params.get("page")) || 0));
   const page = Math.min(maxPage, rawPage);
   const shown = filtered.slice(page * 50, page * 50 + 50);
-  const learned = useMemo(
-    () => getLearnedVocabularyIds(state, { ignoreVocabularyStates: true }),
-    [state.vocabulary, state.vocabularyEvidence, state.vocabularyReviews, state.vocabularySessions, state.wordbookProgress, fb.vocabularyCatalogRevision],
-  );
+  const learned = useMemo(() => {
+    void vocabularyCatalogRevision;
+    return getLearnedVocabularyIds(
+      {
+        vocabulary: rawVocabulary,
+        vocabularyEvidence: rawEvidence,
+        vocabularyReviews: rawReviews,
+        vocabularySessions: rawSessions,
+        wordbookProgress: rawWordbookProgress,
+      },
+      { ignoreVocabularyStates: true },
+    );
+  }, [rawVocabulary, rawEvidence, rawReviews, rawSessions, rawWordbookProgress, vocabularyCatalogRevision]);
   const masteryIndex = useMemo(
-    () => createVocabularyMasteryIndex(state),
-    [state.vocabulary, state.vocabularyStates, state.vocabularyEvidence, state.vocabularyReviews],
+    () =>
+      createVocabularyMasteryIndex({
+        vocabulary: rawVocabulary,
+        vocabularyStates: rawStates,
+        vocabularyEvidence: rawEvidence,
+        vocabularyReviews: rawReviews,
+      }),
+    [rawVocabulary, rawStates, rawEvidence, rawReviews],
   );
   const preferences = normalizeVocabularyPreferences(
     state.settings?.vocabulary,
   );
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
-    value ? next.set(key, value) : next.delete(key);
+    if (value) next.set(key, value);
+    else next.delete(key);
     if (key === "search") next.delete("page");
     setParams(next, { replace: true, state: location.state });
   };

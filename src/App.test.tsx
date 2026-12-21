@@ -310,7 +310,7 @@ describe('Fieldbook UI', () => {
           words: 155,
         },
       ],
-    } as any);
+    } as unknown as Awaited<ReturnType<typeof hydrateState>>);
     renderAt('/reading');
     const rail = document.querySelector('.rail') as HTMLElement;
     expect(within(rail).getByRole('link', { name: 'Reading' }).getAttribute('aria-current')).toBe('page');

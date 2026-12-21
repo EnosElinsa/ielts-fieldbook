@@ -1,9 +1,9 @@
 import type { VocabularyMode, VocabularyResult, VocabularyState } from './types';
 
-export const WRONG_RECOVERY_SPACING_MS = 86_400_000;
-export const WRONG_RECOVERY_REQUIRED_DAYS = 3;
+const WRONG_RECOVERY_SPACING_MS = 86_400_000;
+const WRONG_RECOVERY_REQUIRED_DAYS = 3;
 
-export function refreshWrong(learning: VocabularyState): void {
+function refreshWrong(learning: VocabularyState): void {
   const all = Object.values(learning.wrong.modes);
   learning.wrong.active = all.some(item => item?.active);
   const active = all.filter(item => item?.active);

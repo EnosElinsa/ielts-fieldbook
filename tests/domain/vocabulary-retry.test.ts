@@ -1,15 +1,15 @@
 import { afterEach, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { getVocabularyReviewQueue } from '../../src/domain/vocabulary';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { buildVocabularySessionCommit, createVocabularySession, evaluateVocabularySessionAnswer, updateVocabularySessionAnswer, type VocabularySessionRecord } from '../../src/domain/vocabulary/session';
 import { resolveVocabularyRetry } from '../../src/domain/vocabulary/retry';
-import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
+import type { VocabularyEntry, VocabularyStore } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData } from '../helpers/vocabDataCache';
 
 const original = {...VOCABULARY_CATALOG};
-afterEach(()=>Object.assign(VOCABULARY_CATALOG, original));
+afterEach(()=>{Object.assign(VOCABULARY_CATALOG, original);delete (VOCABULARY_CATALOG as Record<string, unknown>).sourceVerifiedAt;});
 function fixture() {
-  Object.assign(VOCABULARY_CATALOG, JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')));
+  Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData());
   const raw = (VOCABULARY_CATALOG.entries as unknown as VocabularyEntry[]).find(entry=>entry.term==='core')!;
   const card = getVocabularyReviewQueue({vocabulary:[raw]}, {mode:'dictation',dueOnly:false,senseId:'kaikki:846f18ca02f7f1d01c'})[0];
   const session = createVocabularySession([card],'dictation',{});
@@ -39,7 +39,7 @@ test('frozen non-dictation keeps the historical geography sense and task in the 
   historical.task={prompt:'Historical question about the centre of the Earth.',acceptedAnswers:['old-answer'],explanation:'Old geography explanation.'};
   record.results=[evaluateVocabularySessionAnswer(historical,'wrong')];
   const before = structuredClone(record);
-  const state={vocabulary:[raw],vocabularyStates:[],vocabularyEvidence:[],vocabularyReviews:[],vocabularyActivities:[],wordbookProgress:[],wordbookEnrollments:[],vocabularyImportBatches:[],vocabularySessions:[record]};
+  const state: VocabularyStore = {vocabulary:[raw],vocabularyStates:[],vocabularyEvidence:[],vocabularyReviews:[],vocabularyActivities:[],wordbookProgress:[],wordbookEnrollments:[],vocabularyImportBatches:[],vocabularySessions:[record]};
   const retry=resolveVocabularyRetry(state,record);
   expect(retry.unavailable).toEqual([]);
   const session=createVocabularySession(retry.cards,'definition',{},record.filter,{kind:'retry'});
@@ -47,7 +47,7 @@ test('frozen non-dictation keeps the historical geography sense and task in the 
   const commit=buildVocabularySessionCommit(state,answered,retry.cards);
   expect(commit.results[0]).toMatchObject({result:'success',senseId:'kaikki:846f18ca02f7f1d01c',expectedAnswer:'old-answer',prompt:'Historical question about the centre of the Earth.'});
   expect(commit.state.vocabularyStates[0].senseId).toBe('kaikki:846f18ca02f7f1d01c');
-  expect(commit.state.vocabularySessions[0]).toEqual(before);
+  expect(commit.state.vocabularySessions![0]).toEqual(before);
   expect(record).toEqual(before);
 });
 

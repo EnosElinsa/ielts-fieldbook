@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
@@ -9,16 +8,15 @@ import {hasVocabularySenseEdits,learningTask} from '../../src/domain/vocabulary/
 import {getVocabularyLearningPriority,isVocabularyReadingNote,isVocabularySpellingReference,supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
 import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/context';
 import {getVocabularySenseDiagram} from '../../src/domain/vocabulary/media';
-import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import type {VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const terms=['identify','recognise','recognize','classify'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
-const originals=Object.fromEntries(terms.map(term=>[term,JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses as VocabularySense[]]));
+const originals=Object.fromEntries(terms.map(term=>[term,getDictionaryEntryData(term).senses as VocabularySense[]]));
 const raw=(term:string,n:number)=>originals[term][n];
 const records=ledger.records.filter(r=>terms.includes(r.term));
 const rows=corrections.filter(r=>records.some(l=>l.entryId===r.entryId&&l.senseId===r.senseId));
 const at=(term:string,n:number)=>rows.find(r=>r.senseId===raw(term,n).id)!;
-const entry=(term:string)=>catalog.entries.find((e:VocabularyEntry)=>e.term===term) as VocabularyEntry;
+const entry=(term:string)=>toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
 const selected=(term:string,n:number)=>supplementVocabularySense(entry(term).id,raw(term,n),[],hasVocabularySenseEdits);
 test('all twenty preserved meanings receive source-bound reviews without duplicate restored children',()=>{
  expect(records).toHaveLength(20);expect(rows).toHaveLength(20);expect(sources.filter(s=>terms.includes(s.term))).toEqual([]);

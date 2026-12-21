@@ -1,10 +1,9 @@
-// @ts-nocheck
 import { useWorkspacePageState } from '../../lib/workspacePageState';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Copy, Download, FileInput, ArrowRight, RotateCcw, MoreHorizontal, FileText, Check } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import '../../styles/review.css';
@@ -12,6 +11,7 @@ import '../../styles/assessment.css';
 import { accountId } from '../../storage/remote';
 import { isBandScore, reviewError as domainReviewError } from '../../domain';
 import { completePlan, errorReviewSatisfied, pendingErrorReviewIds } from '../../domain/plans';
+import type { AssessmentRecord, Attempt, ErrorItem, StudyState } from '../../domain/state';
 import { attemptLabel, displayName, formatDate, plural, sessionSkill } from '../../lib/format';
 import { studyPlanTitle } from '../../lib/planTargets';
 import { BankPagination } from '../../components/BankPagination';
@@ -20,20 +20,20 @@ import { exportAttemptRequest } from './assessmentRequest';
 
 const PAGE_SIZE = 20;
 const VALID_FILTERS = ['all', 'pending', 'assessed', 'rewrite'];
-const parsePositivePage = (raw) => {
+const parsePositivePage = (raw: string | null) => {
   const value = Number(raw);
   return Number.isInteger(value) && value >= 1 ? value : 1;
 };
-const byNewest = (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0);
-const bandLabel = (assessment) => (assessment && isBandScore(assessment.overall) ? `Band ${Number(assessment.overall).toFixed(1)}` : 'Feedback');
-const expectedCorrectionFor = (error) => {
+const byNewest = (a: { date?: string }, b: { date?: string }) => (Date.parse(b.date || '') || 0) - (Date.parse(a.date || '') || 0);
+const bandLabel = (assessment: { overall?: string }) => (assessment && isBandScore(assessment.overall) ? `Band ${Number(assessment.overall).toFixed(1)}` : 'Feedback');
+const expectedCorrectionFor = (error?: Pick<ErrorItem, 'next' | 'text'> | null) => {
   const next = String(error?.next || '').trim();
   if (next) return next;
   const parts = String(error?.text || '').split(/→|->/);
   if (parts.length > 1) return parts[1].split(':')[0].trim();
   return String(error?.text || '').trim();
 };
-const maskRecallErrorText = (error) => {
+const maskRecallErrorText = (error?: Pick<ErrorItem, 'next' | 'text'> | null) => {
   const raw = String(error?.text || '');
   const arrowMatch = raw.match(/^(.*?)\s*(?:→|->)\s*(.*)$/);
   if (arrowMatch) {
@@ -51,23 +51,13 @@ const maskRecallErrorText = (error) => {
   }
   return raw;
 };
-const normalizeRecall = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const normalizeRecall = (value: string) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
-function MoreMenu({ label, children }) {
+function MoreMenu({ label, children }: { label: string; children: ReactNode }) {
   return <DropdownMenu.Root>
     <DropdownMenu.Trigger asChild><button type="button" className="btn line review-more" aria-label={label}><MoreHorizontal size={18} aria-hidden="true" /></button></DropdownMenu.Trigger>
     <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content review-actions-menu" align="end" sideOffset={6} collisionPadding={12}>{children}</DropdownMenu.Content></DropdownMenu.Portal>
   </DropdownMenu.Root>;
-}
-
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
 }
 
 export function ReviewPage() {
@@ -77,25 +67,25 @@ export function ReviewPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const requestedSkill = params.get('skill');
-  const reviewSkill = ['writing', 'speaking', 'reading', 'listening'].includes(requestedSkill) ? requestedSkill : fb.activeSkill;
+  const reviewSkill = requestedSkill && ['writing', 'speaking', 'reading', 'listening'].includes(requestedSkill) ? requestedSkill : fb.activeSkill;
   const completedPlanId = params.get('completedPlan') || '';
-  const [storedFilter, setStoredFilter] = useWorkspacePageState(`review:${reviewSkill}:filter`, 'all', value => VALID_FILTERS.includes(value));
+  const [storedFilter, setStoredFilter] = useWorkspacePageState(`review:${reviewSkill}:filter`, 'all', (value): value is string => typeof value === 'string' && VALID_FILTERS.includes(value));
   const [storedSearch, setStoredSearch] = useWorkspacePageState(`review:${reviewSkill}:search`, '');
   const [storedAttemptsPage, setStoredAttemptsPage] = useWorkspacePageState(
     `review:${reviewSkill}:attemptsPage`,
     1,
-    value => typeof value === 'number' && Number.isInteger(value) && value >= 1,
+    (value): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1,
   );
   const [storedErrorsPage, setStoredErrorsPage] = useWorkspacePageState(
     `review:${reviewSkill}:errorsPage`,
     1,
-    value => typeof value === 'number' && Number.isInteger(value) && value >= 1,
+    (value): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1,
   );
-  const [openingId, setOpeningId] = useState(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const [reviewNotice, setReviewNotice] = useState('');
-  const [openRecallId, setOpenRecallId] = useState(null);
-  const [recallInputs, setRecallInputs] = useState({});
-  const [recallResults, setRecallResults] = useState({});
+  const [openRecallId, setOpenRecallId] = useState<string | null>(null);
+  const [recallInputs, setRecallInputs] = useState<Record<string, string>>({});
+  const [recallResults, setRecallResults] = useState<Record<string, { typed: string; expected: string; matched: boolean }>>({});
   const urlStatus = params.get('status');
   const filter = urlStatus !== null && VALID_FILTERS.includes(urlStatus) ? urlStatus : storedFilter;
   const search = params.has('q') ? (params.get('q') || '') : storedSearch;
@@ -106,7 +96,7 @@ export function ReviewPage() {
     ? parsePositivePage(params.get('errorsPage'))
     : storedErrorsPage;
 
-  const updateUrlParams = (patch) => {
+  const updateUrlParams = (patch: { status?: string; q?: string; attemptsPage?: number; errorsPage?: number }) => {
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       if ('status' in patch) {
@@ -128,12 +118,12 @@ export function ReviewPage() {
       return next;
     }, { replace: true });
   };
-  const handleSearchChange = (nextSearch) => {
+  const handleSearchChange = (nextSearch: string) => {
     setStoredSearch(nextSearch);
     setStoredAttemptsPage(1);
     updateUrlParams({ q: nextSearch, attemptsPage: 1 });
   };
-  const handleFilterChange = (nextFilter) => {
+  const handleFilterChange = (nextFilter: string) => {
     setStoredFilter(nextFilter);
     setStoredAttemptsPage(1);
     updateUrlParams({ status: nextFilter, attemptsPage: 1 });
@@ -144,16 +134,15 @@ export function ReviewPage() {
     setStoredAttemptsPage(1);
     updateUrlParams({ q: '', status: 'all', attemptsPage: 1 });
   };
-  const handleAttemptsPageChange = (nextPage) => {
+  const handleAttemptsPageChange = (nextPage: number) => {
     setStoredAttemptsPage(nextPage);
     updateUrlParams({ attemptsPage: nextPage });
   };
-  const handleErrorsPageChange = (nextPage) => {
+  const handleErrorsPageChange = (nextPage: number) => {
     setStoredErrorsPage(nextPage);
     updateUrlParams({ errorsPage: nextPage });
   };
 
-  if (reviewSkill === 'reading' || reviewSkill === 'listening') return <Navigate to={`/${reviewSkill}/review`} replace />;
   const speaking = reviewSkill === 'speaking';
   const completedPlan = completedPlanId
     ? (fb.state.plans || []).find((plan) => plan.id === completedPlanId && plan.status === 'completed') || null
@@ -163,16 +152,16 @@ export function ReviewPage() {
     : '';
   const query = search.trim().toLowerCase();
   const { sessionById, assessmentById, latestAssessmentBySessionId, allSessions, assessments } = useMemo(() => {
-    const sById = new Map();
-    const skillSessions = [];
+    const sById = new Map<string, Attempt>();
+    const skillSessions: Attempt[] = [];
     for (const item of fb.state.sessions || []) {
       if (!item) continue;
       sById.set(item.id, item);
       if (sessionSkill(item) === reviewSkill) skillSessions.push(item);
     }
-    const aById = new Map();
-    const latestBySession = new Map();
-    const skillAssessments = [];
+    const aById = new Map<string, AssessmentRecord>();
+    const latestBySession = new Map<string, AssessmentRecord>();
+    const skillAssessments: AssessmentRecord[] = [];
     for (const item of fb.state.assessments || []) {
       if (!item) continue;
       aById.set(item.id, item);
@@ -199,7 +188,8 @@ export function ReviewPage() {
       assessments: skillAssessments,
     };
   }, [fb.state.sessions, fb.state.assessments, reviewSkill, speaking]);
-  const assessmentFor = (session) => (session.assessmentId && assessmentById.get(session.assessmentId))
+  if (reviewSkill === 'reading' || reviewSkill === 'listening') return <Navigate to={`/${reviewSkill}/review`} replace />;
+  const assessmentFor = (session: Attempt): Pick<AssessmentRecord, 'id'> & Partial<AssessmentRecord> | null => (session.assessmentId && assessmentById.get(session.assessmentId))
     || latestAssessmentBySessionId.get(session.id)
     || (session.assessmentId ? { id: session.assessmentId } : null);
   const sessions = allSessions.filter((session) => (filter === 'all' || (filter === 'pending' && !assessmentFor(session)) || (filter === 'assessed' && assessmentFor(session)) || (filter === 'rewrite' && session.parentSessionId)) && `${session.name} ${displayName(session.name)} ${session.focus || ''}`.toLowerCase().includes(query)).sort(byNewest);
@@ -211,8 +201,8 @@ export function ReviewPage() {
     : [];
   const awaiting = allSessions.filter((session) => !assessmentFor(session)).length;
 
-  const exportRequest = (session, copy = false) => exportAttemptRequest({ ...fb, toast }, session, copy);
-  const errorSkill = (error) => {
+  const exportRequest = (session: Attempt, copy = false) => exportAttemptRequest({ ...fb, toast }, session, copy);
+  const errorSkill = (error: ErrorItem & { skill?: string }) => {
     const sess = error?.sourceSessionId ? sessionById.get(error.sourceSessionId) || null : null;
     if (sess) return sessionSkill(sess);
     const assessment = error?.sourceAssessmentId ? assessmentById.get(error.sourceAssessmentId) || null : null;
@@ -238,7 +228,7 @@ export function ReviewPage() {
     (plan) => plan.kind === 'review' && plan.status === 'in_progress' && (plan.id === fb.state.activePlanId || plan.target?.type === 'error-review'),
   ) || null;
 
-  const openHistory = async (session, reuse) => {
+  const openHistory = async (session: Attempt, reuse: boolean) => {
     if (reuse) {
       if (openingId) return;
       setOpeningId(session.id);
@@ -252,17 +242,18 @@ export function ReviewPage() {
   };
 
   /** Complete every bound mistake task whose exact mistakes are now reviewed or fixed. */
-  const finishReviewTasks = (draft) => {
+  const finishReviewTasks = (draft: StudyState) => {
     const finished = (draft.plans || []).filter((plan) => plan.kind === 'review' && plan.status === 'in_progress' && plan.target?.type === 'error-review' && errorReviewSatisfied(draft, plan));
     finished.forEach((plan) => completePlan(draft, plan.id));
     return finished.map((plan) => plan.id);
   };
   const CONFLICT = /changed on another device|baseline conflict|refresh.*preview/i;
+  type ReviewMutationOutcome = { errorIds: string[]; collections: string[]; completed: string[] };
   /**
    * Apply a review change, save it, and undo exactly what was applied if the save fails.
    * A schedule conflict is refreshed and applied once more to the latest schedule.
    */
-  const commitReview = async (mutate) => {
+  const commitReview = async (mutate: (draft: StudyState) => ReviewMutationOutcome | null): Promise<ReviewMutationOutcome | null | false> => {
     const owner = accountId();
     setReviewNotice('');
     for (let round = 0; round < 2; round += 1) {
@@ -291,7 +282,7 @@ export function ReviewPage() {
     return false;
   };
 
-  const reviewOnce = async (error) => {
+  const reviewOnce = async (error: ErrorItem) => {
     const saved = await commitReview((draft) => {
       const item = draft.errors.find((e) => e.id === error.id);
       if (!item) return null;
@@ -310,7 +301,7 @@ export function ReviewPage() {
     else toast('Review saved.');
   };
 
-  const toggleResolved = async (error) => {
+  const toggleResolved = async (error: ErrorItem) => {
     const saved = await commitReview((draft) => {
       fb.resolveError(draft, error.id, !error.resolved);
       return { errorIds: [error.id], collections: ['errors'], completed: finishReviewTasks(draft) };
@@ -318,7 +309,7 @@ export function ReviewPage() {
     if (saved && saved.completed.length) toast('Review task complete.');
   };
 
-  const submitRecallCheck = async (error) => {
+  const submitRecallCheck = async (error: ErrorItem) => {
     const typed = String(recallInputs[error.id] || '').trim();
     if (!typed) return;
     const expected = expectedCorrectionFor(error);
@@ -343,7 +334,8 @@ export function ReviewPage() {
       if (!completed) {
         const open = (draft.plans || []).find((plan) => plan.kind === 'review' && plan.status === 'in_progress' && plan.target?.type === 'error-review');
         const waiting = open ? pendingErrorReviewIds(draft, open).length : 0;
-        missing = open ? `Review or mark corrected ${plural(waiting || open.target.errorIds.length, 'targeted mistake')} before finishing this task.` : 'There is no review task in progress.';
+        const fallbackCount = open?.target?.type === 'error-review' ? open.target.errorIds.length : 0;
+        missing = open ? `Review or mark corrected ${plural(waiting || fallbackCount, 'targeted mistake')} before finishing this task.` : 'There is no review task in progress.';
         return null;
       }
       return { errorIds: [], collections: ['plans', 'profile'], completed: [completed.id] };
@@ -352,7 +344,7 @@ export function ReviewPage() {
     else if (missing) setReviewNotice(missing);
   };
 
-  const feedbackRow = (key, assessment, title, meta, pill, actions) => (
+  const feedbackRow = (key: string, assessment: (Pick<AssessmentRecord, 'id'> & Partial<AssessmentRecord>) | null, title: string, meta: ReactNode, pill: ReactNode, actions: ReactNode) => (
     <li className="review-row" key={key}>
       <div className="review-row-main">
         <div className="review-row-title"><h3>{title}</h3>{pill}</div>
@@ -418,7 +410,7 @@ export function ReviewPage() {
           {others.map(({ assessment, session }) => feedbackRow(
             assessment.id,
             assessment,
-            session ? displayName(session.name) : assessment.task || (speaking ? 'Speaking feedback' : 'Writing feedback'),
+            session ? displayName(String(session.name)) : String(assessment.task || (speaking ? 'Speaking feedback' : 'Writing feedback')),
             <>{formatDate(assessment.date)} · {session ? 'Earlier feedback on this attempt' : `No saved ${speaking ? 'transcript' : 'essay'}`}</>,
             null,
             <Link className="btn primary" to={`/review/${assessment.id}`}>Open feedback <ArrowRight size={15} aria-hidden="true" /></Link>,
@@ -447,7 +439,7 @@ export function ReviewPage() {
             {pagedErrors.map((error) => {
               const source = error.sourceSessionId ? sessionById.get(error.sourceSessionId) || null : null;
               const validDate = Boolean(error.date && !Number.isNaN(Date.parse(error.date)));
-              const metaTail = [validDate ? formatDate(error.date) : '', source ? displayName(source.name) : ''].filter(Boolean).join(' · ');
+              const metaTail = [validDate ? formatDate(error.date || '') : '', source ? displayName(source.name) : ''].filter(Boolean).join(' · ');
               const recallOpen = openRecallId === error.id;
               const recallOutcome = recallResults[error.id];
               const maskRecall = recallOpen && !error.resolved && !recallOutcome;

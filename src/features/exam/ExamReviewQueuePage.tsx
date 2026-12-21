@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Headphones, RotateCcw } from 'lucide-react';
 import type { ExamAttempt, ExamSkill, IntensiveSession } from '../../domain/exam/types';
 import { dueIntensive } from '../../domain/exam/store';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useExamCatalog } from './useExamCatalog';
 import { ExamStudyLink } from './ExamNavigation';
 import '../../styles/exam.css';
@@ -18,15 +18,6 @@ function parsePageParam(value: string | null): number {
   return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
 }
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
   const fb = useCoreFieldbook();

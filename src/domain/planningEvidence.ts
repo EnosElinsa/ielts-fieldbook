@@ -11,17 +11,20 @@ export const PLANNING_FIELDS = {
 } as const;
 
 export type PlanningEvidenceKey = keyof typeof PLANNING_FIELDS;
-export type PlanningEvidence = { id: PlanningEvidenceKey; rows: Record<string, any>[] };
+export type PlanningEvidence = { id: PlanningEvidenceKey; rows: Record<string, unknown>[] };
 
-export function planningEvidenceView<T extends Record<string, any>>(state:T):T {
-  if (!state.planningEvidence?.length) return state;
-  const view = { ...state };
-  for (const summary of state.planningEvidence as PlanningEvidence[]) {
+export function planningEvidenceView<T extends object>(state: T): T {
+  const raw = state as Record<string, unknown>;
+  const summaries = raw.planningEvidence as PlanningEvidence[] | undefined;
+  if (!summaries?.length) return state;
+  const view: Record<string, unknown> = { ...raw };
+  for (const summary of summaries) {
     if (!(summary.id in PLANNING_FIELDS)) continue;
-    const rows = new Map(summary.rows.map(row => [row.id, row]));
+    const rows = new Map<unknown, Record<string, unknown>>(summary.rows.map(row => [row.id, row]));
     // Rows created or updated in this tab always win over a read-only summary.
-    for (const row of state[summary.id] || []) rows.set(row.id, row);
-    (view as Record<string, any>)[summary.id] = [...rows.values()];
+    const existing = raw[summary.id] as Record<string, unknown>[] | undefined;
+    for (const row of existing || []) rows.set(row.id, row);
+    view[summary.id] = [...rows.values()];
   }
-  return view;
+  return view as T;
 }

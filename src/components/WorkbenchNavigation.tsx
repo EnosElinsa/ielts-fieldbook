@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { BookOpen, Check, ChevronDown, Download, LogOut, MessageSquare, Monitor, Moon, MoreHorizontal, Settings2, ShieldCheck, Sun, Upload } from 'lucide-react';
 import { useTheme, type Theme } from '../context/ThemeContext';
-import * as FieldbookModule from '../context/FieldbookContext';
+import { useCoreFieldbook } from '../context/useCoreFieldbook';
 import { useToast } from '../context/ToastContext';
 import { AccountMark } from '../features/account/AccountMark';
 import { signOut } from '../auth/AuthGate';
@@ -15,15 +15,6 @@ export { CommandSearch, examAttemptTitle } from './CommandSearch';
 
 type IconComponent = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function AccountMenu({ user, onImportBackup, onExportBackup, onLegal }: { user: { id?: string; email?: string; user_metadata?: { display_name?: string } } | null; onImportBackup: () => void; onExportBackup: () => void; onLegal: (view: string) => void }) {
   const { toast } = useToast();
@@ -69,11 +60,12 @@ export function MobileNavigation({ onMore, onSelectModule }: { onMore: () => voi
   const { pathname, search } = useLocation();
   const activeModule = moduleFor(pathname, search, fb.activeSkill);
   const navigate = useNavigate();
-  const select = (id: string, to: string) => {
+  const { setSkill } = fb;
+  const select = useCallback((id: string, to: string) => {
     if (onSelectModule) { onSelectModule(id); return; }
     if (activeModule === id) return;
-    navigateWithPracticeGuard(to, () => ['writing', 'speaking', 'reading', 'listening'].includes(id) ? fb.setSkill(id, to) : navigate(to));
-  };
+    navigateWithPracticeGuard(to, () => ['writing', 'speaking', 'reading', 'listening'].includes(id) ? setSkill(id, to) : navigate(to));
+  }, [onSelectModule, activeModule, setSkill, navigate]);
   const skills = ['listening', 'reading', 'writing', 'speaking'].map(id => workspaceModules.find(link => link.id === id)!);
   const activeSkill = skills.find(link => link.id === activeModule);
   useEffect(() => {
@@ -82,7 +74,7 @@ export function MobileNavigation({ onMore, onSelectModule }: { onMore: () => voi
     // Restore a stable keyboard destination before a no-op, guard dialog or route can take focus.
     studyTrigger.current?.focus({ preventScroll: true });
     select(pendingStudy.id, pendingStudy.to);
-  }, [studyOpen, pendingStudy]);
+  }, [studyOpen, pendingStudy, select]);
   const mainLink = (id: string) => {
     const { to, label, Icon } = workspaceModules.find(link => link.id === id)!;
     const preload = () => { void Promise.resolve(preloadRoute(to)).catch(() => {}); };

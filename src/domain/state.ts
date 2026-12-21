@@ -43,6 +43,9 @@ export type ExamTrack = 'academic' | 'general-training';
 export type StudySettings = typeof DEFAULT_SETTINGS & {
   examTrack?: ExamTrack;
   favoriteExamSectionIds?: string[];
+  favoriteQuestions?: string[];
+  skills?: string[];
+  studySetupCompletedAt?: string;
   examPractice?: { layoutBySkill?: Partial<Record<'reading' | 'listening', 'integrated' | 'split'>> };
 };
 
@@ -86,10 +89,14 @@ export type SpeakingTopic = {
   part?: string | number;
   title?: string;
   titleZh?: string;
-  questions?: unknown;
+  questions?: string[];
   cueCard?: string;
-  bullets?: unknown;
-  part3?: unknown;
+  bullets?: string[];
+  part3?: string[];
+  samples?: string[];
+  part3Samples?: string[];
+  sampleAnswer?: string;
+  sampleNotes?: string[];
   incomplete?: boolean;
   [key: string]: unknown;
 };

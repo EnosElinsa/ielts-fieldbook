@@ -1,19 +1,10 @@
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import { attemptLabel, displayName, formatDate, sessionSkill } from '../../lib/format';
 import { ModalFrame } from '../../components/ModalFrame';
 import { SessionAudioPlayer } from '../../components/SessionAudioPlayer';
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function HistoryModal() {
   const fb = useCoreFieldbook();

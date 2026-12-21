@@ -7,14 +7,15 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { RotateCcw, Bookmark, Check, Headphones, Save, LocateFixed } from 'lucide-react';
 import type { ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
+import type { StudyPlan } from '../../domain/plans';
 import { gradeQuestion } from '../../domain/exam';
 import { rawScoreToBand } from '../../domain/exam/scoring';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { useExamCatalog, QUESTION_TYPE_NAMES } from './useExamCatalog';
 import { ExamImage, ExamStimulus } from './ExamStimulus';
-import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { clearExamRecovery, readExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
 import '../../styles/exam.css';
@@ -76,40 +77,6 @@ function parseReviewHtmlText(html: string): string {
   return text;
 }
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
-
-function cloneReviewScope<T extends Record<string, any>>(state: T): T {
-  let remoteClone: typeof remoteModule.cloneCollections | undefined;
-  try {
-    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
-  } catch {
-    remoteClone = undefined;
-  }
-  if (remoteClone) return remoteClone(state, ['examAttempts', 'plans']);
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  for (const key of ['examAttempts', 'plans']) {
-    if (Object.prototype.hasOwnProperty.call(state, key)) {
-      Object.defineProperty(next, key, {
-        value: structuredClone(state[key]),
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-  }
-  return next;
-}
 
 const ReferenceChoices = memo(function ReferenceChoices({ question }: { question: ExamQuestion }) {
   if (!['matching', 'heading'].includes(question.type) || !question.options?.some(option => option.trim().length > 2)) return null;
@@ -210,12 +177,12 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
     restoredAnchor.current = anchorKey;
     setSelectedSection(target.sectionId);
     if (attempt.results?.[target.id] ?? gradeQuestion(target, attempt.responses[target.id] || '')) setFilter('all');
-  }, [identity, location.hash, questions]);
+  }, [identity, location.hash, questions, attempt, setFilter, setSelectedSection]);
   useEffect(() => {
     if (!location.hash || loading) return;
     const target = document.getElementById(location.hash.slice(1));
     target?.scrollIntoView?.({ block: 'center' }); target?.focus({ preventScroll: true });
-  }, [location.hash, catalog, selectedSection, filter]);
+  }, [location.hash, loading, catalog, selectedSection, filter]);
   const questionRows = useMemo(
     () =>
       !attempt
@@ -263,7 +230,13 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const bandInfo = total > 0 ? rawScoreToBand(score, skill, track, total) : null;
   const baseReasons = attempt.skill === 'listening' ? LISTENING_ERROR_REASONS : READING_ERROR_REASONS;
   const reviewPlanId = params.get('planId') || attempt.planId;
-  const reviewPlan = ((fb.state.plans || []) as Record<string, any>[]).find(plan => plan.kind === `${skill}-review` && ['in_progress', 'completed'].includes(plan.status) && plan.id === reviewPlanId && (plan.target?.attemptId || plan.attemptId) === attempt.id);
+  const reviewPlan = ((fb.state.plans || []) as StudyPlan[]).find(plan => {
+    const targetAttemptId = plan.target?.type === 'exam-review' ? plan.target.attemptId : undefined;
+    return plan.kind === `${skill}-review`
+      && (plan.status === 'in_progress' || plan.status === 'completed')
+      && plan.id === reviewPlanId
+      && (targetAttemptId || plan.attemptId) === attempt.id;
+  });
   const completionDescription = reviewPlan?.status === 'completed' ? 'Review task complete.' : reviewPlan ? skill === 'reading' ? 'Save passage evidence and an error reason for each wrong answer.' : 'Save an error reason for each wrong answer.' : '';
   const notes = (questionId: string) => annotations[questionId] || { evidence: attempt.evidence?.[questionId] || '', keywords: attempt.keywords?.[questionId] || '', reason: attempt.errorReasons?.[questionId] || '' };
   const setNote = (questionId: string, change: Partial<{ evidence: string; keywords: string; reason: string }>) => {
@@ -283,17 +256,17 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
     const requestGeneration = generation.current;
     const snapshot = JSON.stringify(annotations);
     setSaving(true); setSaveError('');
-    const draft = cloneReviewScope(fb.stateRef.current);
+    const draft = cloneCollections(fb.stateRef.current, ['examAttempts', 'plans']);
     const row = draft.examAttempts.find((current: ExamAttempt) => current.id === attempt.id);
     // Retrying the same edits must replay the same commit, not look like new work.
     if (pendingSave.current?.snapshot !== snapshot) pendingSave.current = { snapshot, at: new Date().toISOString() };
     if (row) {
       row.updatedAt = pendingSave.current.at;
-      const plan = ((draft.plans || []) as import('../../domain/plans').StudyPlan[]).find(item => item.id === params.get('planId') && item.status === 'in_progress' && item.target?.type === 'exam-review' && item.target.attemptId === row.id && item.target.skill === skill);
+      const plan = ((draft.plans || []) as StudyPlan[]).find(item => item.id === params.get('planId') && item.status === 'in_progress' && item.target?.type === 'exam-review' && item.target.attemptId === row.id && item.target.skill === skill);
       if (plan) row.planId = plan.id;
       Object.entries(annotations).forEach(([id, annotation]) => { row.evidence[id] = annotation.evidence; row.keywords[id] = annotation.keywords; row.errorReasons[id] = annotation.reason; });
     }
-    let saved = false;
+    let saved: boolean;
     let feedback = '';
     const beforeAttempt = structuredClone(((fb.stateRef.current.examAttempts || []) as ExamAttempt[]).find(current => current.id === attempt.id));
     try { saved = await fb.persistNow(draft, { collections: ['examAttempts', 'plans'], onError: (message: string) => { feedback = message; } }); } catch { saved = false; }

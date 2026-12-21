@@ -83,16 +83,17 @@ export function VocabularyPracticeResults({ controller, results }: {
     () => indexFirst(controller.state.vocabulary as VocabularyEntry[] | undefined, entry => entry.id),
     [controller.state.vocabulary],
   );
-  const catalogEntries = (VOCABULARY_CATALOG.entries as unknown as VocabularyEntry[]) || [];
-  const catalogEntryById = useMemo(
-    () => indexFirst(catalogEntries, entry => entry.id),
-    [catalogEntries, catalogEntries.length, controller.vocabularyCatalogRevision],
-  );
-  const catalogMemberships = VOCABULARY_CATALOG.memberships || [];
-  const membershipKeys = useMemo(
-    () => new Set(catalogMemberships.map(member => `${member.bookId}\0${member.unitId}\0${member.entryId}`)),
-    [catalogMemberships, catalogMemberships.length, controller.vocabularyCatalogRevision],
-  );
+  const catalogRevision = controller.vocabularyCatalogRevision;
+  const rawCatalogEntries = VOCABULARY_CATALOG.entries as unknown as VocabularyEntry[] | undefined;
+  const catalogEntryById = useMemo(() => {
+    void catalogRevision;
+    return indexFirst(rawCatalogEntries, entry => entry.id);
+  }, [rawCatalogEntries, catalogRevision]);
+  const rawCatalogMemberships = VOCABULARY_CATALOG.memberships;
+  const membershipKeys = useMemo(() => {
+    void catalogRevision;
+    return new Set((rawCatalogMemberships || []).map(member => `${member.bookId}\0${member.unitId}\0${member.entryId}`));
+  }, [rawCatalogMemberships, catalogRevision]);
   const currentRow = (row: VocabularySessionResult) => {
     const snapshot = snapshotByCardId.get(row.cardId);
     const raw = vocabById.get(row.entryId) || catalogEntryById.get(row.entryId) || snapshot?.entry || ({ id: row.entryId, term: row.term, category: 'word', meaning: row.definition, example: row.example, tags: [], sources: [], senses: [{ id: row.senseId, definition: row.definition, example: row.example, pos: 'word' }], createdAt: '', updatedAt: '' } as VocabularyEntry);

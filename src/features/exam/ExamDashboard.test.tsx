@@ -4,18 +4,28 @@ import { cleanup, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { dateKey, emptyState } from '../../domain';
+import type { ExamAttempt, IntensiveSession } from '../../domain/exam/types';
+import type { StudyPlan } from '../../domain/plans';
+import type { StudyState } from '../../domain/state';
 import { TodayPage } from '../today/TodayPage';
 import { ProgressPage } from '../progress/ProgressPage';
-const mock = vi.hoisted(() => ({ state: null as any, skill: 'reading' }));
+
+type MockExamDashboardState = Omit<StudyState, 'examAttempts' | 'intensiveSessions' | 'plans'> & {
+  examAttempts: Array<Partial<ExamAttempt>>;
+  intensiveSessions: Array<Partial<IntensiveSession>>;
+  plans: Array<Partial<StudyPlan>>;
+};
+
+const mock = vi.hoisted(() => ({ state: null as unknown as MockExamDashboardState, skill: 'reading' }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => ({ state: mock.state, activeSkill: mock.skill, ensureUnifiedPlans: async () => true, startPlan: vi.fn().mockResolvedValue(true), openModal: vi.fn() }) }));
 vi.mock('./useExamCatalog', () => ({ QUESTION_TYPE_NAMES: { multiple: 'Choose multiple' }, examClock: (seconds: number) => `${seconds}s`, useExamCatalog: () => ({ catalog: { papers: [], sections: [] }, loading: false, error: '', reload: vi.fn() }) }));
 afterEach(cleanup);
 const stamp = new Date().toISOString();
-function state() { mock.state = emptyState(); mock.skill = 'reading'; return mock.state; }
+function state() { mock.state = emptyState() as MockExamDashboardState; mock.skill = 'reading'; return mock.state; }
 
 test('reading progress shows weighted marks and retained type evidence without writing bands', () => {
   const data = state();
-  data.examAttempts = [{ id: 'attempt', skill: 'reading', sectionIds: ['s'], status: 'completed', mode: 'practice', startedAt: stamp, completedAt: stamp, updatedAt: stamp, score: 1, total: 2, elapsedSeconds: 120, results: { q: false }, earnedPoints: { q: 1 }, questionTypes: { q: 'multiple' }, questionSnapshot: [{ id: 'q', points: 2 }], errorReasons: { q: 'Missed paraphrase' } }];
+  data.examAttempts = [{ id: 'attempt', skill: 'reading', sectionIds: ['s'], status: 'completed', mode: 'practice', startedAt: stamp, completedAt: stamp, updatedAt: stamp, score: 1, total: 2, elapsedSeconds: 120, results: { q: false }, earnedPoints: { q: 1 }, questionTypes: { q: 'multiple' }, questionSnapshot: [{ id: 'q', points: 2 } as unknown as ExamAttempt['questionSnapshot'] extends Array<infer Q> ? Q : never], errorReasons: { q: 'Missed paraphrase' } }];
   render(<MemoryRouter initialEntries={['/progress?category=reading']}><ProgressPage /></MemoryRouter>);
   expect(screen.getByRole('heading', { name: 'Reading accuracy' })).toBeInTheDocument();
   expect(screen.getByText('50%')).toBeInTheDocument();
@@ -26,7 +36,7 @@ test('reading progress shows weighted marks and retained type evidence without w
 test('unified today retains a bound due sentence regardless of the current skill', () => {
   const data = state(); mock.skill = 'listening';
   data.intensiveSessions = [{ id: 'i', sectionId: 's', sentenceId: 'line', completedAt: stamp, nextReviewAt: '2026-01-01T00:00:00Z', updatedAt: stamp, stage: 6, replayCount: 2, dictationResult: 'partial' }];
-  data.plans=[{id:'due',skill:'listening',kind:'listening-intensive',dateKey:dateKey(stamp),status:'pending',title:'Listening - Due sentence',estimatedMinutes:20,target:{type:'intensive',sectionId:'s',sentenceId:'line'}}];
+  data.plans=[{id:'due',skill:'listening',kind:'listening-intensive',dateKey:dateKey(stamp),status:'pending',title:'Listening - Due sentence',estimatedMinutes:20,target:{type:'intensive',sectionId:'s',sentenceId:'line'} as StudyPlan['target']}];
   render(<MemoryRouter><TodayPage /></MemoryRouter>);
   expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Listening - Due sentence' })).toBeInTheDocument();
@@ -48,7 +58,7 @@ test('today retains wrong-only retry scope when resuming an existing part', () =
 
 test('progress defaults View to all unassisted attempts and supports switching between practice, answers checked, and mock', async () => {
   const data = state();
-  const base = { skill: 'reading', sectionIds: ['s'], status: 'completed', startedAt: stamp, completedAt: stamp, updatedAt: stamp, total: 2, elapsedSeconds: 120, errorReasons: {}, results: {}, earnedPoints: {}, questionTypes: {} };
+  const base = { skill: 'reading' as const, sectionIds: ['s'], status: 'completed' as const, startedAt: stamp, completedAt: stamp, updatedAt: stamp, total: 2, elapsedSeconds: 120, errorReasons: {}, results: {}, earnedPoints: {}, questionTypes: {} };
   data.examAttempts = [{ ...base, id: 'practice', mode: 'practice', score: 1 }, { ...base, id: 'supported', mode: 'practice', answerRevealed: true, score: 2 }, { ...base, id: 'mock', mode: 'mock', score: 0 }];
   render(<MemoryRouter initialEntries={['/progress?category=reading']}><ProgressPage /></MemoryRouter>);
   expect(screen.getByRole('combobox', { name: 'View' })).toHaveTextContent('All attempts');

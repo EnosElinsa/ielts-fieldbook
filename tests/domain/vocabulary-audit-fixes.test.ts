@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import { normalizeVocabularyCollections } from '../../src/domain/vocabulary';
@@ -9,11 +8,11 @@ import topicsB from '../../src/domain/vocabulary/groupCurriculumTopicsB.json';
 import revisions from '../../src/domain/vocabulary/resourceDictionaryRevisions.json';
 import baseline from '../../src/domain/vocabulary/resourceAuditFixesBaseline.json';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, getVocabularyCatalogEntryById, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const initial = structuredClone(VOCABULARY_CATALOG);
-const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-beforeEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(released)));
-afterEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(initial)));
+const initial = { entries: VOCABULARY_CATALOG.entries, books: VOCABULARY_CATALOG.books, units: VOCABULARY_CATALOG.units, memberships: VOCABULARY_CATALOG.memberships };
+beforeEach(() => Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData()));
+afterEach(() => { Object.assign(VOCABULARY_CATALOG, initial); delete (VOCABULARY_CATALOG as Record<string, unknown>).sourceVerifiedAt; });
 
 const clothing = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-11-group-02' };
 const listening = { bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-05-group-01' };
@@ -38,7 +37,7 @@ const newGrey = {
 };
 
 function entryFor(id: string, scope: { bookId: string; unitId: string }): VocabularyEntry {
-  const entry: VocabularyEntry = structuredClone(released.entries.find((row: VocabularyEntry) => row.id === id));
+  const entry: VocabularyEntry = structuredClone(toVocabularyEntry(getVocabularyCatalogEntryById(id)!));
   entry.senses = entry.senses.map(sense => ({ ...sense, distinctions: sense.distinctions || [] }));
   entry.sources = [{ type: 'wordbook', ...scope, id: `${scope.bookId}:${scope.unitId}:${entry.id}` }];
   return entry;
@@ -118,7 +117,7 @@ test('default-scope explicit senseId keeps repaired definitions for democracy, c
     ['paste', /mixture/i],
     ['accommodation', /Lodging in a dwelling/i],
   ] as const) {
-    const raw: VocabularyEntry = structuredClone(released.entries.find((row: VocabularyEntry) => row.term === term));
+    const raw: VocabularyEntry = structuredClone(toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!));
     const senseId = raw.senses[0].id;
     const withoutSense = resolveVocabularyLearningContext(raw);
     const withSense = resolveVocabularyLearningContext(raw, { senseId });
@@ -132,7 +131,7 @@ test('default-scope explicit senseId keeps repaired definitions for democracy, c
 });
 
 test('collecting steward verb dictionary sense does not hijack Transport and travel Group 1', () => {
-  const raw: VocabularyEntry = structuredClone(released.entries.find((row: VocabularyEntry) => row.term === 'steward'));
+  const raw: VocabularyEntry = structuredClone(toVocabularyEntry(getVocabularyCatalogEntryByTerm('steward')!));
   const verbSense = {
     id: 'kaikki:c20fd686aa0d8300ef',
     pos: 'verb',
@@ -156,7 +155,7 @@ test('collecting steward verb dictionary sense does not hijack Transport and tra
 });
 
 test('assessing complex in one wordbook group does not contaminate another multi-meaning group', () => {
-  const raw: VocabularyEntry = structuredClone(released.entries.find((row: VocabularyEntry) => row.term === 'complex'));
+  const raw: VocabularyEntry = structuredClone(toVocabularyEntry(getVocabularyCatalogEntryByTerm('complex')!));
   const langScope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-08-group-01' };
   const multiScope = { bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-04-group-01' };
   const langResolved = resolveVocabularyLearningContext(raw, langScope);
@@ -167,7 +166,7 @@ test('assessing complex in one wordbook group does not contaminate another multi
 });
 
 test('fundamental keeps the listening-vocabulary overlay instead of leaking reading-keywords when senseId is requested', () => {
-  const raw: VocabularyEntry = structuredClone(released.entries.find((row: VocabularyEntry) => row.term === 'fundamental'));
+  const raw: VocabularyEntry = structuredClone(toVocabularyEntry(getVocabularyCatalogEntryByTerm('fundamental')!));
   const scope = { bookId: 'ielts-listening-vocabulary', unitId: 'ielts-listening-vocabulary-chapter-02-group-02' };
   const withoutSense = resolveVocabularyLearningContext(raw, scope);
   const withSense = resolveVocabularyLearningContext(raw, { ...scope, senseId: withoutSense.sense!.id });

@@ -2,7 +2,7 @@ import { SelectField } from '../../components/SelectField';
 import { Fragment, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, CalendarDays, Check, Clock3, Download, Headphones, List, Monitor, Moon, RotateCcw, Save, Square, Sun, Target, Upload } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useTheme } from '../../context/ThemeContext';
 import { PanelLoadingState } from '../../components/AsyncState';
 import { AccountPage } from '../account/AccountPage';
@@ -29,15 +29,6 @@ const DeviceVoicePreferences = lazy(() =>
   import('../vocabulary/DeviceVoicePreferences').then(module => ({ default: module.DeviceVoicePreferences })),
 );
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 const categories = [
   ['target', 'Learning goals'], ['schedule', 'Time and modules'], ['overdue', 'Scheduling and overdue'],
@@ -216,12 +207,13 @@ export function SettingsPage() {
   const weeklyMinutes = [1,2,3,4,5,6,7].filter(day=>draft.days.includes(day)).reduce((sum,day)=>sum+(draft.planning.week[day]?.minutes??draft.dailyMinutes),0);
   const weekDuration = `${Math.floor(weeklyMinutes / 60) ? `${Math.floor(weeklyMinutes / 60)}h ` : ''}${weeklyMinutes % 60 ? `${weeklyMinutes % 60}m` : ''}`.trim() || '0m';
   const retentionGuidance = recommendedTargetRetention(daysUntilExam(draft.examDate || null));
+  const planning = draft.planning;
   const categoryDirty = useMemo<Record<string, boolean>>(() => {
     const vocabChanges = (changes.vocabulary || {}) as Record<string, unknown>;
     const planningChanges = (changes.planning || {}) as Record<string, unknown>;
-    const hasPlanningChange = (keys: (keyof typeof draft.planning)[]) => keys.some(key =>
+    const hasPlanningChange = (keys: (keyof typeof planning)[]) => keys.some(key =>
       Object.prototype.hasOwnProperty.call(planningChanges, key) &&
-      JSON.stringify(draft.planning[key]) !== JSON.stringify(baseline.current.draft.planning[key]),
+      JSON.stringify(planning[key]) !== JSON.stringify(baseline.current.draft.planning[key]),
     );
     return {
       target: 'examDate' in changes || 'targetBand' in changes || 'examTrack' in changes,
@@ -231,7 +223,7 @@ export function SettingsPage() {
       practice: ['mode', 'sessionSize', 'feedback', 'order', 'layout', 'autoAdvance', 'accent', 'speechRate', 'repeatCount', 'repeatGapMs', 'audioGapMs', 'volume', 'autoPlay', 'audioExamples'].some(key => key in vocabChanges),
       workspace: pendingThemeReset,
     };
-  }, [changes, draft.planning, pendingThemeReset]);
+  }, [changes, planning, pendingThemeReset]);
   const categoryHasError = (id: string) => Boolean(
     error && (errorCode === 'VALIDATION' ? (validationCategory ? validationCategory === id : category === id) : category === id),
   );

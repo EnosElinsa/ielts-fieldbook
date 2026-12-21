@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Pronunciation, playbackMessage } from './Pronunciation';
+import type { VocabularyMedia } from '../../domain/vocabulary/audioMedia';
 import type { VocabularyEntry } from '../../domain/vocabulary/types';
 import * as sensePronunciation from '../../domain/vocabulary/sensePronunciation';
+import type { VocabularyPlaybackResult } from './playback';
 const state = vi.hoisted(() => ({ load: vi.fn(), play: vi.fn(), stop: vi.fn() }));
 vi.mock('../../domain/vocabulary/audioMedia', () => ({ getVocabularyMedia: state.load }));
 vi.mock('./playback', () => ({ createVocabularyPlayback: () => ({ play: state.play, stop: state.stop }) }));
@@ -112,7 +114,7 @@ describe('pronunciation controls', () => {
  });
  test('delayed metadata retry ignores an older response and exposes a recoverable failure', async () => {
   vi.useFakeTimers();
-  let finishOld!: (value: any) => void;
+  let finishOld!: (value: VocabularyMedia) => void;
   state.load.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
     .mockRejectedValueOnce(new Error('Offline'))
     .mockResolvedValueOnce({ recordings: [] });
@@ -122,7 +124,7 @@ describe('pronunciation controls', () => {
   act(() => vi.advanceTimersByTime(10_000));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry media metadata' })));
   expect(screen.getByRole('alert').textContent).toContain('Pronunciation details could not be loaded.');
-  await act(async () => finishOld({ recordings: [] }));
+  await act(async () => finishOld({ version: 'test', recordings: [] }));
   expect(screen.getByRole('alert').textContent).toContain('Pronunciation details could not be loaded.');
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry media metadata' })));
   expect(screen.queryByRole('alert')).toBeNull();
@@ -160,14 +162,14 @@ describe('pronunciation controls', () => {
  });
  test('an alternative after failed playback remains stoppable',async()=>{
   state.load.mockResolvedValue({recordings:[{url:'https://example.org/other.ogg',accent:'other',status:'verified',author:'Speaker'}]});
-  let finish!:(result:any)=>void;
+  let finish!: (result: VocabularyPlaybackResult) => void;
   state.play.mockResolvedValueOnce({ok:false,reason:'target-voice-unavailable',accent:'uk'}).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
   render(<Pronunciation entry={entry}/>);
   fireEvent.click(screen.getByRole('button',{name:'Play UK pronunciation of vegetable'}));
   fireEvent.click(await screen.findByRole('button',{name:'Other accent — Speaker'}));
   fireEvent.click(screen.getByRole('button',{name:'Stop Other accent — Speaker'}));
   expect(state.stop).toHaveBeenCalledOnce();
-  await act(async()=>finish({ok:false,reason:'cancelled'}));
+  await act(async()=>finish({ok:false,source:'none',reason:'cancelled'}));
   expect(screen.getByRole('status').textContent).toBe('Stopped.');
  });
  test('a different alternative replaces playback; an active alternative click stops and stale completion cannot reset controls', async () => {

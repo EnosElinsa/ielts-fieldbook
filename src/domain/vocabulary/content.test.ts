@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { concealWord, concealWordInflections, learningTask, reviewedEntry, vocabularyInflectedPattern } from './content';
 import { createVocabularySession, evaluateVocabularySessionAnswer, buildVocabularySessionCommit } from './session';
@@ -8,16 +7,20 @@ import { getVocabularyReviewQueue } from './index';
 import { resolveVocabularyLearningContext } from './context';
 import { VOCABULARY_CATALOG } from './catalog';
 import type { VocabularyEntry, VocabularyStore } from './types';
+import { cloneVocabularyCatalogData, ensureVocabularyTeachingRegistered, getDictionaryEntryData, getDictionaryIndexData } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 const entry = (term:string):VocabularyEntry => ({id:`vocab:${term}`,term,meaning:'note',example:'note',category:'word',tags:[],sources:[],senses:[{id:'stable',definition:'note',example:`A ${term} appears.`,pos:'verb',source:'Fieldbook editorial'}],createdAt:'2026-01-01',updatedAt:'2026-01-01'});
 const store = (e:VocabularyEntry) => ({vocabulary:[e],vocabularyStates:[],vocabularyEvidence:[],vocabularyReviews:[],vocabularyActivities:[],wordbookProgress:[],wordbookEnrollments:[],vocabularyImportBatches:[]} as VocabularyStore);
 describe('reviewed learning content',()=>{
  describe('dictionary task precedence',()=>{
- const catalog=JSON.parse(fs.readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
+ const catalog=cloneVocabularyCatalogData();
  const original=structuredClone(VOCABULARY_CATALOG);
  const releasedEntry = (term: string): VocabularyEntry => {
-  const e=structuredClone(catalog.entries.find((row: VocabularyEntry) => row.term === term));
-  const index=JSON.parse(fs.readFileSync('public/dictionary/index.json','utf8'));
-  if(index[term]) e.senses=JSON.parse(fs.readFileSync(`public/dictionary/${index[term]}`,'utf8')).senses;
+  const found = catalog.entries.find((row) => row.term === term);
+  if (!found) throw new Error(`Missing catalog entry: ${term}`);
+  const e: VocabularyEntry = { createdAt: '', updatedAt: '', ...structuredClone(found) };
+  const index=getDictionaryIndexData();
+  if(index[term]) e.senses=getDictionaryEntryData(term).senses;
   return e;
  };
  beforeEach(()=>Object.assign(VOCABULARY_CATALOG,structuredClone(catalog)));
@@ -119,9 +122,9 @@ describe('reviewed learning content',()=>{
 });
 
 test('full corpus task integrity and per-book coverage audit',()=>{
- const catalog=JSON.parse(fs.readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
- const index=JSON.parse(fs.readFileSync('public/dictionary/index.json','utf8'));
- let dictionarySenses=0; for(const filename of Object.values(index)) dictionarySenses += JSON.parse(fs.readFileSync(`public/dictionary/${filename}`,'utf8')).senses.length;
+ const catalog=cloneVocabularyCatalogData();
+ const index=getDictionaryIndexData();
+ let dictionarySenses=0; for(const filename of Object.values(index)) dictionarySenses += getDictionaryEntryData(filename).senses.length;
  const counts=new Map<string,Record<string,number>>(); const replacements:string[]=[];
  for(const raw of catalog.entries as VocabularyEntry[]){
   const e=reviewedEntry(raw);if(e.senses[0].id!==raw.senses[0].id)replacements.push(e.id);
@@ -135,14 +138,16 @@ test('full corpus task integrity and per-book coverage audit',()=>{
   }
   counts.set(e.id,coverage);
  }
+ const modes = ['definition', 'cloze', 'synonym', 'distinction'] as const;
  const byBook=catalog.books.map((book:{id:string,title:string})=>{
   const ids=[...new Set<string>(catalog.memberships.filter((m:{bookId:string})=>m.bookId===book.id).map((m:{entryId:string})=>m.entryId))];
-  return {id:book.id,title:book.title,total:ids.length,...Object.fromEntries(['definition','cloze','synonym','distinction'].map(mode=>[mode,ids.reduce((sum,id)=>sum+(counts.get(id)?.[mode]||0),0)]))};
+  const modeCounts = Object.fromEntries(modes.map(mode=>[mode,ids.reduce((sum,id)=>sum+(counts.get(id)?.[mode]||0),0)])) as Record<(typeof modes)[number], number>;
+  return {id:book.id,title:book.title,total:ids.length,...modeCounts};
  });
  expect(replacements.length).toBeGreaterThan(100);
  for (const book of byBook) {
   expect(book.synonym).toBeGreaterThan(0);
-  for (const mode of ['definition','cloze','synonym','distinction']) expect(book[mode]).toBeLessThanOrEqual(book.total);
+  for (const mode of modes) expect(book[mode]).toBeLessThanOrEqual(book.total);
  }
  expect(catalog.entries).toHaveLength(7021);expect(dictionarySenses).toBeGreaterThan(51000);expect(byBook).toHaveLength(6);
 }, 20000);

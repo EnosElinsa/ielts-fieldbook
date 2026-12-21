@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext, VOCABULARY_CONTEXT_VERSION } from '../../src/domain/vocabulary/context';
 import { getVocabularyReviewQueue, normalizeVocabularyCollections } from '../../src/domain/vocabulary';
@@ -8,10 +7,12 @@ import { buildUnitPracticeQueue } from '../../src/domain/vocabulary/selection';
 import { createVocabularySession, buildVocabularySessionCommit, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import { writeVocabularyDraft, readVocabularyDraft } from '../../src/storage/vocabularyDrafts';
 import type { VocabularyEntry, VocabularyStore } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, ensureVocabularyTeachingRegistered, toVocabularyEntry } from '../helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 
 const original = structuredClone(VOCABULARY_CATALOG);
-const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-const entry = (term: string) => structuredClone(released.entries.find((e: VocabularyEntry) => e.term === term)) as VocabularyEntry;
+const released = cloneVocabularyCatalogData();
+const entry = (term: string) => structuredClone(toVocabularyEntry(released.entries.find(e => e.term === term)!));
 const fresh = (entries: VocabularyEntry[] = []): VocabularyStore => ({ vocabulary: entries, vocabularyStates: [], vocabularyReviews: [], vocabularyEvidence: [], vocabularyActivities: [], vocabularyImportBatches: [], wordbookProgress: [], wordbookEnrollments: [] });
 const resolve = (term: string, unitId: string) => resolveVocabularyLearningContext(entry(term), { bookId: 'ielts-vocabulary', unitId });
 beforeEach(() => { Object.assign(VOCABULARY_CATALOG, structuredClone(released)); localStorage.clear(); });

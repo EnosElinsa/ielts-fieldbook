@@ -3,12 +3,29 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { ExamAsset, ExamAttempt, ExamPaper, ExamPassage, ExamQuestion, ExamSection } from '../../domain/exam/types';
+import type { StudySettings } from '../../domain/state';
 import { ExamReviewPage } from './ExamReviewPage';
 
+type MockExamReviewState = {
+  settings: Partial<StudySettings>;
+  plans: unknown[];
+  examAttempts: Array<Partial<ExamAttempt>>;
+  vocabulary: unknown[];
+};
+
+type MockExamReviewFieldbook = {
+  state: MockExamReviewState;
+  stateRef: { current: MockExamReviewState };
+  setState: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  ensureAccountModule: ReturnType<typeof vi.fn>;
+};
+
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
-  recovery: new Map<string, any>(),
-  catalog: { papers: [], sections: [] as any[], passages: [], questions: [], assets: [] },
+  fb: null as unknown as MockExamReviewFieldbook,
+  recovery: new Map<string, unknown>(),
+  catalog: { papers: [] as ExamPaper[], sections: [] as Array<Partial<ExamSection>>, passages: [] as ExamPassage[], questions: [] as ExamQuestion[], assets: [] as ExamAsset[] },
 }));
 
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
@@ -27,7 +44,7 @@ vi.mock('./useExamCatalog', async importOriginal => ({
   useExamCatalog: () => ({ catalog: mocks.catalog, loading: false, error: '', reload: vi.fn() }),
 }));
 
-function makeAttempt(skill: 'reading' | 'listening', overrides: Record<string, unknown> = {}) {
+function makeAttempt(skill: 'reading' | 'listening', overrides: Partial<ExamAttempt> = {}): Partial<ExamAttempt> {
   return {
     id: `${skill}-1`,
     skill,
@@ -46,7 +63,7 @@ function makeAttempt(skill: 'reading' | 'listening', overrides: Record<string, u
     completedAt: '2026-10-14T11:00:00Z',
     updatedAt: '2026-10-14T11:00:00Z',
     questionSnapshot: [
-      { id: 'q1', number: 1, type: 'gap', prompt: '1. Sample question', answer: 'right', sectionId: 'sec-1', paperId: 'paper-1', skill },
+      { id: 'q1', number: 1, type: 'gap', prompt: '1. Sample question', answer: 'right', sectionId: 'sec-1', paperId: 'paper-1', skill } as unknown as ExamQuestion,
     ],
     ...overrides,
   };
@@ -55,7 +72,7 @@ function makeAttempt(skill: 'reading' | 'listening', overrides: Record<string, u
 beforeEach(() => {
   mocks.recovery.clear();
   mocks.catalog = { papers: [], sections: [], passages: [], questions: [], assets: [] };
-  const state = {
+  const state: MockExamReviewState = {
     settings: { examTrack: 'academic' },
     plans: [],
     examAttempts: [],
@@ -64,7 +81,7 @@ beforeEach(() => {
   mocks.fb = {
     state,
     stateRef: { current: state },
-    setState: vi.fn((next: any) => { mocks.fb.state = next; mocks.fb.stateRef.current = next; }),
+    setState: vi.fn((next: MockExamReviewState) => { mocks.fb.state = next; mocks.fb.stateRef.current = next; }),
     persistNow: vi.fn(async () => true),
     ensureAccountModule: vi.fn(async () => state),
   };

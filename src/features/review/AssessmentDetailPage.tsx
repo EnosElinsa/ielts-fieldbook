@@ -1,8 +1,7 @@
-// @ts-nocheck
 import { Link, useParams } from 'react-router-dom';
 import { reconstructAssessmentMarkdown, isBandScore } from '../../domain';
-import * as FieldbookModule from '../../context/FieldbookContext';
-import { useModal } from '../../context/ModalContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { useModal, type VocabularySeed } from '../../context/ModalContext';
 import '../../styles/review.css';
 import '../../styles/assessment.css';
 import '../../styles/stories.css';
@@ -24,16 +23,6 @@ function Lines({ text }: { text: string }) {
       ))}
     </>
   );
-}
-
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
 }
 
 export function AssessmentDetailPage() {
@@ -63,7 +52,7 @@ export function AssessmentDetailPage() {
   const original = session?.parentSessionId ? fb.state.sessions.find(item => item.id === session.parentSessionId) : null;
   const hasOverall = isBandScore(assessment.overall);
 
-  const quickVocabulary = (seed) => {
+  const quickVocabulary = (seed: Omit<VocabularySeed, 'sourceId' | 'sourceType' | 'sessionId' | 'context'>) => {
     setEditingVocabularyId(null);
     setVocabularySeed({ ...seed, sourceId: assessment.id, sourceType: 'assessment', sessionId: session?.id, context: session?.essay });
     openModal('vocabulary');
@@ -229,7 +218,7 @@ export function AssessmentDetailPage() {
                           aria-describedby={`vocab-suggestion-${index}`}
                           onClick={() =>
                             quickVocabulary({
-                              category: item.category,
+                              category: item.category === 'word' || item.category === 'sentence' ? item.category : 'phrase',
                               term: item.term,
                               meaning: item.meaning,
                               example: item.example,

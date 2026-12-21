@@ -2,10 +2,10 @@ import { questionLabel } from '../../domain/exam/questionSlots';
 import { SelectField } from '../../components/SelectField';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BookmarkPlus, BookOpen, Eraser, MessageSquarePlus, Pencil, Trash2, LocateFixed, X } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { ModalFrame } from '../../components/ModalFrame';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
-import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { readExamRecovery, writeExamRecovery, clearExamRecovery } from '../../storage/examRecovery';
 import { annotationSegments, HIGHLIGHT_COLORS, makeTextAnchor, normalizeExamAnnotations, resolveTextAnchor, type ExamAnnotation, type HighlightColor, type TextAnchor } from '../../domain/exam/annotations';
@@ -20,38 +20,13 @@ type Block = { text: string; version: string };
 type Recovery = { upserts: ExamAnnotation[]; deletes: { id: string; updatedAt: string }[] };
 const emptyRecovery = (): Recovery => ({ upserts: [], deletes: [] });
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
+function loadSourceAnnotationRecovery(owner: string | null, recoveryKey: string): Recovery {
+  const saved = readExamRecovery<Recovery>(owner, recoveryKey);
+  return saved && Array.isArray(saved.upserts) && Array.isArray(saved.deletes)
+    ? { upserts: normalizeExamAnnotations(saved.upserts), deletes: saved.deletes.filter(row => typeof row.id === 'string' && typeof row.updatedAt === 'string') }
+    : emptyRecovery();
 }
 
-function cloneAnnotationsScope<T extends Record<string, any>>(state: T): T {
-  let remoteClone: typeof remoteModule.cloneCollections | undefined;
-  try {
-    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
-  } catch {
-    remoteClone = undefined;
-  }
-  if (remoteClone) return remoteClone(state, ['examAnnotations']);
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  if (Object.prototype.hasOwnProperty.call(state, 'examAnnotations')) {
-    Object.defineProperty(next, 'examAnnotations', {
-      value: structuredClone(state.examAnnotations),
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
-  }
-  return next;
-}
 const SourceContext = createContext<{
   rows: ExamAnnotation[]; selectBlock: (blockId: string, text: string, version: string) => void;
   open: (id: string, trigger: HTMLElement, keyboard?: boolean, annotationIds?: string[]) => void; register: (id: string, block: Block) => () => void;
@@ -140,12 +115,8 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   const mounted = useRef(true); const lock = useRef(false);
   const container = useRef<HTMLDivElement>(null);
   const selectionTrigger = useRef<HTMLElement | null>(null);
-  const load = () => {
-    const saved = readExamRecovery<Recovery>(owner, recoveryKey);
-    return saved && Array.isArray(saved.upserts) && Array.isArray(saved.deletes) ? { upserts: normalizeExamAnnotations(saved.upserts), deletes: saved.deletes.filter(row => typeof row.id === 'string' && typeof row.updatedAt === 'string') } : emptyRecovery();
-  };
-  const [local, setLocal] = useState(() => ({ scope, pending: load() }));
-  const pending = local.scope === scope ? local.pending : load();
+  const [local, setLocal] = useState(() => ({ scope, pending: loadSourceAnnotationRecovery(owner, recoveryKey) }));
+  const pending = local.scope === scope ? local.pending : loadSourceAnnotationRecovery(owner, recoveryKey);
   const pendingRef = useRef(pending); pendingRef.current = pending;
   const [selection, setSelection] = useState<SelectionData | null>(null);
   const [editing, setEditing] = useState<ExamAnnotation | null>(null);
@@ -157,8 +128,12 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   const blocksRef = useRef<Record<string, Block>>({});
   const [, setBlockSyncTick] = useState(0);
   const allowedBlockKey = allowedBlockIds ? JSON.stringify([...new Set(allowedBlockIds)].sort()) : '*';
+  const allowedBlockSet = useMemo(
+    () => (allowedBlockKey === '*' ? null : new Set(JSON.parse(allowedBlockKey) as string[])),
+    [allowedBlockKey],
+  );
   const allowedBlocks = useRef<Set<string> | null>(null);
-  allowedBlocks.current = allowedBlockIds ? new Set(allowedBlockIds) : null;
+  allowedBlocks.current = allowedBlockSet;
   const accessible = (anchors: TextAnchor[]) => !allowedBlocks.current || anchors.every(anchor => allowedBlocks.current!.has(anchor.blockId));
   const { confirm, dialog } = useConfirmationDialog(`${scope}:${allowedBlockKey}`);
   const register = useCallback((id: string, block: Block) => {
@@ -168,11 +143,12 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
     };
   }, []);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { setLocal({ scope, pending: load() }); setSelection(null); setEditing(null); setNoteOpen(false); setError(''); setStatus(''); setSaving(false); lock.current = false; }, [scope]);
+  useEffect(() => { setLocal({ scope, pending: loadSourceAnnotationRecovery(owner, recoveryKey) }); setSelection(null); setEditing(null); setNoteOpen(false); setError(''); setStatus(''); setSaving(false); lock.current = false; }, [scope, owner, recoveryKey]);
   useEffect(() => setQuestionId(focusedQuestion), [focusedQuestion]);
   useEffect(() => { setSelection(null); setEditing(null); setNoteOpen(false); }, [allowedBlockKey]);
+  const hasSelection = Boolean(selection);
   useEffect(() => {
-    if (!selection) return;
+    if (!hasSelection) return;
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Element && !event.target.closest('.source-selection-tools,.source-annotation-anchor,[role="dialog"],[role="listbox"],[data-radix-popper-content-wrapper]')) setSelection(null);
     };
@@ -202,7 +178,7 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
       document.removeEventListener('keydown', escape);
       window.removeEventListener('scroll', scroll, true);
     };
-  }, [Boolean(selection), noteOpen]);
+  }, [hasSelection, noteOpen]);
   useEffect(() => {
     if (!selection?.x) return;
     const dismiss = () => setSelection(null);
@@ -216,8 +192,8 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
     [rawAnnotations, sourceId, skill],
   );
   const rows = useMemo(
-    () => applyRecovery(scopedSavedRows, pending).filter(row => accessible(row.anchors)),
-    [scopedSavedRows, pending, allowedBlockKey],
+    () => applyRecovery(scopedSavedRows, pending).filter(row => !allowedBlockSet || row.anchors.every(anchor => allowedBlockSet.has(anchor.blockId))),
+    [scopedSavedRows, pending, allowedBlockSet],
   );
   useEffect(() => {
     if (rows.length > 0) setBlockSyncTick(tick => tick + 1);
@@ -236,12 +212,12 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   const persist = async (snapshot: Recovery) => {
     if (!current() || lock.current) return false;
     lock.current = true; setSaving(true); setError('');
-    let saved = false;
+    let saved: boolean;
     let feedback = '';
     try {
       await fb.ensureAccountModule?.('receptive');
       if (!current()) return false;
-      const draft = cloneAnnotationsScope(fb.stateRef.current);
+      const draft = cloneCollections(fb.stateRef.current, ['examAnnotations']);
       const all = normalizeExamAnnotations(draft.examAnnotations);
       draft.examAnnotations = [...all.filter(row => row.sourceId !== sourceId || row.skill !== skill), ...applyRecovery(all.filter(row => row.sourceId === sourceId && row.skill === skill), snapshot)];
       saved = await fb.persistNow(draft, { collections: ['examAnnotations'], onError: (message: string) => { feedback = message; } });

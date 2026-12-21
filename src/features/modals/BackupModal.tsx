@@ -1,19 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import { migrateState } from '../../domain/state';
 import { mergeBackup, validateBackup } from '../../domain/backup';
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 import { ModalFrame } from '../../components/ModalFrame';
 import { SaveFailure } from '../../components/SaveFailure';
 import { formatCount } from '../../lib/format';
@@ -65,17 +56,17 @@ export function BackupModal() {
     rollbackDownloadedFor.current = null;
   }, [open, pendingBackup]);
 
+  const validateBackupFn = (fb as { validateBackup?: typeof validateBackup }).validateBackup ?? validateBackup;
   const preview = useMemo(() => {
-    if (!pendingBackup) return null;
-    const maybeValidate = (fb as { validateBackup?: typeof validateBackup }).validateBackup ?? validateBackup;
-    const validation = maybeValidate(pendingBackup) as { valid: boolean; counts?: Record<string, number> };
+    if (!pendingBackup || legacyReady < 0) return null;
+    const validation = validateBackupFn(pendingBackup) as { valid: boolean; counts?: Record<string, number> };
     if (!validation.valid || !validation.counts) return null;
     const meta = pendingBackup.backupMeta as { origin?: string } | undefined;
     return {
       counts: validation.counts,
       origin: meta && meta.origin,
     };
-  }, [pendingBackup, fb, legacyReady]);
+  }, [pendingBackup, validateBackupFn, legacyReady]);
 
   const close = () => {
     if (saving || lock.current) return;

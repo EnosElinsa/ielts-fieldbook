@@ -32,6 +32,23 @@ export type IntensiveAudioHandle = { replay: () => boolean; stop: () => void };
 type SentencePass = { src: string; scope?: string; start: number; end: number };
 
 export const IntensiveAudio = forwardRef<IntensiveAudioHandle, Props>(function IntensiveAudio(props, ref) {
+  const {
+    src,
+    start,
+    end,
+    speed,
+    loop,
+    previousDisabled,
+    nextDisabled,
+    full,
+    scope,
+    onAvailabilityChange,
+    onReplay,
+    onSpeedChange,
+    onLoopChange,
+    onPrevious,
+    onNext,
+  } = props;
   const container = useRef<HTMLDivElement>(null);
   const wave = useRef<WaveSurfer | null>(null);
   const current = useRef(props);
@@ -48,8 +65,8 @@ export const IntensiveAudio = forwardRef<IntensiveAudioHandle, Props>(function I
   const [position, setPosition] = useState(0);
   const [retry, setRetry] = useState(0);
   const autoRefresh = useRef(true);
-  const hasBounds = props.start !== undefined && props.end !== undefined && props.start >= 0 && props.end > props.start && props.end <= duration + 0.1;
-  const allowed = status === 'ready' && (props.full || hasBounds);
+  const hasBounds = start !== undefined && end !== undefined && start >= 0 && end > start && end <= duration + 0.1;
+  const allowed = status === 'ready' && (full || hasBounds);
   const invalidate = useCallback(() => {
     sentencePass.current = null; expectedSeek.current = null; playGeneration.current += 1;
     current.current.onPlaybackInvalidated?.();
@@ -104,28 +121,28 @@ export const IntensiveAudio = forwardRef<IntensiveAudioHandle, Props>(function I
         invalidate(); playingRef.current = false; setPlaying(false);
       });
       player.on('error', fail);
-      void player.load(props.src).catch(fail);
+      void player.load(src).catch(fail);
     } catch { fail(); }
     return () => { active = false; invalidate(); themeObserver.disconnect(); wave.current = null; player?.destroy(); };
-  }, [props.src, retry, invalidate]);
+  }, [src, retry, invalidate]);
 
-  useEffect(() => { wave.current?.setPlaybackRate(props.speed, true); }, [props.speed]);
-  useEffect(() => { stop(); }, [props.start, props.end, props.full, props.scope, stop]);
-  useEffect(() => { props.onAvailabilityChange?.(Boolean(allowed)); }, [allowed,props.onAvailabilityChange]);
+  useEffect(() => { wave.current?.setPlaybackRate(speed, true); }, [speed]);
+  useEffect(() => { stop(); }, [start, end, full, scope, stop]);
+  useEffect(() => { onAvailabilityChange?.(Boolean(allowed)); }, [allowed, onAvailabilityChange]);
 
   const replay = useCallback(() => {
     if (!allowed||!wave.current) return false;
     stop();
     const generation=++playGeneration.current;
-    const start=props.full ? 0 : props.start || 0;
-    sentencePass.current=!props.full&&hasBounds?{src:props.src,scope:props.scope,start,end:props.end!}:null;
-    expectedSeek.current=start;
-    wave.current.setTime(start);
-    props.onReplay();
+    const passStart=full ? 0 : start || 0;
+    sentencePass.current=!full&&hasBounds?{src,scope,start:passStart,end:end!}:null;
+    expectedSeek.current=passStart;
+    wave.current.setTime(passStart);
+    onReplay();
     const player=wave.current;
     void player.play().catch(() => { if(wave.current===player&&playGeneration.current===generation){invalidate();setStatus('error');setPlaying(false);playingRef.current=false;if(autoRefresh.current){autoRefresh.current=false;current.current.onRetrySource?.();}} });
     return true;
-  }, [allowed, hasBounds, props.start, props.end, props.src, props.scope, props.full, props.onReplay, stop, invalidate]);
+  }, [allowed, hasBounds, start, end, src, scope, full, onReplay, stop, invalidate]);
   const replayRef=useRef(replay);replayRef.current=replay;
   const retrySource = useCallback(() => { autoRefresh.current = false; setRetry(value => value + 1); current.current.onRetrySource?.(); }, []);
   useImperativeHandle(ref,()=>({replay,stop}),[replay,stop]);
@@ -144,32 +161,32 @@ export const IntensiveAudio = forwardRef<IntensiveAudioHandle, Props>(function I
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input,textarea,select,button,a,summary,[role="button"],[role="slider"],[role="menu"]'))) return;
       if (event.key === ' ') { event.preventDefault(); toggle(); }
-      else if (event.key === 'ArrowLeft' && !props.previousDisabled) { event.preventDefault(); stop(); props.onPrevious(); }
-      else if (event.key === 'ArrowRight' && !props.nextDisabled) { event.preventDefault(); stop(); props.onNext(); }
+      else if (event.key === 'ArrowLeft' && !previousDisabled) { event.preventDefault(); stop(); onPrevious(); }
+      else if (event.key === 'ArrowRight' && !nextDisabled) { event.preventDefault(); stop(); onNext(); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [toggle, replay, stop, props.onPrevious, props.onNext, props.previousDisabled, props.nextDisabled]);
+  }, [toggle, replay, stop, onPrevious, onNext, previousDisabled, nextDisabled]);
 
   return <div className="audio-player intensive-player">
     <div ref={container} className="waveform" role="img" aria-label="Listening waveform" />
     {status === 'loading' ? <InlineLoadingState message="Loading audio…" onRetry={retrySource} retryLabel="Retry audio" /> : null}
     {status === 'error' ? <StateMessage kind="error" message="Audio could not load. Check the connection and retry." onRetry={retrySource} retryLabel="Retry audio" /> : null}
-    {status === 'ready' && !props.full && !hasBounds ? <p role="status">Sentence timing is unavailable or outside the audio. Set valid A/B points below, or use full-track listening.</p> : null}
+    {status === 'ready' && !full && !hasBounds ? <p role="status">Sentence timing is unavailable or outside the audio. Set valid A/B points below, or use full-track listening.</p> : null}
     <div className="intensive-audio-controls">
       <div className="intensive-transport" role="group" aria-label="Sentence playback">
-      {!(props.previousDisabled && props.nextDisabled) && <button type="button" className="btn line intensive-skip" aria-label="Previous sentence" title="Previous sentence" disabled={props.previousDisabled} onClick={()=>{stop();props.onPrevious();}}><SkipBack size={17} aria-hidden="true" /></button>}
+      {!(previousDisabled && nextDisabled) && <button type="button" className="btn line intensive-skip" aria-label="Previous sentence" title="Previous sentence" disabled={previousDisabled} onClick={()=>{stop();onPrevious();}}><SkipBack size={17} aria-hidden="true" /></button>}
       <button type="button" className="btn primary intensive-play" aria-label={playing ? 'Pause audio' : 'Play audio'} title={playing ? 'Pause audio' : 'Play audio'} disabled={!allowed} onClick={toggle}>{playing ? <Pause size={20} aria-hidden="true" /> : <Play size={20} aria-hidden="true" />}</button>
       <button type="button" className="btn line intensive-replay" aria-label="Replay sentence" disabled={!allowed} onClick={replay}><RotateCcw size={17} aria-hidden="true" /><span className="intensive-replay-label">Replay</span></button>
-      {!(props.previousDisabled && props.nextDisabled) && <button type="button" className="btn line intensive-skip" aria-label="Next sentence" title="Next sentence" disabled={props.nextDisabled} onClick={()=>{stop();props.onNext();}}><SkipForward size={17} aria-hidden="true" /></button>}
+      {!(previousDisabled && nextDisabled) && <button type="button" className="btn line intensive-skip" aria-label="Next sentence" title="Next sentence" disabled={nextDisabled} onClick={()=>{stop();onNext();}}><SkipForward size={17} aria-hidden="true" /></button>}
       </div>
       <div className="intensive-playback-meta">
       <span className="audio-time">{clock(position)} / {clock(duration)}</span>
-      <details className="intensive-playback-options"><summary aria-label="Playback settings"><span className="intensive-settings-prefix">Playback </span>settings <span className="intensive-settings-state">{props.speed}×{props.loop ? ' · Loop on' : ''}</span></summary><div className="intensive-playback-settings">
-      <label>Speed <SelectField aria-label="Listening speed" value={props.speed} onChange={event => props.onSpeedChange(Number(event.target.value))}>{[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(speed => <option key={speed} value={speed}>{speed}×</option>)}</SelectField></label>
-      <button type="button" className={`btn line ${props.loop ? 'selected' : ''}`} disabled={props.full || !hasBounds} aria-pressed={props.loop} onClick={() => props.onLoopChange(!props.loop)}><Repeat size={17} aria-hidden="true" /> A/B loop</button>
+      <details className="intensive-playback-options"><summary aria-label="Playback settings"><span className="intensive-settings-prefix">Playback </span>settings <span className="intensive-settings-state">{speed}×{loop ? ' · Loop on' : ''}</span></summary><div className="intensive-playback-settings">
+      <label>Speed <SelectField aria-label="Listening speed" value={speed} onChange={event => onSpeedChange(Number(event.target.value))}>{[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => <option key={rate} value={rate}>{rate}×</option>)}</SelectField></label>
+      <button type="button" className={`btn line ${loop ? 'selected' : ''}`} disabled={full || !hasBounds} aria-pressed={loop} onClick={() => onLoopChange(!loop)}><Repeat size={17} aria-hidden="true" /> A/B loop</button>
       </div></details></div>
     </div>
-    <p className="file-hint">Space: play / pause{!(props.previousDisabled && props.nextDisabled) ? ' · ← / →: sentence' : ''} · Ctrl / ⌘ + Enter: replay</p>
+    <p className="file-hint">Space: play / pause{!(previousDisabled && nextDisabled) ? ' · ← / →: sentence' : ''} · Ctrl / ⌘ + Enter: replay</p>
   </div>;
 });

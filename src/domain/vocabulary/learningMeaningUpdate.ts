@@ -67,7 +67,7 @@ export function previewLearningMeaningUpdate(state: Partial<VocabularyStore>, se
 function canUpdateLearningPlan(state: Partial<VocabularyStore>, plan: Pick<StudyPlan, 'id' | 'status' | 'completedAt' | 'target'> | undefined) {
   return Boolean(plan && ['pending', 'in_progress'].includes(plan.status) && !plan.completedAt
     && plan.target?.type === 'vocabulary' && plan.target.mode === 'learning-batch'
-    && !plan.target.selectedMeanings?.length && !planningEvidenceView(state as Record<string, any>).vocabularySessions?.some((session: { planId?: string }) => session.planId === plan.id));
+    && !plan.target.selectedMeanings?.length && !(planningEvidenceView(state) as Partial<VocabularyStore>).vocabularySessions?.some((session: { planId?: string }) => session.planId === plan.id));
 }
 
 export function previewLearningPlanMeaningUpdate(state: Partial<VocabularyStore>, plan: Pick<StudyPlan, 'id' | 'status' | 'completedAt' | 'target'> | undefined) {
@@ -81,13 +81,15 @@ export function previewLearningPlanMeaningUpdate(state: Partial<VocabularyStore>
 }
 
 /** Invoked only by the learner's update action, inside the account save queue. */
-export function updateLearningPlanMeanings(state: Partial<VocabularyStore> & { plans?: any[] }, planId: string, expectedTarget: unknown, now: string) {
+export function updateLearningPlanMeanings(state: Partial<VocabularyStore> & { plans?: StudyPlan[] }, planId: string, expectedTarget: unknown, now: string) {
   const plan = state.plans?.find(row => row.id === planId);
-  if (!canUpdateLearningPlan(state, plan) || JSON.stringify(plan.target) !== JSON.stringify(expectedTarget)) throw new Error('This task changed or already has a saved assessment. Reload it before updating its meanings.');
+  if (!plan || !canUpdateLearningPlan(state, plan) || JSON.stringify(plan.target) !== JSON.stringify(expectedTarget)) throw new Error('This task changed or already has a saved assessment. Reload it before updating its meanings.');
   const target = plan.target;
+  if (target.type !== 'vocabulary') throw new Error('This task changed or already has a saved assessment. Reload it before updating its meanings.');
   const update = previewLearningPlanMeaningUpdate(state, plan);
   if (!update) throw new Error('No verified meaning update is available for this batch.');
-  plan.meaningUpdates = [...(plan.meaningUpdates || []), { at: now, reason: 'group-curriculum', before: structuredClone(target.cards), after: structuredClone(update.batch.selection.cards) }];
+  const priorUpdates = Array.isArray(plan.meaningUpdates) ? plan.meaningUpdates : [];
+  plan.meaningUpdates = [...priorUpdates, { at: now, reason: 'group-curriculum', before: structuredClone(target.cards), after: structuredClone(update.batch.selection.cards) }];
   plan.target = { ...target, cards: update.batch.selection.cards };
   plan.manuallyEditedAt = now;
   plan.updatedAt = now;

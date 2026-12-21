@@ -118,8 +118,8 @@ reviewed['rare'] = {definition:'Not often seen or found.',example:'This bird is 
 reviewed['solely'] = {definition:'Only and not for anything else.',example:'The fund is used solely for research.',answers:['only'],explanation:'In this context, only expresses the meaning of solely.'};
 reviewed['tremendous'] = {definition:'Very great in amount or degree.',example:'The project required tremendous effort.',answers:['enormous'],explanation:'In this context, enormous expresses the meaning of tremendous.'};
 reviewed['unbiased'] = {definition:'Not favouring any particular side.',example:'The panel must provide an unbiased assessment.',answers:['impartial'],explanation:'In this context, impartial expresses the meaning of unbiased.'};
-export function escapePattern(text: string) { return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
-export function vocabularyWordPattern(word: string, ...alternatives: (string | undefined)[]): RegExp {
+function escapePattern(text: string) { return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function vocabularyWordPattern(word: string, ...alternatives: (string | undefined)[]): RegExp {
  const forms = [word, ...alternatives.filter((form): form is string => Boolean(form))].sort((a, b) => b.length - a.length);
  return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${forms.map(escapePattern).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
 }

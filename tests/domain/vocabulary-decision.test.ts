@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, test } from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
@@ -11,12 +10,11 @@ import { getVocabularySenseDiagram } from '../../src/domain/vocabulary/media';
 import { getVocabularyDiagramPackId } from '../../src/features/vocabulary/diagramPacks';
 import { getVocabularyPronunciation, freezeVocabularyPronunciation } from '../../src/domain/vocabulary/sensePronunciation';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 const terms = ['choose', 'decide', 'determine', 'resolve'];
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-const raw = (term: string): VocabularySense[] => JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses;
-const entry = (term: string): VocabularyEntry => catalog.entries.find((e: VocabularyEntry) => e.term === term);
+const raw = (term: string): VocabularySense[] => getDictionaryEntryData(term).senses;
+const entry = (term: string): VocabularyEntry => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
 const records = ledger.records.filter(r => terms.includes(r.term));
 const rows = corrections.filter(r => records.some(l => l.entryId === r.entryId && l.senseId === r.senseId));
 const at = (term: string, i: number) => {
@@ -62,7 +60,7 @@ test('23 contextual tasks have exact-meaning gaps and authored contrasts',()=>{
 });
 test('23 diagrams bind exact meanings in the existing C/D/R packs without attaching to personal edits',()=>{
  const current=diagrams.filter(d=>terms.includes(d.term));expect(current).toHaveLength(23);
- for(const row of current){expect(getVocabularyDiagramPackId(row.kind)).toBe(row.term[0]);const sense={id:row.senseId,definition:row.definition,pos:row.pos,example:''};const resolved={entry:entry(row.term),sense,contentReviewed:false}as any;expect(getVocabularySenseDiagram(resolved)?.kind).toBe(row.kind);expect(getVocabularySenseDiagram({...resolved,sense:{...sense,definition:'My own meaning.'}})).toBeUndefined();}
+ for(const row of current){expect(getVocabularyDiagramPackId(row.kind)).toBe(row.term[0]);const sense={id:row.senseId,definition:row.definition,pos:row.pos,example:''};const resolved={entry:entry(row.term),sense};expect(getVocabularySenseDiagram(resolved)?.kind).toBe(row.kind);expect(getVocabularySenseDiagram({...resolved,sense:{...sense,definition:'My own meaning.'}})).toBeUndefined();}
 });
 test('resolve keeps ordinary /z/ playback separate from re-solve /s/ and freezes exact identities',()=>{
  for(const[i]of raw('resolve').entries()){const row=at('resolve',i);const sense=supplementVocabularySense(row.entryId,row.originalSense as VocabularySense,[],hasVocabularySenseEdits);const match=getVocabularyPronunciation(entry('resolve'),sense);expect(match.required).toBe(true);expect(match.group?.id).toBe(i===20?'resolve-again':'resolve-ordinary');expect(freezeVocabularyPronunciation(entry('resolve'),sense)).toEqual({version:1,bindingId:match.binding!.id});if(i===20){expect(match.group?.ipa.us).toContain('sɑ');expect(match.recordings).toEqual([]);expect(row).not.toHaveProperty('referenceOnly');}else{expect(match.group?.ipa.us).toContain('zɑ');expect(match.recordings).toHaveLength(1);}expect(getVocabularyPronunciation(entry('resolve'),{...sense,definition:'My own meaning.'}).recordings).toEqual([]);expect(getVocabularyPronunciation(entry('resolve'),sense,'legacy').required).toBe(false);}

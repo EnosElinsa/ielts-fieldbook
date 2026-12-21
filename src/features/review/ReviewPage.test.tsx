@@ -3,10 +3,40 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { StudyPlan } from '../../domain/plans';
+import type { AssessmentRecord, Attempt, ErrorItem, SpeakingTopic, WritingQuestion } from '../../domain/state';
 import { ReviewPage } from './ReviewPage';
 import { completeReview, reviewError } from '../../domain';
 
-const { mockFieldbook } = vi.hoisted(() => ({ mockFieldbook: { current: null as any } }));
+type MockReviewState = {
+  sessions: Array<Partial<Attempt>>;
+  assessments: Array<Partial<AssessmentRecord>>;
+  errors: Array<Partial<ErrorItem>>;
+  questions: Array<Partial<WritingQuestion>>;
+  speakingTopics: Array<Partial<SpeakingTopic>>;
+  plans?: Array<Partial<StudyPlan>>;
+  activePlanId?: string | null;
+};
+
+type MockReviewFieldbook = {
+  activeSkill: string;
+  state: MockReviewState;
+  stateRef?: { current: MockReviewState };
+  openFeedbackImport: ReturnType<typeof vi.fn>;
+  startTargetedPractice: ReturnType<typeof vi.fn>;
+  downloadFile: ReturnType<typeof vi.fn>;
+  buildAssessmentRequest: ReturnType<typeof vi.fn>;
+  buildSpeakingAssessmentRequest?: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  setState: ReturnType<typeof vi.fn>;
+  reviewError?: ReturnType<typeof vi.fn> | ((draft: MockReviewState, id: string, reviewedAt?: string, options?: { matched?: boolean }) => void);
+  resolveError?: ReturnType<typeof vi.fn> | ((draft: MockReviewState, id: string, resolved: boolean) => void);
+  completeReview?: ReturnType<typeof vi.fn>;
+  refreshPlanningState?: ReturnType<typeof vi.fn>;
+  persistNow?: ReturnType<typeof vi.fn>;
+};
+
+const { mockFieldbook } = vi.hoisted(() => ({ mockFieldbook: { current: null as unknown as MockReviewFieldbook } }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mockFieldbook.current }));
 
 beforeEach(() => {
@@ -25,7 +55,7 @@ beforeEach(() => {
     },
     openFeedbackImport: vi.fn(), startTargetedPractice: vi.fn(), downloadFile: vi.fn(),
     buildAssessmentRequest: vi.fn(() => 'Assessment request'), toast: vi.fn(),
-    setState: vi.fn((next: any) => { mockFieldbook.current.state = next; }),
+    setState: vi.fn((next: MockReviewState) => { mockFieldbook.current.state = next; }),
   };
 });
 
@@ -178,7 +208,7 @@ test('markReviewDone alerts on unreviewed mistakes and completes bound error-rev
   fb.stateRef = { current: fb.state };
   fb.completeReview = vi.fn(completeReview);
   fb.refreshPlanningState = vi.fn();
-  fb.setState = vi.fn((next: any) => { fb.state = next; });
+  fb.setState = vi.fn((next: MockReviewState) => { fb.state = next; });
   fb.state.plans = [{
     id: 'rev-plan',
     kind: 'review',
@@ -188,7 +218,7 @@ test('markReviewDone alerts on unreviewed mistakes and completes bound error-rev
     target: { type: 'error-review', errorIds: ['e1'] },
   }];
   fb.state.activePlanId = 'rev-plan';
-  fb.persistNow = vi.fn(async (draft: any) => { fb.stateRef.current = draft; fb.state = draft; return true; });
+  fb.persistNow = vi.fn(async (draft: MockReviewState) => { fb.stateRef!.current = draft; fb.state = draft; return true; });
 
   const user = userEvent.setup();
   mount();
@@ -210,13 +240,13 @@ test('markReviewDone alerts on unreviewed mistakes and completes bound error-rev
 test('toggleResolved rolls back error and plan completion on failure and retries once on planning conflict', async () => {
   const fb = mockFieldbook.current;
   fb.stateRef = { current: fb.state };
-  fb.resolveError = (draft: any, id: string, resolved: boolean) => {
-    const item = draft.errors.find((row: any) => row.id === id);
+  fb.resolveError = (draft: MockReviewState, id: string, resolved: boolean) => {
+    const item = draft.errors.find((row) => row.id === id);
     if (item) item.resolved = resolved;
   };
   fb.completeReview = vi.fn(completeReview);
   fb.refreshPlanningState = vi.fn().mockResolvedValue(undefined);
-  fb.setState = vi.fn((next: any) => { fb.state = next; });
+  fb.setState = vi.fn((next: MockReviewState) => { fb.state = next; });
   fb.state.plans = [{
     id: 'rev-plan',
     kind: 'review',
@@ -227,18 +257,18 @@ test('toggleResolved rolls back error and plan completion on failure and retries
   }];
   fb.state.activePlanId = 'rev-plan';
   fb.persistNow = vi.fn()
-    .mockImplementationOnce(async (draft: any, options: any) => {
-      fb.stateRef.current = draft; fb.state = draft;
+    .mockImplementationOnce(async (draft: MockReviewState, options?: { onError?: (msg: string) => void }) => {
+      fb.stateRef!.current = draft; fb.state = draft;
       options?.onError?.('Network offline.');
       return false;
     })
-    .mockImplementationOnce(async (draft: any, options: any) => {
-      fb.stateRef.current = draft; fb.state = draft;
+    .mockImplementationOnce(async (draft: MockReviewState, options?: { onError?: (msg: string) => void }) => {
+      fb.stateRef!.current = draft; fb.state = draft;
       options?.onError?.('Schedule changed on another device.');
       return false;
     })
-    .mockImplementationOnce(async (draft: any) => {
-      fb.stateRef.current = draft; fb.state = draft;
+    .mockImplementationOnce(async (draft: MockReviewState) => {
+      fb.stateRef!.current = draft; fb.state = draft;
       return true;
     });
 
@@ -247,15 +277,15 @@ test('toggleResolved rolls back error and plan completion on failure and retries
   await user.click(screen.getByRole('button', { name: 'More actions for CC-ORG' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Mark corrected myself' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Network offline.');
-  expect(fb.stateRef.current.errors[0].resolved).toBeFalsy();
-  expect(fb.stateRef.current.plans[0].status).toBe('in_progress');
-  expect(fb.stateRef.current.activePlanId).toBe('rev-plan');
+  expect(fb.stateRef!.current.errors[0].resolved).toBeFalsy();
+  expect(fb.stateRef!.current.plans![0].status).toBe('in_progress');
+  expect(fb.stateRef!.current.activePlanId).toBe('rev-plan');
 
   await user.click(screen.getByRole('button', { name: 'More actions for CC-ORG' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Mark corrected myself' }));
   await waitFor(() => expect(fb.refreshPlanningState).toHaveBeenCalledTimes(1));
   expect(fb.persistNow).toHaveBeenCalledTimes(3);
-  expect(fb.stateRef.current.plans[0].status).toBe('completed');
+  expect(fb.stateRef!.current.plans![0].status).toBe('completed');
   expect(fb.toast).toHaveBeenCalledWith('Review task complete.');
 });
 
@@ -311,11 +341,11 @@ test('review.css styles .review-recall-drawer and its controls without !importan
 test('active-recall rewrite check compares typed correction against saved fix and schedules review interval', async () => {
   const fb = mockFieldbook.current;
   fb.stateRef = { current: fb.state };
-  fb.reviewError = vi.fn((draft: any, id: string) => {
-    const row = draft.errors.find((e: any) => e.id === id);
+  fb.reviewError = vi.fn((draft: MockReviewState, id: string) => {
+    const row = draft.errors.find((e) => e.id === id);
     if (row) { row.reviewCount = (row.reviewCount || 0) + 1; row.nextReviewAt = '2026-10-12T00:00:00Z'; }
   });
-  fb.persistNow = vi.fn(async (draft: any) => { fb.stateRef.current = draft; fb.state = draft; return true; });
+  fb.persistNow = vi.fn(async (draft: MockReviewState) => { fb.stateRef!.current = draft; fb.state = draft; return true; });
   fb.state.errors = [{
     id: 'e1',
     code: 'LR-COL',
@@ -339,10 +369,10 @@ test('active-recall rewrite check compares typed correction against saved fix an
 test('active-recall drawer masks corrected half before submission, submits via form Enter (ignoring IME), and resets interval on mismatch', async () => {
   const fb = mockFieldbook.current;
   fb.stateRef = { current: fb.state };
-  fb.reviewError = vi.fn((draft: any, id: string, reviewedAt?: any, options?: { matched?: boolean }) =>
-    reviewError(draft, id, reviewedAt || '2026-10-10T12:00:00Z', options));
+  fb.reviewError = vi.fn((draft: MockReviewState, id: string, reviewedAt?: string, options?: { matched?: boolean }) =>
+    reviewError(draft as Parameters<typeof reviewError>[0], id, reviewedAt || '2026-10-10T12:00:00Z', options));
   fb.completeReview = vi.fn(completeReview);
-  fb.persistNow = vi.fn(async (draft: any) => { fb.stateRef.current = draft; fb.state = draft; return true; });
+  fb.persistNow = vi.fn(async (draft: MockReviewState) => { fb.stateRef!.current = draft; fb.state = draft; return true; });
   fb.state.errors = [
     {
       id: 'e1',
@@ -395,8 +425,8 @@ test('active-recall drawer masks corrected half before submission, submits via f
   await user.keyboard('{Enter}');
   await waitFor(() => expect(fb.persistNow).toHaveBeenCalledTimes(1));
   expect(fb.reviewError).toHaveBeenCalledWith(expect.any(Object), 'e1', undefined, { matched: false });
-  expect(fb.stateRef.current.errors.find((e: any) => e.id === 'e1').reviewCount).toBe(0);
-  expect(Date.parse(fb.stateRef.current.errors.find((e: any) => e.id === 'e1').nextReviewAt)).toBe(Date.parse('2026-10-11T12:00:00.000Z'));
+  expect(fb.stateRef!.current.errors.find((e) => e.id === 'e1')?.reviewCount).toBe(0);
+  expect(Date.parse(fb.stateRef!.current.errors.find((e) => e.id === 'e1')!.nextReviewAt!)).toBe(Date.parse('2026-10-11T12:00:00.000Z'));
   expect(within(e1Row).getByText(/do a mistake → make a mistake: natural collocation/)).toBeInTheDocument();
   expect(within(e1Row).getByRole('status')).toHaveTextContent('Compare with saved fix: make a mistake');
   expect(fb.toast).toHaveBeenCalledWith('Review task complete.');
@@ -407,9 +437,9 @@ test('active-recall drawer masks corrected half before submission, submits via f
 test('failed active-recall outside a review task shows the tomorrow retry toast', async () => {
   const fb = mockFieldbook.current;
   fb.stateRef = { current: fb.state };
-  fb.reviewError = vi.fn((draft: any, id: string, reviewedAt?: any, options?: { matched?: boolean }) =>
-    reviewError(draft, id, reviewedAt || '2026-10-10T12:00:00Z', options));
-  fb.persistNow = vi.fn(async (draft: any) => { fb.stateRef.current = draft; fb.state = draft; return true; });
+  fb.reviewError = vi.fn((draft: MockReviewState, id: string, reviewedAt?: string, options?: { matched?: boolean }) =>
+    reviewError(draft as Parameters<typeof reviewError>[0], id, reviewedAt || '2026-10-10T12:00:00Z', options));
+  fb.persistNow = vi.fn(async (draft: MockReviewState) => { fb.stateRef!.current = draft; fb.state = draft; return true; });
   fb.state.errors = [{
     id: 'e1',
     code: 'LR-COL',

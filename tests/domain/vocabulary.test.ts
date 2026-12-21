@@ -3,12 +3,13 @@ import * as vocabulary from '../../src/domain/vocabulary';
 import { getVocabularyNextPractice, getVocabularyNextPracticeFromCards } from '../../src/domain/vocabulary/nextPractice';
 import { recommendedTargetRetention } from '../../src/domain/vocabulary/preferences';
 import { deriveAutomaticStatusFromState } from '../../src/domain/vocabulary/mastery';
+import type { VocabularyEntry, VocabularyEvidence, VocabularyMode, VocabularyResult, VocabularyState, VocabularyStore } from '../../src/domain/vocabulary/types';
 
-function fresh() {
-  return { vocabulary: [], vocabularyStates: [], vocabularyEvidence: [], vocabularyReviews: [], vocabularyActivities: [], wordbookProgress: [], wordbookEnrollments: [], vocabularyImportBatches: [] } as any;
+function fresh(): VocabularyStore {
+  return { vocabulary: [], vocabularyStates: [], vocabularyEvidence: [], vocabularyReviews: [], vocabularyActivities: [], wordbookProgress: [], wordbookEnrollments: [], vocabularyImportBatches: [] };
 }
-function add(state: any, definition = 'Large enough to matter.') {
-  return vocabulary.addVocabularyItem(state, { term: 'significant', meaning: definition, example: 'There was a significant increase.', skill: 'writing', source: 'essay-1' }).item;
+function add(state: VocabularyStore, definition = 'Large enough to matter.') {
+  return vocabulary.addVocabularyItem(state, { term: 'significant', meaning: definition, example: 'There was a significant increase.', skill: 'writing', source: 'essay-1' }).item!;
 }
 
 describe('unified vocabulary', () => {
@@ -16,9 +17,9 @@ describe('unified vocabulary', () => {
     const state = fresh();
     const item = add(state);
     const second = vocabulary.addVocabularyItem(state, { term: ' Significant ', meaning: item.meaning, skill: 'speaking', source: 'speech-1' });
-    expect(second.item.id).toBe(item.id);
+    expect(second.item!.id).toBe(item.id);
     expect(state.vocabulary).toHaveLength(1);
-    expect(item.sources.map((s: any) => s.skill)).toEqual(['writing', 'speaking']);
+    expect(item.sources.map((s) => s.skill)).toEqual(['writing', 'speaking']);
     add(state, 'Unlikely to be due to chance in a statistical test.');
     expect(item.senses).toHaveLength(2);
     expect(state.vocabularyStates).toHaveLength(2);
@@ -33,35 +34,35 @@ describe('unified vocabulary', () => {
     expect(learning.dimensions.spelling.successes).toBe(1);
     expect(learning.dimensions.listening.successes).toBe(1);
     expect(learning.dimensions.meaning.successes).toBe(0);
-    expect(learning.cards.dictation.reps).toBe(1);
+    expect(learning.cards.dictation!.reps).toBe(1);
     expect(state.vocabularyReviews).toHaveLength(1);
   });
 
   test('wrong words recover only after three spaced successes >= 24h apart in the failed mode', () => {
     const state = fresh(); const item = add(state);
-    const review = (result: string, date: string, mode = 'dictation') => vocabulary.recordVocabularyReview(state, { entryId: item.id, mode, result, occurredAt: date });
+    const review = (result: VocabularyResult, date: string, mode: VocabularyMode = 'dictation') => vocabulary.recordVocabularyReview(state, { entryId: item.id, mode, result, occurredAt: date });
     review('failure', '2026-10-10T00:00:00Z');
     review('success', '2026-10-10T00:10:00Z'); // recovery day 1
     review('success', '2026-10-10T00:20:00Z'); // same day (< 24h) - must NOT count
     review('success', '2026-10-10T00:30:00Z', 'definition'); // wrong mode - must NOT count
     expect(vocabulary.getActiveWrongWords(state)).toHaveLength(1);
-    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(1);
+    expect(state.vocabularyStates[0].wrong.modes.dictation!.successesSinceFailure).toBe(1);
 
     review('success', '2026-10-11T01:00:00Z'); // recovery day 2 (>= 24h)
     expect(vocabulary.getActiveWrongWords(state)).toHaveLength(1);
-    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(2);
+    expect(state.vocabularyStates[0].wrong.modes.dictation!.successesSinceFailure).toBe(2);
 
     review('success', '2026-10-11T12:00:00Z'); // < 24h from day 2 - must NOT resolve
     expect(vocabulary.getActiveWrongWords(state)).toHaveLength(1);
-    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(2);
+    expect(state.vocabularyStates[0].wrong.modes.dictation!.successesSinceFailure).toBe(2);
 
     review('success', '2026-10-12T02:00:00Z'); // recovery day 3 (>= 24h) -> resolves
     expect(vocabulary.getActiveWrongWords(state)).toHaveLength(0);
-    expect(state.vocabularyStates[0].wrong.modes.dictation.resolvedAt).toBe('2026-10-12T02:00:00.000Z');
+    expect(state.vocabularyStates[0].wrong.modes.dictation!.resolvedAt).toBe('2026-10-12T02:00:00.000Z');
 
     review('failure', '2026-10-13T00:00:00Z');
     expect(vocabulary.getActiveWrongWords(state)).toHaveLength(1);
-    expect(state.vocabularyEvidence.filter((e: any) => e.result === 'failure')).toHaveLength(4);
+    expect(state.vocabularyEvidence.filter((e) => e.result === 'failure')).toHaveLength(4);
   });
 
   test('audio activity and pending production do not claim mastery or schedule a review', () => {
@@ -89,12 +90,12 @@ describe('unified vocabulary', () => {
     expect(data.vocabulary[0].term).toBe('account for');
     expect(/[\u3400-\u9fff]/u.test(JSON.stringify(data))).toBe(false);
     expect(data.vocabularyStates[0].reviewCount).toBe(7);
-    expect(data.vocabularyStates[0].legacyProgress.reviewCount).toBe(7);
+    expect(data.vocabularyStates[0].legacyProgress!.reviewCount).toBe(7);
   });
 
   test('accepts future reading evidence and is idempotent by event id', () => {
     const state = fresh(); const item = add(state);
-    const input = { id: 'read-1', entryId: item.id, skill: 'reading', sourceType: 'reading', sourceId: 'passage-1', mode: 'definition', dimension: 'meaning', result: 'success', occurredAt: '2026-10-10T00:00:00Z' };
+    const input: VocabularyEvidence = { id: 'read-1', entryId: item.id, skill: 'reading', sourceType: 'reading', sourceId: 'passage-1', mode: 'definition', dimension: 'meaning', result: 'success', occurredAt: '2026-10-10T00:00:00Z' };
     vocabulary.recordVocabularyEvidence(state, input);
     vocabulary.recordVocabularyEvidence(state, input);
     expect(state.vocabularyEvidence).toHaveLength(1);
@@ -102,7 +103,7 @@ describe('unified vocabulary', () => {
   });
 
   test('a pending definition excludes every practice mode until it is completed', () => {
-    const state = fresh(); const entry = vocabulary.addVocabularyItem(state, { term: 'unspecified' }).item;
+    const state = fresh(); const entry = vocabulary.addVocabularyItem(state, { term: 'unspecified' }).item!;
     expect(vocabulary.getVocabularyReviewQueue(state, { dueOnly: false })).toHaveLength(0);
     vocabulary.updateVocabularyItem(state, entry.id, { meaning: 'Not stated or identified.' });
     expect(vocabulary.getVocabularyReviewQueue(state, { mode: 'definition', dueOnly: false })).toHaveLength(1);
@@ -110,7 +111,7 @@ describe('unified vocabulary', () => {
   });
 
   test('renaming an entry retains its persistent identity and review history', () => {
-    const state = fresh(); const entry = vocabulary.addVocabularyItem(state, { term: 'temporaryterm' }).item;
+    const state = fresh(); const entry = vocabulary.addVocabularyItem(state, { term: 'temporaryterm' }).item!;
     vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'dictation', result: 'success' });
     vocabulary.updateVocabularyItem(state, entry.id, { term: 'significant' });
     const normalized = vocabulary.normalizeVocabularyCollections(state);
@@ -120,8 +121,8 @@ describe('unified vocabulary', () => {
 
   test('duplicate incoming sense ids never share distinct meaning progress', () => {
     const state = fresh();
-    const entry = vocabulary.addVocabularyItem(state, { term: 'bank', senses: [{id:'noun:0',definition:'An institution that manages money.',example:'The bank lends money.',pos:'noun'},{id:'noun:0',definition:'The land beside a river.',example:'The bank was covered with grass.',pos:'noun'}] }).item;
-    expect(new Set(entry.senses.map((s: any) => s.id)).size).toBe(2);
+    const entry = vocabulary.addVocabularyItem(state, { term: 'bank', senses: [{id:'noun:0',definition:'An institution that manages money.',example:'The bank lends money.',pos:'noun'},{id:'noun:0',definition:'The land beside a river.',example:'The bank was covered with grass.',pos:'noun'}] }).item!;
+    expect(new Set(entry.senses.map((s) => s.id)).size).toBe(2);
     expect(state.vocabularyStates).toHaveLength(2);
   });
 
@@ -131,12 +132,12 @@ describe('unified vocabulary', () => {
     vocabulary.addVocabularyItem(state, { term: 'bank', meaning: 'An institution that manages money.', skill: 'writing' });
     const queue = vocabulary.getVocabularyReviewQueue(state, { skill: 'reading', mode: 'definition', dueOnly: false });
     expect(queue).toHaveLength(1);
-    expect(queue[0].entry.senses.find((sense: any) => sense.id === queue[0].senseId).definition).toBe('Land beside a river.');
+    expect(queue[0].entry.senses.find((sense) => sense.id === queue[0].senseId)!.definition).toBe('Land beside a river.');
   });
 
   test('enrichment replaces the empty sense while retaining its book links and prior study', () => {
     const state = fresh();
-    const entry = vocabulary.addVocabularyItem(state, { term: 'unlistedterm', sources: [{type:'wordbook',id:'source',bookId:'b1',unitId:'u1'}] }).item;
+    const entry = vocabulary.addVocabularyItem(state, { term: 'unlistedterm', sources: [{type:'wordbook',id:'source',bookId:'b1',unitId:'u1'}] }).item!;
     const oldSense = entry.senses[0].id;
     vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'dictation', result:'success' });
     vocabulary.addVocabularyItem(state, { term: 'unlistedterm', senses: [{id:'open:noun:0',definition:'A supplied definition.',example:'An unlistedterm appeared.',pos:'noun',source:'English Wiktionary',license:'CC-BY-SA-4.0',synonyms:['expression']}] });
@@ -153,7 +154,7 @@ describe('unified vocabulary', () => {
     vocabulary.updateVocabularyItem(state, original.id, {term:'renamedterm'});
     const next = add(state);
     expect(next.id).not.toBe(original.id);
-    expect(new Set(state.vocabulary.map((entry:any)=>entry.id)).size).toBe(2);
+    expect(new Set(state.vocabulary.map((entry)=>entry.id)).size).toBe(2);
   });
 
   test('rapid correct drills cannot establish stable mastery', () => {
@@ -171,7 +172,7 @@ describe('unified vocabulary', () => {
       term: 'resilient',
       meaning: 'Able to recover quickly.',
       sources: [{ type: 'wordbook', id: 'b1:u1', bookId: 'b1', unitId: 'u1', skill: 'reading' }],
-    }).item;
+    }).item!;
     vocabulary.updateVocabularyItem(state, wordbookEntry.id, { meaning: 'Quick to recover.' });
     expect(wordbookEntry.sources[0]).toMatchObject({ type: 'wordbook', id: 'b1:u1', bookId: 'b1', unitId: 'u1', skill: 'reading' });
 
@@ -181,7 +182,7 @@ describe('unified vocabulary', () => {
     vocabulary.updateVocabularyItem(state, wordbookEntry.id, { skill: '' });
     expect(wordbookEntry.sources[0].skill).toBeUndefined();
 
-    const manualEntry = vocabulary.addVocabularyItem(state, { term: 'pragmatic', meaning: 'Practical and realistic.' }).item;
+    const manualEntry = vocabulary.addVocabularyItem(state, { term: 'pragmatic', meaning: 'Practical and realistic.' }).item!;
     manualEntry.sources = [];
     vocabulary.updateVocabularyItem(state, manualEntry.id, { skill: 'writing' });
     expect(manualEntry.sources).toEqual([{ type: 'personal', id: 'manual', skill: 'writing' }]);
@@ -193,31 +194,31 @@ describe('unified vocabulary', () => {
     // Both definition and cloze map to the 'meaning' dimension.
     vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-10T00:00:00Z' });
     vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-15T00:00:00Z' });
-    const laterDue = state.vocabularyStates[0].cards.definition.due;
+    const laterDue = String(state.vocabularyStates[0].cards.definition!.due);
 
     // Now fail cloze on the same dimension so cloze has a much earlier due date.
     vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'cloze', result: 'failure', occurredAt: '2026-10-15T00:05:00Z' });
-    const earlierDue = state.vocabularyStates[0].cards.cloze.due;
+    const earlierDue = String(state.vocabularyStates[0].cards.cloze!.due);
     expect(Date.parse(earlierDue)).toBeLessThan(Date.parse(laterDue));
     expect(state.vocabularyStates[0].dimensions.meaning.nextReviewAt).toBe(earlierDue);
 
     // Reviewing definition again with a later due date must NOT overwrite meaning.nextReviewAt with laterDue.
     vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-16T00:00:00Z' });
-    expect(Date.parse(state.vocabularyStates[0].cards.definition.due)).toBeGreaterThan(Date.parse(earlierDue));
+    expect(Date.parse(String(state.vocabularyStates[0].cards.definition!.due))).toBeGreaterThan(Date.parse(earlierDue));
     expect(state.vocabularyStates[0].dimensions.meaning.nextReviewAt).toBe(earlierDue);
   });
 
   test('seeded FSRS fuzz is deterministic across runs and leaves short intervals unfuzzed', () => {
     const runSequence = (term: string) => {
       const state = fresh();
-      const entry = vocabulary.addVocabularyItem(state, { term, meaning: 'Consistent test meaning.', example: `Example with ${term}.` }).item;
+      const entry = vocabulary.addVocabularyItem(state, { term, meaning: 'Consistent test meaning.', example: `Example with ${term}.` }).item!;
       const dates = ['2026-10-01T10:00:00Z', '2026-10-01T10:15:00Z', '2026-10-03T10:00:00Z', '2026-10-10T10:00:00Z', '2026-10-25T10:00:00Z'];
       const dues: string[] = [];
       for (const occurredAt of dates) {
         vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt, durationMs: 6000 });
-        dues.push(new Date(state.vocabularyStates[0].cards.definition.due).toISOString());
+        dues.push(new Date(state.vocabularyStates[0].cards.definition!.due).toISOString());
       }
-      return { dues, card: state.vocabularyStates[0].cards.definition };
+      return { dues, card: state.vocabularyStates[0].cards.definition! };
     };
 
     const runA = runSequence('resilient');
@@ -234,34 +235,34 @@ describe('unified vocabulary', () => {
 
     // Sub-3-day / Learning steps stay exact without fuzz
     const shortA = fresh();
-    const entryA = vocabulary.addVocabularyItem(shortA, { term: 'ephemeral', meaning: 'Short-lived.' }).item;
+    const entryA = vocabulary.addVocabularyItem(shortA, { term: 'ephemeral', meaning: 'Short-lived.' }).item!;
     vocabulary.recordVocabularyReview(shortA, { entryId: entryA.id, mode: 'definition', result: 'failure', occurredAt: '2026-10-01T10:00:00Z' });
     const shortB = fresh();
-    const entryB = vocabulary.addVocabularyItem(shortB, { term: 'transient', meaning: 'Short-lived.' }).item;
+    const entryB = vocabulary.addVocabularyItem(shortB, { term: 'transient', meaning: 'Short-lived.' }).item!;
     vocabulary.recordVocabularyReview(shortB, { entryId: entryB.id, mode: 'definition', result: 'failure', occurredAt: '2026-10-01T10:00:00Z' });
-    expect(new Date(shortA.vocabularyStates[0].cards.definition.due).toISOString())
-      .toBe(new Date(shortB.vocabularyStates[0].cards.definition.due).toISOString());
+    expect(new Date(shortA.vocabularyStates[0].cards.definition!.due).toISOString())
+      .toBe(new Date(shortB.vocabularyStates[0].cards.definition!.due).toISOString());
   });
 
   test('fluent fast unassisted answers earn Rating.Easy and configurable target retention scales intervals', () => {
     const buildMature = (durationMs: number, options: { usedHint?: boolean; requestRetention?: number; rating?: 'easy' | 'good' } = {}) => {
       const state = fresh();
-      const entry = vocabulary.addVocabularyItem(state, { term: 'coherent', meaning: 'Logical and consistent.', example: 'A coherent argument.' }).item;
+      const entry = vocabulary.addVocabularyItem(state, { term: 'coherent', meaning: 'Logical and consistent.', example: 'A coherent argument.' }).item!;
       vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-01T10:00:00Z', durationMs: 6000 });
       vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-01T10:20:00Z', durationMs: 6000 });
       vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-05T10:00:00Z', durationMs, ...options });
-      return state.vocabularyStates[0].cards.definition;
+      return state.vocabularyStates[0].cards.definition!;
     };
 
     const fluentFast = buildMature(2500);
     const slowGood = buildMature(9000);
     const hintedFast = buildMature(2500, { usedHint: true });
-    expect(Date.parse(fluentFast.due)).toBeGreaterThan(Date.parse(slowGood.due));
-    expect(Date.parse(fluentFast.due)).toBeGreaterThan(Date.parse(hintedFast.due));
+    expect(Date.parse(String(fluentFast.due))).toBeGreaterThan(Date.parse(String(slowGood.due)));
+    expect(Date.parse(String(fluentFast.due))).toBeGreaterThan(Date.parse(String(hintedFast.due)));
 
     const highRetention = buildMature(6000, { requestRetention: 0.96 });
     const lowRetention = buildMature(6000, { requestRetention: 0.78 });
-    expect(Date.parse(highRetention.due)).toBeLessThan(Date.parse(lowRetention.due));
+    expect(Date.parse(String(highRetention.due))).toBeLessThan(Date.parse(String(lowRetention.due)));
 
     // recommendedTargetRetention tiers
     expect(recommendedTargetRetention(null).retention).toBe(0.9);
@@ -283,7 +284,7 @@ describe('unified vocabulary', () => {
         distinctions: ['Affect is usually a verb; effect is usually a noun.'],
         distinctionTask: { prompt: 'Noise can ___ sleep.', answer: 'affect', options: ['affect', 'effect'], explanation: 'Verb needed after can.' },
       }],
-    }).item;
+    }).item!;
 
     for (let i = 0; i < 5; i++) {
       const day = String(10 + i).padStart(2, '0');
@@ -336,23 +337,23 @@ describe('unified vocabulary', () => {
       const dues = new Set<string>();
       for (let i = 0; i < 200; i += 1) {
         const s1 = fresh();
-        const e1 = vocabulary.addVocabularyItem(s1, { term: `fuzzword${i}`, meaning: `Meaning ${i}.`, example: `Example ${i}.` }).item;
+        const e1 = vocabulary.addVocabularyItem(s1, { term: `fuzzword${i}`, meaning: `Meaning ${i}.`, example: `Example ${i}.` }).item!;
         const dates = ['2026-10-01T10:00:00Z', '2026-10-01T10:15:00Z', '2026-10-03T10:00:00Z', '2026-10-10T10:00:00Z'];
         for (const occurredAt of dates) {
           vocabulary.recordVocabularyReview(s1, { entryId: e1.id, mode: 'definition', result: 'success', occurredAt, durationMs: 6000 });
         }
-        const card = s1.vocabularyStates[0].cards.definition;
+        const card = s1.vocabularyStates[0].cards.definition!;
         expect(card.scheduled_days).toBeGreaterThanOrEqual(3);
         expect(card.scheduled_days).toBeLessThanOrEqual(365);
         dues.add(String(card.due));
 
         if (i < 20) {
           const s2 = fresh();
-          const e2 = vocabulary.addVocabularyItem(s2, { term: `fuzzword${i}`, meaning: `Meaning ${i}.`, example: `Example ${i}.` }).item;
+          const e2 = vocabulary.addVocabularyItem(s2, { term: `fuzzword${i}`, meaning: `Meaning ${i}.`, example: `Example ${i}.` }).item!;
           for (const occurredAt of dates) {
             vocabulary.recordVocabularyReview(s2, { entryId: e2.id, mode: 'definition', result: 'success', occurredAt, durationMs: 6000 });
           }
-          expect(s2.vocabularyStates[0].cards.definition.due).toBe(card.due);
+          expect(s2.vocabularyStates[0].cards.definition!.due).toBe(card.due);
         }
       }
       expect(dues.size).toBeGreaterThan(1);
@@ -370,16 +371,16 @@ describe('unified vocabulary', () => {
     vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'failure', occurredAt: iso(t0) });
     vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'success', occurredAt: iso(t0 + 1000) });
     vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'success', occurredAt: iso(t0 + 1000 + 86_399_999) });
-    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(1);
+    expect(state.vocabularyStates[0].wrong.modes.dictation!.successesSinceFailure).toBe(1);
 
     vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'success', occurredAt: iso(t0 + 1000 + 86_400_000) });
-    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(2);
+    expect(state.vocabularyStates[0].wrong.modes.dictation!.successesSinceFailure).toBe(2);
 
     // Mid-recovery failure resets streak and anchors
     vocabulary.recordVocabularyReview(state, { entryId: item.id, mode: 'dictation', result: 'failure', occurredAt: iso(t0 + 1000 + 86_400_000 + 500) });
-    expect(state.vocabularyStates[0].wrong.modes.dictation.successesSinceFailure).toBe(0);
-    expect(state.vocabularyStates[0].wrong.modes.dictation.firstRecoveryAt).toBeUndefined();
-    expect(state.vocabularyStates[0].wrong.modes.dictation.lastCountedRecoveryAt).toBeUndefined();
+    expect(state.vocabularyStates[0].wrong.modes.dictation!.successesSinceFailure).toBe(0);
+    expect(state.vocabularyStates[0].wrong.modes.dictation!.firstRecoveryAt).toBeUndefined();
+    expect(state.vocabularyStates[0].wrong.modes.dictation!.lastCountedRecoveryAt).toBeUndefined();
 
     // Legacy row without lastCountedRecoveryAt backfills from firstRecoveryAt
     const legacy = state.vocabularyStates[0];
@@ -389,18 +390,18 @@ describe('unified vocabulary', () => {
       modes: { dictation: { active: true, successesSinceFailure: 2, firstRecoveryAt: '2026-10-20T00:00:00.000Z' } },
     };
     vocabulary.applyWrongEvidence(legacy, 'dictation', 'success', '2026-10-20T23:59:59.999Z');
-    expect(legacy.wrong.modes.dictation.successesSinceFailure).toBe(2);
+    expect(legacy.wrong.modes.dictation!.successesSinceFailure).toBe(2);
     expect(legacy.wrong.active).toBe(true);
     vocabulary.applyWrongEvidence(legacy, 'dictation', 'success', '2026-10-21T00:00:00.000Z');
-    expect(legacy.wrong.modes.dictation.successesSinceFailure).toBe(3);
-    expect(legacy.wrong.modes.dictation.lastCountedRecoveryAt).toBe('2026-10-21T00:00:00.000Z');
+    expect(legacy.wrong.modes.dictation!.successesSinceFailure).toBe(3);
+    expect(legacy.wrong.modes.dictation!.lastCountedRecoveryAt).toBe('2026-10-21T00:00:00.000Z');
     expect(legacy.wrong.active).toBe(false);
   });
 
   test('boundary: Rating.Easy fluency guards (0, -5, NaN, 4000 vs 4001, usedHint, active wrong) and targetRetention clamping', () => {
     const scheduleAt = (durationMs: number, opts: { usedHint?: boolean; requestRetention?: number; activeWrong?: boolean } = {}) => {
       const state = fresh();
-      const entry = vocabulary.addVocabularyItem(state, { term: 'cohere', meaning: 'Stick together.', example: 'Ideas cohere.' }).item;
+      const entry = vocabulary.addVocabularyItem(state, { term: 'cohere', meaning: 'Stick together.', example: 'Ideas cohere.' }).item!;
       vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-01T10:00:00Z', durationMs: 8000 });
       vocabulary.recordVocabularyReview(state, { entryId: entry.id, mode: 'definition', result: 'success', occurredAt: '2026-10-01T10:15:00Z', durationMs: 8000 });
       if (opts.activeWrong) {
@@ -415,7 +416,7 @@ describe('unified vocabulary', () => {
         usedHint: opts.usedHint,
         requestRetention: opts.requestRetention,
       });
-      return state.vocabularyStates[0].cards.definition;
+      return state.vocabularyStates[0].cards.definition!;
     };
 
     const goodBaseline = scheduleAt(4001);
@@ -436,7 +437,7 @@ describe('unified vocabulary', () => {
     const entry = vocabulary.addVocabularyItem(state, {
       term: 'mitigate',
       senses: [{ id: 's1', definition: 'Make less severe.', example: 'Mitigate the risk.', pos: 'verb' }],
-    }).item;
+    }).item!;
 
     for (let i = 0; i < 4; i += 1) {
       vocabulary.recordVocabularyReview(state, { entryId: entry.id, senseId: 's1', mode: 'definition', result: 'failure', occurredAt: `2026-10-0${i + 1}T10:00:00Z` });
@@ -472,7 +473,7 @@ describe('unified vocabulary', () => {
           distinctions: ['Affect is usually a verb; effect is usually a noun.'],
           distinctionTask: { prompt: 'Noise can ___ sleep.', answer: 'affect', options: ['affect', 'effect'], explanation: 'Verb needed after can.' },
         }],
-      }).item;
+      }).item!;
 
       for (let i = 0; i < 4; i += 1) {
         vocabulary.recordVocabularyReview(state, {
@@ -507,7 +508,7 @@ describe('unified vocabulary', () => {
     const entry = vocabulary.addVocabularyItem(state, {
       term: 'coherent',
       senses: [{ id: 's1', definition: 'Logical and consistent.', example: 'A coherent plan.', pos: 'adjective' }],
-    }).item;
+    }).item!;
     const learning = state.vocabularyStates[0];
     learning.wrong = {
       active: true,
@@ -586,7 +587,7 @@ describe('unified vocabulary', () => {
     const bareEntry = vocabulary.addVocabularyItem(state, {
       term: 'complement',
       senses: [{ id: 's1', definition: 'Add to something to improve it.', example: 'Her skills complement mine.', pos: 'verb' }],
-    }).item;
+    }).item!;
     state.vocabularyStates[0].leech = { active: true, lapses: 5, detectedAt: '2026-10-10T00:00:00Z' };
 
     const resolvedEntry = {
@@ -614,7 +615,7 @@ describe('unified vocabulary', () => {
 
   test('isVocabularyLeech indexes evidence and reviews in O(V + E + R) instead of rescanning per entry', () => {
     const state = fresh();
-    const states: any[] = [];
+    const states: { item: VocabularyEntry; learning: VocabularyState }[] = [];
     for (let i = 0; i < 60; i += 1) {
       const item = vocabulary.addVocabularyItem(state, {
         term: `term${i}`,
@@ -661,6 +662,7 @@ describe('unified vocabulary', () => {
         mode: 'definition',
         result: 'failure',
         occurredAt: `2026-10-0${k + 1}T11:00:00Z`,
+        updatedAt: `2026-10-0${k + 1}T11:00:00Z`,
       });
     }
 
@@ -683,7 +685,7 @@ describe('unified vocabulary', () => {
         return states[2].item.id;
       },
     });
-    state.vocabularyEvidence.push(probeEvent);
+    state.vocabularyEvidence.push(probeEvent as unknown as VocabularyEvidence);
 
     const results = states.map(({ learning }) => vocabulary.isVocabularyLeech(learning, state));
     expect(results[0]).toBe(true);

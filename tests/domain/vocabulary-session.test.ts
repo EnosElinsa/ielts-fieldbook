@@ -136,7 +136,7 @@ describe('vocabulary sessions', () => {
     const first = buildVocabularySessionCommit(state, session, cards);
     const retry = buildVocabularySessionCommit(first.state, session, cards);
     expect(retry.state.vocabularyReviews).toHaveLength(2);
-    expect((retry.state as any).vocabularySessions).toHaveLength(1);
+    expect(retry.state.vocabularySessions).toHaveLength(1);
     expect(retry.state.vocabularyEvidence).toHaveLength(4);
   });
 
@@ -232,10 +232,10 @@ describe('vocabulary sessions', () => {
     const fastHinted = buildState();
     const cardB = fastHinted.cards[0];
     let sessionB = createVocabularySession([cardB], 'dictation', { feedback: 'immediate' });
-    sessionB = updateVocabularySessionAnswer(sessionB, cardB.id, '', { durationMs: 0, usedHint: true } as any);
+    sessionB = updateVocabularySessionAnswer(sessionB, cardB.id, '', { durationMs: 0, usedHint: true });
     // Subsequent typing without usedHint in options must preserve usedHint: true
     sessionB = updateVocabularySessionAnswer(sessionB, cardB.id, cardB.entry.term, { durationMs: 2000 });
-    expect((sessionB.answers[cardB.id] as any).usedHint).toBe(true);
+    expect(sessionB.answers[cardB.id].usedHint).toBe(true);
     sessionB = {
       ...sessionB,
       submittedAt: '2026-10-05T10:00:00.000Z',

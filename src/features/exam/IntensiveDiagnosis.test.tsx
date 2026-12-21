@@ -5,16 +5,30 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { IntensiveWorkbenchPage } from './IntensiveWorkbenchPage';
 import { createIntensiveSession } from '../../domain/exam/intensive';
-import type { ExamCatalog } from '../../domain/exam/types';
+import type { ExamCatalog, IntensiveSession } from '../../domain/exam/types';
 
-const mocks = vi.hoisted(() => ({ fb: null as any, recovery: new Map<string, any>() }));
+type MockDiagnosisState = {
+  intensiveSessions: IntensiveSession[];
+};
+
+type MockDiagnosisFieldbook = {
+  state: MockDiagnosisState;
+  stateRef: { current: MockDiagnosisState };
+  setState: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+};
+
+const mocks = vi.hoisted(() => ({
+  fb: null as unknown as MockDiagnosisFieldbook,
+  recovery: new Map<string, Record<string, IntensiveSession>>(),
+}));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../storage/remote', () => ({ accountId: () => 'diagnosis-owner' }));
 vi.mock('../../storage/examCatalog', async importOriginal => ({ ...await importOriginal<typeof import('../../storage/examCatalog')>(), loadExamSections: async () => catalog, resolveExamAsset: async () => '/audio.mp3' }));
 vi.mock('../../storage/examRecovery', () => ({
   readExamRecovery: (owner: string, key: string) => mocks.recovery.get(`${owner}:${key}`),
   readExamRecoveries: () => [],
-  writeExamRecovery: (owner: string, key: string, value: unknown) => mocks.recovery.set(`${owner}:${key}`, structuredClone(value)),
+  writeExamRecovery: (owner: string, key: string, value: unknown) => mocks.recovery.set(`${owner}:${key}`, structuredClone(value) as Record<string, IntensiveSession>),
   clearExamRecovery: (owner: string, key: string) => mocks.recovery.delete(`${owner}:${key}`),
 }));
 vi.mock('../../storage/pendingAudio', () => ({ readPendingAudio: async () => null }));
@@ -28,12 +42,12 @@ const catalog: ExamCatalog = {
 };
 const compared = () => ({ ...createIntensiveSession('part', 's1', '2026-11-01T00:00:00Z'), stage: 2, listened: true, revealed: true, transcriptInput: 'The train nine.', dictationResult: 'partial' as const });
 const open = () => render(<MemoryRouter><IntensiveWorkbenchPage sectionId="part" /></MemoryRouter>);
-const saved = () => mocks.recovery.get('diagnosis-owner:intensive:part').s1;
+const saved = () => mocks.recovery.get('diagnosis-owner:intensive:part')!.s1;
 
 beforeEach(() => {
   mocks.recovery.clear();
   const state = { intensiveSessions: [compared()] };
-  mocks.fb = { state, stateRef: { current: state }, setState: vi.fn(), persistNow: vi.fn(async (draft: any) => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return true; }) };
+  mocks.fb = { state, stateRef: { current: state }, setState: vi.fn(), persistNow: vi.fn(async (draft: MockDiagnosisState) => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return true; }) };
 });
 afterEach(cleanup);
 

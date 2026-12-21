@@ -73,7 +73,7 @@ describe('official IELTS overall rounding and Writing weighting', () => {
 
 describe('computeIeltsReadiness', () => {
   test('aggregates 4 skills, prefers unassisted receptive attempts, and computes target gap + countdown', () => {
-    const state = emptyState() as any;
+    const state = emptyState() as Record<string, unknown> & { settings: ReturnType<typeof emptyState>['settings'] };
     state.settings = { ...state.settings, examTrack: 'general-training', targetBand: '7.5', examDate: '2026-10-24' };
     state.examAttempts = [
       { id: 'l-assisted', skill: 'listening', mode: 'practice', status: 'completed', answerRevealed: true, score: 40, total: 40, completedAt: '2026-10-15T10:00:00Z' },
@@ -106,7 +106,7 @@ describe('computeIeltsReadiness', () => {
   });
 
   test('falls back to answer-supported receptive attempts flagged estimated: true when no unassisted attempts exist', () => {
-    const state = emptyState() as any;
+    const state = emptyState() as Record<string, unknown>;
     state.examAttempts = [
       { id: 'r-assisted', skill: 'reading', mode: 'practice', status: 'completed', answerRevealed: true, score: 35, total: 40, completedAt: '2026-10-14T10:00:00Z' },
     ];

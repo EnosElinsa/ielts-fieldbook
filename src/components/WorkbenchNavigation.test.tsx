@@ -11,7 +11,20 @@ import { canonicalListeningUrl, moduleFor, studyLinkActive } from './workspaceNa
 const { fb, preloadRoute, loadExamCatalog } = vi.hoisted(() => ({
   preloadRoute: vi.fn(),
   loadExamCatalog: vi.fn(),
-  fb: { state: { questions: [], speakingTopics: [], sessions: [], vocabulary: [], examAttempts: [], stories: [] as any[] }, setSkill: vi.fn(), moduleStatus: undefined as any, ensureAccountModule: vi.fn(), ensureQuestionBank: vi.fn() },
+  fb: {
+    state: {
+      questions: [] as Array<{ id: string; name: string }>,
+      speakingTopics: [],
+      sessions: [] as Array<{ id: string; name: string }>,
+      vocabulary: [] as Array<{ id: string; term: string; meaning: string; senses: Array<{ id: string; definition: string; synonyms?: string[] }> }>,
+      examAttempts: [],
+      stories: [] as Array<{ id: string; title: string; event: string }>,
+    },
+    setSkill: vi.fn(),
+    moduleStatus: undefined as Record<string, string> | undefined,
+    ensureAccountModule: vi.fn(),
+    ensureQuestionBank: vi.fn(),
+  },
 }));
 vi.mock('../context/FieldbookContext', () => ({ useFieldbook: () => fb }));
 vi.mock('../context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light', setTheme: vi.fn() }) }));
@@ -45,7 +58,7 @@ test.each([{ isComposing: true }, { keyCode: 229 }])('search leaves IME confirma
 
 test('search keeps a valid active result when loaded results shrink without a query change', async () => {
   const questions = fb.state.questions;
-  fb.state.questions = Array.from({ length: 3 }, (_, index) => ({ id: String(index), name: `Reading question ${index}` })) as any;
+  fb.state.questions = Array.from({ length: 3 }, (_, index) => ({ id: String(index), name: `Reading question ${index}` }));
   try {
     const close = vi.fn();
     const view = render(<MemoryRouter><CommandSearch open onClose={close} /></MemoryRouter>);
@@ -188,7 +201,7 @@ test('a blocked Practice navigation retains trigger focus while waiting for a de
 
 test('CommandSearch collapses aria-expanded on zero matches and indexes Stories, Account, and formatted question names', async () => {
   const originalQuestions = fb.state.questions;
-  fb.state.questions = [{ id: 'q-chart', name: '折线图 Transport' }] as any;
+  fb.state.questions = [{ id: 'q-chart', name: '折线图 Transport' }];
   try {
     const user = userEvent.setup();
     render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
@@ -236,7 +249,7 @@ test('CommandSearch announces polite sr-only result counts and marks decorative 
 
 test('CommandSearch separates index construction from query filtering across rapid keystrokes', () => {
   const originalQuestions = fb.state.questions;
-  fb.state.questions = Array.from({ length: 25 }, (_, i) => ({ id: `q-${i}`, name: `Question topic ${i}` })) as any;
+  fb.state.questions = Array.from({ length: 25 }, (_, i) => ({ id: `q-${i}`, name: `Question topic ${i}` }));
   const displaySpy = vi.spyOn(formatModule, 'displayName');
   try {
     render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
@@ -302,10 +315,10 @@ test('CommandSearch indexes vocab definitions/synonyms, Cambridge passages, word
       meaning: 'Able to withstand shock',
       senses: [{ id: 's1', definition: 'Recovering quickly from setback', synonyms: ['hardy', 'adaptable'] }],
     },
-  ] as any;
+  ];
   fb.state.stories = [{ id: 'st-1', title: 'Midnight Ferry Crossing', event: 'Missed the boat' }];
-  VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, { id: 'book-core', title: 'Core Academic Book' } as any);
-  VOCABULARY_CATALOG.units.splice(0, VOCABULARY_CATALOG.units.length, { id: 'unit-env', bookId: 'book-core', title: 'Environment Unit', kind: 'group' } as any);
+  VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, { id: 'book-core', title: 'Core Academic Book' } as unknown as (typeof VOCABULARY_CATALOG.books)[number]);
+  VOCABULARY_CATALOG.units.splice(0, VOCABULARY_CATALOG.units.length, { id: 'unit-env', bookId: 'book-core', title: 'Environment Unit', kind: 'group' } as unknown as (typeof VOCABULARY_CATALOG.units)[number]);
 
   loadExamCatalog.mockImplementation(async (skill: string) => {
     if (skill === 'reading') {
@@ -348,7 +361,7 @@ test('CommandSearch indexes vocab definitions/synonyms, Cambridge passages, word
       term: `alpha${i}`,
       meaning: 'Common shared definition',
       senses: [{ id: `s-${i}`, definition: 'Common shared definition' }],
-    })) as any;
+    }));
     await user.clear(input);
     await user.type(input, 'alpha');
     expect(screen.getAllByRole('option').length).toBeLessThanOrEqual(12);
@@ -368,16 +381,16 @@ test('CommandSearch handles 5,000 vocabulary + 200 stories + 500 sessions within
     term: `stressword${i}`,
     meaning: `Definition ${i}`,
     senses: [{ id: `s-${i}`, definition: `Definition ${i}`, synonyms: [`synonym${i}`] }],
-  })) as any;
+  }));
   fb.state.stories = Array.from({ length: 200 }, (_, i) => ({
     id: `stress-st-${i}`,
     title: `Stress Story ${i}`,
     event: `Event ${i}`,
-  })) as any;
+  }));
   fb.state.sessions = Array.from({ length: 500 }, (_, i) => ({
     id: `stress-sess-${i}`,
     name: `Stress Session ${i}`,
-  })) as any;
+  }));
   try {
     const t0 = performance.now();
     render(<MemoryRouter><CommandSearch open onClose={() => {}} /></MemoryRouter>);
@@ -399,12 +412,12 @@ test('CommandSearch routes chapter units to #chapter-<id>, supports tokenized se
   const originalBooks = [...VOCABULARY_CATALOG.books];
   const originalUnits = [...VOCABULARY_CATALOG.units];
   const originalStories = fb.state.stories;
-  VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, { id: 'book-a', title: 'Academic Core' } as any);
+  VOCABULARY_CATALOG.books.splice(0, VOCABULARY_CATALOG.books.length, { id: 'book-a', title: 'Academic Core' } as unknown as (typeof VOCABULARY_CATALOG.books)[number]);
   VOCABULARY_CATALOG.units.splice(
     0,
     VOCABULARY_CATALOG.units.length,
-    { id: 'chap/1', bookId: 'book-a', title: 'Chapter One Foundations', kind: 'chapter' } as any,
-    { id: 'grp-1', bookId: 'book-a', parentId: 'chap/1', title: 'Climate Group', kind: 'group' } as any,
+    { id: 'chap/1', bookId: 'book-a', title: 'Chapter One Foundations', kind: 'chapter' } as unknown as (typeof VOCABULARY_CATALOG.units)[number],
+    { id: 'grp-1', bookId: 'book-a', parentId: 'chap/1', title: 'Climate Group', kind: 'group' } as unknown as (typeof VOCABULARY_CATALOG.units)[number],
   );
   fb.state.stories = [{ id: 'story-42', title: 'Midnight Ferry Crossing', event: 'Missed boat at harbour' }];
 

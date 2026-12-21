@@ -3,7 +3,8 @@ import { BookOpen } from "lucide-react";
 import { InlineLoadingState, StateMessage } from '../../components/AsyncState';
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { vocabularyForwardState } from './VocabularyRouteLink';
-import * as FieldbookModule from "../../context/FieldbookContext";
+import { useCoreFieldbook } from "../../context/useCoreFieldbook";
+import { cloneCollections } from "../../lib/cloneCollections";
 import { addVocabularyItem, normalizeAnswer } from "../../domain/vocabulary";
 import type { VocabularyEntry, VocabularySense } from "../../domain/vocabulary";
 import { accountId } from "../../storage/remote";
@@ -22,34 +23,6 @@ const partOfSpeech = (sense: VocabularySense) => vocabularyPartOfSpeech(sense.po
 const key = (sense: VocabularySense) =>
   `${normalizeAnswer(partOfSpeech(sense))}:${normalizeAnswer(sense.definition)}`;
 const label = (value: string) => value.replace(/^./, char => char.toUpperCase());
-
-function cloneVocabularyCollections<T extends Record<string, any>>(state: T, collections: readonly string[]): T {
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  for (const key of collections) {
-    if (Object.prototype.hasOwnProperty.call(state, key)) {
-      Object.defineProperty(next, key, {
-        value: structuredClone(state[key]),
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-  }
-  return next;
-}
-
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function DictionarySenses({
   entry,
@@ -77,6 +50,8 @@ export function DictionarySenses({
   const [query, setQuery] = useState('');
   const [posFilter, setPosFilter] = useState('');
   const searchId = useId();
+  const onSourcesRef = useRef(onSources);
+  onSourcesRef.current = onSources;
   useEffect(() => {
     setShowAll(requestedAll);
     setExpanded(requestedAll);
@@ -88,7 +63,7 @@ export function DictionarySenses({
     setLoaded([]);
     setError("");
     setLoading(true);
-    onSources?.([]);
+    onSourcesRef.current?.([]);
     loadTermDictionary(entry.term, entry.id)
       .then((data) => {
         if (active) {
@@ -110,8 +85,9 @@ export function DictionarySenses({
     excludeSenses.map((sense) => [sense.id, key(sense)]).sort(),
   );
   const senses = useMemo(() => {
-    const seen = new Set(excludeSenses.map(key));
-    const seenIds = new Set(excludeSenses.map((sense) => sense.id));
+    const excluded = JSON.parse(excludeKey) as [string, string][];
+    const seenIds = new Set(excluded.map(([id]) => id));
+    const seen = new Set(excluded.map(([, senseKey]) => senseKey));
     return loaded.filter((sense) => {
       if (
         !sense ||
@@ -194,7 +170,7 @@ export function DictionarySenses({
       const saved = fb.saveVocabularyEntry
         ? await fb.saveVocabularyEntry(input, options)
         : await (async () => {
-            const draft = cloneVocabularyCollections(fb.stateRef.current, ['vocabulary', 'vocabularyStates']);
+            const draft = cloneCollections(fb.stateRef.current, ['vocabulary', 'vocabularyStates']);
             const result = addVocabularyItem(draft, input);
             savedItem = result.item ?? undefined;
             return Boolean(result.item) && await fb.persistNow(draft, { ...options, collections: ['vocabulary', 'vocabularyStates'] });

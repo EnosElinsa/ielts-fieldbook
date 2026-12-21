@@ -1,13 +1,42 @@
+import type { ReactNode } from 'react';
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { ExamAttempt } from '../../domain/exam/types';
+import type { StudyPlan } from '../../domain/plans';
+import type { AssessmentCriterion, AssessmentRecord, Attempt, StudySettings } from '../../domain/state';
 import { ProgressPage } from './ProgressPage';
-const mock = vi.hoisted(() => ({ readPlans: vi.fn(), lineChartRender: vi.fn(), lineProps: [] as any[], owner: 'account-one', state: { sessions: [] as any[], assessments: [] as any[], plans: [] as any[], examAttempts: [] as any[], settings: {} as any } }));
+
+type MockAssessment = Omit<Partial<AssessmentRecord>, 'criteria'> & {
+  criteria?: Array<Partial<AssessmentCriterion>>;
+};
+
+type MockProgressState = {
+  sessions: Array<Omit<Partial<Attempt>, 'skill'> & { skill?: string }>;
+  assessments: MockAssessment[];
+  plans: Array<Partial<StudyPlan>>;
+  examAttempts: Array<Partial<ExamAttempt>>;
+  settings: Partial<StudySettings>;
+};
+
+const mock = vi.hoisted(() => ({ readPlans: vi.fn(), lineChartRender: vi.fn(), lineProps: [] as Array<Record<string, unknown>>, owner: 'account-one', state: { sessions: [], assessments: [], plans: [], examAttempts: [], settings: {} } as MockProgressState }));
 vi.mock('../../storage/progressPlans', () => ({ loadProgressPlans: (...args: unknown[]) => mock.readPlans(...args) }));
 vi.mock('../../storage/accountIdentity', () => ({ accountId: () => mock.owner, accountGeneration: () => 1 }));
 vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({activeSkill:'writing',state:mock.state})}));
-vi.mock('recharts', () => ({ ResponsiveContainer: ({ children }: any) => children, LineChart: ({ children, data }: any) => { mock.lineChartRender(data); return <div><output aria-label="Chart points">{(data || []).map((point: any) => point.label).join(' | ')}</output>{children}</div>; }, CartesianGrid: () => null, Line: (props: any) => { mock.lineProps.push(props); return null; }, ReferenceLine: () => null, Tooltip: ({ labelFormatter }: any) => <output aria-label="Tooltip label">{labelFormatter?.('ignored', [{ payload: { attempt: 1, label: '13 Oct, 11:00' } }])}</output>, XAxis: ({ dataKey, tickFormatter }: any) => <output aria-label="X axis">{dataKey}: {tickFormatter?.('13 Oct, 11:00')}</output>, YAxis: ({ ticks }: any) => <output aria-label="Y axis">{(ticks || []).join(',')}</output> }));
+vi.mock('recharts', () => ({
+  ResponsiveContainer: ({ children }: { children?: ReactNode }) => children,
+  LineChart: ({ children, data }: { children?: ReactNode; data?: Array<{ label?: string }> }) => {
+    mock.lineChartRender(data);
+    return <div><output aria-label="Chart points">{(data || []).map(point => point.label).join(' | ')}</output>{children}</div>;
+  },
+  CartesianGrid: () => null,
+  Line: (props: Record<string, unknown>) => { mock.lineProps.push(props); return null; },
+  ReferenceLine: () => null,
+  Tooltip: ({ labelFormatter }: { labelFormatter?: (label: string, payload: Array<{ payload: { attempt: number; label: string } }>) => ReactNode }) => <output aria-label="Tooltip label">{labelFormatter?.('ignored', [{ payload: { attempt: 1, label: '13 Oct, 11:00' } }])}</output>,
+  XAxis: ({ dataKey, tickFormatter }: { dataKey?: string; tickFormatter?: (value: string) => ReactNode }) => <output aria-label="X axis">{dataKey}: {tickFormatter?.('13 Oct, 11:00')}</output>,
+  YAxis: ({ ticks }: { ticks?: number[] }) => <output aria-label="Y axis">{(ticks || []).join(',')}</output>,
+}));
 vi.mock('../vocabulary/VocabularyPages',()=>({VocabularyProgressPage:({since}: {since?: number})=> <div>Vocabulary evidence panel<output aria-label="Vocabulary range">{since}</output></div>}));
 beforeEach(() => { mock.owner = 'account-one'; mock.state.sessions = []; mock.state.assessments = []; mock.state.plans = []; mock.state.examAttempts = []; mock.state.settings = {}; mock.lineChartRender.mockClear(); mock.lineProps = []; mock.readPlans.mockReset().mockImplementation(async () => ({ plans: mock.state.plans, total: mock.state.plans.length, offset: 0, limit: 20 })); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -407,7 +436,7 @@ test('writing and speaking charts have zero color collisions across groupColors 
   mock.lineProps = [];
   const singleTaskView = render(<MemoryRouter initialEntries={['/progress?category=writing&range=30&task=2']}><ProgressPage /></MemoryRouter>);
   await waitFor(() => expect(mock.lineProps.some(p => String(p.dataKey) === 'overall')).toBe(true));
-  const overallLine = mock.lineProps.find(p => String(p.dataKey) === 'overall');
+  const overallLine = mock.lineProps.find(p => String(p.dataKey) === 'overall')!;
   expect(overallLine.dot).toEqual({ r: 4, fill: 'var(--sheet)', strokeWidth: 2 });
   expect(overallLine.activeDot).toEqual({ r: 6, fill: 'var(--sheet)', strokeWidth: 2 });
   singleTaskView.unmount();

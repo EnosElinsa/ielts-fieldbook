@@ -3,7 +3,7 @@ import { SelectField } from '../../components/SelectField';
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { ArrowRight, CheckCheck, Clock3, Target, RotateCcw } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { dueIntensive, examStats } from '../../domain/exam';
 import { rawScoreToBand } from '../../domain/exam/scoring';
 import type { ExamAttempt, ExamSkill, IntensiveSession, QuestionType } from '../../domain/exam/types';
@@ -18,15 +18,6 @@ const percent = (earned: number, total: number) => total > 0 ? `${Math.round(ear
 const studyMinutes = (seconds?: number) => seconds && seconds > 0 ? `${Math.max(1, Math.round(seconds / 60))} min` : '—';
 const date = (value: string) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; since?: number }) {
   const fb = useCoreFieldbook();

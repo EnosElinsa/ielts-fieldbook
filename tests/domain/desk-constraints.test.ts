@@ -54,10 +54,10 @@ test('normalizeDraft keeps optional sections and leaves string drafts alone', ()
     text: '',
     sections: { intro: 'In.', overview: 'Ov.', extra: 'drop' },
   });
-  assert.equal(withSections.sections.intro, 'In.');
-  assert.equal(withSections.sections.overview, 'Ov.');
-  assert.equal(withSections.sections.position, '');
-  assert.equal(withSections.sections.extra, undefined);
+  assert.equal(withSections.sections?.intro, 'In.');
+  assert.equal(withSections.sections?.overview, 'Ov.');
+  assert.equal(withSections.sections?.position, '');
+  assert.equal(withSections.sections?.extra, undefined);
 });
 
 test('overview and outline block when a column is empty or over 120 words', () => {

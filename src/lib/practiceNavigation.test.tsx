@@ -75,7 +75,7 @@ test('registerPopStateGuard handles stacked guards, out-of-order unregister, and
 
   const calls: string[] = [];
   let blockOuter = false;
-  let blockInner = true;
+  const blockInner = true;
 
   const lateListener = vi.fn();
   window.addEventListener('popstate', lateListener);

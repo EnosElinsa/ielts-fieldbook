@@ -75,7 +75,7 @@ test('an older completed record can receive a listening check without rewriting 
 });
 
 test('repeated strong reviews expand FSRS intervals, graduate mastered sentences, and exclude them from dueIntensive', () => {
-  let current = { ...completed, stage: 6, dictationResult: 'partial' as const };
+  let current: ReturnType<typeof recordIntensiveListeningReview> = { ...completed, stage: 6, dictationResult: 'partial' };
   let timestamp = Date.parse('2026-11-08T20:00:00Z');
   const intervals: number[] = [];
   for (let cycle = 0; cycle < 6 && !current.graduated; cycle++) {
@@ -99,7 +99,7 @@ test('repeated strong reviews expand FSRS intervals, graduate mastered sentences
 });
 
 test('sentences starting with wrong dictation can graduate after sustained high-rated reviews and survive normalization', () => {
-  let current = { ...completed, stage: 6, dictationResult: 'wrong' as const };
+  let current: ReturnType<typeof recordIntensiveListeningReview> = { ...completed, stage: 6, dictationResult: 'wrong' };
   let timestamp = Date.parse('2026-11-08T20:00:00Z');
   for (let cycle = 0; cycle < 8 && !current.graduated; cycle++) {
     const reviewedAt = new Date(timestamp).toISOString();

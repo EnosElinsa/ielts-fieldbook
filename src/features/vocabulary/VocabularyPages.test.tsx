@@ -6,8 +6,23 @@ import "@testing-library/jest-dom/vitest";
 import { VocabularyEntryPage, VocabularyPage, VocabularyProgressPage, VocabularyWordbooksPage, VocabularyNavigation, VocabularyWordsPage, VocabularyHistoryPage } from "./VocabularyPages";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import { restoreVocabularyItem } from "../../domain/vocabulary";
+import type { VocabularyEntry, VocabularyReview, VocabularyState, VocabularyStore } from "../../domain/vocabulary/types";
+import type { VocabularySessionRecord } from "../../domain/vocabulary/session";
 
-const { fb } = vi.hoisted(() => ({ fb: { current: null as any } }));
+type TestPagesState = VocabularyStore & { settings: Record<string, unknown> };
+type TestPagesFb = {
+  state: TestPagesState;
+  stateRef: { current: TestPagesState };
+  persistNow: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  openModal: ReturnType<typeof vi.fn>;
+  loadVocabularyHistoryPage?: ReturnType<typeof vi.fn>;
+  loadVocabularyCatalog?: ReturnType<typeof vi.fn>;
+  setEditingVocabularyId?: ReturnType<typeof vi.fn>;
+  setVocabularySeed?: ReturnType<typeof vi.fn>;
+};
+
+const { fb } = vi.hoisted(() => ({ fb: { current: null as unknown as TestPagesFb } }));
 vi.mock("../../context/FieldbookContext", () => ({ useFieldbook: () => fb.current }));
 vi.mock("../../domain/vocabulary/catalog", () => ({ VOCABULARY_CATALOG: { entries: [], books: [], units: [], memberships: [] } }));
 
@@ -19,7 +34,7 @@ beforeEach(() => {
       disconnect() {}
     };
   }
-  const state = { settings:{dailyMinutes:30,days:[1,2,3,4,5,6,7]}, vocabulary: [], vocabularyStates: [], vocabularyEvidence: [], vocabularyReviews: [], vocabularyActivities: [], vocabularySessions: [], wordbookProgress: [], wordbookEnrollments: [] };
+  const state = { settings:{dailyMinutes:30,days:[1,2,3,4,5,6,7]}, vocabulary: [], vocabularyStates: [], vocabularyEvidence: [], vocabularyReviews: [], vocabularyActivities: [], vocabularySessions: [], wordbookProgress: [], wordbookEnrollments: [], vocabularyImportBatches: [] } as unknown as TestPagesState;
   fb.current = { state, stateRef: { current: state }, persistNow: vi.fn(async () => true), toast: vi.fn(), openModal: vi.fn() };
   Object.assign(VOCABULARY_CATALOG, { entries: [], books: [], units: [], memberships: [] });
 });
@@ -53,9 +68,9 @@ test('standalone vocabulary ranges include the entire first local day and exclud
   try {
     fixture();
     fb.current.state.vocabularyReviews = [
-      { id: 'first-day', entryId: 'one', mode: 'definition', result: 'success', occurredAt: new Date(2026, 9, 8, 1).toISOString() },
-      { id: 'before-range', entryId: 'three', mode: 'definition', result: 'success', occurredAt: new Date(2026, 9, 7, 18).toISOString() },
-      { id: 'future', entryId: 'two', mode: 'definition', result: 'success', occurredAt: new Date(2026, 9, 15).toISOString() },
+      { id: 'first-day', entryId: 'one', mode: 'definition', result: 'success', occurredAt: new Date(2026, 9, 8, 1).toISOString() } as unknown as VocabularyReview,
+      { id: 'before-range', entryId: 'three', mode: 'definition', result: 'success', occurredAt: new Date(2026, 9, 7, 18).toISOString() } as unknown as VocabularyReview,
+      { id: 'future', entryId: 'two', mode: 'definition', result: 'success', occurredAt: new Date(2026, 9, 15).toISOString() } as unknown as VocabularyReview,
     ];
     const view = render(<MemoryRouter initialEntries={['/vocabulary/progress?range=7']}><VocabularyProgressPage /></MemoryRouter>);
     fireEvent.click(screen.getByText('Recent practice results'));
@@ -79,9 +94,9 @@ test('new saved words have zero due review cards on every vocabulary overview', 
 test('vocabulary progress applies the date range while preserving the current word snapshot', () => {
   fixture();
   fb.current.state.vocabularyReviews = [
-    { id: 'recent', entryId: 'one', mode: 'definition', response: 'Meaning', result: 'success', occurredAt: '2026-10-12' },
-    { id: 'old', entryId: 'two', mode: 'definition', response: 'Meaning', result: 'failure', occurredAt: '2026-01-01' },
-    { id: 'undated', entryId: 'three', mode: 'dictation', imported: true, result: 'success', occurredAt: null, updatedAt: '2026-10-12' },
+    { id: 'recent', entryId: 'one', mode: 'definition', response: 'Meaning', result: 'success', occurredAt: '2026-10-12' } as unknown as VocabularyReview,
+    { id: 'old', entryId: 'two', mode: 'definition', response: 'Meaning', result: 'failure', occurredAt: '2026-01-01' } as unknown as VocabularyReview,
+    { id: 'undated', entryId: 'three', mode: 'dictation', imported: true, result: 'success', occurredAt: null, updatedAt: '2026-10-12' } as unknown as VocabularyReview,
   ];
   const view = render(<MemoryRouter><VocabularyProgressPage embedded since={Date.parse('2026-10-06')} /></MemoryRouter>);
   fireEvent.click(screen.getByText('Recent practice results'));
@@ -99,7 +114,7 @@ test('vocabulary progress applies the date range while preserving the current wo
 
 test('vocabulary progress leads with summary and book coverage, then discloses ten recent results', () => {
   fixture();
-  fb.current.state.vocabularyReviews=Array.from({length:12},(_,index)=>({id:`result-${index}`,entryId:index%2?'one':'two',mode:'definition',result:index<6?'success':index<10?'failure':'pending',occurredAt:new Date(2026,9,index+1,12).toISOString()}));
+  fb.current.state.vocabularyReviews=Array.from({length:12},(_,index)=>({id:`result-${index}`,entryId:index%2?'one':'two',mode:'definition',result:index<6?'success':index<10?'failure':'pending',occurredAt:new Date(2026,9,index+1,12).toISOString()})) as unknown as VocabularyReview[];
   const view=render(<MemoryRouter><VocabularyProgressPage embedded since={0}/></MemoryRouter>);
   const summary=view.container.querySelector('.vocabulary-stats')!;
   expect(within(summary as HTMLElement).getByText('Practice results').nextElementSibling).toHaveTextContent('12');
@@ -154,14 +169,14 @@ function fixture() {
       { entryId: "three", bookId: "book", unitId: "later", order: 1 },
     ],
   });
-  fb.current.state.vocabulary = ["one", "two", "three"].map(id => ({ id, term: id, meaning: "Meaning", category: "word", tags: [], sources: [{ type: "wordbook", id, bookId: "book", unitId: id === "three" ? "later" : "first" }], senses: [{ id: "sense", definition: "Meaning", example: "An example.", pos: "noun" }], createdAt: "2026-01-01", updatedAt: "2026-01-01" }));
-  fb.current.state.wordbookEnrollments = [{ bookId: "book" }];
+  fb.current.state.vocabulary = ["one", "two", "three"].map(id => ({ id, term: id, meaning: "Meaning", category: "word", tags: [], sources: [{ type: "wordbook", id, bookId: "book", unitId: id === "three" ? "later" : "first" }], senses: [{ id: "sense", definition: "Meaning", example: "An example.", pos: "noun" }], createdAt: "2026-01-01", updatedAt: "2026-01-01" })) as unknown as VocabularyEntry[];
+  fb.current.state.wordbookEnrollments = [{ bookId: "book" }] as unknown as VocabularyStore['wordbookEnrollments'];
 }
 function showBook() {
   return render(<MemoryRouter initialEntries={["/vocabulary/wordbooks?bookId=book"]}><VocabularyWordbooksPage /></MemoryRouter>);
 }
-function submitted(ids: string[], options: any = {}) {
-  return { id: "session", mode: "dictation", status: "submitted", filter: { bookId: "book", unitId: "first", dueOnly: false }, entryIds: ids, results: ids.map(entryId => ({ entryId, response: "an attempt", result: "failure" })), submittedAt: "2026-10-10", ...options };
+function submitted(ids: string[], options: Record<string, unknown> = {}): VocabularySessionRecord {
+  return { id: "session", mode: "dictation", status: "submitted", filter: { bookId: "book", unitId: "first", dueOnly: false }, entryIds: ids, results: ids.map(entryId => ({ entryId, response: "an attempt", result: "failure" })), submittedAt: "2026-10-10", ...options } as unknown as VocabularySessionRecord;
 }
 
 test('history rows identify group, full submission time and graded outcome independently', () => {
@@ -197,7 +212,7 @@ test("book continue selects first source group and chapter counts deduplicate de
 
 test("whole persisted attempts advance continue while imported per-word progress and partial sessions do not", () => {
   fixture();
-  fb.current.state.wordbookProgress = [{ bookId: "book", unitId: "first", status: "completed", completedEntryIds: ["one", "two"] }];
+  fb.current.state.wordbookProgress = [{ bookId: "book", unitId: "first", status: "completed", completedEntryIds: ["one", "two"] }] as unknown as VocabularyStore['wordbookProgress'];
   fb.current.state.vocabularySessions = [submitted(["one"])];
   const view = showBook();
   expect(screen.getByRole("link", { name: /Start first group/ })).toHaveAttribute("href", expect.stringContaining("/groups/first/learn"));
@@ -261,7 +276,7 @@ test('vocabulary home recommends the enrolled group instead of word management',
 
 test("progress keeps studied coverage separate from mastery and imported history", () => {
   fixture();
-  fb.current.state.wordbookProgress = [{ bookId: "book", unitId: "later", completedEntryIds: ["three"], status: "imported-summary" }];
+  fb.current.state.wordbookProgress = [{ bookId: "book", unitId: "later", completedEntryIds: ["three"], status: "imported-summary" }] as unknown as VocabularyStore['wordbookProgress'];
   fb.current.state.vocabularySessions = [submitted(["one", "two"])];
   render(<MemoryRouter><VocabularyProgressPage /></MemoryRouter>);
   expect(screen.getByText("Studied 2/3 words · 1/2 groups")).toBeInTheDocument();
@@ -271,8 +286,8 @@ test("progress keeps studied coverage separate from mastery and imported history
 
 test("the wordbook card and Progress report the same word total while the bundled starter sample is still loaded", () => {
   fixture();
-  VOCABULARY_CATALOG.units.push({ id: "starter", bookId: "book", title: "Editorial starter selection", kind: "starter", order: -1 } as any);
-  VOCABULARY_CATALOG.memberships.push({ entryId: "sample", bookId: "book", unitId: "starter", order: 0 } as any);
+  VOCABULARY_CATALOG.units.push({ id: "starter", bookId: "book", title: "Editorial starter selection", kind: "starter", order: -1 } as unknown as (typeof VOCABULARY_CATALOG.units)[number]);
+  VOCABULARY_CATALOG.memberships.push({ entryId: "sample", bookId: "book", unitId: "starter", order: 0 } as unknown as (typeof VOCABULARY_CATALOG.memberships)[number]);
   const view = render(<MemoryRouter initialEntries={["/vocabulary/wordbooks"]}><VocabularyWordbooksPage /></MemoryRouter>);
   const card = screen.getByRole("heading", { name: "IELTS source book" }).closest("article")!;
   expect(within(card).getByText("3 words · 1 chapter · 2 groups")).toBeInTheDocument();
@@ -370,14 +385,14 @@ test("catalog archived fallback is excluded but mode-ineligible nonarchived word
   const view = showBook();
   expect(screen.getByRole("link", { name: /Continue study/ })).toHaveAttribute("href", expect.stringContaining("/groups/later/learn"));
   // Restoring a nonarchived word with no task for the selected mode must not silently complete it.
-  fb.current.state.vocabulary.push({ ...VOCABULARY_CATALOG.entries[0], tags: [], senses: [] });
+  fb.current.state.vocabulary.push({ ...VOCABULARY_CATALOG.entries[0], tags: [], senses: [] } as unknown as VocabularyEntry);
   view.rerender(<MemoryRouter initialEntries={["/vocabulary/wordbooks?bookId=book"]}><VocabularyWordbooksPage /></MemoryRouter>);
   expect(screen.getByRole("link", { name: /Start first group/ })).toHaveAttribute("href", expect.stringContaining("/groups/first/learn"));
 });
 
 test("an all-archived book has no study continuation or vacuous completion claim", () => {
   fixture();
-  fb.current.state.vocabulary.forEach((entry: any) => { entry.tags = ["archived"]; });
+  fb.current.state.vocabulary.forEach((entry: VocabularyEntry) => { entry.tags = ["archived"]; });
   fb.current.state.vocabularySessions = [submitted(["one", "two", "three"])];
   showBook();
   expect(screen.queryByRole("link", { name: /Start first group|Continue study|Study again|Study group|Restudy group|Continue chapter/ })).not.toBeInTheDocument();
@@ -386,7 +401,7 @@ test("an all-archived book has no study continuation or vacuous completion claim
 
 
 test("reliable historical zero-grade group advances continue", () => {
-  fixture(); fb.current.state.wordbookProgress = [{bookId:'book',unitId:'first',sourceRecord:{id:'attempt',correct_rate:'0',book_hierarchy_id:'first'}}];
+  fixture(); fb.current.state.wordbookProgress = [{bookId:'book',unitId:'first',sourceRecord:{id:'attempt',correct_rate:'0',book_hierarchy_id:'first'}} as unknown as VocabularyStore['wordbookProgress'][number]];
   showBook(); expect(screen.getByRole('link',{name:/Continue study/})).toHaveAttribute('href',expect.stringContaining('/groups/later/learn'));
 });
 test("my words restores searchable route filters without overview entryways", () => {
@@ -445,9 +460,9 @@ test('changing practice readiness resets page and selection while preserving sou
   fixture();
   const template = fb.current.state.vocabulary[0];
   fb.current.state.vocabulary = [
-    ...Array.from({ length: 101 }, (_, index) => ({ ...template, id: `word-${index}`, term: `word${index}`, sources: [{ type: 'reading', id: `reading-${index}` }], enrichmentPending: true })),
-    { ...template, id: 'pending', term: 'unfinished', senses: [], sources: [{ type: 'reading', id: 'reading-pending' }], enrichmentPending: false },
-    { ...template, id: 'other', term: 'other', senses: [], sources: [{ type: 'listening', id: 'listening-pending' }] },
+    ...Array.from({ length: 101 }, (_, index) => ({ ...template, id: `word-${index}`, term: `word${index}`, sources: [{ type: 'reading' as const, id: `reading-${index}` }], enrichmentPending: true })),
+    { ...template, id: 'pending', term: 'unfinished', senses: [], sources: [{ type: 'reading' as const, id: 'reading-pending' }], enrichmentPending: false },
+    { ...template, id: 'other', term: 'other', senses: [], sources: [{ type: 'listening' as const, id: 'listening-pending' }] },
   ];
   render(<MemoryRouter initialEntries={['/vocabulary/words?source=reading&page=1&marker=keep']}><VocabularyWordsPage /><WordRouteControls /></MemoryRouter>);
   fireEvent.click(screen.getByRole('checkbox', { name: 'Select word100' }));
@@ -514,7 +529,7 @@ test('my words follows browser history and clamps invalid page numbers', async (
 
 test('my words selects rows through 44 px check chips and labels familiarity you set in one place', () => {
   fixture();
-  fb.current.state.vocabularyStates = [{ id: 'one-state', entryId: 'one', senseId: 'sense', manualStatus: 'mastered', statusSource: 'manual', dimensions: {}, cards: {}, wrong: { active: false, modes: {} }, reviewCount: 0 }];
+  fb.current.state.vocabularyStates = [{ id: 'one-state', entryId: 'one', senseId: 'sense', manualStatus: 'mastered', statusSource: 'manual', dimensions: {}, cards: {}, wrong: { active: false, modes: {} }, reviewCount: 0 } as unknown as VocabularyState];
   render(<MemoryRouter initialEntries={['/vocabulary/words']}><VocabularyWordsPage /></MemoryRouter>);
   const box = screen.getByRole('checkbox', { name: 'Select one' });
   expect(box.closest('label')).toHaveClass('check-chip');
@@ -548,7 +563,7 @@ test('changing word pages clears the selection and failed bulk saves offer a ret
 test('a failed filtered bulk operation stays retryable after optimistic rows disappear', async () => {
   fixture(); const view = render(<MemoryRouter initialEntries={['/vocabulary/words?status=new']}><VocabularyWordsPage /></MemoryRouter>);
   fireEvent.click(screen.getByRole('checkbox', { name: 'Select visible' }));
-  fb.current.persistNow.mockImplementationOnce(async (draft: any) => { fb.current.state = draft; fb.current.stateRef.current = draft; return false; });
+  fb.current.persistNow.mockImplementationOnce(async (draft: TestPagesState) => { fb.current.state = draft; fb.current.stateRef.current = draft; return false; });
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save familiarity');
   view.rerender(<MemoryRouter initialEntries={['/vocabulary/words?status=new']}><VocabularyWordsPage /></MemoryRouter>);
@@ -581,7 +596,7 @@ test('words and entry pages render orthogonal Productive Use badge and Leech con
       verifiedProduction: { successes: 2 },
       leech: { active: true, lapses: 5, detectedAt: '2026-10-10T00:00:00Z' },
       reviewCount: 11,
-    },
+    } as unknown as VocabularyState,
   ];
   const view = render(<MemoryRouter initialEntries={['/vocabulary/words']}><VocabularyWordsPage /></MemoryRouter>);
   const row = screen.getByRole('checkbox', { name: 'Select one' }).closest('[role="listitem"]') as HTMLElement;
@@ -659,7 +674,7 @@ test('my words supports scope filters (Archived, Wrong words, Leech, Due), click
       wrong: { active: true, successesSinceFailure: 0, modes: { definition: { active: true } } },
       leech: { active: true, lapses: 5, detectedAt: '2026-10-10T00:00:00Z' },
       reviewCount: 5,
-    },
+    } as unknown as VocabularyState,
     {
       id: 'two-state',
       entryId: 'two',
@@ -670,10 +685,10 @@ test('my words supports scope filters (Archived, Wrong words, Leech, Due), click
       cards: {},
       wrong: { active: false, successesSinceFailure: 0, modes: {} },
       reviewCount: 0,
-    },
+    } as unknown as VocabularyState,
   ];
   fb.current.state.vocabularyReviews = [
-    { id: 'r1', entryId: 'one', senseId: 'sense', mode: 'definition', result: 'success', response: 'one', occurredAt: '2026-10-01T00:00:00Z' },
+    { id: 'r1', entryId: 'one', senseId: 'sense', mode: 'definition', result: 'success', response: 'one', occurredAt: '2026-10-01T00:00:00Z' } as unknown as VocabularyReview,
   ];
 
   const user = userEvent.setup();
@@ -742,7 +757,7 @@ test('history persists source and page in URL search params across navigation', 
 });
 
 test('navigating away within the 250ms search debounce does not snap back to the search route', async () => {
-  fb.current.state.vocabulary = [{ id: 'v1', term: 'resilient', meaning: 'strong', senses: [], sources: [], tags: [] }];
+  fb.current.state.vocabulary = [{ id: 'v1', term: 'resilient', meaning: 'strong', senses: [], sources: [], tags: [] } as unknown as VocabularyEntry];
   const { Link: RouterLink } = await import('react-router-dom');
   function LocationProbe() {
     const loc = useLocation();

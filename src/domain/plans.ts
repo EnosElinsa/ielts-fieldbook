@@ -5,21 +5,14 @@ import { dueVocabulary } from './vocabulary';
 import type { VocabularySessionRecord } from './vocabulary/session';
 import { speakingPrompts, type SpeakingPrompt } from './speaking';
 
-export type SpeakingPlanGroup = {
+type SpeakingPlanGroup = {
   questionId: string;
   part: string;
   prompts: SpeakingPrompt[];
 };
 
 export type StudySkill = 'writing' | 'speaking' | 'reading' | 'listening' | 'vocabulary';
-export type StudyPlanAction =
-  | { type: 'add' | 'replace'; skill: StudySkill; practice?: string; kind?: string; estimatedMinutes?: number; dateKey?: string; questionId?: string; sectionId?: string; sentenceId?: string; bookId?: string; unitId?: string; batchIndex?: number; allowOverBudget?: boolean }
-  | { type: 'resize'; estimatedMinutes: number; allowOverBudget?: boolean }
-  | { type: 'reschedule' | 'duplicate'; dateKey: string; allowOverBudget?: boolean }
-  | { type: 'restore'; allowOverBudget?: boolean }
-  | { type: 'skip' | 'hold' | 'resume' | 'archive' | 'unarchive' }
-  | { type: 'reorder'; direction: 'up' | 'down' };
-export type PlanTarget =
+type PlanTarget =
   | { type: 'question'; skill: 'writing' | 'speaking'; questionId: string | null; part?: string; mode: string; prompts?: { promptKey: string; promptText: string; promptIndex: number; part: string }[] }
   | { type: 'section'; skill: 'reading' | 'listening'; sectionId: string | null; mode: 'practice' | 'mock'; questionIds?: string[]; questionScope?: 'full-section' }
   | { type: 'exam-review'; skill: 'reading' | 'listening'; attemptId: string }
@@ -54,13 +47,13 @@ export type StudyPlan = {
   [key: string]: unknown;
 };
 
-export type PlanRecord = Partial<StudyPlan> & {
+type PlanRecord = Partial<StudyPlan> & {
   id: string;
   status: string;
   [key: string]: unknown;
 };
 
-export type PracticeRecommendation = {
+type PracticeRecommendation = {
   skill: 'writing' | 'speaking';
   kind: string;
   title: string;
@@ -514,7 +507,7 @@ export function examPressure(
   return days != null && days >= 0 && days <= 14;
 }
 
-export function recentQuestionIds(
+function recentQuestionIds(
   sessions?: readonly { skill?: string; questionId?: unknown }[] | null,
   skill?: string,
   limit?: number,
@@ -523,12 +516,12 @@ export function recentQuestionIds(
     .slice(-(limit || 3)).map(item => String(item.questionId));
 }
 
-export function pickFrom<T>(list?: readonly T[] | null): T | null {
+function pickFrom<T>(list?: readonly T[] | null): T | null {
   if (!list || !list.length) return null;
   return list[Math.floor(Math.random() * list.length)];
 }
 
-export function writingTypeForError(
+function writingTypeForError(
   error?: { code?: string } | null,
   planKind?: string,
   source?: { type?: string | number } | null,
@@ -801,7 +794,7 @@ function practiceForCriterion(
   };
 }
 
-export function errorsForSkill(
+function errorsForSkill(
   state: { errors?: ErrorItem[]; sessions?: Partial<Attempt>[] },
   skill?: string,
   now?: Date | string | number,

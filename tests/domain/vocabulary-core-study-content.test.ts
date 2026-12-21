@@ -4,11 +4,10 @@ import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabula
 import { hasVocabularySenseEdits, learningTask, reviewedEntry } from '../../src/domain/vocabulary/content';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import { getVocabularyLearningPriority, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, getVocabularyTeachingPayload, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const entry = (term: string): VocabularyEntry => catalog.entries.find((row: VocabularyEntry) => row.term === term);
-const raw = (term: string, senseId: string): VocabularySense => JSON.parse(readFileSync(`public/dictionary/${index[term]}`, 'utf8')).senses.find((row: VocabularySense) => row.id === senseId);
+const entry = (term: string): VocabularyEntry => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw = (term: string, senseId: string): VocabularySense => getDictionaryEntryData(term).senses.find((row: VocabularySense) => row.id === senseId)!;
 const selected = (term: string, senseId: string) => supplementVocabularySense(entry(term).id, raw(term, senseId), [], hasVocabularySenseEdits);
 
 test('the essential learning card uses a short present-day example while a personal sentence stays intact', () => {
@@ -82,8 +81,8 @@ test('an explicit standalone meaning receives its review even when its fallback 
 
 test('the same discount meaning keeps the selected group example and a personal standalone replacement', () => {
   const word = entry('discount');
-  const overlay = JSON.parse(readFileSync('src/domain/vocabulary/contextSenseOverlay.json', 'utf8'));
-  const binding = overlay.bindings.find((row: { entryId: string; sense: VocabularySense }) => row.entryId === word.id && row.sense.id === 'kaikki:d741a2ffee17dc9a2d');
+  const overlay = getVocabularyTeachingPayload().context;
+  const binding = overlay.bindings.find((row: { entryId: string; sense: VocabularySense }) => row.entryId === word.id && row.sense.id === 'kaikki:d741a2ffee17dc9a2d')!;
   const grouped = resolveVocabularyLearningContext(word, { bookId: binding.bookId, unitId: binding.unitId, senseId: binding.sense.id });
   expect(grouped.sense?.example).toBe(binding.sense.example);
   const personal = { ...binding.sense, example: 'Our study group gets a discount at the local bookshop.' };

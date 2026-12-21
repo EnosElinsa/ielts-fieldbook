@@ -1,48 +1,12 @@
-// @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import { ModalFrame } from '../../components/ModalFrame';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { SaveFailure } from '../../components/SaveFailure';
-import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
-
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
-
-function cloneStoriesScope<T extends Record<string, any>>(state: T): T {
-  let remoteClone: typeof remoteModule.cloneCollections | undefined;
-  try {
-    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
-  } catch {
-    remoteClone = undefined;
-  }
-  if (remoteClone) return remoteClone(state, ['stories', 'plans', 'settings']);
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  for (const key of ['stories', 'plans', 'settings']) {
-    if (Object.prototype.hasOwnProperty.call(state, key)) {
-      Object.defineProperty(next, key, {
-        value: structuredClone(state[key]),
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-  }
-  return next;
-}
 
 export function StoryModal() {
   const fb = useCoreFieldbook();
@@ -55,7 +19,7 @@ export function StoryModal() {
   const topicsLoaded = (fb.state.speakingTopics || []).length > 0;
   const part2 = (fb.state.speakingTopics || []).filter((topic) => Number(topic.part) === 2);
   const part2IdSet = new Set(part2.map((topic) => String(topic.id)));
-  const filterPart2TopicIds = (ids) => {
+  const filterPart2TopicIds = (ids?: string[]) => {
     const list = Array.isArray(ids) ? ids : [];
     return topicsLoaded ? list.filter((id) => part2IdSet.has(String(id))) : list;
   };
@@ -66,7 +30,7 @@ export function StoryModal() {
   const [event, setEvent] = useState('');
   const [feeling, setFeeling] = useState('');
   const [tags, setTags] = useState('');
-  const [topicIds, setTopicIds] = useState([]);
+  const [topicIds, setTopicIds] = useState<string[]>([]);
   const [topicSearch, setTopicSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -76,22 +40,27 @@ export function StoryModal() {
   const pendingId = useRef<string | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
+  const editingId = editing?.id;
+  const latestInitRef = useRef({ editing, filterPart2TopicIds });
+  latestInitRef.current = { editing, filterPart2TopicIds };
+
   useEffect(() => {
     if (!open) return;
+    const { editing: currentEditing, filterPart2TopicIds: filterTopics } = latestInitRef.current;
     lock.current = false;
     setSaving(false);
     setError('');
     setTopicSearch('');
     pendingId.current = null;
-    if (editing) {
-      const initTitle = editing.title || '';
-      const initPeople = editing.people || '';
-      const initPlace = editing.place || '';
-      const initTime = editing.time || '';
-      const initEvent = editing.event || '';
-      const initFeeling = editing.feeling || '';
-      const initTags = (editing.tags || []).join('; ');
-      const initTopics = filterPart2TopicIds(editing.topicIds);
+    if (currentEditing) {
+      const initTitle = currentEditing.title || '';
+      const initPeople = currentEditing.people || '';
+      const initPlace = currentEditing.place || '';
+      const initTime = currentEditing.time || '';
+      const initEvent = currentEditing.event || '';
+      const initFeeling = currentEditing.feeling || '';
+      const initTags = (currentEditing.tags || []).join('; ');
+      const initTopics = filterTopics(currentEditing.topicIds);
       setTitle(initTitle);
       setPeople(initPeople);
       setPlace(initPlace);
@@ -101,7 +70,7 @@ export function StoryModal() {
       setTags(initTags);
       setTopicIds(initTopics);
       setInitialSnapshot({
-        key: `${editing.id}:${open}`,
+        key: `${currentEditing.id}:${open}`,
         json: JSON.stringify({
           title: initTitle,
           people: initPeople,
@@ -114,7 +83,7 @@ export function StoryModal() {
         }),
       });
     } else {
-      const initTopics = filterPart2TopicIds(storyPresetTopicIds);
+      const initTopics = filterTopics(storyPresetTopicIds);
       setTitle('');
       setPeople('');
       setPlace('');
@@ -137,7 +106,7 @@ export function StoryModal() {
         }),
       });
     }
-  }, [open, editing?.id, storyPresetTopicIds]);
+  }, [open, editingId, storyPresetTopicIds]);
 
   const save = async () => {
     if (lock.current) return;
@@ -146,13 +115,13 @@ export function StoryModal() {
     lock.current = true; setSaving(true); setError('');
     let feedback = '';
     try {
-      const draft = cloneStoriesScope(fb.stateRef.current);
+      const draft = cloneCollections(fb.stateRef.current, ['stories', 'plans', 'settings']);
       const input = { title, people, place, time, event, feeling, tags, topicIds: filterPart2TopicIds(topicIds) };
       const storyId = editingId || pendingId.current;
       if (storyId && draft.stories.some(row => row.id === storyId)) fb.updateStory(draft, storyId, input);
       else {
-        pendingId.current ||= crypto.randomUUID();
-        fb.addStory(draft, input, { id: () => pendingId.current });
+        const nextId = (pendingId.current ||= crypto.randomUUID());
+        fb.addStory(draft, input, { id: () => nextId });
       }
       if (!editingId) fb.completeStoriesPlan(draft);
       const saved = await fb.persistNow(draft, { collections: ['stories', 'plans', 'profile'], onError: message => { feedback = message; } });

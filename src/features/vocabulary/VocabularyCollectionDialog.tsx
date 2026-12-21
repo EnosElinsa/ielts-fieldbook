@@ -3,7 +3,8 @@ import { Save } from 'lucide-react';
 import { ModalFrame } from '../../components/ModalFrame';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { SelectField } from '../../components/SelectField';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import type { VocabularySeed } from '../../context/ModalContext';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import { accountId } from '../../storage/remote';
@@ -12,7 +13,7 @@ import { lookupVocabularyCapture, type VocabularyCaptureLookup } from './vocabul
 import { Pronunciation } from './Pronunciation';
 import './vocabulary-collection.css';
 
-type Seed = Omit<Partial<VocabularyEntry>, 'tags'> & { tags?: string[] | string; skill?: string; context?: string; sourceId?: string; sourceType?: string; source?: string };
+type Seed = VocabularySeed;
 const blankForm = { meaning: '', example: '', pos: '', tags: '', collocations: '', usage: '', synonyms: '', antonyms: '' };
 const advancedPlaceholders: Partial<Record<keyof typeof blankForm, string>> = {
   tags: 'academic; environment',
@@ -29,18 +30,9 @@ const collectionSnapshot = (
   selected: string,
 ) => JSON.stringify({ term, form, category, skill, selected });
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
-
 export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed?: Seed | null }) {
-  const fb = useCoreFieldbook() as any;
+  const fb = useCoreFieldbook();
+  const { ensureAccountModule, stateRef, collectVocabularyEntry } = fb;
   const { toast } = useToast();
   const { setVocabularySeed, setEditingVocabularyId, closeModal } = useModal();
   const formId = useId();
@@ -64,7 +56,13 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
   const generation = useRef(0);
   const openedFor = useRef(owner);
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current++; }; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    generation.current += 1;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     generation.current++; openedFor.current = owner; lock.current = false;
     if (!open) return;
@@ -85,10 +83,10 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          await fb.ensureAccountModule('vocabulary');
+          await ensureAccountModule('vocabulary');
           if (!active || accountId() !== owner) return;
           setAccountReady(true);
-          const result = await lookupVocabularyCapture(term, fb.stateRef.current.vocabulary || [], { force: retry > 0 });
+          const result = await lookupVocabularyCapture(term, stateRef.current.vocabulary || [], { force: retry > 0 });
           if (active && accountId() === owner) setLookup(result);
         } catch {
           if (active && accountId() === owner) setLoadError('Your vocabulary could not be loaded. Retry before saving to avoid duplicate words.');
@@ -96,7 +94,7 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
       })();
     }, 150);
     return () => { active = false; clearTimeout(timer); };
-  }, [open, term, retry, owner, fb.ensureAccountModule]);
+  }, [open, term, retry, owner, ensureAccountModule, stateRef]);
   const changeTerm = (value: string) => { setTerm(value); setSelected(''); setLookup(null); setError(''); };
   const match = lookup?.matches.find(row => row.key === selected);
   const originalQuotes = [...new Set((seed?.sources || []).flatMap(source => source.exam?.quote ? [source.exam.quote] : []))];
@@ -113,7 +111,7 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
       collocations: split(form.collocations), usage: form.usage.trim(), synonyms: split(form.synonyms), antonyms: split(form.antonyms), source: 'Personal note' } : match!.sense;
     let feedback = '';
     try {
-      const ok = await fb.collectVocabularyEntry({ term: term.trim(), entry: targetEntry, ...(personal ? { category } : {}),
+      const ok = await collectVocabularyEntry({ term: term.trim(), entry: targetEntry, ...(personal ? { category } : {}),
         sense, sources, ...(personal ? { tags: split(form.tags) } : {}) }, { onError: (message: string) => { feedback = message; } });
       if (!mounted.current || generation.current !== version || accountId() !== saveOwner) return;
       if (ok) { setVocabularySeed(null); setEditingVocabularyId(null); closeModal(); toast('Saved to My words.'); }

@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { ModalFrame } from '../../components/ModalFrame';
 import { SelectField } from '../../components/SelectField';
 import { DateField } from '../../components/ui';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { TaskStartButton } from '../planning/StudySchedule';
 import { dateKey } from '../../domain/utils';
 import { normalizeReviewScope } from '../../domain/vocabulary/reviewPlanning';
@@ -11,16 +11,6 @@ import type { VocabularyPracticeController } from './useVocabularyPracticeContro
 import type { StudyPlan } from '../../domain/plans';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { formatDateKey } from '../../lib/format';
-
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 function reviewRange(plan:StudyPlan){
  const target=plan.target;if(target.type!=='vocabulary')return '';

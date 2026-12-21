@@ -5,6 +5,8 @@ import { VocabularyLearningVisual } from './VocabularyLearningVisual';
 import { resolveVocabularyLearningContext, type ResolvedVocabularyLearningContext } from '../../domain/vocabulary/context';
 import type { VocabularyEntry } from '../../domain/vocabulary/types';
 import supplements from '../../domain/vocabulary/contextSenseOverlay.json';
+import { ensureVocabularyTeachingRegistered } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 
 afterEach(cleanup);
 function meaning(term: string, definition: string, pos = 'noun', example = ''): ResolvedVocabularyLearningContext {

@@ -29,7 +29,7 @@ test.each([
 });
 
 test('unscheduled words still require an attempt or an explicit manual status', () => {
-  expect([...getLearnedVocabularyIds({ vocabularyStates: [scheduled('invalid', { cards: { definition: { ...createEmptyCard(), due: 'invalid' } } }),
+  expect([...getLearnedVocabularyIds({ vocabularyStates: [scheduled('invalid', { cards: { definition: Object.assign(createEmptyCard(), { due: 'invalid' as unknown as Date }) } }),
     scheduled('unscheduled', { cards: {} }), scheduled('manual', { cards: {}, manualStatus: 'active' })],
     vocabularyReviews: [review('answered', { response: 'attempt', result: 'failure' }), review('blank')] })].sort())
     .toEqual(['answered', 'manual']);

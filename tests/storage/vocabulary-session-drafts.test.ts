@@ -65,6 +65,6 @@ test('draft store validates frozenPronunciation shape synchronously without eage
  const withValidPronunciation={...base,cardSnapshots:[{...base.cardSnapshots![0],pronunciation:{version:1 as const,bindingId:null}}]};
  const saved=await store.save('alice',withValidPronunciation);
  expect(saved.session.cardSnapshots?.[0]?.pronunciation).toEqual({version:1,bindingId:null});
- const badShape={...base,id:'bad-pronunciation',cardSnapshots:[{...base.cardSnapshots![0],pronunciation:{version:1,bindingId:'made-up',url:'javascript:alert(1)'} as any}]};
+ const badShape={...base,id:'bad-pronunciation',cardSnapshots:[{...base.cardSnapshots![0],pronunciation:{version:1,bindingId:'made-up',url:'javascript:alert(1)'} as unknown as ReviewCard['pronunciation']}]};
  await expect(store.save('alice',badShape)).rejects.toThrow('Invalid vocabulary draft.');
 });

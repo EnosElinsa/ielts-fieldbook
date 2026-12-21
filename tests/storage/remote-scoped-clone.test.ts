@@ -139,7 +139,7 @@ test('scoped saveState, saveVocabularySession, and saveVocabularyImport do not s
   expect(await remote.saveState(plansState.state, undefined, { collections: ['plans'] })).toBe(true);
   expect(plansState.accessed).toEqual([]);
   const planRpc = rpcCalls.filter(call => call.name === 'commit_workspace_changes').at(-1)!;
-  expect((planRpc.args.batch as any).baseline.planStamp).toBe('0123456789abcdef0123456789abcdef');
+  expect((planRpc.args.batch as { baseline?: { planStamp?: string } }).baseline?.planStamp).toBe('0123456789abcdef0123456789abcdef');
 
   // Verify the returned planStamp from step 2 is synced for the next plan save.
   const nextPlansState = buildTrappedState(
@@ -153,7 +153,7 @@ test('scoped saveState, saveVocabularySession, and saveVocabularyImport do not s
   expect(await remote.saveState(nextPlansState.state, undefined, { collections: ['plans'] })).toBe(true);
   expect(nextPlansState.accessed).toEqual([]);
   const followUpPlanRpc = rpcCalls.filter(call => call.name === 'commit_workspace_changes').at(-1)!;
-  expect((followUpPlanRpc.args.batch as any).baseline.planStamp).toBe('fedcba9876543210fedcba9876543210');
+  expect((followUpPlanRpc.args.batch as { baseline?: { planStamp?: string } }).baseline?.planStamp).toBe('fedcba9876543210fedcba9876543210');
 
   // 3. saveVocabularySession must not touch non-vocabulary collections or vocabularyImportBatches.
   const sessionRow = {

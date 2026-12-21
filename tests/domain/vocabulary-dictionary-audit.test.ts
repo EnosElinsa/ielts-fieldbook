@@ -108,11 +108,12 @@ test('spelling references require a source spelling-error record and cannot cont
 });
 const restored = { id: 'restored', pos: 'noun', definition: 'A river edge.', example: '', sourceUrl: 'https://en.wiktionary.org/w/index.php?title=bank&oldid=123', source: 'English Wiktionary, restored submeaning', license: 'CC-BY-SA-4.0', attribution: 'English Wiktionary contributors' };
 const evidence = { term: 'bank', entryId: 'bank', parentSenseId: original.id, parentSourceHash: hash(original), revision: 123, sourcePage: 'bank', sourceGloss: '## A river edge.', sense: restored };
-const restoredInput = { ...input, restoredSources: [evidence], corrections: [...input.corrections, { ...row, senseId: restored.id, originalSense: restored, dictionaryParentSenseId: original.id }], records: [...input.records, { ...review, senseId: restored.id, sourceHash: hash(restored) }] };
+const restoredCorrection = { ...row, senseId: restored.id, originalSense: restored, dictionaryParentSenseId: original.id as string | undefined };
+const restoredInput = { ...input, restoredSources: [evidence], corrections: [...input.corrections, restoredCorrection], records: [...input.records, { ...review, senseId: restored.id, sourceHash: hash(restored) }] };
 
 test('a restored top-level meaning uses a source identity anchor without inventing a semantic parent', () => {
   const { parentSenseId: _parent, parentSourceHash: _hash, ...independent } = evidence;
-  const { dictionaryParentSenseId: _binding, ...supplement } = restoredInput.corrections[1];
+  const { dictionaryParentSenseId: _binding, ...supplement } = restoredCorrection;
   const source = { ...independent, sourceKind: 'top-level', anchorSenseId: original.id, anchorSourceHash: hash(original), sourceGloss: '# A river edge.' };
   const value = { ...restoredInput, restoredSources: [source], corrections: [row, { ...supplement, dictionarySourceAnchorSenseId: original.id }] };
   expect(inspectDictionaryReview(value).errors).toEqual([]);

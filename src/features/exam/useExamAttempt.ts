@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { createExamAttempt, gradeAttempt } from '../../domain/exam';
 import type { ExamAsset, ExamAttempt, ExamCatalog, ExamQuestion, ExamSkill } from '../../domain/exam/types';
-import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { readExamRecoveries } from '../../storage/examRecovery';
 import { mergeExamSessions, unfinishedExamSession } from '../../domain/exam/sessions';
@@ -16,40 +16,6 @@ const PERIODIC_CHECKPOINT_INTERVAL_MS = 12_000;
 const CHECKPOINT_DEBOUNCE_MS = 250;
 const AUDIO_POSITION_SAVE_INTERVAL_MS = 60_000;
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
-
-function cloneExamAttemptsScope<T extends Record<string, any>>(state: T): T {
-  let remoteClone: typeof remoteModule.cloneCollections | undefined;
-  try {
-    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
-  } catch {
-    remoteClone = undefined;
-  }
-  if (remoteClone) return remoteClone(state, ['examAttempts', 'plans']);
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  for (const key of ['examAttempts', 'plans']) {
-    if (Object.prototype.hasOwnProperty.call(state, key)) {
-      Object.defineProperty(next, key, {
-        value: structuredClone(state[key]),
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-  }
-  return next;
-}
 
 function sameSortedIds(left: string[], right: string[]): boolean {
   if (left.length !== right.length) return false;
@@ -67,7 +33,7 @@ export function mockTimeLimitSeconds(skill: ExamSkill, assets: ExamAsset[]) {
 }
 
 export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practice' | 'mock', catalog: ExamCatalog, requestedId?: string | null, retryId?: string | null, planId?: string | null, newSession = false) {
-  const fb = useCoreFieldbook(); const navigate = useNavigate(); const owner = accountId();
+  const fb = useCoreFieldbook(); const { stateRef, persistNow, commitExamSectionExpansion } = fb; const navigate = useNavigate(); const owner = accountId();
   const [params] = useSearchParams();
   const returnTo = safeExamReturn(params.get('returnTo'));
   const baseKey = `${skill}:${mode}:${sourceId}${retryId ? `:retry:${retryId}` : ''}`;
@@ -179,7 +145,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       if (requestedId && row.id !== requestedId) return false;
       if (planId) {
         if (row.planId !== planId) return false;
-        const plan = (fb.stateRef.current.plans as import('../../domain/plans').StudyPlan[] || []).find(item => item.id === planId);
+        const plan = (stateRef.current.plans as import('../../domain/plans').StudyPlan[] || []).find(item => item.id === planId);
         if (plan?.startedAt && !(Date.parse(row.startedAt) >= Date.parse(plan.startedAt))) return false;
         const wanted = catalog.questions.map(question => question.id);
         const recorded = row.questionSnapshot ? row.questionSnapshot.map(question => question.id) : Object.keys(row.questionTypes || {});
@@ -188,7 +154,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       return true;
     };
     const local = readExamRecoveries<ExamAttempt>(owner, baseKey).filter(matches);
-    const rows = mergeExamSessions((fb.stateRef.current.examAttempts || []).filter(matches), local);
+    const rows = mergeExamSessions((stateRef.current.examAttempts || []).filter(matches), local);
     const recovered = newSession ? undefined : rows.find(row => requestedId || unfinishedExamSession(row) || row.status === 'completed' && local.some(item => item.id === row.id));
     if (requestedId && !newSession && (!recovered || recovered.status === 'discarded')) { setError('This session was discarded or is no longer available. Start a new session from the bank.'); return; }
     if (recovered?.status === 'completed' && !local.some(row => row.id === recovered.id && row.status === 'completed')) { navigate(withExamReturn(`/${skill}/review/${recovered.id}`, returnTo), { replace: true }); return; }
@@ -205,7 +171,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       lastCheckpointAt.current = Date.now();
       if (next.status === 'completed') setError('This completed session still needs to be saved. Retry submission.');
     }
-  }, [owner, key, catalog, requestedId, retryId, sourceId, skill, mode, planId, newSession, fb.stateRef, navigate, returnTo, flushPendingCheckpoint, setClockSeconds]);
+  }, [owner, baseKey, key, catalog, requestedId, retryId, sourceId, skill, mode, planId, newSession, stateRef, navigate, returnTo, flushPendingCheckpoint, setClockSeconds, withLiveAudio]);
   const start = () => {
     if (accountId() !== owner) return;
     const next = createExamAttempt(catalog.sections, catalog.questions, mode);
@@ -219,8 +185,10 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     checkpointExamSession(owner, key, next);
     lastCheckpointAt.current = Date.now();
   };
+  const attemptId = attempt?.id;
+  const attemptStatus = attempt?.status;
   useEffect(() => {
-    if (!attempt || attempt.status !== 'active') return;
+    if (!attemptId || attemptStatus !== 'active') return;
     const tick = () => {
       if (accountId() !== boundOwner.current || !ref.current || ref.current.status !== 'active') return;
       const now = Date.now();
@@ -246,19 +214,19 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       }
     };
     tick(); const id = window.setInterval(tick, 1000); return () => window.clearInterval(id);
-  }, [attempt?.id, attempt?.status, mode, key, setClockSeconds, withLiveAudio]);
+  }, [attemptId, attemptStatus, mode, key, setClockSeconds, withLiveAudio]);
   const save = useCallback((current: ExamAttempt) => {
     const savingOwner = boundOwner.current;
     const savingScope = scopeRef.current;
     const operation = async () => {
       if (accountId() !== boundOwner.current) return false;
       if (savingScope !== scopeRef.current || savingOwner !== boundOwner.current) return false;
-      const draft = cloneExamAttemptsScope(fb.stateRef.current);
+      const draft = cloneCollections(stateRef.current, ['examAttempts', 'plans']);
       const rows = (draft.examAttempts || []) as ExamAttempt[];
       draft.examAttempts = [...rows.filter(row => row.id !== current.id), structuredClone(current)];
       saveFeedback.current = '';
       try {
-        const saved = await fb.persistNow(draft, { collections: ['examAttempts', 'plans'], onError: (message: string) => { saveFeedback.current = message; } });
+        const saved = await persistNow(draft, { collections: ['examAttempts', 'plans'], onError: (message: string) => { saveFeedback.current = message; } });
         return saved && accountId() === savingOwner && boundOwner.current === savingOwner && scopeRef.current === savingScope;
       } catch { return false; }
     };
@@ -267,7 +235,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     const request = saveQueue.current.then(operation, operation);
     saveQueue.current = request;
     return request;
-  }, [fb.persistNow, fb.stateRef]);
+  }, [persistNow, stateRef]);
   const expandToFullSection = async (questions: ExamQuestion[]) => {
     const previous = ref.current;
     if (lock.current || mode !== 'practice' || retryId || !previous?.planId || !unfinishedExamSession(previous) || accountId() !== boundOwner.current) return;
@@ -280,13 +248,13 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     const savingScope = scopeRef.current;
     lock.current = true; setSaving(true); setError('');
     if (timer.current) window.clearTimeout(timer.current);
-    const saved = await saveQueue.current.then(() => fb.commitExamSectionExpansion(next, {
+    const saved = await saveQueue.current.then(() => commitExamSectionExpansion(next, {
       expectedQuestionIds: existing.map(question => question.id),
       onError: (message: string) => { saveFeedback.current = message; },
     })).catch(() => false);
     if (!alive.current || accountId() !== savingOwner || boundOwner.current !== savingOwner || scopeRef.current !== savingScope || ref.current?.id !== previous.id) return;
     lock.current = false; setSaving(false);
-    if (saved) { const committed = (fb.stateRef.current.examAttempts as ExamAttempt[]).find(row => row.id === next.id) || next; ref.current = committed; setAttempt(committed); checkpointExamSession(savingOwner, key, committed); }
+    if (saved) { const committed = (stateRef.current.examAttempts as ExamAttempt[]).find(row => row.id === next.id) || next; ref.current = committed; setAttempt(committed); checkpointExamSession(savingOwner, key, committed); }
     else setError(`Could not add the missing questions. Your answers and original session are kept. Retry Continue full ${skill === 'reading' ? 'passage' : 'part'} when the connection is available.`);
   };
   useEffect(() => {
@@ -311,7 +279,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     ref.current = completed; setAttempt(completed); checkpointExamSession(boundOwner.current, key, completed); lastCheckpointAt.current = Date.now();
     const saved = await save(completed);
     if (alive.current && accountId() === submissionOwner && boundOwner.current === submissionOwner && ref.current?.id === completed.id) { setSaving(false); if (saved) { clearSessionCheckpoint(submissionOwner, key, completed.id); bypassNavigationGuardRef.current = true; navigate(withExamReturn(`/${skill}/review/${completed.id}`, returnTo)); } else setError(`${saveFeedback.current || 'Could not save your completed attempt.'} Your answers are retained. Retry submission.`); lock.current = false; }
-  }, [catalog.questions, key, save, navigate, skill, retryId, returnTo]);
+  }, [catalog.questions, key, save, navigate, skill, retryId, returnTo, withLiveAudio]);
   submitRef.current = submit;
   const pause = () => {
     if (mode === 'mock' || !ref.current || !unfinishedExamSession(ref.current)) return;

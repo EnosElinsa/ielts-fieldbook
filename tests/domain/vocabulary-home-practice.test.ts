@@ -61,7 +61,7 @@ test('eligible recovery outranks other due and missing skill candidates',()=>{
 test('home carries frozen confirmed errors into the saved-meaning recommendation ahead of other due work',()=>{
  const {store,add,recommend}=fixture();const entry=add('confirmed-error');
  const card=getVocabularyReviewQueue(store,{entryId:entry.id,senseId:'saved-meaning',mode:'dictation',dueOnly:false,now})[0];
- let session=updateVocabularySessionAnswer(createVocabularySession([card],'dictation',{}),card.id,'wrongspelling');session.submittedAt=past;
+ const session=updateVocabularySessionAnswer(createVocabularySession([card],'dictation',{}),card.id,'wrongspelling');session.submittedAt=past;
  Object.assign(store,buildVocabularySessionCommit(store,session,[card]).state);
  store.vocabularyStates.find(row=>row.entryId==='home-entry')!.cards.definition={due:new Date(past)} as never;
  const before=structuredClone(store);

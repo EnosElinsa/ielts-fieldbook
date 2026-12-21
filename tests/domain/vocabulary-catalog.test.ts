@@ -13,7 +13,7 @@ describe('English vocabulary catalogue', () => {
     expect(JSON.stringify(VOCABULARY_CATALOG)).not.toMatch(/[\u3400-\u9fff]/);
   });
   it('provides sense provenance, examples and distinctions without fake exact membership', () => {
-    const significant = VOCABULARY_CATALOG.entries.find(entry => entry.term === 'significant');
+    const significant = VOCABULARY_CATALOG.entries.find(entry => entry.term === 'significant')!;
     expect(significant.senses.length).toBeGreaterThan(1);
     expect(significant.senses[0].collocations).toContain('significant difference');
     for (const entry of VOCABULARY_CATALOG.entries) {

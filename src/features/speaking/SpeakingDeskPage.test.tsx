@@ -4,11 +4,36 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { emptyState } from '../../domain';
+import type { StudyPlan } from '../../domain/plans';
+import type { Attempt, Draft } from '../../domain/state';
+import type { Story } from '../../domain/stories';
 import { SpeakingDeskPage } from './SpeakingDeskPage';
 import { navigateWithPracticeGuard } from '../../lib/practiceNavigation';
 import { speakingPrompts } from '../../domain/speaking';
 
-const { putAudio, setPendingAttempt, openModal, persistNow, writePendingAudio, readPendingAudio, deletePendingAudio, startTargetedPractice, desk } = vi.hoisted(() => ({ putAudio: vi.fn(), setPendingAttempt: vi.fn(), openModal: vi.fn(), persistNow: vi.fn().mockResolvedValue(true), writePendingAudio: vi.fn().mockResolvedValue(true), readPendingAudio: vi.fn().mockResolvedValue(null), deletePendingAudio: vi.fn().mockResolvedValue(true), startTargetedPractice: vi.fn(), desk: { part: '1', mode: 'speak-blind', index: 0, owner: 'account-1', activePlanId: null as string | null, plans: [] as any[], drafts: {} as Record<string, any>, statuses: {} as Record<string, string>, sessions: [] as any[], stories: [] as any[], accent: 'uk' as 'uk' | 'us' } }));
+const { putAudio, setPendingAttempt, openModal, persistNow, writePendingAudio, readPendingAudio, deletePendingAudio, startTargetedPractice, desk } = vi.hoisted(() => ({
+  putAudio: vi.fn(),
+  setPendingAttempt: vi.fn(),
+  openModal: vi.fn(),
+  persistNow: vi.fn().mockResolvedValue(true),
+  writePendingAudio: vi.fn().mockResolvedValue(true),
+  readPendingAudio: vi.fn().mockResolvedValue(null),
+  deletePendingAudio: vi.fn().mockResolvedValue(true),
+  startTargetedPractice: vi.fn(),
+  desk: {
+    part: '1',
+    mode: 'speak-blind',
+    index: 0,
+    owner: 'account-1',
+    activePlanId: null as string | null,
+    plans: [] as Array<Partial<StudyPlan>>,
+    drafts: {} as Record<string, Partial<Draft>>,
+    statuses: {} as Record<string, string>,
+    sessions: [] as Array<Partial<Attempt>>,
+    stories: [] as Array<Partial<Story>>,
+    accent: 'uk' as 'uk' | 'us',
+  },
+}));
 vi.mock('../../storage/audio', () => ({ putAudio }));
 vi.mock('../../storage/pendingAudio', () => ({
   writePendingAudio, readPendingAudio, deletePendingAudio,
@@ -25,7 +50,7 @@ vi.mock('../../context/FieldbookContext', () => ({
     deskPart: desk.part, questionIndex: index, setQuestionIndex: (next: number) => { desk.index = next; setIndex(next); }, currentDeskMode: () => desk.mode,
     speakingDraft: (_topic: string, key?: string) => ({ transcript: '', notes: '', targetErrorIds: ['error-1'], ...desk.drafts[key || 'legacy'] }),
     draftSaveStatus: (_topic: string, key?: string) => desk.statuses[key || 'legacy'] || 'saved',
-    setSpeakingDraft: (_topic: string, patch: any) => { desk.drafts[patch.promptKey || 'legacy'] = { ...desk.drafts[patch.promptKey || 'legacy'], ...patch }; }, scheduleDraftPersist: vi.fn(), toast: vi.fn(),
+    setSpeakingDraft: (_topic: string, patch: Partial<Draft>) => { desk.drafts[patch.promptKey || 'legacy'] = { ...desk.drafts[patch.promptKey || 'legacy'], ...patch }; }, scheduleDraftPersist: vi.fn(), toast: vi.fn(),
     wordCount: (text: string) => text.trim().split(/\s+/).filter(Boolean).length,
     setPendingAttempt, openModal, persistNow, flushDraftPersist: vi.fn(), startTargetedPractice,
   }); },
@@ -63,7 +88,7 @@ test('switching speaking prompts isolates transcript and recording and restores 
   fireEvent.change(screen.getByRole('textbox', { name: 'Speaking transcript' }), { target: { value: 'First response' } });
   fireEvent.click(screen.getByRole('button', { name: '2. What do you like about your home?' }));
   expect(desk.index).toBe(1);
-  expect(Object.values(desk.drafts).map((draft: any) => [draft.promptKey, draft.transcript])).toEqual([[firstPrompt.promptKey, 'First response']]);
+  expect(Object.values(desk.drafts).map((draft) => [draft.promptKey, draft.transcript])).toEqual([[firstPrompt.promptKey, 'First response']]);
   view.rerender(<SpeakingDeskPage />);
   expect(screen.getByRole('button', { name: '2. What do you like about your home?' })).toHaveAttribute('aria-pressed', 'true');
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Speaking transcript' })).toHaveValue(''));
@@ -211,7 +236,9 @@ test('backgrounding freezes speaking time and keeps the stopped recording recove
   const stopTracks = vi.fn();
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTracks }] }) } });
   vi.stubGlobal('MediaRecorder', class {
-    state = 'inactive'; mimeType = 'audio/webm'; ondataavailable: any; onstop: any;
+    state = 'inactive'; mimeType = 'audio/webm';
+    ondataavailable: ((event: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
     start() { this.state = 'recording'; }
     stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['answer'], { type: 'audio/webm' }) }); this.onstop?.(); }
   });
@@ -235,7 +262,9 @@ test('recording restarts an exhausted answer timer and expires into recoverable 
   const stopTracks = vi.fn();
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTracks }] }) } });
   vi.stubGlobal('MediaRecorder', class {
-    state = 'inactive'; mimeType = 'audio/webm'; ondataavailable: any; onstop: any;
+    state = 'inactive'; mimeType = 'audio/webm';
+    ondataavailable: ((event: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
     start() { this.state = 'recording'; }
     stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['answer'], { type: 'audio/webm' }) }); this.onstop?.(); }
   });
@@ -339,7 +368,9 @@ test('an upload failure retains raw recording and requires retry or explicit tra
   const stopTracks = vi.fn();
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTracks }] }) } });
   vi.stubGlobal('MediaRecorder', class {
-    state = 'inactive'; mimeType = 'audio/webm'; ondataavailable: any; onstop: any;
+    state = 'inactive'; mimeType = 'audio/webm';
+    ondataavailable: ((event: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
     start() { this.state = 'recording'; }
     stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['real recording'], { type: 'audio/webm' }) }); this.onstop?.(); }
   });
@@ -403,13 +434,28 @@ test('a durable pending recording restores and survives cancelled completion unt
 
 test('recorder errors and empty recordings stop tracks cleanly and report an alert without saving empty audio', async () => {
   const stopTracks = vi.fn();
-  let latestRecorder: any;
+  let latestRecorder!: {
+    state: string;
+    mimeType: string;
+    ondataavailable: ((event: { data: Blob }) => void) | null;
+    onstop: (() => void) | null;
+    onerror: (() => void) | null;
+    start: () => void;
+    stop: () => void;
+  };
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTracks }] }) } });
-  vi.stubGlobal('MediaRecorder', class {
-    state = 'inactive'; mimeType = 'audio/webm'; ondataavailable: any; onstop: any; onerror: any;
-    constructor() { latestRecorder = this; }
-    start() { this.state = 'recording'; }
-    stop() { this.state = 'inactive'; this.onstop?.(); }
+  vi.stubGlobal('MediaRecorder', function MockMediaRecorder() {
+    const instance = {
+      state: 'inactive',
+      mimeType: 'audio/webm',
+      ondataavailable: null as ((event: { data: Blob }) => void) | null,
+      onstop: null as (() => void) | null,
+      onerror: null as (() => void) | null,
+      start() { instance.state = 'recording'; },
+      stop() { instance.state = 'inactive'; instance.onstop?.(); },
+    };
+    latestRecorder = instance;
+    return instance;
   });
   render(<SpeakingDeskPage />);
   await userEvent.click(screen.getByRole('button', { name: 'Record' }));
@@ -452,7 +498,7 @@ test('speaking prompt/practice and part tabpanels expose valid ARIA associations
 
 test('speaking mock mode omits part tabpanel attributes so aria-labelledby never dangles', () => {
   desk.activePlanId = 'mock-1';
-  desk.plans = [{ id: 'mock-1', kind: 'speaking-mock', status: 'in_progress', target: { questionId: 'speaking-1', part: '1' } }];
+  desk.plans = [{ id: 'mock-1', kind: 'speaking-mock', status: 'in_progress', target: { questionId: 'speaking-1', part: '1' } as StudyPlan['target'] }];
   const { container } = render(<SpeakingDeskPage />);
   expect(screen.queryByRole('tablist', { name: 'Speaking part' })).not.toBeInTheDocument();
 
@@ -469,7 +515,9 @@ test('speaking desk shows WPM, filler counts, saved vocabulary chips, and speaki
   const stopTracks = vi.fn();
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTracks }] }) } });
   vi.stubGlobal('MediaRecorder', class {
-    state = 'inactive'; mimeType = 'audio/webm'; ondataavailable: any; onstop: any;
+    state = 'inactive'; mimeType = 'audio/webm';
+    ondataavailable: ((event: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
     start() { this.state = 'recording'; }
     stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['audio'], { type: 'audio/webm' }) }); this.onstop?.(); }
   });
@@ -510,20 +558,34 @@ test('feature-detected SpeechRecognition appends transcripts and cleans up on un
   expect(screen.queryByRole('button', { name: /Live transcript/i })).not.toBeInTheDocument();
   withoutApi.unmount();
 
-  let latestInstance: any = null;
+  type MockSpeechRecognitionInstance = {
+    continuous: boolean;
+    interimResults: boolean;
+    lang: string;
+    onresult: ((event: { resultIndex: number; results: Array<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+    onerror: ((event: unknown) => void) | null;
+    onend: (() => void) | null;
+    start: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+    abort: ReturnType<typeof vi.fn>;
+  };
+  let latestInstance!: MockSpeechRecognitionInstance;
   const stopMock = vi.fn();
   const abortMock = vi.fn();
-  vi.stubGlobal('SpeechRecognition', class {
-    continuous = false;
-    interimResults = false;
-    lang = 'en-US';
-    onresult: any = null;
-    onerror: any = null;
-    onend: any = null;
-    constructor() { latestInstance = this; }
-    start = vi.fn();
-    stop = stopMock;
-    abort = abortMock;
+  vi.stubGlobal('SpeechRecognition', function MockSpeechRecognition() {
+    const instance: MockSpeechRecognitionInstance = {
+      continuous: false,
+      interimResults: false,
+      lang: 'en-US',
+      onresult: null,
+      onerror: null,
+      onend: null,
+      start: vi.fn(),
+      stop: stopMock,
+      abort: abortMock,
+    };
+    latestInstance = instance;
+    return instance;
   });
 
   const view = render(<SpeakingDeskPage />);
@@ -599,18 +661,32 @@ test('Continue earlier attempt confirms before replacing an unsaved recording', 
 });
 
 test('live speech recognition uses UK/US accent and renders interim transcript until finalized or stopped', async () => {
-  let latestInstance: any = null;
-  vi.stubGlobal('SpeechRecognition', class {
-    continuous = false;
-    interimResults = false;
-    lang = '';
-    onresult: any = null;
-    onerror: any = null;
-    onend: any = null;
-    constructor() { latestInstance = this; }
-    start = vi.fn();
-    stop = vi.fn();
-    abort = vi.fn();
+  type MockSpeechRecognitionInstance = {
+    continuous: boolean;
+    interimResults: boolean;
+    lang: string;
+    onresult: ((event: { resultIndex: number; results: Array<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+    onerror: ((event: unknown) => void) | null;
+    onend: (() => void) | null;
+    start: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+    abort: ReturnType<typeof vi.fn>;
+  };
+  let latestInstance!: MockSpeechRecognitionInstance;
+  vi.stubGlobal('SpeechRecognition', function MockSpeechRecognition() {
+    const instance: MockSpeechRecognitionInstance = {
+      continuous: false,
+      interimResults: false,
+      lang: '',
+      onresult: null,
+      onerror: null,
+      onend: null,
+      start: vi.fn(),
+      stop: vi.fn(),
+      abort: vi.fn(),
+    };
+    latestInstance = instance;
+    return instance;
   });
 
   desk.accent = 'uk';

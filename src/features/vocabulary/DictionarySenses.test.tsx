@@ -7,11 +7,19 @@ import { addVocabularyItem } from "../../domain/vocabulary";
 import { emptyState } from "../../domain";
 import { DictionarySenses, resetDictionaryCache } from "./DictionarySenses";
 import "@testing-library/jest-dom/vitest";
-import { readFileSync } from 'node:fs';
 import { selectChoice } from '../../../tests/selectChoice';
 import diagrams from '../../domain/vocabulary/senseDiagrams.json';
 import { registerVocabularyTeaching, vocabularyTeaching } from '../../domain/vocabulary/runtimeData';
-const mocks = vi.hoisted(() => ({ current: null as any }));
+import type { VocabularyEntry, VocabularySense, VocabularyStore } from '../../domain/vocabulary/types';
+import { ensureVocabularyTeachingRegistered, getDictionaryEntryData, getDictionaryIndexData, getVocabularyCatalogData } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
+type TestDictionaryFb = {
+  state?: VocabularyStore;
+  stateRef: { current: VocabularyStore };
+  persistNow: ReturnType<typeof vi.fn>;
+  vocabularyCatalogRevision?: number;
+};
+const mocks = vi.hoisted(() => ({ current: null as unknown as TestDictionaryFb }));
 vi.mock("../../context/FieldbookContext", () => ({
   useFieldbook: () => mocks.current,
 }));
@@ -45,12 +53,17 @@ test('one additional dictionary meaning is readable without redundant search and
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
 });
 
+function requireCatalogEntry(term: string): VocabularyEntry {
+  const found = getVocabularyCatalogData().entries.find((entry) => entry.term === term);
+  if (!found) throw new Error(`Missing catalog entry: ${term}`);
+  return { createdAt: '', updatedAt: '', ...found };
+}
+
 function priorityFixture(term: string) {
   const { save } = fixture();
-  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-  const entry = catalog.entries.find((entry: any) => entry.term === term);
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const dictionary = JSON.parse(readFileSync(`public/dictionary/${index[term]}`, 'utf8'));
+  const entry = requireCatalogEntry(term);
+  const index = getDictionaryIndexData();
+  const dictionary = getDictionaryEntryData(term);
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith('index.json') ? index : dictionary })));
   return { entry, dictionary, save };
 }
@@ -70,7 +83,7 @@ test('everyday meanings keep source numbers while All retains specialist and his
   expect(screen.getAllByText('Specialist')).toHaveLength(3);
   expect(screen.getByText('Historical')).toBeInTheDocument();
   expect(within(screen.getByText(general.definition!).closest('section')!).getByRole('heading', { name: 'Meaning 2' })).toBeInTheDocument();
-  await waitFor(() => expect(sources).toHaveBeenLastCalledWith(expect.arrayContaining(dictionary.senses.filter((_: any, at: number) => at !== 2).map((sense: any) => expect.objectContaining({ id: sense.id })))));
+  await waitFor(() => expect(sources).toHaveBeenLastCalledWith(expect.arrayContaining(dictionary.senses.filter((_, at) => at !== 2).map(sense => expect.objectContaining({ id: sense.id })))));
   fireEvent.click(screen.getByRole('button', { name: 'Everyday meanings (5)' }));
   expect(save).not.toHaveBeenCalled();
   expect(mocks.current.stateRef.current.vocabularyEvidence).toEqual([]);
@@ -79,8 +92,8 @@ test('everyday meanings keep source numbers while All retains specialist and his
 test('dictionary filters wait for loaded meanings rather than displaying temporary zero counts', async () => {
   const { entry, dictionary } = priorityFixture('sensitive');
   const primary = vocabularyTeaching.readiness.defaults.find(row => row.entryId === entry.id)!.sense;
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  let finish!: (value: any) => void;
+  const index = getDictionaryIndexData();
+  let finish!: (value: { ok: boolean; json?: () => Promise<unknown> }) => void;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('index.json')
     ? { ok: true, json: async () => index }
     : new Promise(resolve => { finish = resolve; })));
@@ -127,7 +140,7 @@ test('explicit All, search and POS survive late priority teaching while unclassi
     await screen.findByRole('button', { name: 'All meanings (2)' });
     fireEvent.click(screen.getByRole('button', { name: 'All meanings (2)' }));
     registerVocabularyTeaching({ ...vocabularyTeaching, readiness: { ...vocabularyTeaching.readiness, corrections: [
-      { ...vocabularyTeaching.readiness.corrections.find(row => row.entryId === entry.id && row.senseId === sourceSense.id)!, learningPriority: 'general' } as any,
+      { ...vocabularyTeaching.readiness.corrections.find(row => row.entryId === entry.id && row.senseId === sourceSense.id)!, learningPriority: 'general' } as unknown as (typeof vocabularyTeaching.readiness.corrections)[number],
     ] } });
     mocks.current = { ...mocks.current, vocabularyCatalogRevision: 2 };
     view.rerender(<MemoryRouter><DictionarySenses entry={entry} /></MemoryRouter>);
@@ -148,10 +161,9 @@ test('explicit All, search and POS survive late priority teaching while unclassi
 
 test('source headings remain in All meanings without being offered as meanings to practise', async () => {
   fixture();
-  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-  const entry = catalog.entries.find((entry: any) => entry.term === 'address');
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.address}`, 'utf8'));
+  const entry = requireCatalogEntry('address');
+  const index = getDictionaryIndexData();
+  const dictionary = getDictionaryEntryData('address');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith('index.json') ? index : dictionary })));
   render(<MemoryRouter><DictionarySenses entry={entry} excludeSenses={[]} /></MemoryRouter>);
   await screen.findByText((_, node) => node?.matches('blockquote') === true && node.textContent === 'Please write the return address on the envelope.');
@@ -167,10 +179,9 @@ test('source headings remain in All meanings without being offered as meanings t
 
 test('a source phrase list is accessible under All meanings as a usage reference', async () => {
   fixture();
-  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-  const entry = catalog.entries.find((entry: any) => entry.term === 'lead');
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.lead}`, 'utf8'));
+  const entry = requireCatalogEntry('lead');
+  const index = getDictionaryIndexData();
+  const dictionary = getDictionaryEntryData('lead');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith('index.json') ? index : dictionary })));
   render(<MemoryRouter><DictionarySenses entry={entry} excludeSenses={[]} /></MemoryRouter>);
   // The inflected headword "leads" is now highlighted, so the sentence spans a <mark>.
@@ -216,10 +227,9 @@ test('late teaching updates displayed meanings while retaining filters and the c
 
 test('a spelling-error reference remains readable without offering it as a correct meaning to practise', async () => {
   fixture();
-  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-  const entry = catalog.entries.find((entry: any) => entry.term === 'effect');
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.effect}`, 'utf8'));
+  const entry = requireCatalogEntry('effect');
+  const index = getDictionaryIndexData();
+  const dictionary = getDictionaryEntryData('effect');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith('index.json') ? index : dictionary })));
   render(<MemoryRouter><DictionarySenses entry={entry} /></MemoryRouter>);
   await screen.findByText(/Other dictionary meanings/);
@@ -234,8 +244,8 @@ test('a spelling-error reference remains readable without offering it as a corre
 
 test('bank keeps reference reading notes in All meanings without presenting them as enriched learning meanings', async () => {
   const { entry } = fixture();
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.bank}`, 'utf8'));
+  const index = getDictionaryIndexData();
+  const dictionary = getDictionaryEntryData('bank');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith('index.json') ? { bank: index.bank } : dictionary })));
   render(<MemoryRouter><DictionarySenses entry={{ ...entry, id: 've-7c704483', term: 'bank' }} excludeSenses={[]} /></MemoryRouter>);
   await screen.findByText((_, node) => node?.matches('blockquote') === true && node.textContent === 'We sat on the bank of the river and watched the boats.');
@@ -256,8 +266,8 @@ test('bank keeps reference reading notes in All meanings without presenting them
 
 test('a dictionary diagram can be previewed and closed without saving a meaning or leaving the page', async () => {
   const { entry, save } = fixture();
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.bank}`, 'utf8'));
+  const index = getDictionaryIndexData();
+  const dictionary = getDictionaryEntryData('bank');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith('index.json') ? { bank: index.bank } : dictionary })));
   render(<MemoryRouter initialEntries={['/vocabulary/entry/bank']}><DictionarySenses entry={{ ...entry, id: 've-7c704483', term: 'bank' }} excludeSenses={[]} /><Route /></MemoryRouter>);
   const diagram = diagrams.find(row => row.kind === 'river-bank')!;
@@ -425,7 +435,7 @@ test("dictionary reports deduplicated credits to the parent and explicit study p
     .click(screen.getByRole("button", { name: "Practise this sense" }));
   expect(
     save.mock.calls[0][0].vocabulary[0].senses.some(
-      (sense: any) => sense.license === "CC-BY-SA-4.0",
+      (sense: VocabularySense) => sense.license === "CC-BY-SA-4.0",
     ),
   ).toBe(true);
   expect(save.mock.calls[0][0].vocabularyEvidence).toHaveLength(0);
@@ -438,7 +448,7 @@ test("dictionary reports deduplicated credits to the parent and explicit study p
 });
 test("loading is distinct from empty and failed index requests are retried", async () => {
   const { entry } = fixture();
-  let finish!: (value: any) => void;
+  let finish!: (value: { ok: boolean; json?: () => Promise<unknown> }) => void;
   const fetchMock = vi
     .fn()
     .mockImplementationOnce(
@@ -534,7 +544,7 @@ test("exclusions update without reloading the term and relation fragments are no
 
 test("a late dictionary response cannot replace the new term", async () => {
   const { entry } = fixture();
-  let finish!: (value: any) => void;
+  let finish!: (value: { ok: boolean; json?: () => Promise<unknown> }) => void;
   vi.stubGlobal(
     "fetch",
     vi

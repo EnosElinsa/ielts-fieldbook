@@ -2,7 +2,7 @@
 
 Generated with `npm run vocabulary:quality` from checked-in public data and the actual learning-context and exercise resolvers. No account data or external services are read.
 
-Source snapshot: `4c0a1a120dcaef25d9c9f58f27daa89af68762de021f7c8d737a1fb8522aa22e`.
+Source snapshot: `f3fe44e95ddcec155c345711e3115bb8dd9c55b4dd6c686361ee9d6f9df6ba0a`.
 
 ## Coverage
 

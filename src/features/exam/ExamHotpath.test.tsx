@@ -2,17 +2,33 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { ExamCatalog, ExamQuestion } from '../../domain/exam/types';
+import type { ExamAttempt, ExamCatalog, ExamQuestion } from '../../domain/exam/types';
 import { ExamBankPage } from './ExamBankPage';
 import { ExamPracticePage } from './ExamPracticePage';
 import { questionPresentation } from './questionPresentation';
 import { clearReadCache } from '../../lib/readCache';
 
+type MockHotpathState = Record<string, unknown> & {
+  examAttempts: Array<Partial<ExamAttempt>>;
+  intensiveSessions: unknown[];
+  plans: unknown[];
+  settings: { favoriteExamSectionIds: string[]; examPractice: Record<string, unknown> };
+};
+
+type MockHotpathFieldbook = {
+  state: MockHotpathState;
+  stateRef: { current: MockHotpathState };
+  setState: ReturnType<typeof vi.fn>;
+  ensureAccountModule: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+};
+
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
+  fb: null as unknown as MockHotpathFieldbook,
   owner: 'hotpath-user',
   catalog: null as unknown as ExamCatalog,
-  recovery: new Map<string, any>(),
+  recovery: new Map<string, unknown>(),
 }));
 
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
@@ -30,7 +46,7 @@ vi.mock('../../storage/examRecovery', async importOriginal => {
     readExamRecovery: (owner: string, key: string) => mocks.recovery.get(`${owner}:${key}`) ?? actual.readExamRecovery(owner, key),
     readExamRecoveries: (owner: string, scope: string) =>
       [...mocks.recovery].filter(([key]) => key === `${owner}:${scope}` || key.startsWith(`${owner}:${scope}:`)).map(([, data]) => structuredClone(data)),
-    writeExamRecovery: vi.fn((owner: string, key: string, data: any) => {
+    writeExamRecovery: vi.fn((owner: string, key: string, data: unknown) => {
       mocks.recovery.set(`${owner}:${key}`, structuredClone(data));
       return actual.writeExamRecovery(owner, key, data);
     }),
@@ -85,7 +101,7 @@ const sampleCatalog: ExamCatalog = {
 
 function makeTrappedState() {
   const accessedHeavy: string[] = [];
-  const state: Record<string, any> = {
+  const state: MockHotpathState = {
     examAttempts: [],
     intensiveSessions: [],
     plans: [],
@@ -116,9 +132,9 @@ beforeEach(() => {
   mocks.fb = {
     state,
     stateRef: { current: state },
-    setState: vi.fn((next: any) => { mocks.fb.state = next; mocks.fb.stateRef.current = next; }),
+    setState: vi.fn((next: MockHotpathState) => { mocks.fb.state = next; mocks.fb.stateRef.current = next; }),
     ensureAccountModule: vi.fn().mockResolvedValue(undefined),
-    persistNow: vi.fn(async (draft: any) => {
+    persistNow: vi.fn(async (draft: MockHotpathState) => {
       mocks.fb.stateRef.current = draft;
       mocks.fb.state = draft;
       return true;
@@ -349,7 +365,7 @@ test('listening audioPosition 3s ticks do not trigger persistNow RPCs; lifecycle
     await vi.advanceTimersByTimeAsync(1600);
   });
   expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
-  expect(mocks.fb.stateRef.current.examAttempts.at(-1).audioPosition).toBe(120);
+  expect(mocks.fb.stateRef.current.examAttempts.at(-1)!.audioPosition).toBe(120);
 
   // Pause flushes latest position even after 1s tick() has fired since timeUpdate
   mocks.fb.persistNow.mockClear();
@@ -363,7 +379,7 @@ test('listening audioPosition 3s ticks do not trigger persistNow RPCs; lifecycle
     await vi.advanceTimersByTimeAsync(1600);
   });
   expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
-  expect(mocks.fb.stateRef.current.examAttempts.at(-1).audioPosition).toBe(135);
+  expect(mocks.fb.stateRef.current.examAttempts.at(-1)!.audioPosition).toBe(135);
   view.unmount();
 });
 
@@ -442,7 +458,7 @@ test('tick() does not block 60s coarse audioPosition flush or mock visibilitycha
     await vi.advanceTimersByTimeAsync(1600);
   });
   expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
-  expect(mocks.fb.stateRef.current.examAttempts.at(-1).audioPosition).toBe(41);
+  expect(mocks.fb.stateRef.current.examAttempts.at(-1)!.audioPosition).toBe(41);
   practiceView.unmount();
 
   // Next check mock visibilitychange after tick()
@@ -477,7 +493,7 @@ test('tick() does not block 60s coarse audioPosition flush or mock visibilitycha
     await vi.advanceTimersByTimeAsync(1600);
   });
   expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
-  expect(mocks.fb.stateRef.current.examAttempts.at(-1).audioPosition).toBe(88);
+  expect(mocks.fb.stateRef.current.examAttempts.at(-1)!.audioPosition).toBe(88);
   visibility.mockRestore();
   mockView.unmount();
 });

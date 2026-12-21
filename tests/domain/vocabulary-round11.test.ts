@@ -1,19 +1,17 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { reviewedEntry, hasVocabularySenseEdits } from '../../src/domain/vocabulary/content';
 import { supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
-import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import type { VocabularySense } from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-const entry = (term: string) => catalog.entries.find((row: VocabularyEntry) => row.term === term) as VocabularyEntry;
+const entry = (term: string) => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
 
 test('fair initially teaches equitable treatment while preserving an edited primary meaning', () => {
   const base = entry('fair');
   expect(reviewedEntry(base).senses[0].id).toBe('kaikki:437a461019b8d883c3');
   expect(reviewedEntry(base).senses[0].example).toContain('fair');
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const formerPrimary = JSON.parse(readFileSync('public/dictionary/' + index.fair, 'utf8')).senses.find((sense: VocabularySense) => sense.id === 'kaikki:e724d22d34bdd28828') as VocabularySense;
+  const formerPrimary = getDictionaryEntryData('fair').senses.find((sense: VocabularySense) => sense.id === 'kaikki:e724d22d34bdd28828') as VocabularySense;
   expect(reviewedEntry({ ...base, senses: [formerPrimary] }).senses[0].id).toBe('kaikki:437a461019b8d883c3');
   const editedFormer = { ...formerPrimary, example: 'The fair copy from our own manuscript lesson.' };
   expect(reviewedEntry({ ...base, senses: [editedFormer] }).senses[0]).toEqual(editedFormer);

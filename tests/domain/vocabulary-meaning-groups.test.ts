@@ -1,17 +1,16 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { emptyState } from '../../src/domain';
 import { getVocabularyReviewQueue, VOCABULARY_MODES } from '../../src/domain/vocabulary';
 import { hasVocabularySenseEdits, learningTask, reviewedEntry } from '../../src/domain/vocabulary/content';
 import { hasVocabularyReadinessNotes, isVocabularyMeaningGroup, isVocabularyUsageReference, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { buildVocabularySessionCommit, createVocabularySession, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
-import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import type { VocabularySense } from '../../src/domain/vocabulary/types';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
-const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
+import { getVocabularyCatalogEntryById, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const groups = corrections.filter(row => 'meaningGroup' in row && row.meaningGroup);
 
 test.each(groups)('$entryId/$senseId is a source grouping, not a new practice meaning', row => {
-  const base = catalog.entries.find((entry: VocabularyEntry) => entry.id === row.entryId) as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const sense = supplementVocabularySense(base.id, row.originalSense as VocabularySense, [], hasVocabularySenseEdits);
   const entry = { ...base, senses: [sense] };
   expect(isVocabularyMeaningGroup(entry.id, sense)).toBe(true);
@@ -28,7 +27,7 @@ test.each(groups)('$entryId/$senseId is a source grouping, not a new practice me
 });
 
 test('fine starts with a concrete quality meaning while a personal primary remains intact', () => {
-  const base = catalog.entries.find((entry: VocabularyEntry) => entry.term === 'fine') as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryByTerm('fine')!);
   const selected = reviewedEntry(base).senses[0];
   expect(selected.definition).toBe('Of very good or excellent quality.');
   expect(isVocabularyMeaningGroup(base.id, selected)).toBe(false);
@@ -38,7 +37,7 @@ test('fine starts with a concrete quality meaning while a personal primary remai
 
 test('a source phrase list remains readable but is excluded from all new practice modes', () => {
   const row = corrections.find(row => row.entryId === 've-7c6f4e69' && row.senseId === 'kaikki:efa06ce0d178111a40')!;
-  const base = catalog.entries.find((entry: VocabularyEntry) => entry.id === row.entryId) as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const sense = supplementVocabularySense(base.id, row.originalSense as VocabularySense, [], hasVocabularySenseEdits);
   expect(isVocabularyUsageReference(base.id, sense)).toBe(true);
   expect(hasVocabularyReadinessNotes(base.id, sense)).toBe(false);
@@ -54,7 +53,7 @@ test('a source phrase list remains readable but is excluded from all new practic
 });
 
 test('the unedited address default selects the restored postal meaning while learner edits stay independent', () => {
-  const base = catalog.entries.find((entry: VocabularyEntry) => entry.term === 'address') as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryByTerm('address')!);
   const reviewed = reviewedEntry(base);
   expect(reviewed.senses[0].definition).toBe('The delivery details identifying a property or recipient’s location.');
   expect(reviewed.senses[0].example).toBe('Please write the return address on the envelope.');
@@ -64,7 +63,7 @@ test('the unedited address default selects the restored postal meaning while lea
 });
 
 test.each([groups[0], corrections.find(row => row.senseId === 'kaikki:efa06ce0d178111a40')!])('classifying $senseId as a reference does not rewrite an already frozen exercise', row => {
-  const base = catalog.entries.find((entry: VocabularyEntry) => entry.id === row.entryId) as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const legacy = { ...row.originalSense, definition: 'The definition stored by an older exercise.' } as VocabularySense;
   const state = emptyState(); state.vocabulary = [{ ...base, senses: [legacy] }];
   const cards = getVocabularyReviewQueue(state, { entryId: base.id, senseId: legacy.id, mode: 'definition', dueOnly: false });

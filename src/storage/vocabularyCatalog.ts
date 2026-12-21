@@ -107,7 +107,7 @@ export async function loadReleasedVocabularyTeaching(options: ReleasedVocabulary
   options = normalizeVocabularyScope(options);
   let manifest: Manifest | undefined;
   try { manifest = await readManifest(options.force); } catch { /* The teaching index is independent of the main manifest. */ }
-  let metadata: Pick<ReleasedVocabularyCatalog, 'books' | 'units'> = { books: [], units: [] };
+  let metadata: Pick<ReleasedVocabularyCatalog, 'books' | 'units'>;
   let entryShards: Record<string, string>;
   let entryResources: Record<string, string>;
   const urls = new Set<string>();

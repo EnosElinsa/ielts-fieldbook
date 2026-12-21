@@ -1,9 +1,9 @@
-// @ts-nocheck
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Download, Eye, Upload } from "lucide-react";
-import * as FieldbookModule from "../../context/FieldbookContext";
+import { useCoreFieldbook } from "../../context/useCoreFieldbook";
 import { useModal } from "../../context/ModalContext";
 import { useToast } from "../../context/ToastContext";
+import type { StudyState } from "../../domain/state";
 import { accountId } from "../../storage/remote";
 import { ModalFrame } from "../../components/ModalFrame";
 import {
@@ -13,21 +13,41 @@ import {
 } from "../../domain/vocabulary/import";
 import "../../styles/vocabulary.css";
 
+type ParsedBatch = ReturnType<typeof parseVocabularyImport>;
+type ImportReport = ReturnType<typeof previewVocabularyImport>;
+type ImportCountKey = 'matched' | 'imported' | 'duplicated' | 'missingEnrichment' | 'manualReviewRequired' | 'invalid';
+type ImportPreviewItem = {
+  id?: string;
+  term?: string;
+  word?: string;
+  status?: string;
+  manualStatus?: string;
+};
+type ImportPreviewReport = Omit<Partial<ImportReport>, 'warnings'> & {
+  counts?: Partial<Record<ImportCountKey, number>>;
+  warnings?: Array<string | { reason?: string; message?: string }>;
+};
+type MergeVocabularyResult = Omit<ImportPreviewReport, 'invalid'> & {
+  invalid?: boolean | number;
+  reason?: string;
+  batchId?: string;
+  batch?: { id?: string };
+};
+type ImportPreviewBatch = ParsedBatch & {
+  id?: string;
+  entries?: ImportPreviewItem[];
+  records?: Array<ImportPreviewItem & { [key: string]: unknown }>;
+};
+type ImportPreviewState = {
+  batch: ImportPreviewBatch;
+  report: ImportPreviewReport;
+};
+
 const SAMPLE_VOCABULARY_CSV = [
   "term,meaning,example,pos,tags,definition,collocations",
   'resilient,able to recover quickly from difficulties,"Coastal cities need resilient infrastructure to handle extreme weather.",adjective,"ielts;environment","Able to withstand or recover quickly from difficult conditions.","resilient economy;resilient infrastructure"',
   'mitigate,make something less severe or painful,"Public transport investment can help mitigate urban congestion.",verb,"ielts;policy","To make something less harmful, unpleasant, or severe.","mitigate risk;mitigate the impact"',
 ].join("\n");
-
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function VocabularyImportModal() {
   const fb = useCoreFieldbook();
@@ -36,11 +56,11 @@ export function VocabularyImportModal() {
   const open = modal === "vocabularyImport";
   const [text, setText] = useState("");
   const [filename, setFilename] = useState("vocabulary.csv");
-  const [preview, setPreview] = useState(null);
+  const [preview, setPreview] = useState<ImportPreviewState | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const pending = useRef(null);
-  const fileInput = useRef(null);
+  const pending = useRef<{ draft: StudyState; batchId: string; owner: string | null } | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const lock = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -65,7 +85,7 @@ export function VocabularyImportModal() {
     setError("");
     pending.current = null;
   };
-  const readFile = async (event) => {
+  const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (lock.current || saving || !file) return;
@@ -93,13 +113,17 @@ export function VocabularyImportModal() {
   const inspect = () => {
     setError("");
     pending.current = null;
-    if (/^\s*[\[{]/.test(text)) {
+    if (/^\s*[[{]/.test(text)) {
       setPreview(null);
       setError('Paste CSV vocabulary data.');
       return;
     }
     try {
-      const parsed = parseVocabularyImport(text, "csv");
+      const parsed = parseVocabularyImport(text, "csv") as ImportPreviewBatch & {
+        valid?: boolean;
+        reason?: string;
+        batch?: ImportPreviewBatch;
+      };
       if (parsed.valid === false) {
         setPreview(null);
         setError(
@@ -108,7 +132,7 @@ export function VocabularyImportModal() {
         return;
       }
       const batch = parsed.batch || parsed;
-      const report = previewVocabularyImport(fb.stateRef.current, batch);
+      const report = previewVocabularyImport(fb.stateRef.current, batch) as ImportPreviewReport;
       setPreview({ batch, report });
     } catch (failure) {
       setPreview(null);
@@ -134,8 +158,8 @@ export function VocabularyImportModal() {
         const previousIds = new Set(
           (draft.vocabularyImportBatches || []).map((batch) => batch.id),
         );
-        const result = mergeVocabularyImport(draft, preview.batch);
-        if (result?.invalid) {
+        const result = mergeVocabularyImport(draft, preview.batch) as unknown as MergeVocabularyResult;
+        if (result?.invalid === true) {
           setError(result.reason || "Import validation failed.");
           return;
         }
@@ -194,8 +218,8 @@ export function VocabularyImportModal() {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 500);
   };
-  const counts = preview?.report?.counts || preview?.report || {};
-  const reportFields = [
+  const counts: Partial<Record<ImportCountKey, number>> = preview?.report?.counts || preview?.report || {};
+  const reportFields: ReadonlyArray<readonly [ImportCountKey, string]> = [
     ["matched", "Matched entries"],
     ["imported", "New entries"],
     ["duplicated", "Duplicates"],

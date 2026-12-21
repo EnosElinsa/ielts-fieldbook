@@ -18,7 +18,7 @@ export function examVocabularySeed(selection: SourceSelection, context: CaptureC
 }
 
 /** Each selected block keeps its own quote, text offsets and current source context. */
-export function examVocabularySources(selection: SourceSelection, { catalog, sectionId, skill, attemptId }: CaptureContext, root: ParentNode = document): VocabularySource[] {
+function examVocabularySources(selection: SourceSelection, { catalog, sectionId, skill, attemptId }: CaptureContext, root: ParentNode = document): VocabularySource[] {
   return selection.anchors.flatMap(anchor => {
     const nodes = [...root.querySelectorAll<HTMLElement>('[data-source-block]')].filter(node => node.dataset.sourceBlock === anchor.blockId);
     const block = nodes.find(node => resolveTextAnchor(anchor, node.textContent || '', node.dataset.sourceVersion || ''));

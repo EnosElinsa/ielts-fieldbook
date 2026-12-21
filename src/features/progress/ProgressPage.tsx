@@ -5,7 +5,7 @@ import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-rea
 import { criterionBands, criterionLabel, criterionSeries, numericOveralls } from '../../domain';
 import { computeIeltsReadiness } from '../../domain/readiness';
 import type { StudySkill } from '../../domain/plans';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useSyncStatus } from '../../context/SyncStatusContext';
 import { formatDate, plural, sessionSkill } from '../../lib/format';
 import '../../styles/progress.css';
@@ -23,15 +23,6 @@ const ProgressTrendChart = lazy(() =>
   import('./ProgressTrendChart').then(module => ({ default: module.ProgressTrendChart })),
 );
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 type ProgressSession = {
   id: string;
@@ -92,13 +83,8 @@ export function ProgressPage() {
   const [showCriteria, setShowCriteria] = useState(false);
   const speaking = skill === 'speaking';
   const receptive = skill === 'reading' || skill === 'listening';
-  const now = useMemo(
-    () => new Date(),
-    [range, skill, task, fb.state.sessions, fb.state.assessments, fb.state.examAttempts, fb.state.settings],
-  );
+  const now = useMemo(() => new Date(), []);
   const since = useMemo(() => progressRangeStart(range, now), [range, now]);
-  const allSessions = (fb.state.sessions || []) as ProgressSession[];
-  const allAssessments = (fb.state.assessments || []) as ProgressAssessment[];
   const {
     sessions,
     assessments,
@@ -118,6 +104,8 @@ export function ProgressPage() {
     weeks,
     max,
   } = useMemo(() => {
+    const allSessions = (fb.state.sessions || []) as ProgressSession[];
+    const allAssessments = (fb.state.assessments || []) as ProgressAssessment[];
     const inRange = (date: string) => activityInRange(date, since, now);
     const allSessionsById = new Map(allSessions.map(session => [session.id, session]));
     const sourceSessions = allSessions.filter((session) => sessionSkill(session) === skill &&
@@ -176,13 +164,13 @@ export function ProgressPage() {
       weeks: nextWeeks,
       max: nextMax,
     };
-  }, [allSessions, allAssessments, fb.state, skill, speaking, task, since, now]);
+  }, [fb.state, skill, speaking, task, since, now]);
   const scoreGroupLabel = (group: string) => scoreGroupLabels[group] || group;
   const target = Number(fb.state.settings.targetBand);
   const hasTarget = Number.isFinite(target) && target >= 1 && target <= 9;
   const readiness = useMemo(
     () => computeIeltsReadiness(fb.state, now),
-    [fb.state.examAttempts, fb.state.sessions, fb.state.assessments, fb.state.settings, now],
+    [fb.state, now],
   );
   const readinessSkills = [
     { key: 'listening', label: 'Listening', info: readiness.skills.listening },

@@ -5,20 +5,46 @@ import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'rea
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { IntensiveWorkbenchPage } from './IntensiveWorkbenchPage';
-import type { ExamCatalog } from '../../domain/exam/types';
+import type { ExamAttempt, ExamCatalog, IntensiveSession } from '../../domain/exam/types';
+import type { StudyPlan } from '../../domain/plans';
 import { createIntensiveSession } from '../../domain/exam/intensive';
 import { useExamAttempt } from './useExamAttempt';
 import { completeReceptivePlanIfMatched } from '../../lib/receptivePlans';
 
-const mocks = vi.hoisted(() => ({ owner: 'one', fb: null as any, catalog: null as any, recovery: new Map(), putAudio: vi.fn().mockResolvedValue(undefined) }));
+type MockWorkbenchState = {
+  intensiveSessions: IntensiveSession[];
+  plans?: Array<Partial<StudyPlan>>;
+  examAttempts?: Array<Partial<ExamAttempt>>;
+  activePlanId?: string | null;
+};
+
+type MockWorkbenchFieldbook = {
+  state: MockWorkbenchState;
+  stateRef: { current: MockWorkbenchState };
+  ensurePlanningRows: ReturnType<typeof vi.fn>;
+  setState: ReturnType<typeof vi.fn>;
+  setEditingVocabularyId: ReturnType<typeof vi.fn>;
+  setVocabularySeed: ReturnType<typeof vi.fn>;
+  openModal: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+};
+
+const mocks = vi.hoisted(() => ({
+  owner: 'one',
+  fb: null as unknown as MockWorkbenchFieldbook,
+  catalog: null as unknown as ExamCatalog,
+  recovery: new Map<string, Record<string, unknown>>(),
+  putAudio: vi.fn().mockResolvedValue(undefined),
+}));
+const intensiveRecovery = (key = 'one:intensive:part') => mocks.recovery.get(key) as Record<string, IntensiveSession>;
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../storage/remote', () => ({ accountId: () => mocks.owner }));
 vi.mock('../../storage/examCatalog', async importOriginal => ({ ...await importOriginal<typeof import('../../storage/examCatalog')>(), loadExamSections: async () => mocks.catalog, resolveExamAsset: async () => '/audio.mp3' }));
-vi.mock('../../storage/examRecovery', () => ({ readExamRecovery: (owner: string, key: string) => mocks.recovery.get(`${owner}:${key}`), readExamRecoveries: (owner: string, scope: string) => [...mocks.recovery].filter(([key]) => key === `${owner}:${scope}` || key.startsWith(`${owner}:${scope}:`)).map(([, data]) => structuredClone(data)), writeExamRecovery: (owner: string, key: string, data: unknown) => mocks.recovery.set(`${owner}:${key}`, structuredClone(data)), clearExamRecovery: (owner: string, key: string) => mocks.recovery.delete(`${owner}:${key}`) }));
+vi.mock('../../storage/examRecovery', () => ({ readExamRecovery: (owner: string, key: string) => mocks.recovery.get(`${owner}:${key}`), readExamRecoveries: (owner: string, scope: string) => [...mocks.recovery].filter(([key]) => key === `${owner}:${scope}` || key.startsWith(`${owner}:${scope}:`)).map(([, data]) => structuredClone(data)), writeExamRecovery: (owner: string, key: string, data: unknown) => mocks.recovery.set(`${owner}:${key}`, structuredClone(data) as Record<string, unknown>), clearExamRecovery: (owner: string, key: string) => mocks.recovery.delete(`${owner}:${key}`) }));
 vi.mock('../../storage/audio', () => ({ putAudio: mocks.putAudio, getAudio: async () => null }));
 vi.mock('../../storage/pendingAudio', () => ({ readPendingAudio: async () => null, writePendingAudio: async () => true, deletePendingAudio: async () => true }));
 vi.mock('../../components/SessionAudioPlayer', () => ({ RecordingPlayer: () => <p>Recording preview</p>, SessionAudioPlayer: () => <p>Saved recording</p> }));
-vi.mock('./IntensiveAudio', () => ({ IntensiveAudio: (props: any) => <><button onClick={() => { props.onReplay(); props.onSentenceEnd(); }}>Play test sentence</button><button onClick={props.onSentenceEnd}>Finish ongoing play</button></> }));
+vi.mock('./IntensiveAudio', () => ({ IntensiveAudio: (props: { onReplay: () => void; onSentenceEnd: () => void }) => <><button onClick={() => { props.onReplay(); props.onSentenceEnd(); }}>Play test sentence</button><button onClick={props.onSentenceEnd}>Finish ongoing play</button></> }));
 
 const provenance = { sourceUrl: 'https://example.org', sourceVersion: '1', fetchedAt: '2026-01-01', contentHash: 'hash', authorization: 'owned' };
 const catalog: ExamCatalog = { schemaVersion: 1, papers: [], questions: [], passages: [], sections: [{ id: 'part', paperId: 'paper', skill: 'listening', part: 1, title: 'Journey', questionTypes: [], questionCount: 0, assetId: 'audio', status: 'ready', provenance, sentences: [{ id: 's1', text: 'The train leaves at nine.', start: 0, end: 3, alignment: 'source' }, { id: 's2', text: 'Please bring your ticket.', start: 3, end: 6, alignment: 'source' }] }], assets: [{ id: 'audio', paperId: 'paper', kind: 'audio', storagePath: 'audio.mp3', sourceUrl: 'https://example.org/audio', provenance }] };
@@ -33,8 +59,8 @@ function RecallProbe() {
 }
 beforeEach(() => {
   mocks.catalog = structuredClone(catalog); mocks.owner = 'one'; mocks.recovery.clear(); mocks.putAudio.mockReset().mockResolvedValue(undefined);
-  const state = { intensiveSessions: [] };
-  mocks.fb = { state, stateRef: { current: state }, ensurePlanningRows: vi.fn().mockResolvedValue(undefined), setState: vi.fn((next: any) => { mocks.fb.state = next; }), setEditingVocabularyId: vi.fn(), setVocabularySeed: vi.fn(), openModal: vi.fn(), persistNow: vi.fn(async (draft: any) => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return true; }) };
+  const state: MockWorkbenchState = { intensiveSessions: [] };
+  mocks.fb = { state, stateRef: { current: state }, ensurePlanningRows: vi.fn().mockResolvedValue(undefined), setState: vi.fn((next: MockWorkbenchState) => { mocks.fb.state = next; }), setEditingVocabularyId: vi.fn(), setVocabularySeed: vi.fn(), openModal: vi.fn(), persistNow: vi.fn(async (draft: MockWorkbenchState) => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return true; }) };
   const NativeURL = globalThis.URL;
   vi.stubGlobal('URL', Object.assign(NativeURL, { createObjectURL: () => 'blob:recording', revokeObjectURL: vi.fn() }));
 });
@@ -52,21 +78,21 @@ it.each(['correct', 'partial', 'wrong'] as const)('finishing %s dictation uses t
 
 it('a failed review opt-out restores the due sentence and automatic plan, then retries safely', async () => {
   const sentence = { ...createIntensiveSession('part', 's1'), stage: 6, dictationResult: 'partial' as const, completedAt: '2020-01-01', nextReviewAt: '2020-01-02', shadowingAudioId: 'recording' };
-  const plan = { id: 'pending-review', origin: 'automatic', status: 'pending', kind: 'listening-intensive', target: { type: 'intensive', reviewMode: 'listening-check', sectionId: 'part', sentenceId: 's1' } };
+  const plan = { id: 'pending-review', origin: 'automatic' as const, status: 'pending' as const, kind: 'listening-intensive', target: { type: 'intensive', reviewMode: 'listening-check', sectionId: 'part', sentenceId: 's1' } as StudyPlan['target'] };
   mocks.fb.state.intensiveSessions = [sentence]; mocks.fb.state.plans = [plan];
-  mocks.fb.persistNow.mockImplementationOnce(async (draft: any) => { mocks.fb.stateRef.current = draft; mocks.fb.state = draft; return false; });
+  mocks.fb.persistNow.mockImplementationOnce(async (draft: MockWorkbenchState) => { mocks.fb.stateRef.current = draft; mocks.fb.state = draft; return false; });
   const user = userEvent.setup(); open();
   const choice = await screen.findByRole('checkbox', { name: 'Include this sentence in listening review' });
   await user.click(choice);
   await screen.findByText('Could not save your review choice. Please try again.');
   expect(choice).toBeChecked();
   expect(mocks.fb.stateRef.current.intensiveSessions[0]).toEqual(sentence);
-  expect(mocks.fb.stateRef.current.plans[0]).toEqual(plan);
+  expect(mocks.fb.stateRef.current.plans![0]).toEqual(plan);
   expect(screen.getByRole('heading', { name: 'Listening review due' })).toBeInTheDocument();
   await user.click(choice);
   await waitFor(() => expect(choice).not.toBeChecked());
   expect(mocks.fb.stateRef.current.intensiveSessions[0]).toMatchObject({ reviewEnabled: false, shadowingAudioId: 'recording' });
-  expect(mocks.fb.stateRef.current.plans[0]).toMatchObject({ status: 'skipped', skipReason: 'no-longer-due' });
+  expect(mocks.fb.stateRef.current.plans![0]).toMatchObject({ status: 'skipped', skipReason: 'no-longer-due' });
   expect(screen.queryByText(/Next review:/)).not.toBeInTheDocument();
 });
 
@@ -104,13 +130,13 @@ it('stores sentence navigation in history and restores the last sentence after r
 it('keeps a failed completion pending across reopening and retries the same scheduled cycle', async () => {
   const ready = { ...createIntensiveSession('part', 's1'), stage: 4, listened: true, dictationResult: 'correct' as const, shadowingAudioId: 'recording', blindReplayDone: true, selfRating: 5 as const };
   mocks.fb.state.intensiveSessions = [ready];
-  mocks.fb.persistNow.mockImplementationOnce(async (draft: any) => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return false; });
+  mocks.fb.persistNow.mockImplementationOnce(async (draft: MockWorkbenchState) => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return false; });
   const user = userEvent.setup(); const view = open();
   await user.click(await screen.findByRole('button', { name: 'Finish practice' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
   expect(screen.queryByRole('button', { name: 'Review scheduled' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Start blind review' })).not.toBeInTheDocument();
-  const cycle = mocks.recovery.get('one:intensive:part').s1;
+  const cycle = intensiveRecovery().s1;
   view.unmount(); open();
   await user.click(await screen.findByRole('button', { name: 'Retry saving practice' }));
   expect(await screen.findByRole('heading', { name: 'Practice complete' })).toBeInTheDocument();
@@ -128,14 +154,14 @@ it('serializes saves while switching sentences so a later draft cannot be overwr
   await selectChoice(await screen.findByLabelText('Jump to sentence'), 'Sentence 1');
   expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
   resolveFirst(true);
-  await waitFor(() => expect(mocks.fb.state.intensiveSessions.find((row: any) => row.sentenceId === 's2')?.transcriptInput).toBe('second'));
+  await waitFor(() => expect(mocks.fb.state.intensiveSessions.find((row) => row.sentenceId === 's2')?.transcriptInput).toBe('second'));
 });
 
 it('finishes saving a listening review before sentence navigation can queue an older snapshot', async () => {
   const previous = { ...createIntensiveSession('part', 's1'), stage: 6, completedAt: '2020-01-01', nextReviewAt: '2020-01-02', transcriptInput: 'Saved dictation', shadowingAudioId: 'saved-audio' };
   mocks.fb.state.intensiveSessions = [previous];
   let finish: () => void = () => {};
-  mocks.fb.persistNow.mockImplementationOnce((draft: any) => new Promise<boolean>(resolve => { finish = () => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; resolve(true); }; }));
+  mocks.fb.persistNow.mockImplementationOnce((draft: MockWorkbenchState) => new Promise<boolean>(resolve => { finish = () => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; resolve(true); }; }));
   const user = userEvent.setup(); open();
   await user.click(await screen.findByRole('button', { name: 'Start listening review' }));
   await user.click(screen.getByRole('button', { name: 'Play test sentence' }));
@@ -157,7 +183,7 @@ it('a failed listening-review save rolls back optimistic scheduling and task com
   const previous = { ...createIntensiveSession('part', 's1'), stage: 6, completedAt: '2020-01-01', nextReviewAt: '2020-01-02' };
   const plan = { id: 'review-plan', kind: 'listening-intensive', sectionId: 'part', sentenceId: 's1', status: 'in_progress', startedAt: '2026-01-01', target: { type: 'intensive', reviewMode: 'listening-check' } };
   Object.assign(mocks.fb.state, { intensiveSessions: [previous], plans: [plan], activePlanId: plan.id });
-  mocks.fb.persistNow.mockImplementationOnce(async (draft: any) => { completeReceptivePlanIfMatched(draft); mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return false; });
+  mocks.fb.persistNow.mockImplementationOnce(async (draft: MockWorkbenchState) => { completeReceptivePlanIfMatched(draft as unknown as Parameters<typeof completeReceptivePlanIfMatched>[0]); mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return false; });
   const user = userEvent.setup(); const view = open('/?sentence=s1&planId=review-plan');
   await user.click(await screen.findByRole('button', { name: 'Start listening review' }));
   await user.click(screen.getByRole('button', { name: 'Play test sentence' }));
@@ -181,7 +207,7 @@ it('keeps saved due sentences eligible for blind recall when another sentence ha
   view.unmount();
   // Time passes while the draft for the other sentence remains local.
   mocks.fb.state.intensiveSessions[0].nextReviewAt = '2026-01-02';
-  mocks.recovery.get('one:intensive:part').s1.nextReviewAt = '2026-01-02';
+  intensiveRecovery().s1.nextReviewAt = '2026-01-02';
   open('/?sentence=s1');
   expect(await screen.findByRole('heading', { name: 'Listening review due' })).toBeInTheDocument();
   expect(screen.queryByLabelText('Sentence dictation')).not.toBeInTheDocument();
@@ -264,13 +290,13 @@ it.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan' 
 
 it('cloud active mock gates intensive lookup and a later submission restores it', async () => {
   mocks.fb.state.intensiveSessions = [{ ...createIntensiveSession('part', 's1'), stage: 2, listened: true, revealed: true, dictationResult: 'correct' }];
-  const active = { id: 'mock', skill: 'listening', mode: 'mock', status: 'active', sourceId: 'paper', sectionIds: ['part'], updatedAt: '2026-10-14T00:00:00Z' };
+  const active = { id: 'mock', skill: 'listening' as const, mode: 'mock' as const, status: 'active' as const, sourceId: 'paper', sectionIds: ['part'], updatedAt: '2026-10-14T00:00:00Z' };
   mocks.fb.state.examAttempts = [active];
   mocks.recovery.set('one:listening:mock:paper', structuredClone(active));
   const rendered = open('/?sentence=s1');
   fireEvent.keyDown(await screen.findByText('The train leaves at nine.'), { key: 'Enter' });
   expect(screen.queryByRole('button', { name: 'Add selected text to vocabulary' })).not.toBeInTheDocument();
-  mocks.fb.state.examAttempts = [{ ...active, status: 'completed', updatedAt: '2026-10-14T00:01:00Z' }];
+  mocks.fb.state.examAttempts = [{ ...active, status: 'completed' as const, updatedAt: '2026-10-14T00:01:00Z' }];
   rendered.rerender(<MemoryRouter><IntensiveWorkbenchPage sectionId='part' /></MemoryRouter>);
   fireEvent.keyDown(document.querySelector('[data-source-block="sentence:s1"]')!, { key: 'Enter' });
   expect(screen.getByRole('button', { name: 'Add selected text to vocabulary' })).toBeInTheDocument();
@@ -300,7 +326,7 @@ it('does not report all changes saved when newer dictation is still pending', as
   resolveSave(true);
   expect(await screen.findByText('New changes waiting to save.')).toBeInTheDocument();
   expect(screen.queryByText('Progress saved.')).not.toBeInTheDocument();
-  await waitFor(() => expect(mocks.recovery.get('one:intensive:part').s1.transcriptInput).toBe('first newer'));
+  await waitFor(() => expect(intensiveRecovery().s1.transcriptInput).toBe('first newer'));
 });
 
 it('keeps the transcript blind until listening and dictation, recovers per account', async () => {
@@ -396,7 +422,7 @@ it('a sentence review opens only its exact saved sentence and preserves other se
 });
 
 it('a planned sentence cannot be replaced by a different sentence in the URL',async()=>{
-  mocks.fb.state.plans=[{id:'selected',kind:'listening-intensive',target:{type:'intensive',sectionId:'part',sentenceId:'s2'}}];
+  mocks.fb.state.plans=[{id:'selected',kind:'listening-intensive',target:{type:'intensive',sectionId:'part',sentenceId:'s2'} as StudyPlan['target']}];
   open('/listening/intensive/part?planId=selected&sentence=s1');
   expect(await screen.findByRole('heading',{name:'Sentence 2'})).toBeInTheDocument();
   expect(screen.queryByLabelText('Jump to sentence')).not.toBeInTheDocument();
@@ -404,7 +430,7 @@ it('a planned sentence cannot be replaced by a different sentence in the URL',as
 });
 
 it('a legacy planned listening check keeps a single sentence without a review URL flag',async()=>{
-  mocks.fb.state.plans=[{id:'legacy-review',kind:'listening-intensive',origin:'automatic',schemaVersion:2,completion:{type:'review',description:'Complete the selected sentence listening review.'},target:{type:'intensive',sectionId:'part',sentenceId:'s2'}}];
+  mocks.fb.state.plans=[{id:'legacy-review',kind:'listening-intensive',origin:'automatic',schemaVersion:2,completion:{type:'review',description:'Complete the selected sentence listening review.'},target:{type:'intensive',sectionId:'part',sentenceId:'s2'} as StudyPlan['target']}];
   mocks.fb.state.intensiveSessions=[{...createIntensiveSession('part','s2'),stage:6,dictationResult:'partial',completedAt:'2020-01-01',nextReviewAt:'2020-01-02'}];
   render(<MemoryRouter initialEntries={['/listening/intensive/part?planId=legacy-review&sentence=s1']}><IntensiveWorkbenchPage sectionId="part"/><NavigationProbe/></MemoryRouter>);
   expect(await screen.findByRole('heading',{name:'Listening review due'})).toBeInTheDocument();
@@ -424,7 +450,7 @@ it('a missing planned task never opens an unrelated full-section session',async(
 
 it('loads an older task omitted from the active planning summary before showing its sentence',async()=>{
   let finish:()=>void=()=>{};
-  const task={id:'old-task',kind:'listening-intensive',target:{type:'intensive',sectionId:'part',sentenceId:'s2'}};
+  const task={id:'old-task',kind:'listening-intensive',target:{type:'intensive',sectionId:'part',sentenceId:'s2'} as StudyPlan['target']};
   mocks.fb.ensurePlanningRows=vi.fn(()=>new Promise<void>(resolve=>{finish=()=>{mocks.fb.state.plans=[task];resolve();};}));
   open('/listening/intensive/part?planId=old-task&sentence=s1');
   await waitFor(()=>expect(mocks.fb.ensurePlanningRows).toHaveBeenCalledWith(['old-task']));
@@ -446,8 +472,8 @@ it('saving a single review preserves concurrent work and pending drafts for othe
   mocks.fb.stateRef.current={...mocks.fb.stateRef.current,intensiveSessions:[concurrent,second]};
   await userEvent.click(choice);
   await waitFor(()=>expect(choice).not.toBeChecked());
-  expect(mocks.fb.stateRef.current.intensiveSessions.find((row:any)=>row.sentenceId==='s1')).toEqual(concurrent);
-  expect(mocks.recovery.get('one:intensive:part').s1).toEqual(pending);
+  expect(mocks.fb.stateRef.current.intensiveSessions.find((row)=>row.sentenceId==='s1')).toEqual(concurrent);
+  expect(intensiveRecovery().s1).toEqual(pending);
 });
 
 it.each(['?review=sentence','?review=sentence&sentence=missing'])('invalid review scope does not fall back to another sentence: %s',async query=>{
@@ -513,7 +539,7 @@ it('restarts full practice only after an explicit choice during a listening revi
     start() { this.state = 'recording'; }
     stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['audio'], { type: 'audio/webm' }) }); this.onstop?.(); }
   });
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
   const { container } = render(<MemoryRouter initialEntries={['/?sentence=s1']}><IntensiveWorkbenchPage sectionId="part" /><RecallProbe /></MemoryRouter>);
   const sections = () => [...container.querySelectorAll<HTMLDetailsElement>('details.intensive-step')];
   const expectStep = async (step: number) => {
@@ -538,7 +564,7 @@ it('restarts full practice only after an explicit choice during a listening revi
   expect(await screen.findByRole('heading', { name: 'Practice complete' })).toBeInTheDocument();
   const completed = structuredClone(mocks.fb.stateRef.current.intensiveSessions[0]);
   expect(completed.stage).toBe(6);
-  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(completed.nextReviewAt) + 1);
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(completed.nextReviewAt!) + 1);
   await user.click(screen.getByRole('button', { name: 'Revisit current sentence' }));
   await user.click(await screen.findByRole('button', { name: 'Start listening review' }));
   await user.click(screen.getByRole('button', { name: 'Play test sentence' }));
@@ -549,7 +575,7 @@ it('restarts full practice only after an explicit choice during a listening revi
   expect(screen.getByLabelText('Main idea or situation')).toHaveValue('');
   expect(screen.getByLabelText('Sentence dictation')).toHaveValue('');
   expect(screen.getByRole('button', { name: 'Record shadowing' })).toBeDisabled();
-  await waitFor(() => expect(mocks.recovery.get('one:intensive:part').s1.reviewHistory[0]).toMatchObject({ completedAt: completed.completedAt, shadowingAudioId: completed.shadowingAudioId, dictationResult: completed.dictationResult }));
+  await waitFor(() => expect(intensiveRecovery().s1.reviewHistory![0]).toMatchObject({ completedAt: completed.completedAt, shadowingAudioId: completed.shadowingAudioId, dictationResult: completed.dictationResult }));
   await user.click(screen.getByRole('button', { name: 'Play test sentence' }));
   await expectStep(2);
   expect(sections()[1]).toHaveClass('is-current');
@@ -560,7 +586,7 @@ it('restarts full practice only after an explicit choice during a listening revi
 });
 
 it('allows silent shadowing opt-in in a quiet environment to advance Stage 3 and complete without microphone', async () => {
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
   render(<MemoryRouter initialEntries={['/?sentence=s1']}><IntensiveWorkbenchPage sectionId="part" /></MemoryRouter>);
   await user.click(await screen.findByRole('button', { name: 'Play test sentence' }));
   await user.type(screen.getByRole('textbox', { name: 'Sentence dictation' }), 'The train leaves nine.');
@@ -583,7 +609,7 @@ it('allows silent shadowing opt-in in a quiet environment to advance Stage 3 and
 });
 
 it('unchecking silent shadowing after hiding transcript exits blind mode without soft-locking Step 2 or Step 3', async () => {
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
   render(<MemoryRouter initialEntries={['/?sentence=s1']}><IntensiveWorkbenchPage sectionId="part" /></MemoryRouter>);
   await user.click(await screen.findByRole('button', { name: 'Play test sentence' }));
   await user.type(screen.getByRole('textbox', { name: 'Sentence dictation' }), 'The train leaves nine.');
@@ -627,7 +653,7 @@ it('Reset timing restores source A/B bounds and stays disabled until timing is m
 });
 
 it('keeps last dictation comparison visible as stale while editing and blocks Finish until re-compared', async () => {
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
   mocks.fb.state.intensiveSessions = [{
     ...createIntensiveSession('part', 's1'),
     stage: 4,

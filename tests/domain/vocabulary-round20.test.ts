@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import {hasVocabularySenseEdits,learningTask,reviewedEntry} from '../../src/domain/vocabulary/content';
 import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/context';
@@ -7,12 +6,11 @@ import {getVocabularyLearningPriority,isVocabularyReadingNote,supplementVocabula
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
 import diagrams from '../../src/domain/vocabulary/senseDiagrams.json';
-import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import type {VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const terms=['assure','insure','assume','presume'];
-const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const entry=(term:string)=>catalog.entries.find((e:VocabularyEntry)=>e.term===term) as VocabularyEntry;
-const raw=(term:string,at:number)=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[at] as VocabularySense;
+const entry=(term:string)=>toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw=(term:string,at:number)=>getDictionaryEntryData(term).senses[at] as VocabularySense;
 const teaching=(term:string,at:number)=>supplementVocabularySense(entry(term).id,raw(term,at),[raw(term,at)],hasVocabularySenseEdits);
 
 test.each(terms)('%s preserves personal content and an explicitly selected original sense',term=>{
@@ -105,7 +103,7 @@ test('all 17 original meanings have source-bound reviews, twelve tasks and eleve
  expect(diagrams.filter(row=>terms.includes(row.term))).toHaveLength(11);
  expect(notes.filter(row=>row.exampleKind==='reading-note')).toHaveLength(5);
  for(const row of notes.filter(row=>row.exampleKind==='reading-note')){
-  const sense=teaching(terms.find(term=>entry(term).id===row.entryId)!,JSON.parse(readFileSync('public/dictionary/'+index[terms.find(term=>entry(term).id===row.entryId)!],'utf8')).senses.findIndex((sense:VocabularySense)=>sense.id===row.senseId));
+  const sense=teaching(terms.find(term=>entry(term).id===row.entryId)!,getDictionaryEntryData(terms.find(term=>entry(term).id===row.entryId)!).senses.findIndex((sense:VocabularySense)=>sense.id===row.senseId));
   expect(learningTask(entry(terms.find(term=>entry(term).id===row.entryId)!),sense,'cloze')).toBeUndefined();
   expect(isVocabularyReadingNote(row.entryId,{...sense,example:'My independent classroom sentence.'})).toBe(false);
  }

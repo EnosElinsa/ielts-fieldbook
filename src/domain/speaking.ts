@@ -9,9 +9,9 @@ export type SpeakingPrompt = {
   promptIndex: number;
 };
 
-export type SpeakingCoverageStatus = 'unseen' | 'prepared' | 'practiced' | 'assessed';
+type SpeakingCoverageStatus = 'unseen' | 'prepared' | 'practiced' | 'assessed';
 
-export type SpeakingSessionInput = Partial<Attempt> & {
+type SpeakingSessionInput = Partial<Attempt> & {
   vocabularyTargets?: { term: string; definition?: string }[];
 };
 
@@ -45,15 +45,15 @@ export function updateSpeakingResponse(raw: unknown, patch?: Partial<Draft> | nu
   return normalizeDraft({ ...topicDraft, responses: { ...topicDraft.responses, [patch.promptKey]: response } });
 }
 
-export function numberedList(items: unknown): string {
+function numberedList(items: unknown): string {
   return splitList(items).map((item, index) => `${index + 1}. ${item}`).join('\n');
 }
 
-export function bulletList(items: unknown): string {
+function bulletList(items: unknown): string {
   return splitList(items).map(item => `- ${item}`).join('\n');
 }
 
-export function speakingTopicPrompt(topic?: Partial<SpeakingTopic> | null, part?: string | number): string {
+function speakingTopicPrompt(topic?: Partial<SpeakingTopic> | null, part?: string | number): string {
   const card: Partial<SpeakingTopic> = topic && typeof topic === 'object' ? topic : {};
   const resolved = String(part || card.part || '');
   const blocks: string[] = [];

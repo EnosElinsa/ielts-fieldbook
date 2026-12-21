@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import {hasVocabularySenseEdits,learningTask,reviewedEntry} from '../../src/domain/vocabulary/content';
 import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/context';
@@ -6,12 +5,11 @@ import {getVocabularyLearningPriority,isVocabularyReadingNote,supplementVocabula
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
 import diagrams from '../../src/domain/vocabulary/senseDiagrams.json';
-import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import type {VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const terms=['imply','infer','convince','persuade'];
-const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const entry=(term:string)=>catalog.entries.find((e:VocabularyEntry)=>e.term===term) as VocabularyEntry;
-const raw=(term:string,at:number)=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[at] as VocabularySense;
+const entry=(term:string)=>toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw=(term:string,at:number)=>getDictionaryEntryData(term).senses[at] as VocabularySense;
 const teaching=(term:string,at:number)=>supplementVocabularySense(entry(term).id,raw(term,at),[raw(term,at)],hasVocabularySenseEdits);
 
 test.each(terms)('%s preserves personal notes and an explicitly selected original meaning',term=>{
@@ -77,8 +75,8 @@ test('all eighteen originals have revision-bound reviews, nine tasks and nine ex
  expect(diagrams.filter(row=>terms.includes(row.term))).toHaveLength(9);
  expect(notes.filter(row=>row.exampleKind==='reading-note')).toHaveLength(9);
  for(const term of terms){
-  const senses=JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses;
-  senses.forEach((source:VocabularySense,at:number)=>{
+  const senses=getDictionaryEntryData(term).senses;
+  senses.forEach((_source:VocabularySense,at:number)=>{
    const sense=teaching(term,at);
    if(!isVocabularyReadingNote(entry(term).id,sense))return;
    expect(learningTask(entry(term),sense,'cloze')).toBeUndefined();

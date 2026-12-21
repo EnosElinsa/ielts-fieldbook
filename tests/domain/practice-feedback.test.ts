@@ -99,8 +99,8 @@ test('English focused feedback parses corrections without full rewrite minimum',
 
 test('score trends include full and timed responses only while unknown history survives', () => {
   const state = core.migrateState({
-    sessions: ['unknown', 'overview', 'full', 'timed'].map((practiceMode, index) => ({ id: `s${index}`, practiceMode, skill: 'writing' })),
-    assessments: ['unknown', 'overview', 'full', 'timed'].map((practiceMode, index) => ({ id: `a${index}`, sessionId: `s${index}`, overall: '6', date: `2026-10-0${index + 1}`, rawText: `raw-${index}`, criteria: [{ name: 'Task Achievement', score: '6' }] })),
+    sessions: ['unknown', 'overview', 'full', 'timed'].map((_practiceMode, index) => ({ id: `s${index}`, practiceMode: _practiceMode, skill: 'writing' })),
+    assessments: ['unknown', 'overview', 'full', 'timed'].map((_practiceMode, index) => ({ id: `a${index}`, sessionId: `s${index}`, overall: '6', date: `2026-10-0${index + 1}`, rawText: `raw-${index}`, criteria: [{ name: 'Task Achievement', score: '6' }] })),
   });
   assert.deepEqual(core.numericOveralls(state, 'writing').map(item => item.id), ['a2', 'a3']);
   assert.deepEqual(core.criterionSeries(state, 'writing').map(item => item.id), ['a2', 'a3']);
@@ -122,16 +122,18 @@ test('a new drill review updates the nearest future ordinary plan without touchi
     ],
   });
   const first = core.importAssessmentText(state, feedback(), 'overview.md', { id: () => 'a1', now: () => now });
-  assert.equal(first.recommendation.deskMode, 'overview');
-  assert.equal(first.updatedPlan.id, 'future');
-  assert.equal(state.plans.find(plan => plan.id === 'future').deskMode, 'overview');
-  assert.equal(state.plans.find(plan => plan.id === 'today').title, 'Keep today');
-  assert.equal(state.plans.find(plan => plan.id === 'mock').title, 'Keep mock');
-  assert.equal(state.plans.find(plan => plan.id === 'later').title, 'Keep later');
+  assert.equal(first.invalid, undefined);
+  if (first.invalid) throw new Error('Expected valid import');
+  assert.equal(first.recommendation!.deskMode, 'overview');
+  assert.equal(first.updatedPlan!.id, 'future');
+  assert.equal(state.plans.find(plan => plan.id === 'future')!.deskMode, 'overview');
+  assert.equal(state.plans.find(plan => plan.id === 'today')!.title, 'Keep today');
+  assert.equal(state.plans.find(plan => plan.id === 'mock')!.title, 'Keep mock');
+  assert.equal(state.plans.find(plan => plan.id === 'later')!.title, 'Keep later');
   const snapshot = JSON.stringify(state);
   const duplicate = core.importAssessmentText(state, feedback(), 'overview.md', { id: () => 'a2', now: () => now });
   assert.equal(duplicate.duplicate, true);
-  assert.equal(duplicate.recommendation, undefined);
+  assert.equal('recommendation' in duplicate ? duplicate.recommendation : undefined, undefined);
   assert.equal(JSON.stringify(state), snapshot);
 });
 
@@ -142,7 +144,7 @@ test('invalid import leaves the complete state untouched and persistence retains
   assert.equal(JSON.stringify(state), before);
   const result = core.importAssessmentText(state, feedback(), 'overview.md', { id: () => 'a1', now: () => now });
   assert.equal(core.persistShape(state).assessments[0].rawText, feedback());
-  assert.equal(result.assessment.sessionId, 'drill');
+  assert.equal(result.assessment!.sessionId, 'drill');
   assert.equal(state.sessions[0].assessmentId, 'a1');
   const request = core.buildAssessmentRequest({ id: 'request', essay: 'Short.', practiceMode: 'overview', words: 1 }, { id: 'q1', type: '1', prompt: 'Chart.' });
   const importedState = JSON.stringify(state);
@@ -160,8 +162,9 @@ test('blank metadata never consumes the next line and unknown legacy feedback ca
     plans: [{ id: 'pending', dateKey: '2026-10-10', status: 'pending', kind: '2' }],
   });
   const imported = core.importAssessmentText(state, text.replace('practice_mode: full', ''), 'legacy.md', { id: () => 'a1', now: () => now });
-  assert.equal(imported.recommendation.driver, 'criterion:TA');
-  assert.equal(imported.updatedPlan.id, 'pending');
+  if (imported.invalid) throw new Error('Expected valid import');
+  assert.equal(imported.recommendation!.driver, 'criterion:TA');
+  assert.equal(imported.updatedPlan!.id, 'pending');
   assert.deepEqual(core.numericOveralls(state, 'writing'), []);
 });
 
@@ -170,7 +173,9 @@ test('short drill feedback remains available while unified planning prioritizes 
     sessions: [{ id: 'drill', questionId: 'q1', practiceMode: 'overview', essay: 'Overall, sales increased.' }],
   });
   core.importAssessmentText(state, feedback(), 'overview.md', { id: () => 'a1', now: () => now });
-  assert.equal(core.todaySession(state, now, 'writing').practice.deskMode, 'overview');
+  const today = core.todaySession(state, now, 'writing');
+  assert.ok(today.practice);
+  assert.equal(today.practice.deskMode, 'overview');
   const { ensurePlans } = await import('../../src/lib/planTemplates');
   const plans = ensurePlans(state, 'writing');
   assert.equal(plans[0].target.type,'error-review');

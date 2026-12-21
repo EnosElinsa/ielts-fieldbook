@@ -5,11 +5,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { emptyState } from '../../domain';
-import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
+import type { PlanningEvidence } from '../../domain/planningEvidence';
+import type { Attempt, StudyState } from '../../domain/state';
+import { VOCABULARY_CATALOG, type CatalogBook } from '../../domain/vocabulary/catalog';
 import { needsStudySetup, StudySetup } from './StudySetup';
 
 const mock = vi.hoisted(() => ({
-  state: null as any,
+  state: null as unknown as StudyState,
   save: vi.fn(),
   persistNow: vi.fn(),
   ensureAccountModule: vi.fn(),
@@ -40,7 +42,7 @@ const mount = () => render(<MemoryRouter><StudySetup /></MemoryRouter>);
 
 test('existing learning, a personal target, or completed setup preserves the normal Today view', () => {
   expect(needsStudySetup(mock.state)).toBe(true);
-  mock.state.sessions.push({ id: 'attempt' });
+  mock.state.sessions.push({ id: 'attempt' } as Attempt);
   expect(needsStudySetup(mock.state)).toBe(false);
   mock.state = emptyState(); mock.state.settings.targetBand = '7';
   expect(needsStudySetup(mock.state)).toBe(false);
@@ -80,12 +82,16 @@ test('a schedule with no days cannot be submitted and current-plan acceptance ig
 });
 
 test('needsStudySetup stays false when remote planningEvidence exists or skills are explicitly empty', () => {
-  const withEvidence: Record<string, any> = emptyState();
-  withEvidence.planningEvidence = [{ id: 'sessions', rows: [{ id: 's1' }] }];
+  const withEvidence: StudyState = {
+    ...emptyState(),
+    planningEvidence: [{ id: 'sessions', rows: [{ id: 's1' }] } as PlanningEvidence],
+  };
   expect(needsStudySetup(withEvidence)).toBe(false);
 
-  const vocabOnly: { settings: Record<string, any> } & ReturnType<typeof emptyState> = emptyState();
-  vocabOnly.settings.skills = [];
+  const vocabOnly: StudyState = {
+    ...emptyState(),
+    settings: { ...emptyState().settings, skills: [] },
+  };
   expect(needsStudySetup(vocabOnly)).toBe(false);
 });
 
@@ -133,7 +139,7 @@ test('selecting a Wordbook focus enrolls and persists wordbook collections befor
     id: 'ielts-core',
     title: 'IELTS Core Vocabulary',
     contentStatus: 'available',
-  } as any);
+  } as CatalogBook);
   try {
     mount();
     const user = userEvent.setup();

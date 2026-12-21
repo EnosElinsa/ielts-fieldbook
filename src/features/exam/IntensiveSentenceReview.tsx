@@ -47,7 +47,7 @@ export function IntensiveSentenceReview({ owner, session, sentence, audioUrl, au
   async function changeReviewPreference(value: boolean) {
     if (savingRef.current || busy) return;
     savingRef.current = true; setSaving(true); setError('');
-    let ok = false;
+    let ok: boolean;
     try { ok = await onReviewEnabledChange(value); } catch { ok = false; }
     if (!mounted.current) return;
     savingRef.current = false; setSaving(false);
@@ -58,7 +58,7 @@ export function IntensiveSentenceReview({ owner, session, sentence, audioUrl, au
     savingRef.current = true;
     const next = { ...draft, reviewEnabled: draft.reviewEnabled ?? enabled, reviewedAt: draft.reviewedAt || new Date().toISOString() };
     update(next); setSaving(true); setError('');
-    let ok = false;
+    let ok: boolean;
     try { ok = await onSave({ reviewedAt: next.reviewedAt, selfRating: next.selfRating!, reviewEnabled: next.reviewEnabled ?? enabled }); } catch { ok = false; }
     if (ok) clearExamRecovery(owner, key);
     if (!mounted.current) return;

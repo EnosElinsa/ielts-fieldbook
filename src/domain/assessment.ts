@@ -18,7 +18,7 @@ import { wordCount, hashText, dateKey, makeId, nowIso } from './utils';
 
 export type CriterionKey = 'TA' | 'TR' | 'CC' | 'LR' | 'GRA' | 'FC' | 'PR';
 
-export type ParsedAssessment = {
+type ParsedAssessment = {
   filename: string;
   rawText: string;
   contentHash: string;
@@ -49,7 +49,7 @@ export type ParsedAssessment = {
   nextExercise: string;
 };
 
-export function headingSection(text: unknown, heading: unknown): string {
+function headingSection(text: unknown, heading: unknown): string {
   const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
   const wanted = String(heading).trim().toLowerCase();
   const start = lines.findIndex(line => line.replace(/^##\s*/, '').trim().toLowerCase() === wanted && /^##\s/.test(line));
@@ -79,7 +79,7 @@ export function isUnscoredPronunciation(name: unknown, score: unknown): boolean 
   return /pronunciation/i.test(String(name || '')) && /unscored|not scored|transcript only|no audio|not applicable|n\/a/i.test(String(score || ''));
 }
 
-export function parseCriteria(text: unknown, focused?: boolean): AssessmentCriterion[] {
+function parseCriteria(text: unknown, focused?: boolean): AssessmentCriterion[] {
   return String(text || '').split(/\r?\n/).map(line => line.trim()).filter(line => line.startsWith('|')).map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).filter(cells => {
     return cells.length >= 3 && !/^(项目|criterion)$/i.test(cells[0]) && !/^[-:]+$/.test(cells[0]) && (focused ? Boolean(cells[1]) : isBandScore(cells[1]) || isUnscoredPronunciation(cells[0], cells[1]));
   }).map(cells => ({
@@ -89,7 +89,7 @@ export function parseCriteria(text: unknown, focused?: boolean): AssessmentCrite
   }));
 }
 
-export function parseEditRows(text: unknown): AssessmentEditRow[] {
+function parseEditRows(text: unknown): AssessmentEditRow[] {
   const rows = String(text || '').split(/\r?\n/).map(line => line.trim()).filter(line => line.startsWith('|'));
   return rows.map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).filter(cells => {
     return cells.length >= 4 && cells[0] && !/^[-:]+$/.test(cells[0]) && !/^(原文问题|original issue)$/i.test(cells[0]);
@@ -586,7 +586,7 @@ export function criterionBucket(name: unknown, allowPronunciation = false): Crit
   return null;
 }
 
-export function assessmentsForSkill(
+function assessmentsForSkill(
   state: { assessments?: Partial<AssessmentRecord>[]; sessions?: readonly { id?: string; skill?: string; practiceMode?: string }[] },
   skill?: string,
   limit?: number,

@@ -63,7 +63,7 @@ function getSliceCacheMap<T>(
 const learnedIdsCache = new WeakMap<object, unknown>();
 const dueQueueCache = new WeakMap<object, unknown>();
 
-function historicalAttempt(row: any): boolean {
+function historicalAttempt(row: WordbookProgressRow & { sourceRecord?: { id?: unknown; book_hierarchy_id?: unknown; book_id?: unknown; correct_rate?: unknown } }): boolean {
   const record = row.sourceRecord;
   return Boolean(record && String(record.id || '').trim() && normalizeVocabularyUnitId(String(record.book_hierarchy_id || row.unitId)) === normalizeVocabularyUnitId(String(row.unitId)) && (!record.book_id || normalizeVocabularyBookId(String(row.bookId)) === normalizeVocabularyBookId(String(record.book_id)))
     && record.correct_rate !== null && record.correct_rate !== undefined && String(record.correct_rate).trim() !== '' && Number.isFinite(Number(record.correct_rate)));

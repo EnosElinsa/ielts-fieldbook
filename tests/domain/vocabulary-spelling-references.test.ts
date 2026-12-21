@@ -1,17 +1,16 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { emptyState } from '../../src/domain';
 import { getVocabularyReviewQueue, VOCABULARY_MODES } from '../../src/domain/vocabulary';
 import { hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabulary/content';
 import { supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { buildVocabularySessionCommit, createVocabularySession, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
-import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import type { VocabularySense } from '../../src/domain/vocabulary/types';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
-const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
+import { getVocabularyCatalogEntryById, toVocabularyEntry } from '../helpers/vocabDataCache';
 const references = corrections.filter(row => 'referenceOnly' in row && row.referenceOnly);
 
 for (const row of references) test(`${row.entryId}/${row.senseId} keeps the spelling note out of every new exercise mode`, () => {
-  const base = catalog.entries.find((entry: VocabularyEntry) => entry.id === row.entryId) as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const sense = supplementVocabularySense(base.id, row.originalSense as VocabularySense, [row.originalSense as VocabularySense], hasVocabularySenseEdits);
   const entry = { ...base, senses: [sense] };
   for (const mode of VOCABULARY_MODES) {
@@ -25,7 +24,7 @@ for (const row of references) test(`${row.entryId}/${row.senseId} keeps the spel
 
 test('a new spelling-reference classification leaves an already frozen session unchanged', () => {
   const row = references[0];
-  const base = catalog.entries.find((entry: VocabularyEntry) => entry.id === row.entryId) as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const legacy = { ...row.originalSense, definition: 'The definition frozen before this content update.' } as VocabularySense;
   const state = emptyState();
   state.vocabulary = [{ ...base, senses: [legacy] }];

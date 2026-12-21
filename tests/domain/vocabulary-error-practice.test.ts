@@ -1,22 +1,21 @@
 import {expect,test} from 'vitest';
-import {readFileSync} from 'node:fs';
 import {addVocabularyItem,getVocabularyReviewQueue,recordVocabularyReview} from '../../src/domain/vocabulary';
 import {getVocabularyNextPractice} from '../../src/domain/vocabulary/nextPractice';
 import {buildVocabularySessionCommit,createVocabularySession,updateVocabularySessionAnswer} from '../../src/domain/vocabulary/session';
 import type {VocabularyEntry,VocabularyMode,VocabularyStore} from '../../src/domain/vocabulary/types';
 import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/context';
+import { getVocabularyCatalogEntryById, getVocabularyTeachingPayload, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 const past='2026-10-16T09:00:00.000Z',now='2026-10-17T10:00:00.000Z',future='2026-10-18T10:00:00.000Z';
-const corrections=JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json','utf8'));
-const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
+const corrections=getVocabularyTeachingPayload().readiness.corrections;
 
 function failed(mode:VocabularyMode='dictation',response='practse',publicSense?:string){
   const store={} as VocabularyStore;
   let entry:VocabularyEntry;
   if(publicSense){
-    const correction=corrections.find((row:any)=>row.senseId===publicSense);
-    const raw=catalog.entries.find((row:VocabularyEntry)=>row.id===correction.entryId)!;
-    entry=addVocabularyItem(store,{...structuredClone(raw),senses:[{...correction.originalSense,id:publicSense,definition:correction.definition,example:correction.example,distinctionTask:correction.distinctionTask}]}).item!;
+    const correction=corrections.find(row=>row.senseId===publicSense)!;
+    const raw=toVocabularyEntry(getVocabularyCatalogEntryById(correction.entryId)!);
+    entry=addVocabularyItem(store,{...structuredClone(raw),senses:[{...correction.originalSense!,id:publicSense,definition:correction.definition??correction.originalSense!.definition,example:correction.example,distinctionTask:correction.distinctionTask}]}).item!;
   }else{
     entry=addVocabularyItem(store,{id:'error-word',term:'practise',senses:[{id:'error-sense',pos:'verb',definition:'To do an activity repeatedly to improve.',example:'We practise every week.',source:'Personal note',distinctionTask:{prompt:'Choose the classroom activity.',options:['practise','sleep'],answer:'practise',explanation:'Repeated activity helps learning.'}}]}).item!;
   }

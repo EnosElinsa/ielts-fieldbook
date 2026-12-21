@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { vocabularyTeaching } from '../../src/domain/vocabulary/runtimeData';
 import { getVocabularySenseDiagram } from '../../src/domain/vocabulary/media';
@@ -7,8 +6,9 @@ import { comparablePartOfSpeech as pos, publishedCurriculumSenseIds } from '../.
 import registry from '../../src/domain/vocabulary/sensePronunciations.json';
 import senseDiagrams from '../../src/domain/vocabulary/senseDiagrams.json';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import { getVocabularyCatalogData } from '../helpers/vocabDataCache';
 
-const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8')) as { entries: VocabularyEntry[] };
+const catalog = getVocabularyCatalogData() as { entries: VocabularyEntry[] };
 const entries = new Map(catalog.entries.map(entry => [entry.id, entry]));
 const curriculumRows = Object.values(vocabularyTeaching.curriculum).flat();
 const key = (entryId: string, sense: VocabularySense) => JSON.stringify([entryId, sense.id, sense.pos, sense.definition]);

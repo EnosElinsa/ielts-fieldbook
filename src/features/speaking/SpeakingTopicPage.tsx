@@ -1,32 +1,22 @@
-// @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { speakingCoverage } from '../../domain';
+import type { SpeakingTopic } from '../../domain/state';
 import { speakingPrompts } from '../../domain/speaking';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useDraftStatus } from '../../context/DraftStatusContext';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import '../../styles/desk.css';
 import '../../styles/speaking.css';
 import '../../styles/stories.css';
-
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 import { useSpeakingSample, SpeakingSampleStatus } from './useSpeakingSample';
 import { coverageClass, coverageLabel } from '../../lib/format';
 import { Empty, FilterMenu } from '../../components/ui';
 import { accountId } from '../../storage/remote';
 
-function SampleBlock({ topic, part }) {
+function SampleBlock({ topic, part }: { topic: SpeakingTopic; part?: string }) {
   const wanted = String(part || topic.part);
   const hint = (
     <p className="file-hint">Use this example to plan your own answer. In Part 2, speak for 1–2 minutes.</p>
@@ -117,7 +107,6 @@ export function SpeakingTopicPage() {
   const { draftSaveStatus } = useDraftStatus();
   const { toast } = useToast();
   const { openModal, setEditingStoryId, setStoryPresetTopicIds } = useModal();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const backTo = safeSpeakingReturnTo(params.get('returnTo'));
   const [attachStoryId, setAttachStoryId] = useState('');

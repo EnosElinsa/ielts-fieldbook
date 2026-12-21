@@ -1,22 +1,21 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { reviewedEntry, hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabulary/content';
 import { supplementVocabularySense, isVocabularyMeaningGroup, isVocabularyReadingNote, isVocabularySpellingReference } from '../../src/domain/vocabulary/readiness';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import sources from '../../src/domain/vocabulary/dictionarySenseSources.json';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryById, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 const terms = ['change', 'clear', 'date', 'spring'];
-const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const entry = (term: string) => catalog.entries.find((row: VocabularyEntry) => row.term === term) as VocabularyEntry;
-const raw = (term: string, at: number) => JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses[at] as VocabularySense;
+const entry = (term: string): VocabularyEntry => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw = (term: string, at: number) => getDictionaryEntryData(term).senses[at] as VocabularySense;
 const teaching = (term: string, at: number) => supplementVocabularySense(entry(term).id, raw(term, at), [raw(term, at)], hasVocabularySenseEdits);
 const child = (term: string, pattern: RegExp) => {
-  const teaching = corrections.find(row => row.entryId === entry(term).id && row.dictionaryParentSenseId && pattern.test(row.definition || ''));
+  const entryId = entry(term).id;
+  const teaching = corrections.find(row => row.entryId === entryId && row.dictionaryParentSenseId && pattern.test(row.definition || ''));
   const source = sources.find(row => row.term === term && row.sense.id === teaching?.senseId);
   expect(source, `${term} child ${pattern}`).toBeDefined();
-  return supplementVocabularySense(entry(term).id, source!.sense as VocabularySense, [source!.sense as VocabularySense], hasVocabularySenseEdits);
+  return supplementVocabularySense(entryId, source!.sense as VocabularySense, [source!.sense as VocabularySense], hasVocabularySenseEdits);
 };
 
 test.each(terms)('%s keeps personal examples independent of public teaching', term => {
@@ -87,10 +86,11 @@ test('broad spring records and valid historical forms are not directory or spell
 });
 
 test('every reviewed reading explanation is labelled and excluded from new cloze tasks', () => {
-  const rows = corrections.filter(row => terms.some(term => entry(term).id === row.entryId) && row.exampleKind === 'reading-note');
+  const entryIds = new Set(terms.map(term => entry(term).id));
+  const rows = corrections.filter(row => entryIds.has(row.entryId) && row.exampleKind === 'reading-note');
   expect(rows).toHaveLength(65);
   for (const row of rows) {
-    const base = catalog.entries.find((entry: VocabularyEntry) => entry.id === row.entryId) as VocabularyEntry;
+    const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
     const sense = supplementVocabularySense(base.id, row.originalSense as VocabularySense, [row.originalSense as VocabularySense], hasVocabularySenseEdits);
     expect(isVocabularyReadingNote(base.id, sense), row.senseId).toBe(true);
     expect(learningTask(base, sense, 'cloze'), row.senseId).toBeUndefined();

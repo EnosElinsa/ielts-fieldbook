@@ -4,5 +4,13 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.checks.tsbuildinfo",
     "types": ["node", "vite/client"]
   },
-  "include": ["functions/**/*.ts", "e2e/**/*.ts", "playwright.config.ts", "tests/diagnostics*.test.ts", "src/vite-env.d.ts"]
+  "include": [
+    "functions/**/*.ts",
+    "e2e/**/*.ts",
+    "playwright.config.ts",
+    "scripts/*.ts",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "src/vite-env.d.ts"
+  ]
 }

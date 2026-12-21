@@ -1,10 +1,10 @@
-// @ts-nocheck
 import { PageLoadingState, PanelLoadingState, StateMessage } from './AsyncState';
-import { cloneElement, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { cloneElement, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { studyStreak } from '../domain/plans';
 import { planningEvidenceView } from '../domain/planningEvidence';
-import * as FieldbookModule from '../context/FieldbookContext';
+import { useCoreFieldbook } from '../context/useCoreFieldbook';
+import type { AccountModule } from '../storage/accountModules';
 import { displayName } from '../lib/format';
 import { NavIcons } from './ui';
 import { useAuthUser } from '../auth/useAuthUser';
@@ -17,7 +17,7 @@ const CommandSearch = lazy(() => import('./CommandSearch').then(m => ({ default:
 import { ModalFrame } from './ModalFrame';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { navigateWithPracticeGuard } from '../lib/practiceNavigation';
-import { moduleFor, studyLinkActive, workspaceModules } from './workspaceNavigation';
+import { moduleFor, studyLinkActive, workspaceModules, type WorkspaceModule } from './workspaceNavigation';
 import { useWorkspaceModuleMemory } from './useWorkspaceModuleMemory';
 import { accountId } from '../storage/remote';
 import { AccountDataBoundary } from './AccountDataBoundary';
@@ -51,7 +51,7 @@ function loadingLayout(pathname: string) {
 function WorkspaceRoute() {
   const {pathname, search, key} = useLocation();
   const title = pathname === '/planning' ? 'Planning' : /^\/(today)?$/.test(pathname) ? 'Today' : undefined;
-  let modules = []; let banks = []; let area = 'study data';
+  let modules: AccountModule[] = []; let banks: ('writing' | 'speaking')[] = []; let area = 'study data';
   if (pathname === '/' || pathname === '/today' || pathname === '/planning') { modules = ['planning', 'vocabularyCore']; area = 'study plan'; }
   else if (pathname.startsWith('/vocabulary')) { modules = [/^\/vocabulary\/(progress|import)(?:\/|$)/.test(pathname)?'vocabulary':'vocabularyCore']; area = 'vocabulary'; }
   else if (/^\/(reading|listening)/.test(pathname)) { modules = new URLSearchParams(search).get('planId') ? ['receptive','planning'] : ['receptive']; area = 'practice records'; }
@@ -65,7 +65,7 @@ function WorkspaceRoute() {
   return <PageErrorBoundary resetKey={`${accountId()}:${key}`}><AccountDataBoundary modules={modules} banks={banks} vocabularyEntryIds={teachingScope} variant={loadingLayout(pathname)} title={title} area={area}><Outlet /></AccountDataBoundary></PageErrorBoundary>;
 }
 
-function RailHint({ label, enabled, children }) {
+function RailHint({ label, enabled, children }: { label: string; enabled: boolean; children: ReactNode }) {
   return <Tooltip.Root><Tooltip.Trigger asChild>{children}</Tooltip.Trigger>{enabled ? <Tooltip.Portal><Tooltip.Content className="tooltip rail-tooltip" side="right" sideOffset={10}>{label}<Tooltip.Arrow /></Tooltip.Content></Tooltip.Portal> : null}</Tooltip.Root>;
 }
 
@@ -74,7 +74,7 @@ const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 // The boot failure text set by FieldbookContext; the error state already says the same thing.
 const WORKSPACE_LOAD_ERROR = 'Could not load your workspace. Check your connection and retry.';
 
-const studyLinks = {
+const studyLinks: Record<string, { to: string; label: string; icon: ReactNode }[]> = {
   reading: [{to:'/reading',label:'Questions',icon:NavIcons.questions},{to:'/reading/review',label:'Review',icon:NavIcons.review}],
   listening: [{to:'/listening',label:'Questions',icon:NavIcons.questions},{to:'/listening/review',label:'Review',icon:NavIcons.review}],
   writing: [
@@ -130,22 +130,13 @@ function chromeFor(pathname: string, activeSkill: string, deskName: string, topi
   return 'Today';
 }
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function Shell() {
   const fb = useCoreFieldbook();
   const accountUser = useAuthUser();
   const location = useLocation();
   const navigate = useNavigate();
-  const backupInput = useRef(null);
+  const backupInput = useRef<HTMLInputElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const exportLock = useRef(false);
   const mounted = useRef(true);
@@ -168,8 +159,16 @@ export function Shell() {
   useEffect(() => {
     if (!fb.recoveryDrafts) setDraftRecoveryOpen(false);
   }, [fb.recoveryDrafts]);
+  const { planningEvidence, sessions: stateSessions, assessments: stateAssessments } = fb.state;
+  const latestStateRef = useRef(fb.state);
+  latestStateRef.current = fb.state;
   const hasPendingProductiveAttempts = useMemo(() => {
-    const evidence = planningEvidenceView(fb.state);
+    const evidence = planningEvidenceView({
+      ...latestStateRef.current,
+      planningEvidence,
+      sessions: stateSessions,
+      assessments: stateAssessments,
+    });
     const sessions = Array.isArray(evidence.sessions) ? evidence.sessions : [];
     if (!sessions.length) return false;
     const assessedIds = new Set(
@@ -184,7 +183,7 @@ export function Shell() {
         !session.assessmentId &&
         !(session.id && assessedIds.has(session.id)),
     );
-  }, [fb.state.planningEvidence, fb.state.sessions, fb.state.assessments]);
+  }, [planningEvidence, stateSessions, stateAssessments]);
   const isApplePlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
   const shortcutHint = isApplePlatform ? '⌘K' : 'Ctrl+K';
   const module = moduleFor(location.pathname, location.search, fb.activeSkill);
@@ -293,7 +292,11 @@ export function Shell() {
         const payload = JSON.parse(text);
         const { validateBackup } = await import('../domain/backup');
         if (!mounted.current || accountId() !== importOwner) return;
-        const validation = (fb.validateBackup ?? validateBackup)(payload);
+        const validation = (
+          'validateBackup' in fb && typeof (fb as { validateBackup?: typeof validateBackup }).validateBackup === 'function'
+            ? (fb as { validateBackup: typeof validateBackup }).validateBackup
+            : validateBackup
+        )(payload);
         if (!validation.valid) {
           fb.toast(`Could not import: ${validation.reason}`);
           return;
@@ -386,7 +389,7 @@ export function Shell() {
             </span>
             <span className="rail-toggle-label">{collapsed ? 'Expand' : 'Collapse'}</span>
           </button></RailHint>
-          <div className="rail-foot" inert={collapsed}>
+          <div className="rail-foot" inert={collapsed || undefined}>
             <span>Streak</span>
             {streak === null ? <Link to="/progress" className="rail-activity-link">View activity<ArrowRight size={14} aria-hidden="true"/></Link> : <strong>{streak} {streak === 1 ? 'day' : 'days'}</strong>}
           </div>
@@ -441,7 +444,7 @@ export function Shell() {
           </PageTransition>
         </main>
       </div>
-      <MobileNavigation onMore={() => setMoreOpen(true)} onSelectModule={resumeModule} />
+      <MobileNavigation onMore={() => setMoreOpen(true)} onSelectModule={(id) => resumeModule(id as WorkspaceModule)} />
       <ModalFrame open={moreOpen} onClose={() => setMoreOpen(false)} title="More" header={null}>
         <div className="more-modal">
           {secondaryLinks.length > 0 && <div className="mobile-more-links" role="group" aria-labelledby="more-skill-label">

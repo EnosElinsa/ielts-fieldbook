@@ -10,7 +10,27 @@ import { navigateWithPracticeGuard } from '../../lib/practiceNavigation';
 import { SETTINGS_BACKUP_EVENT } from './backupActions';
 import { rebaseSettingsDraft } from './settingsDraft';
 
-const context = vi.hoisted(() => ({ current: null as any, owner: 'one', setTheme: vi.fn() }));
+import type { PlanningPreferences } from '../../domain/planningPreferences';
+import type { StudyPlan } from '../../domain/plans';
+import type { StudySettings } from '../../domain/state';
+
+type MockSettingsContext = {
+  state: {
+    settings: Omit<Partial<StudySettings>, 'planning'> & {
+      planning?: Partial<PlanningPreferences> & {
+        week?: Record<number, { minutes?: number; focus?: string }>;
+      };
+    };
+    plans: Array<Partial<StudyPlan>>;
+  };
+  stateRef: { current: MockSettingsContext['state'] };
+  saveStudySettings: ReturnType<typeof vi.fn>;
+  saveVocabularyPreferences: ReturnType<typeof vi.fn>;
+  getStudySettingsErrorCode: ReturnType<typeof vi.fn>;
+  refreshPlanningState?: ReturnType<typeof vi.fn>;
+};
+
+const context = vi.hoisted(() => ({ current: null as unknown as MockSettingsContext, owner: 'one', setTheme: vi.fn() }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => context.current }));
 vi.mock('../../context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light', setTheme: context.setTheme }) }));
 vi.mock('../../storage/remote', () => ({ accountId: () => context.owner }));
@@ -30,12 +50,12 @@ beforeEach(() => {
   const state = {
     settings: { examDate: '', targetBand: '', dailyMinutes: 30, focus: 'balanced', skillMix: 'mixed', speakingFocus: 'balanced', days: [1], vocabulary: { ...DEFAULT_VOCABULARY_PREFERENCES } },
     plans: [
-      { id: 'automatic', title: 'Automatic task', origin: 'automatic', status: 'pending', dateKey: date },
-      { id: 'manual', title: 'Manual task', origin: 'manual', status: 'pending', dateKey: date },
-      { id: 'started', title: 'Started task', origin: 'automatic', status: 'in_progress', dateKey: date },
-      { id: 'completed', title: 'Completed task', origin: 'automatic', status: 'completed', dateKey: date },
-      { id: 'skipped', title: 'Skipped task', origin: 'automatic', status: 'skipped', dateKey: date },
-      { id: 'past', title: 'Past task', origin: 'automatic', status: 'pending', dateKey: '2000-01-01' },
+      { id: 'automatic', title: 'Automatic task', origin: 'automatic' as const, status: 'pending' as const, dateKey: date },
+      { id: 'manual', title: 'Manual task', origin: 'manual' as const, status: 'pending' as const, dateKey: date },
+      { id: 'started', title: 'Started task', origin: 'automatic' as const, status: 'in_progress' as const, dateKey: date },
+      { id: 'completed', title: 'Completed task', origin: 'automatic' as const, status: 'completed' as const, dateKey: date },
+      { id: 'skipped', title: 'Skipped task', origin: 'automatic' as const, status: 'skipped' as const, dateKey: date },
+      { id: 'past', title: 'Past task', origin: 'automatic' as const, status: 'pending' as const, dateKey: '2000-01-01' },
     ],
   };
   context.current = {
@@ -252,7 +272,7 @@ test('failed settings save retains all category edits and retries the same patch
   expect(screen.getByRole('alert')).toHaveTextContent('Your changes are still here');
   expect(screen.getByRole('spinbutton', { name: 'Minutes a day' })).toHaveValue(45);
   await user.click(screen.getByRole('button', { name: 'Retry save' }));
-  expect(context.current.saveStudySettings.mock.calls.map((call: any) => call[0])).toEqual([{ dailyMinutes: 45 }, { dailyMinutes: 45 }]);
+  expect(context.current.saveStudySettings.mock.calls.map(([patch]) => patch)).toEqual([{ dailyMinutes: 45 }, { dailyMinutes: 45 }]);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
@@ -501,10 +521,10 @@ test('target vocabulary retention validates 0.75-0.97 and applies recommended re
   const futureDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
   context.current.state.settings.examDate = futureDate;
   const user = userEvent.setup();
-  let view = setup('practice');
+  const view = setup('practice');
   if (!screen.queryByRole('spinbutton', { name: /retention/i })) {
     view.unmount();
-    view = setup('vocabulary');
+    setup('vocabulary');
   }
   const retentionInput = screen.getByRole('spinbutton', { name: /retention/i });
   expect(retentionInput).toHaveAttribute('min', '0.75');

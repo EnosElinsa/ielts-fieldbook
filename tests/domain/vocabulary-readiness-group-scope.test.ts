@@ -3,6 +3,8 @@ import {registerVocabularyTeaching,vocabularyTeaching,type ReadinessSupplement} 
 import {hasVocabularySenseEdits} from '../../src/domain/vocabulary/content';
 import {isVocabularyMeaningGroup,supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
 import type {VocabularySense} from '../../src/domain/vocabulary/types';
+import { ensureVocabularyTeachingRegistered } from '../helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 
 test('a source heading correction cannot overwrite distinct public course teaching that reuses its ID',()=>{
   const row=vocabularyTeaching.readiness.corrections.find(item=>item.meaningGroup)!;

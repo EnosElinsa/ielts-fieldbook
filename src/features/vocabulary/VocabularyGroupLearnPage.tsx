@@ -9,7 +9,7 @@ import { VocabularyLink as Link, VocabularyBackLink } from './VocabularyRouteLin
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams, } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, List, Square } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { accountId } from '../../storage/remote';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../domain/vocabulary/context';
@@ -53,20 +53,26 @@ const conciseExamplesByEntryId = (() => {
   return map;
 })();
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
-
 /** Browsing progress is deliberately separate from review evidence and assessment completion. */
 export function VocabularyGroupLearnPage() {
   const fb = useCoreFieldbook();
+  const {
+    ensurePlanningRows,
+    ensureAccountModule,
+    loadVocabularyCatalog,
+    vocabularyCatalogRevision,
+  } = fb;
   const state = fb.state as unknown as VocabularyStore & { settings?: { vocabulary?: unknown } };
+  const {
+    vocabulary,
+    vocabularyStates,
+    vocabularyEvidence,
+    vocabularyReviews,
+    vocabularySessions,
+    vocabularyGroupAttempts,
+    wordbookProgress,
+  } = state;
+  const planningEvidence = fb.state.planningEvidence;
   const { bookId = '', unitId = '' } = normalizeVocabularyScope(useParams());
   const owner = accountId();
   const location = useLocation();
@@ -80,7 +86,7 @@ export function VocabularyGroupLearnPage() {
   const preferences = normalizeVocabularyPreferences(state.settings?.vocabulary);
   const requestedSize = Number(boundPlan?.target.batchSize ?? params.get('batchSize'));
   const BATCH_SIZE = exactCards?.length || (Number.isSafeInteger(requestedSize) && requestedSize >= 1 && requestedSize <= 50 ? requestedSize : preferences.learningBatchSize);
-  const { status: catalogStatus, retry: retryCatalog } = useVocabularyCatalog(fb.loadVocabularyCatalog, bookId, unitId);
+  const { status: catalogStatus, retry: retryCatalog } = useVocabularyCatalog(loadVocabularyCatalog, bookId, unitId);
   const knownPlan = Boolean(planRow);
   const planReadKey = JSON.stringify([owner, planId]);
   const [planRead, setPlanRead] = useState<{key:string;status:'ready'|'error'}>();
@@ -89,13 +95,13 @@ export function VocabularyGroupLearnPage() {
     if (!planId) return;
     let active = true;
     // Completed tasks and saved batch assessments can sit outside initial core loads.
-    const loadPlan = !knownPlan && fb.ensurePlanningRows ? Promise.resolve(fb.ensurePlanningRows([planId])) : Promise.resolve();
-    const loadSessions = typeof fb.ensureAccountModule === 'function' ? Promise.resolve(fb.ensureAccountModule('vocabulary')) : Promise.resolve();
+    const loadPlan = !knownPlan && ensurePlanningRows ? Promise.resolve(ensurePlanningRows([planId])) : Promise.resolve();
+    const loadSessions = typeof ensureAccountModule === 'function' ? Promise.resolve(ensureAccountModule('vocabulary')) : Promise.resolve();
     Promise.all([loadPlan, loadSessions]).then(() => {
       if (active && !knownPlan) setPlanRead({ key: planReadKey, status: 'ready' });
     }).catch(() => { if (active && !knownPlan) setPlanRead({ key: planReadKey, status: 'error' }); });
     return () => { active = false; };
-  }, [planId, knownPlan, planReadKey, planRetry, fb.ensurePlanningRows, fb.ensureAccountModule]);
+  }, [planId, knownPlan, planReadKey, planRetry, ensurePlanningRows, ensureAccountModule]);
   const planLoading = Boolean(planId && !knownPlan && planRead?.key !== planReadKey);
   const planUnavailable = Boolean(planId && !planLoading && !boundPlan);
   const status = planLoading ? 'loading' : planUnavailable ? 'error' : catalogStatus;
@@ -103,10 +109,15 @@ export function VocabularyGroupLearnPage() {
   const book = VOCABULARY_CATALOG.books.find(row => row.id === bookId);
   const unit = VOCABULARY_CATALOG.units.find(row => row.bookId === bookId && row.id === unitId);
   const isGroup = unit && unit.kind !== 'chapter' && !VOCABULARY_CATALOG.units.some(row => row.bookId === bookId && row.parentId === unitId);
-  const selectedIds=useMemo(()=>{try{const ids=JSON.parse(params.get('selectedEntryIds')||'null');return Array.isArray(ids)&&ids.length>0&&ids.length<=50&&ids.every(id=>typeof id==='string')?ids as string[]:null;}catch{return null;}},[params.get('selectedEntryIds')]);
-  const sourceWords = useMemo(() => groupWords(state, bookId, unitId).flatMap(row => row.entry && !row.entry.tags.includes('archived') ? [{ ...row, entry: row.entry, resolved: resolveVocabularyLearningContext(row.entry, { bookId, unitId }) }] : []), [state.vocabulary, bookId, unitId, status, fb.vocabularyCatalogRevision]);
+  const selectedEntryIdsParam = params.get('selectedEntryIds');
+  const selectedIds=useMemo(()=>{try{const ids=JSON.parse(selectedEntryIdsParam||'null');return Array.isArray(ids)&&ids.length>0&&ids.length<=50&&ids.every(id=>typeof id==='string')?ids as string[]:null;}catch{return null;}},[selectedEntryIdsParam]);
+  const sourceWords = useMemo(() => {
+    void status;
+    void vocabularyCatalogRevision;
+    return groupWords({ vocabulary }, bookId, unitId).flatMap(row => row.entry && !row.entry.tags.includes('archived') ? [{ ...row, entry: row.entry, resolved: resolveVocabularyLearningContext(row.entry, { bookId, unitId }) }] : []);
+  }, [vocabulary, bookId, unitId, status, vocabularyCatalogRevision]);
   const words = useMemo(() => exactCards ? exactCards.flatMap(ref=>{const row=sourceWords.find(row=>row.entry.id===ref.entryId);return row?[row]:[];}) : sourceWords.filter(row=>!selectedIds||selectedIds.includes(row.entry.id)), [sourceWords, exactCards, selectedIds]);
-  const wordIds = words.map(row => row.entry.id);
+  const wordIds = useMemo(() => words.map(row => row.entry.id), [words]);
   const idsKey = wordIds.join('\n');
   const batchScope = JSON.stringify([owner, bookId, unitId, BATCH_SIZE, idsKey]);
   const key = vocabularyLearningPendingKey(owner, bookId, unitId);
@@ -149,13 +160,13 @@ export function VocabularyGroupLearnPage() {
       if (sync.current === queue) sync.current = undefined;
       release();
     };
-  }, [key, status]);
+  }, [key, status, owner, bookId, unitId]);
   useLayoutEffect(() => {
     if (status !== 'ready') return;
     const identity = `${key}:${idsKey}`;
     if (initialized.current === identity) return;
     initialized.current = identity;
-    const saved = state.wordbookProgress.find(row => row.bookId === bookId && row.unitId === unitId)?.learning;
+    const saved = wordbookProgress.find(row => row.bookId === bookId && row.unitId === unitId)?.learning;
     const unsaved = sync.current?.snapshot().pending;
     const learning = unsaved || saved;
     const validIds = learning?.viewedEntryIds.filter(id => wordIds.includes(id)) || [];
@@ -170,12 +181,12 @@ export function VocabularyGroupLearnPage() {
     const batchStart = requestedBatch !== null && Number.isSafeInteger(requestedBatch) && requestedBatch >= 0 ? wordIds[requestedBatch * BATCH_SIZE] : undefined;
     const position = requested && wordIds.includes(requested) ? requested : batchStart || (learning?.currentEntryId && wordIds.includes(learning.currentEntryId) ? learning.currentEntryId : wordIds[0]);
     setCurrentId(position); setViewed(validIds); viewedRef.current = validIds;
-  }, [key, idsKey, status, state.wordbookProgress, bookId, unitId, params]);
+  }, [key, idsKey, status, wordbookProgress, bookId, unitId, owner, params, setParams, location.state, exactCards, BATCH_SIZE, wordIds]);
   useEffect(() => {
     const requested = params.get('word');
     if (accountPositionReset.current) { if (!requested) accountPositionReset.current = false; return; }
     if (requested && wordIds.includes(requested)) setCurrentId(requested);
-  }, [params, idsKey]);
+  }, [params, wordIds]);
 
   const position = Math.max(0, words.findIndex(row => row.entry.id === currentId));
   const word = words[position];
@@ -193,13 +204,16 @@ export function VocabularyGroupLearnPage() {
   originParams.set('word', word?.entry.id || '');
   const origin = `${location.pathname}?${originParams}`;
   useVocabularyPosition(origin, status === 'ready' && Boolean(word));
-  const assessedIds = useMemo(
-    () => getLearnedVocabularyIds(state, { ignoreVocabularyStates: true }),
-    [state.vocabulary, state.vocabularyEvidence, state.vocabularyReviews, state.vocabularySessions, state.wordbookProgress, fb.vocabularyCatalogRevision],
-  );
+  const assessedIds = useMemo(() => {
+    void vocabularyCatalogRevision;
+    return getLearnedVocabularyIds(
+      { vocabulary, vocabularyEvidence, vocabularyReviews, vocabularySessions, wordbookProgress },
+      { ignoreVocabularyStates: true },
+    );
+  }, [vocabulary, vocabularyEvidence, vocabularyReviews, vocabularySessions, wordbookProgress, vocabularyCatalogRevision]);
   const progress = useMemo(
-    () => (unit ? vocabularyGroupProgress(state, { ...unit, studyEntryIds: sourceWords.map(row => row.entry.id) }, assessedIds) : 'Not started'),
-    [state.vocabulary, state.vocabularyReviews, state.vocabularySessions, state.vocabularyGroupAttempts, state.wordbookProgress, unit, sourceWords, assessedIds],
+    () => (unit ? vocabularyGroupProgress({ vocabulary, vocabularyReviews, vocabularySessions, vocabularyGroupAttempts, wordbookProgress }, { ...unit, studyEntryIds: sourceWords.map(row => row.entry.id) }, assessedIds) : 'Not started'),
+    [vocabulary, vocabularyReviews, vocabularySessions, vocabularyGroupAttempts, wordbookProgress, unit, sourceWords, assessedIds],
   );
   const assessedAt = useMemo(() => (state.vocabularySessions || [])
     .filter(session => session.status === 'submitted' && session.mode !== 'audio' && session.submittedAt
@@ -209,8 +223,8 @@ export function VocabularyGroupLearnPage() {
   const assessmentStatus = completedTask ? 'Task assessment complete' : progress === 'Studied' ? assessedAt ? `Assessed ${formatDate(assessedAt, false)}` : 'Assessed' : progress === 'In progress' ? 'Assessment in progress' : 'Not assessed yet';
   // Mastered counts the effective status, so a word you marked mastered counts here as it does on the word list.
   const masteryIndex = useMemo(
-    () => createVocabularyMasteryIndex(state),
-    [state.vocabulary, state.vocabularyStates, state.vocabularyEvidence, state.vocabularyReviews],
+    () => createVocabularyMasteryIndex({ vocabulary, vocabularyStates, vocabularyEvidence, vocabularyReviews }),
+    [vocabulary, vocabularyStates, vocabularyEvidence, vocabularyReviews],
   );
   const mastery = useMemo(
     () => words.map(row => masteryIndex.getMastery(row.entry.id, row.resolved.sense?.id)),
@@ -219,41 +233,50 @@ export function VocabularyGroupLearnPage() {
   const mastered = mastery.filter(row => row.effective === 'mastered').length;
   const masteredByYou = mastery.filter(row => row.effective === 'mastered' && row.manual).length;
   const assessments = useMemo(() => {
-    return status === 'ready' ? availableUnitPracticeModes(state,bookId,unitId).filter(item=>item.value!=='audio') : [];
-  }, [state.vocabulary, state.vocabularyStates, state.wordbookProgress, bookId, unitId, status, fb.vocabularyCatalogRevision]);
+    void vocabularyCatalogRevision;
+    return status === 'ready' ? availableUnitPracticeModes({ vocabulary, vocabularyStates, wordbookProgress }, bookId, unitId).filter(item => item.value !== 'audio') : [];
+  }, [vocabulary, vocabularyStates, wordbookProgress, bookId, unitId, status, vocabularyCatalogRevision]);
   const assessmentUrl = (mode: string) => `/vocabulary/study?${new URLSearchParams({ bookId, unitId, dueOnly:'false', mode, returnTo:origin })}`;
+  const paramsKey = params.toString();
   const currentBatch = useMemo(() => {
     if (status !== 'ready' || !words.length) return null;
     try {
+      const searchParams = new URLSearchParams(paramsKey);
       const identity = `${batchScope}:${batch}`;
-      let frozen: {entryId:string;senseId:string}[] = boundPlan ? boundPlan.target.cards : params.get('batchCards') && Number(params.get('batch')) === batch ? JSON.parse(params.get('batchCards')!) : frozenBatches.current.get(identity) || words.slice(batch * BATCH_SIZE, (batch + 1) * BATCH_SIZE).map(row => ({ entryId: row.entry.id, senseId: row.resolved.sense?.id || '' }));
+      const batchCardsParam = searchParams.get('batchCards');
+      const batchParam = searchParams.get('batch');
+      let frozen: {entryId:string;senseId:string}[] = boundPlan ? boundPlan.target.cards : batchCardsParam && Number(batchParam) === batch ? JSON.parse(batchCardsParam) : frozenBatches.current.get(identity) || words.slice(batch * BATCH_SIZE, (batch + 1) * BATCH_SIZE).map(row => ({ entryId: row.entry.id, senseId: row.resolved.sense?.id || '' }));
       // A direct meaning link must teach and assess the same sense, just like
       // choosing a meaning with the buttons. Assigned plans keep their scope.
-      const requestedSense = !boundPlan && params.get('sense');
+      const requestedSense = !boundPlan && searchParams.get('sense');
       if (requestedSense && word) {
         const displayed = resolveVocabularyLearningContext(word.entry, { bookId, unitId, senseId: requestedSense }).sense;
         if (displayed) frozen = frozen.map(ref => ref.entryId === word.entry.id ? { ...ref, senseId: displayed.id } : ref);
       }
       if (!boundPlan) {
-        const chosen = new Set(params.getAll('chosenMeaning'));
+        const chosen = new Set(searchParams.getAll('chosenMeaning'));
         if (requestedSense && word) chosen.add(word.entry.id);
-        frozen = frozen.map(ref => chosen.has(ref.entryId) ? ref : currentGroupLearningRef(state, { bookId, unitId }, ref));
+        frozen = frozen.map(ref => chosen.has(ref.entryId) ? ref : currentGroupLearningRef({ vocabulary, wordbookProgress }, { bookId, unitId }, ref));
       }
       frozenBatches.current.set(identity, frozen);
-      return buildLearningBatch(state, bookId, unitId, boundPlan?.target.batchIndex ?? batch, boundPlan?.target.batchSize ?? BATCH_SIZE, boundPlan?.target?.assessmentMode || preferences.mode, frozen);
+      void vocabularyCatalogRevision;
+      return buildLearningBatch({ vocabulary, wordbookProgress }, bookId, unitId, boundPlan?.target.batchIndex ?? batch, boundPlan?.target.batchSize ?? BATCH_SIZE, boundPlan?.target?.assessmentMode || preferences.mode, frozen);
     } catch { return null; }
-  }, [state.vocabulary, state.wordbookProgress, state.settings?.vocabulary, bookId, unitId, batch, BATCH_SIZE, batchScope, preferences.mode, status, words.length, word?.entry.id, params.toString(), boundPlan, fb.vocabularyCatalogRevision]);
+  }, [vocabulary, wordbookProgress, bookId, unitId, batch, BATCH_SIZE, batchScope, preferences.mode, status, words, word, paramsKey, boundPlan, vocabularyCatalogRevision]);
   const boundBatch = Boolean(boundVocabularyAssessment(fb.state, planId) && boundPlan && currentBatch && currentBatch.mode === boundPlan.target.assessmentMode && JSON.stringify(currentBatch.selection.cards) === JSON.stringify(boundPlan.target.cards));
   const meaningUpdate = useMemo(() => {
+    void vocabularyCatalogRevision;
     if (status !== 'ready' || !boundPlan) return;
-    try { return previewLearningPlanMeaningUpdate(state, planRow); } catch { return; }
-  }, [state.vocabulary, state.wordbookProgress, status, boundPlan, planRow, fb.vocabularyCatalogRevision]);
+    const meaningUpdateState = { vocabulary, wordbookProgress, vocabularySessions, planningEvidence };
+    try { return previewLearningPlanMeaningUpdate(meaningUpdateState, planRow); } catch { return; }
+  }, [vocabulary, wordbookProgress, vocabularySessions, planningEvidence, status, boundPlan, planRow, vocabularyCatalogRevision]);
   const previewingMeanings = Boolean(meaningUpdate && keepTaskMeanings !== meaningUpdateKey);
   const displayCards = useMemo(() => {
+    void vocabularyCatalogRevision;
     if (previewingMeanings) return meaningUpdate!.batch.selection.cards;
     if (meaningUpdate || !boundPlan || (planRow?.target.type === 'vocabulary' && planRow.target.selectedMeanings?.length)) return currentBatch?.selection.cards || boundPlan?.target.cards;
-    return boundPlan.target.cards.map(ref => currentGroupLearningRef(state, {bookId, unitId}, ref));
-  }, [previewingMeanings, meaningUpdate, boundPlan, currentBatch, planRow, state.vocabulary, state.wordbookProgress, bookId, unitId, fb.vocabularyCatalogRevision]);
+    return boundPlan.target.cards.map(ref => currentGroupLearningRef({ vocabulary, wordbookProgress }, {bookId, unitId}, ref));
+  }, [previewingMeanings, meaningUpdate, boundPlan, currentBatch, planRow, vocabulary, wordbookProgress, bookId, unitId, vocabularyCatalogRevision]);
   const showingUpdatedReference = !meaningUpdate && Boolean(boundPlan?.target.cards.some((ref, index) => displayCards?.[index]?.senseId !== undefined && displayCards[index].senseId !== ref.senseId));
   const meaningUpdateBusy = meaningUpdateStatus?.key === meaningUpdateKey && meaningUpdateStatus.busy;
   const meaningUpdateError = meaningUpdateStatus?.key === meaningUpdateKey ? meaningUpdateStatus.error : '';

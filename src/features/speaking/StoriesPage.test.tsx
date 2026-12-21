@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { Story } from '../../domain/stories';
 import { StoriesPage } from './StoriesPage';
 const identity = vi.hoisted(() => ({
   owner: 'one',
-  stories: [{ id: 'one', title: 'Mountain trip', event: 'A quiet hike', tags: ['Travel'], topicIds: [], createdAt: '2026-10-10' }] as any[],
+  stories: [{ id: 'one', title: 'Mountain trip', event: 'A quiet hike', tags: ['Travel'], topicIds: [], createdAt: '2026-10-10' }] as Array<Partial<Story>>,
 }));
 vi.mock('../../storage/remote', () => ({accountId: () => identity.owner}));
 vi.mock('../../context/FieldbookContext', () => ({useFieldbook: () => ({

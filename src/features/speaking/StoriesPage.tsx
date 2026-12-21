@@ -1,22 +1,14 @@
-// @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInRouterContext, useLocation } from 'react-router-dom';
 import { useWorkspacePageState } from '../../lib/workspacePageState';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
+import type { SpeakingTopic } from '../../domain/state';
+import { storySummary } from './storySummary';
 import '../../styles/stories.css';
 import '../../styles/speaking.css';
-
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 import { formatDate, plural } from '../../lib/format';
 import { Empty } from '../../components/ui';
 import { FilterMenu } from '../../components/ui';
@@ -25,47 +17,21 @@ import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { IconButton } from '../../components/IconButton';
 import { SaveFailure } from '../../components/SaveFailure';
 import { accountId } from '../../storage/remote';
-import * as RemoteModule from '../../storage/remote';
-
-function cloneStateCollections(state, collections) {
-  try {
-    if (typeof RemoteModule.cloneCollections === 'function') {
-      return RemoteModule.cloneCollections(state, collections);
-    }
-  } catch {
-    // Fallback for unit tests that partially mock storage/remote with only accountId.
-  }
-  if (!state || typeof state !== 'object') return state;
-  const copy = Object.create(
-    Object.getPrototypeOf(state),
-    Object.getOwnPropertyDescriptors(state),
-  );
-  for (const key of collections || []) {
-    if (key in state && state[key] !== undefined) {
-      copy[key] = structuredClone(state[key]);
-    }
-  }
-  return copy;
-}
-
-function storySummary(story) {
-  return [
-    story.people && `People: ${story.people}`,
-    story.place && `Place: ${story.place}`,
-    story.time && `When: ${story.time}`,
-    story.feeling && `Felt: ${story.feeling}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
 
 export function StoriesPage() {
+  return useInRouterContext() ? <StoriesPageWithRouter /> : <StoriesPageInner routerLocation={null} />;
+}
+
+function StoriesPageWithRouter() {
+  const routerLocation = useLocation();
+  return <StoriesPageInner routerLocation={routerLocation} />;
+}
+
+function StoriesPageInner({ routerLocation }: { routerLocation: ReturnType<typeof useLocation> | null }) {
   const fb = useCoreFieldbook();
   const { toast } = useToast();
   const { openModal, setEditingStoryId, setStoryPresetTopicIds } = useModal();
   const owner = accountId();
-  const inRouter = useInRouterContext();
-  const routerLocation = inRouter ? useLocation() : null;
   const locationSearch = routerLocation
     ? routerLocation.search
     : typeof window !== 'undefined'
@@ -82,7 +48,7 @@ export function StoriesPage() {
   const [search, setSearch] = useWorkspacePageState('stories:search', '');
   const [tag, setTag] = useWorkspacePageState('stories:tag', 'all');
   const [topic, setTopic] = useWorkspacePageState('stories:topic', 'all');
-  const [deletingId, setDeletingId] = useState(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const deleteLock = useRef(false);
   const handledStoryKeyRef = useRef('');
@@ -93,8 +59,8 @@ export function StoriesPage() {
     return () => { mounted.current = false; };
   }, []);
   const { tags, linkedStoryTopicIds } = useMemo(() => {
-    const tagSet = new Set();
-    const linked = new Set();
+    const tagSet = new Set<string>();
+    const linked = new Set<string>();
     for (const story of fb.state.stories || []) {
       for (const value of story.tags || []) tagSet.add(value);
       for (const id of story.topicIds || []) linked.add(String(id));
@@ -102,13 +68,13 @@ export function StoriesPage() {
     return { tags: [...tagSet].sort(), linkedStoryTopicIds: linked };
   }, [fb.state.stories]);
   const topicById = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, SpeakingTopic>();
     for (const entry of fb.state.speakingTopics || []) {
       map.set(String(entry.id), entry);
     }
     return map;
   }, [fb.state.speakingTopics]);
-  const isPart2TopicId = (topicId) => {
+  const isPart2TopicId = (topicId: string) => {
     const match = topicById.get(String(topicId));
     return !match || Number(match.part) === 2;
   };
@@ -184,7 +150,7 @@ export function StoriesPage() {
           onChange={(e) => setSearch(e.target.value)}
         />
         <FilterMenu label="Story theme" value={tag} onChange={setTag} options={[{ value: 'all', label: 'All themes' }, ...tags.map((value) => ({ value, label: value }))]} />
-        <FilterMenu label="Linked topic" value={topic} onChange={setTopic} options={[{ value: 'all', label: 'All topics' }, ...linkedTopics.map((entry) => ({ value: String(entry.id), label: entry.title }))]} />
+        <FilterMenu label="Linked topic" value={topic} onChange={setTopic} options={[{ value: 'all', label: 'All topics' }, ...linkedTopics.map((entry) => ({ value: String(entry.id), label: entry.title || String(entry.id) }))]} />
       </div>
       <SaveFailure failed={Boolean(deleteError)} role="alert" message={deleteError} />
       <div className="story-list">
@@ -261,7 +227,7 @@ export function StoriesPage() {
                         const priorStory = structuredClone(story);
                         let feedback = '';
                         try {
-                          const draft = cloneStateCollections(fb.stateRef.current, ['stories']);
+                          const draft = cloneCollections(fb.stateRef.current, ['stories']);
                           fb.removeStory(draft, story.id);
                           const saved = await fb.persistNow(draft, {
                             collections: ['stories'],

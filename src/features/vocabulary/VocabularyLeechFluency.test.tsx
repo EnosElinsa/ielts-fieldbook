@@ -1,5 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { createEmptyCard } from 'ts-fsrs';
+import { createEmptyCard, type CardInput } from 'ts-fsrs';
+import type { VocabularyLeechState } from '../../domain/vocabulary/types';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -8,8 +9,18 @@ import '@testing-library/jest-dom/vitest';
 import { VocabularyPracticePage } from './VocabularyPracticePage';
 import * as releasedVocabulary from '../../storage/vocabularyCatalog';
 
+type TestLeechFb = {
+  state: ReturnType<typeof makeState>;
+  stateRef: { current: ReturnType<typeof makeState> };
+  toast: ReturnType<typeof vi.fn>;
+  loadVocabularyCatalog: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  saveVocabularyPreferences: ReturnType<typeof vi.fn>;
+  persistVocabularySession: ReturnType<typeof vi.fn>;
+};
+
 const { fb, player, owner } = vi.hoisted(() => ({
-  fb: { current: null as any },
+  fb: { current: null as unknown as TestLeechFb },
   player: { play: vi.fn(), stop: vi.fn() },
   owner: { current: 'account-one' as string | null },
 }));
@@ -66,10 +77,11 @@ function makeState() {
         mode,
         createEmptyCard(new Date(index === 0 ? '2099-01-02T00:00:00Z' : '2099-01-01T00:00:00Z')),
       ]),
-    ),
+    ) as Record<string, CardInput>,
     dimensions: Object.fromEntries(['meaning', 'listening', 'spelling', 'usage'].map(d => [d, { successes: 1, failures: 0, partials: 0 }])),
     reviewCount: 1,
     wrong: { active: false, successesSinceFailure: 0, modes: {} },
+    leech: undefined as VocabularyLeechState | undefined,
   }));
   return {
     vocabulary,
@@ -80,7 +92,7 @@ function makeState() {
     vocabularyActivities: [],
     wordbookProgress: [],
     wordbookEnrollments: [],
-    settings: { vocabulary: { autoPlay: false, layout: 'cards' } },
+    settings: { vocabulary: { autoPlay: false, layout: 'cards' } as Record<string, unknown> },
   };
 }
 
@@ -100,7 +112,7 @@ beforeEach(() => {
     loadVocabularyCatalog: vi.fn(async () => true),
     persistNow: vi.fn(async () => true),
     saveVocabularyPreferences: vi.fn(async () => true),
-    persistVocabularySession: vi.fn(async (nextState: any) => {
+    persistVocabularySession: vi.fn(async (nextState: ReturnType<typeof makeState>) => {
       fb.current.state = nextState;
       fb.current.stateRef.current = nextState;
       return true;

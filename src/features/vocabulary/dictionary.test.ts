@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { loadDictionaryIndex, loadTermDictionary, resetDictionaryCache } from './dictionary';
-import { readFileSync } from 'node:fs';
 import restoredSources from '../../domain/vocabulary/dictionarySenseSources.json';
 import { registerVocabularyTeaching, vocabularyTeaching } from '../../domain/vocabulary/runtimeData';
 import { isRegisteredRestoredVocabularySense } from '../../domain/vocabulary/readiness';
+import { ensureVocabularyTeachingRegistered, getDictionaryEntryData, getDictionaryIndexData } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 
 const sense = { id: 's', pos: 'noun', definition: 'Land beside a river.', example: '' };
 beforeEach(resetDictionaryCache);
@@ -40,8 +41,8 @@ test('a reset starts a fresh index and a late old rejection cannot remove the ne
 });
 
 test('additional meanings receive same-sense teaching content without changing the cached source or another entry', async () => {
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const raw = JSON.parse(readFileSync(`public/dictionary/${index.bank}`, 'utf8'));
+  const index = getDictionaryIndexData();
+  const raw = getDictionaryEntryData('bank');
   const before = structuredClone(raw);
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith('index.json') ? { bank: index.bank } : raw })));
   const enriched = await loadTermDictionary('bank', 've-7c704483');
@@ -59,8 +60,8 @@ test('additional meanings receive same-sense teaching content without changing t
 });
 
 test('restored submeanings are independent scoped choices while cached dictionary records stay unchanged', async () => {
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const raw = JSON.parse(readFileSync(`public/dictionary/${index.field}`, 'utf8'));
+  const index = getDictionaryIndexData();
+  const raw = getDictionaryEntryData('field');
   const before = structuredClone(raw);
   const source = restoredSources.find(row => row.term === 'field' && row.sense.definition.includes('section of a form'))!;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith('index.json') ? { field: index.field } : raw })));

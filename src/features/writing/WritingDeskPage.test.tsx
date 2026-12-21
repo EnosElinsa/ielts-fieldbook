@@ -5,6 +5,13 @@ import '@testing-library/jest-dom/vitest';
 import { emptyState } from '../../domain';
 import { WritingDeskPage } from './WritingDeskPage';
 
+import type { Attempt, ErrorItem } from '../../domain/state';
+
+type WritingDeskExtraState = {
+  sessions?: Partial<Attempt>[];
+  errors?: Partial<ErrorItem>[];
+};
+
 const { persistNow, flushDraftPersist, toast, navigate, chooseQuestion, startTargetedPractice, saveState } = vi.hoisted(() => ({
   persistNow: vi.fn(),
   flushDraftPersist: vi.fn(() => null),
@@ -12,7 +19,7 @@ const { persistNow, flushDraftPersist, toast, navigate, chooseQuestion, startTar
   navigate: vi.fn(),
   chooseQuestion: vi.fn(),
   startTargetedPractice: vi.fn(),
-  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', image: '', extra: null as any },
+  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', image: '', extra: null as WritingDeskExtraState | null },
 }));
 vi.mock('../../storage/remote', () => ({accountId: () => saveState.owner}));
 
@@ -103,7 +110,7 @@ test('a legacy chart outline asks for trends and comparisons', () => {
 });
 
 const task2Correction = {
-  sessions: [{ id: 's-task2', questionId: 'q-housing', skill: 'writing', type: '2', essay: 'Housing essay.', words: 2, date: '2026-10-03T09:00:00.000Z' }],
+  sessions: [{ id: 's-task2', questionId: 'q-housing', skill: 'writing' as const, type: '2', essay: 'Housing essay.', words: 2, date: '2026-10-03T09:00:00.000Z' }],
   errors: [{ id: 'e1', code: 'TR-DEVELOP', text: 'Develop each reason with a clearer cause and result.', sourceSessionId: 's-task2', nextReviewAt: '2020-01-01T00:00:00.000Z' }],
 };
 
@@ -122,8 +129,8 @@ test('a Task 2 desk shows the due Task 2 correction', () => {
 
 test('earlier attempts label their attempt number', () => {
   saveState.extra = { sessions: [
-    { id: 'a1', questionId: '1', skill: 'writing', type: '2', essay: 'First.', words: 146, date: '2026-10-01T09:00:00.000Z' },
-    { id: 'a2', questionId: '1', skill: 'writing', type: '2', essay: 'Second.', words: 1, date: '2026-10-02T09:00:00.000Z', attemptKind: 'rewrite' },
+    { id: 'a1', questionId: '1', skill: 'writing' as const, type: '2', essay: 'First.', words: 146, date: '2026-10-01T09:00:00.000Z' },
+    { id: 'a2', questionId: '1', skill: 'writing' as const, type: '2', essay: 'Second.', words: 1, date: '2026-10-02T09:00:00.000Z', attemptKind: 'rewrite' },
   ] };
   render(<WritingDeskPage />);
   expect(screen.getByText('Attempt 2 · 1 word · Rewrite')).toBeInTheDocument();

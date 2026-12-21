@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Connect, Plugin } from 'vite';
 import { defineConfig } from 'vite';
@@ -24,7 +25,7 @@ function contentTypeFor(filePath: string): string {
   return 'application/octet-stream';
 }
 
-function sendFile(res: any, filePath: string): void {
+function sendFile(res: ServerResponse, filePath: string): void {
   res.statusCode = 200;
   res.setHeader('Content-Type', contentTypeFor(filePath));
   fs.createReadStream(filePath).pipe(res);
@@ -139,9 +140,9 @@ function curriculumRuntimePlugin(): Plugin {
     transform(code,id) {
       if(!/\/groupCurriculum(?:Common|Repairs|ModernDefaults|Source|Topics[A-C])\.json$/.test(id.replaceAll('\\','/'))) return;
       const fields=['id','definition','example','pos','collocations','usage','synonyms','antonyms','distinctions','distinctionTask','wordFamily','register'];
-      const rows=JSON.parse(code).map(({term:_term,reason:_reason,originalSense,...row}:Record<string,any>)=>({
+      const rows=(JSON.parse(code) as Array<Record<string, unknown> & { sense?: { id?: unknown }; originalSense?: Record<string, unknown> }>).map(({term:_term,reason:_reason,originalSense,...row})=>({
         ...row,
-        ...(originalSense?.id===row.sense.id ? {originalSense:Object.fromEntries(fields.filter(field=>originalSense[field]!==undefined).map(field=>[field,originalSense[field]]))} : {}),
+        ...(originalSense?.id===row.sense?.id ? {originalSense:Object.fromEntries(fields.filter(field=>originalSense?.[field]!==undefined).map(field=>[field,originalSense?.[field]]))} : {}),
       }));
       return {code:JSON.stringify(rows),map:null};
     },

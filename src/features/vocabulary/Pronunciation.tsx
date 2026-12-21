@@ -44,6 +44,8 @@ export function Pronunciation({ entry, sense: selectedSense, accent = 'uk', opti
     } catch { if (current()) setMediaError(true); }
     finally { if (current()) setMediaLoading(false); }
   };
+  const loadRef = useRef(load);
+  loadRef.current = load;
   const ensureMediaLoaded = () => {
     const token = generation.current;
     if (loadedToken.current === token) return Promise.resolve();
@@ -53,7 +55,7 @@ export function Pronunciation({ entry, sense: selectedSense, accent = 'uk', opti
     const token = ++generation.current;
     loadedToken.current = 0;
     setOthers([]); setMessage(''); setPlayback(null); setFailedAccent(undefined); setActiveAction(null); setMediaError(false);
-    if (!compact) void load(token);
+    if (!compact) void loadRef.current(token);
     else setMediaLoading(false);
     return () => { generation.current += 1; playAttempt.current += 1; player.stop(); };
   }, [meaningKey, accent, player, compact]);

@@ -4,8 +4,17 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { VocabularyImportModal } from "./VocabularyImportModal";
 
+type TestImportFb = {
+  modal: string;
+  stateRef: { current: { vocabularyImportBatches: Array<{ id: string }> } };
+  persistVocabularyImport: ReturnType<typeof vi.fn>;
+  closeModal: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  downloadFile?: ReturnType<typeof vi.fn>;
+};
+
 const { fb, importer } = vi.hoisted(() => ({
-  fb: { current: null as any },
+  fb: { current: null as unknown as TestImportFb },
   importer: { merge: vi.fn() },
 }));
 vi.mock("../../context/FieldbookContext", () => ({
@@ -34,7 +43,7 @@ beforeEach(() => {
     closeModal: vi.fn(),
     toast: vi.fn(),
   };
-  importer.merge.mockReset().mockImplementation((draft: any) => {
+  importer.merge.mockReset().mockImplementation((draft: { vocabularyImportBatches: Array<{ id: string }> }) => {
     draft.vocabularyImportBatches.push({ id: "batch-1" });
     return { imported: 1 };
   });

@@ -10,7 +10,6 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
-import { readFileSync } from "node:fs";
 import "@testing-library/jest-dom/vitest";
 import { VocabularyGroupWordsPage } from "./VocabularyGroupWordsPage";
 import { VocabularyEntryPage } from "./VocabularyEntryPage";
@@ -23,11 +22,28 @@ import { normalizeVocabularyPreferences } from "../../domain/vocabulary/preferen
 import { registerVocabularyTeaching, vocabularyTeaching } from '../../domain/vocabulary/runtimeData';
 import { resetAccountIdentity, setAccountIdentity } from '../../storage/accountIdentity';
 import {addVocabularyItem,getVocabularyReviewQueue} from '../../domain/vocabulary';
-import {buildVocabularySessionCommit,createVocabularySession,updateVocabularySessionAnswer} from '../../domain/vocabulary/session';
+import { buildVocabularySessionCommit, createVocabularySession, updateVocabularySessionAnswer, type VocabularySessionRecord } from '../../domain/vocabulary/session';
 import { freezeVocabularyPronunciation } from '../../domain/vocabulary/sensePronunciation';
+import type { VocabularyDimension, VocabularyEntry, VocabularySense, VocabularyState, VocabularyStore } from '../../domain/vocabulary/types';
+import type { CardInput } from 'ts-fsrs';
+import type { VocabularyPracticeController } from './useVocabularyPracticeController';
 import { modeLabel } from './practicePresentation';
+import { cloneVocabularyCatalogData, ensureVocabularyTeachingRegistered, getDictionaryEntryData, getDictionaryIndexData, getVocabularyTeachingPayload } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
+type TestContextState = VocabularyStore & { settings: Record<string, unknown> };
+type TestContextFb = {
+  state: TestContextState;
+  stateRef: { current: TestContextState };
+  loadVocabularyCatalog: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  openModal: ReturnType<typeof vi.fn>;
+  vocabularyCatalogRevision?: number;
+  setEditingVocabularyId?: ReturnType<typeof vi.fn>;
+  setVocabularySeed?: ReturnType<typeof vi.fn>;
+};
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
+  fb: null as unknown as TestContextFb,
   player: { play: vi.fn(), stop: vi.fn() },
 }));
 vi.mock("../../context/FieldbookContext", () => ({
@@ -35,7 +51,7 @@ vi.mock("../../context/FieldbookContext", () => ({
 }));
 vi.mock("./playback", () => ({ createVocabularyPlayback: () => mocks.player }));
 vi.mock("../../domain/vocabulary/audioMedia", async (importOriginal) => ({
-  ...(await importOriginal<any>()),
+  ...(await importOriginal<typeof import('../../domain/vocabulary/audioMedia')>()),
   getVocabularyMedia: vi.fn(async () => ({
     recordings: [
       {
@@ -55,9 +71,7 @@ vi.mock("../../domain/vocabulary/audioMedia", async (importOriginal) => ({
   })),
 }));
 const original = structuredClone(VOCABULARY_CATALOG);
-const release = JSON.parse(
-  readFileSync("scripts/data/vocabulary-catalog.json", "utf8"),
-);
+const release = cloneVocabularyCatalogData();
 beforeEach(() => {
   Object.assign(VOCABULARY_CATALOG, structuredClone(release));
   const state = {
@@ -126,12 +140,16 @@ function mount(path: string) {
   );
 }
 const book = "ielts-vocabulary";
-const core = () => release.entries.find((entry: any) => entry.term === "core");
+const requireReleaseEntry = (term: string): VocabularyEntry => {
+  const found = release.entries.find((entry) => entry.term === term);
+  if (!found) throw new Error(`Missing release entry: ${term}`);
+  return { createdAt: '', updatedAt: '', ...structuredClone(found) };
+};
+const core = () => requireReleaseEntry("core");
 
 test('the all-meanings link opens the dictionary with every meaning selected', async () => {
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.bound}`, 'utf8'));
-  const word = release.entries.find((entry: any) => entry.term === 'bound');
+  const dictionary = getDictionaryEntryData('bound');
+  const word = requireReleaseEntry('bound');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok:true, json:async()=>url.endsWith('index.json') ? { bound:'aa.json' } : dictionary })));
   mount(`/vocabulary/entry/${word.id}?meanings=all#vocabulary-dictionary`);
   const summary = await screen.findByText(/Other dictionary meanings \(\d+\)/);
@@ -142,7 +160,7 @@ test('the all-meanings link opens the dictionary with every meaning selected', a
 });
 
 test('word details show progress only for the selected meaning and a compact route to other saved meanings', async () => {
-  const raw = structuredClone(release.entries.find((entry: any) => entry.term === 'catastrophic'));
+  const raw = requireReleaseEntry('catastrophic');
   mocks.fb.state.vocabulary = [raw];
   mount(`/vocabulary/entry/${raw.id}`);
   const progress = await screen.findByRole('region', { name: 'Learning progress' });
@@ -157,7 +175,7 @@ test('word details show progress only for the selected meaning and a compact rou
 });
 
 test('plain dictionary provenance does not add a generic Meaning source panel', async () => {
-  const raw = structuredClone(release.entries.find((entry: any) => entry.term === 'catastrophic'));
+  const raw = requireReleaseEntry('catastrophic');
   mocks.fb.state.vocabulary = [raw];
   mount(`/vocabulary/entry/${raw.id}`);
   await screen.findByRole('heading', { name: raw.term });
@@ -165,17 +183,17 @@ test('plain dictionary provenance does not add a generic Meaning source panel', 
 });
 
 test('personal notes on a saved additional dictionary meaning remain visible when the small catalogue omits that meaning',async()=>{
- const source=release.entries.find((entry:any)=>entry.term==='skill');
+ const source=requireReleaseEntry('skill');
  const row=vocabularyTeaching.readiness.corrections.find(item=>item.entryId===source.id&&item.definition?.startsWith('In AI,'))!;
- expect(source.senses.some((sense:any)=>sense.id===row.senseId)).toBe(false);
- const personal={...structuredClone(row.originalSense),definition:row.definition,example:row.example,distinctions:['Personal bibliography advice from a tutor.']};
+ expect(source.senses.some((sense)=>sense.id===row.senseId)).toBe(false);
+ const personal: VocabularySense={...structuredClone(row.originalSense),id:row.originalSense?.id||row.senseId,pos:row.originalSense?.pos||'',definition:row.definition||'',example:row.example,distinctions:['Personal bibliography advice from a tutor.']};
  mocks.fb.state.vocabulary=[{...structuredClone(source),senses:[personal]}];
  const before=structuredClone(mocks.fb.state);
  mount(`/vocabulary/entry/${source.id}?senseId=${encodeURIComponent(row.senseId)}`);
  await userEvent.click(await screen.findByText('Meaning source',{exact:true}));
  expect(await screen.findByText('Your saved meaning and notes.')).toBeVisible();
  await userEvent.click(await screen.findByText('Your other learning notes',{exact:true}));
- expect(screen.getByText(personal.distinctions[0])).toBeVisible();
+ expect(screen.getByText(personal.distinctions![0])).toBeVisible();
  expect(mocks.fb.state).toEqual(before);expect(mocks.fb.persistNow).not.toHaveBeenCalled();
 });
 
@@ -213,7 +231,7 @@ test.each(['waiting','ready'])('the entry mode menu includes supported future-du
   const supported=[...new Set(getVocabularyReviewQueue(mocks.fb.state,{entryId:raw.id,senseId:sense.id,dueOnly:false}).map(card=>card.mode))];
   expect(supported).toContain('dictation');
   expect(supported).toContain('definition');
-  mocks.fb.state.vocabularyStates=[{id:'scheduled',entryId:raw.id,senseId:sense.id,dimensions:{},wrong:{active:false,modes:{}},cards:Object.fromEntries(supported.map(mode=>[mode,{due:new Date(Date.now()+(recommendation==='ready'&&mode==='definition'?-86400000:86400000)).toISOString()}]))}];
+  mocks.fb.state.vocabularyStates=[{id:'scheduled',entryId:raw.id,senseId:sense.id,manualStatus:'new',reviewCount:0,updatedAt:'',dimensions:{} as VocabularyState['dimensions'],wrong:{active:false,successesSinceFailure:0,modes:{}},cards:Object.fromEntries(supported.map(mode=>[mode,{due:new Date(Date.now()+(recommendation==='ready'&&mode==='definition'?-86400000:86400000)).toISOString()}])) as VocabularyState['cards']}];
   const origin=`/vocabulary/entry/${raw.id}?bookId=${book}&unitId=${unitId}&senseId=${encodeURIComponent(sense.id)}&returnTo=%2Fvocabulary%2Fwords`;
   const before=structuredClone(mocks.fb.state);
   mount(origin);
@@ -250,9 +268,9 @@ test('next practice becomes due while the details page stays open',async()=>{
   try {
     vi.setSystemTime(new Date('2026-10-17T10:00:00Z'));
     const due='2026-10-17T10:01:00.000Z',sense={id:'clock-sense',pos:'noun',definition:'A classroom term.',example:'We practise clockword in class.',source:'Personal note'};
-    const entry={id:'clock-entry',term:'clockword',category:'word',meaning:sense.definition,example:sense.example,senses:[sense],tags:[],sources:[],createdAt:'2026-10-01T00:00:00Z',updatedAt:'2026-10-01T00:00:00Z'};
+    const entry: VocabularyEntry={id:'clock-entry',term:'clockword',category:'word',meaning:sense.definition,example:sense.example,senses:[sense],tags:[],sources:[],createdAt:'2026-10-01T00:00:00Z',updatedAt:'2026-10-01T00:00:00Z'};
     mocks.fb.state.vocabulary=[entry];
-    mocks.fb.state.vocabularyStates=[{id:'clock-state',entryId:entry.id,senseId:sense.id,dimensions:{},cards:Object.fromEntries(['dictation','definition','cloze','production'].map(mode=>[mode,{due}])),wrong:{active:false,modes:{}},reviewCount:0}];
+    mocks.fb.state.vocabularyStates=[{id:'clock-state',entryId:entry.id,senseId:sense.id,manualStatus:'new',updatedAt:'',dimensions:{} as VocabularyState['dimensions'],cards:Object.fromEntries(['dictation','definition','cloze','production'].map(mode=>[mode,{due}])) as VocabularyState['cards'],wrong:{active:false,successesSinceFailure:0,modes:{}},reviewCount:0}];
     await act(async()=>{mount('/vocabulary/entry/'+entry.id+'?senseId='+sense.id);});
     expect(screen.getByRole('region',{name:'Next practice'})).toHaveTextContent('Your next review is scheduled for');
     await act(async()=>{vi.advanceTimersByTime(60050);});
@@ -267,9 +285,9 @@ test('next practice updates a new-skill suggestion when a different mode becomes
   try {
     vi.setSystemTime(new Date('2026-10-17T10:00:00Z'));
     const due='2026-10-17T10:01:00.000Z',sense={id:'clock-sense',pos:'noun',definition:'A classroom term.',example:'We practise clockword in class.',source:'Personal note'};
-    const entry={id:'clock-entry',term:'clockword',category:'word',meaning:sense.definition,example:sense.example,senses:[sense],tags:[],sources:[],createdAt:'2026-10-01T00:00:00Z',updatedAt:'2026-10-01T00:00:00Z'};
+    const entry: VocabularyEntry={id:'clock-entry',term:'clockword',category:'word',meaning:sense.definition,example:sense.example,senses:[sense],tags:[],sources:[],createdAt:'2026-10-01T00:00:00Z',updatedAt:'2026-10-01T00:00:00Z'};
     mocks.fb.state.vocabulary=[entry];
-    mocks.fb.state.vocabularyStates=[{id:'clock-state',entryId:entry.id,senseId:sense.id,dimensions:{},cards:{definition:{due}},wrong:{active:false,modes:{}},reviewCount:0}];
+    mocks.fb.state.vocabularyStates=[{id:'clock-state',entryId:entry.id,senseId:sense.id,manualStatus:'new',updatedAt:'',dimensions:{} as VocabularyState['dimensions'],cards:{definition:{due} as unknown as CardInput},wrong:{active:false,successesSinceFailure:0,modes:{}},reviewCount:0}];
     mocks.fb.state.vocabularyEvidence=[{entryId:entry.id,senseId:sense.id,dimension:'meaning',mode:'definition',result:'success',verification:'objective',occurredAt:'2026-10-15T10:00:00Z',sourceType:'personal',sourceId:'clock-lesson'}];
     await act(async()=>{mount('/vocabulary/entry/'+entry.id+'?senseId='+sense.id);});
     expect(screen.getByRole('link',{name:'Practise Dictation'})).toBeInTheDocument();
@@ -282,10 +300,10 @@ test('next practice updates a new-skill suggestion when a different mode becomes
 
 function progressMeaning(days:number,first='2026-10-10T10:00:00Z') {
   const sense={id:'progress-sense',pos:'noun',definition:'A classroom term.',example:'We practise progressword in class.',source:'Personal note'};
-  const entry={id:'progress-entry',term:'progressword',category:'word',meaning:sense.definition,example:sense.example,senses:[sense],tags:[],sources:[],createdAt:first,updatedAt:first};
+  const entry: VocabularyEntry={id:'progress-entry',term:'progressword',category:'word',meaning:sense.definition,example:sense.example,senses:[sense],tags:[],sources:[],createdAt:first,updatedAt:first};
   mocks.fb.state.vocabulary=[entry];
   mocks.fb.state.vocabularyEvidence=[];
-  for(let day=0;day<days;day++)for(const dimension of ['meaning','listening','spelling','usage'])mocks.fb.state.vocabularyEvidence.push({
+  for(let day=0;day<days;day++)for(const dimension of ['meaning','listening','spelling','usage'] as VocabularyDimension[])mocks.fb.state.vocabularyEvidence.push({
     id:dimension+day,entryId:entry.id,senseId:sense.id,dimension,mode:dimension==='meaning'?'definition':dimension==='usage'?'cloze':'dictation',result:'success',verification:'objective',
     occurredAt:new Date(Date.parse(first)+day*86400000).toISOString(),sourceType:'personal',sourceId:'progress-lesson',
   });
@@ -351,8 +369,8 @@ test('practising a linked dictionary meaning saves only that sense before naviga
   const view = mount(`/vocabulary/entry/${core().id}?senseId=${linkedMeaning.id}`);
   await waitFor(() => expect(view.container.querySelector('.vocabulary-primary-meaning')).toHaveTextContent(linkedMeaning.definition));
   await userEvent.click(screen.getByRole('button', { name: 'Practise this word' }));
-  const draft = mocks.fb.persistNow.mock.calls[0][0];
-  expect(draft.vocabulary[0].senses.map((sense: any) => sense.id)).toEqual([linkedMeaning.id]);
+  const draft = mocks.fb.persistNow.mock.calls[0][0] as TestContextState;
+  expect(draft.vocabulary[0].senses.map((sense) => sense.id)).toEqual([linkedMeaning.id]);
   expect(draft.vocabularyEvidence).toEqual([]);
   expect(draft.vocabularyReviews).toEqual([]);
   await waitFor(() => {
@@ -387,7 +405,7 @@ test('saved edits to a dictionary deep link win over fetched dictionary content'
 
 test('a dictionary deep link never borrows a different entry’s loaded meanings', async () => {
   linkedDictionary();
-  const next = release.entries.find((entry: any) => entry.term === 'support');
+  const next = requireReleaseEntry('support');
   const view = render(<MemoryRouter initialEntries={[`/vocabulary/entry/${core().id}?senseId=${linkedMeaning.id}`]}>
     <ChangeEntry to={`/vocabulary/entry/${next.id}?senseId=${linkedMeaning.id}`} />
     <Routes><Route path="/vocabulary/entry/:id" element={<VocabularyEntryPage />} /></Routes>
@@ -422,7 +440,7 @@ test('a failed explicit dictionary lookup offers a retry that resolves the same 
 test('a dictionary response arriving after changing entries cannot replace the new selection', async () => {
   let finish!: () => void;
   linkedDictionary(new Promise(resolve => { finish = resolve; }));
-  const next = release.entries.find((entry: any) => entry.term === 'support');
+  const next = requireReleaseEntry('support');
   const view = render(<MemoryRouter initialEntries={[`/vocabulary/entry/${core().id}?senseId=${linkedMeaning.id}`]}>
     <ChangeEntry to={`/vocabulary/entry/${next.id}?senseId=${linkedMeaning.id}`} />
     <Routes><Route path="/vocabulary/entry/:id" element={<VocabularyEntryPage />} /></Routes>
@@ -438,7 +456,7 @@ test('a linked-meaning save completing after navigation cannot reopen the old pr
   linkedDictionary();
   let finish!: (value: boolean) => void;
   mocks.fb.persistNow.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-  const next = release.entries.find((entry: any) => entry.term === 'support');
+  const next = requireReleaseEntry('support');
   const view = render(<MemoryRouter initialEntries={[`/vocabulary/entry/${core().id}?senseId=${linkedMeaning.id}`]}>
     <ChangeEntry to={`/vocabulary/entry/${next.id}`} />
     <Routes><Route path="/vocabulary/entry/:id" element={<VocabularyEntryPage />} /></Routes><Location />
@@ -465,8 +483,8 @@ test('switching accounts during a linked-meaning save does not navigate the new 
 });
 
 test('a saved meaning refreshes after scoped teaching arrives without replacing personal edits', async () => {
-  const sense = { id: 'late-source', definition: 'A source meaning.', example: 'The original example.', pos: 'noun', source: 'English Wiktionary' };
-  const entry = { ...core(), id: 'vocab:late-teaching', term: 'lateword', senses: [sense] };
+  const sense: VocabularySense = { id: 'late-source', definition: 'A source meaning.', example: 'The original example.', pos: 'noun', source: 'English Wiktionary' };
+  const entry: VocabularyEntry = { ...core(), id: 'vocab:late-teaching', term: 'lateword', senses: [sense] };
   VOCABULARY_CATALOG.entries = [...VOCABULARY_CATALOG.entries, entry];
   mocks.fb.state.vocabulary = [entry];
   let finish!: (value: boolean) => void;
@@ -494,9 +512,9 @@ test('a saved meaning refreshes after scoped teaching arrives without replacing 
 });
 
 test('a saved spelling-error reference explains the correct form without a main or secondary practice link', () => {
-  const entry = release.entries.find((entry: any) => entry.term === 'effect');
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const reference = JSON.parse(readFileSync(`public/dictionary/${index.effect}`, 'utf8')).senses.find((sense: any) => sense.id === 'kaikki:fe6c98c80e453fd028');
+  const entry = requireReleaseEntry('effect');
+  const reference = getDictionaryEntryData('effect').senses.find((sense) => sense.id === 'kaikki:fe6c98c80e453fd028');
+  if (!reference) throw new Error('Missing reference sense for effect');
   mocks.fb.state.vocabulary = [{ ...entry, senses: [reference] }];
   mount(`/vocabulary/entry/${entry.id}?senseId=${encodeURIComponent(reference.id)}`);
   expect(screen.getByText('A recorded spelling error for affect when the intended meaning is influence.')).toBeInTheDocument();
@@ -506,9 +524,9 @@ test('a saved spelling-error reference explains the correct form without a main 
 });
 
 test('an explicitly selected river meaning displays its diagram and learning notes in word details', async () => {
-  const bank = release.entries.find((entry: any) => entry.term === 'bank');
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const river = JSON.parse(readFileSync(`public/dictionary/${index.bank}`, 'utf8')).senses.find((sense: any) => sense.id === 'kaikki:c130710755a265600e');
+  const bank = requireReleaseEntry('bank');
+  const river = getDictionaryEntryData('bank').senses.find((sense) => sense.id === 'kaikki:c130710755a265600e');
+  if (!river) throw new Error('Missing river sense for bank');
   mocks.fb.state.vocabulary = [{ ...bank, senses: [river, ...bank.senses] }];
   mount(`/vocabulary/entry/${bank.id}?senseId=${encodeURIComponent(river.id)}`);
   expect(screen.getByText((_, node) => node?.matches('blockquote') === true && node.textContent === 'We sat on the bank of the river and watched the boats.')).toBeInTheDocument();
@@ -516,7 +534,7 @@ test('an explicitly selected river meaning displays its diagram and learning not
 });
 
 test('pea details show the food meaning with the same illustration as its learning card', () => {
-  const pea = release.entries.find((entry: any) => entry.term === 'pea');
+  const pea = requireReleaseEntry('pea');
   mount(`/vocabulary/entry/${pea.id}?bookId=${book}&unitId=ielts-vocabulary-chapter-12-group-02`);
   expect(screen.getByText((_, node) => node?.matches('blockquote') === true && node.textContent === 'Add the peas to the soup near the end of cooking.')).toBeInTheDocument();
   expect(screen.getByRole('img', { name: 'pea: Green peas in an open pod' })).toBeInTheDocument();
@@ -525,7 +543,7 @@ test('pea details show the food meaning with the same illustration as its learni
 });
 
 test('an explicit plant meaning keeps its identity and offers a direct route to the group meaning', async () => {
-  const pea = release.entries.find((entry: any) => entry.term === 'pea');
+  const pea = requireReleaseEntry('pea');
   const origin = '/vocabulary/history?bookId=ielts-vocabulary';
   mount(`/vocabulary/entry/${pea.id}?bookId=${book}&unitId=ielts-vocabulary-chapter-12-group-02&senseId=${pea.senses[0].id}&returnTo=${encodeURIComponent(origin)}`);
   expect(screen.getByText((_, node) => node?.matches('blockquote') === true && node.textContent === 'The pea plant climbed the garden support.')).toBeInTheDocument();
@@ -542,7 +560,7 @@ test('an explicit plant meaning keeps its identity and offers a direct route to 
 });
 
 test('the alternate travel teaching meaning opens as the single displayed meaning', async () => {
-  const flight = release.entries.find((entry: any) => entry.term === 'flight');
+  const flight = requireReleaseEntry('flight');
   const unitId = 'ielts-vocabulary-chapter-14-group-01';
   mocks.fb.state.vocabulary = [structuredClone(flight)];
   mount(`/vocabulary/entry/${flight.id}?bookId=${book}&unitId=${unitId}&senseId=${flight.senses[0].id}`);
@@ -558,7 +576,7 @@ test.each([
   ['captain', 'The captain welcomed passengers aboard the ferry.'],
   ['steward', 'The steward arranged meals for the passengers.'],
 ])('a legacy card link for %s shows the current wordbook example', (term, example) => {
-  const entry = release.entries.find((row: any) => row.term === term);
+  const entry = requireReleaseEntry(term);
   const unitId = 'ielts-vocabulary-chapter-14-group-01';
   const origin = `/vocabulary/wordbooks/${book}/groups/${unitId}/learn`;
   const params = new URLSearchParams({ bookId:book, unitId, senseId:entry.senses[0].id, returnTo:origin });
@@ -568,9 +586,9 @@ test.each([
 });
 
 test('a reused dictionary example displays its exact licensed source revision', async () => {
-  const entry = release.entries.find((row: any) => row.term === 'side');
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const dictionary = JSON.parse(readFileSync(`public/dictionary/${index.side}`, 'utf8'));
+  const entry = requireReleaseEntry('side');
+  const index = getDictionaryIndexData();
+  const dictionary = getDictionaryEntryData('side');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok:true, json:async()=>url.endsWith('index.json') ? { side:index.side } : dictionary })));
   mount(`/vocabulary/entry/${entry.id}?senseId=kaikki%3A4e03af1813c1385cb3&exactMeaning=true`);
   expect(await screen.findByText((_, node) => node?.matches('blockquote') === true && node.textContent === 'I generally sleep on my side.')).toBeVisible();
@@ -585,8 +603,9 @@ test('a reused dictionary example displays its exact licensed source revision', 
 });
 
 test('identical grid definitions are shown once without changing the selected sense identity', () => {
-  const grid = structuredClone(release.entries.find((entry: any) => entry.term === 'grid'));
-  const member = release.memberships.find((row: any) => row.entryId === grid.id && row.bookId === book);
+  const grid = requireReleaseEntry('grid');
+  const member = release.memberships.find((row) => row.entryId === grid.id && row.bookId === book);
+  if (!member) throw new Error('Missing grid membership');
   const group = resolveVocabularyLearningContext(grid, member).sense!;
   const selected = { ...group, id: 'personal-grid-sense', source: 'Personal note' };
   mocks.fb.state.vocabulary = [{ ...grid, senses: [selected] }];
@@ -598,7 +617,7 @@ test('identical grid definitions are shown once without changing the selected se
 });
 
 test('an empty personal example can show a separate public learning example for exactly the same meaning', () => {
-  const pea = structuredClone(release.entries.find((entry: any) => entry.term === 'pea'));
+  const pea = requireReleaseEntry('pea');
   pea.senses[0].source = 'Personal note';
   pea.senses[0].register = 'My garden vocabulary.';
   mocks.fb.state.vocabulary = [pea];
@@ -615,7 +634,7 @@ test('an empty personal example can show a separate public learning example for 
 });
 
 test('a personal changed meaning never borrows an example from a different meaning', () => {
-  const pea = structuredClone(release.entries.find((entry: any) => entry.term === 'pea'));
+  const pea = requireReleaseEntry('pea');
   pea.senses[0] = { ...pea.senses[0], definition: 'My nickname for a tiny room.', source: 'Personal note', example: '' };
   mocks.fb.state.vocabulary = [pea];
   mount(`/vocabulary/entry/${pea.id}?bookId=${book}&unitId=ielts-vocabulary-chapter-12-group-02`);
@@ -626,7 +645,7 @@ test('a personal changed meaning never borrows an example from a different meani
 });
 
 test('public dictionary snapshots are not presented as personal original notes', () => {
-  const raw=release.entries.find((entry:any)=>entry.term==='supplement');
+  const raw = requireReleaseEntry('supplement');
   mount(`/vocabulary/entry/${raw.id}?bookId=ielts-vocabulary&unitId=ielts-vocabulary-chapter-12-group-03`);
   expect(screen.getByText((_, node) => node?.matches('blockquote') === true && node.textContent === 'A vitamin supplement can help address a diagnosed deficiency.')).toBeInTheDocument();
   expect(screen.queryByText('Original notes')).not.toBeInTheDocument();
@@ -634,9 +653,8 @@ test('public dictionary snapshots are not presented as personal original notes',
 });
 
 test('an unselected original dictionary sense is kept in the dictionary rather than added to learning progress', async () => {
-  const raw=release.entries.find((entry:any)=>entry.term==='field work');
-  const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-  const dictionary=JSON.parse(readFileSync(`public/dictionary/${index['field work']}`,'utf8'));
+  const raw = requireReleaseEntry('field work');
+  const dictionary=getDictionaryEntryData('field work');
   vi.stubGlobal('fetch',vi.fn(async(url:string)=>({ok:true,json:async()=>url.endsWith('index.json')?{'field work':'aa.json'}:dictionary})));
   mount(`/vocabulary/entry/${raw.id}?bookId=ielts-listening-vocabulary&unitId=ielts-listening-vocabulary-chapter-03-group-04`);
   await screen.findByText('A temporary fortification in the field');
@@ -774,7 +792,7 @@ test("detail uses distinct confirmed core group content, one bottom credits coll
   expect(mocks.fb.persistNow).not.toHaveBeenCalled();
 });
 test("common-list group has an explicit learning syllabus without claiming source confirmation", async () => {
-  const raw = release.entries.find((entry: any) => entry.term === "cashier");
+  const raw = requireReleaseEntry("cashier");
   mount(`/vocabulary/entry/${raw.id}?bookId=ielts-listening-vocabulary&unitId=ielts-listening-vocabulary-chapter-01-group-02`);
   await screen.findByText("Meaning source");
   expect(
@@ -849,13 +867,14 @@ function resultsFixture(mode = "dictation") {
     entryIds: [raw.id],
     reviewIds: [],
     updatedAt: "2025-01-01",
-  } as any;
+  } as unknown as VocabularySessionRecord;
 }
-function showResults(results: any) {
+function showResults(results: VocabularySessionRecord | Record<string, unknown>) {
+  const sessionRecord = results as VocabularySessionRecord;
   const controller = {
     state: mocks.fb.state,
     resultFilter: "all",
-    resultRows: results.results,
+    resultRows: sessionRecord.results,
     setResultFilter: vi.fn(),
     resetResults: vi.fn(),
     retryMistakes: vi.fn(),
@@ -865,8 +884,8 @@ function showResults(results: any) {
   return render(
     <MemoryRouter>
       <VocabularyPracticeResults
-        controller={controller as any}
-        results={results}
+        controller={controller as unknown as VocabularyPracticeController}
+        results={sessionRecord}
       />
     </MemoryRouter>,
   );
@@ -886,9 +905,10 @@ test('a legacy result keeps its saved teaching without borrowing the current par
 });
 
 test('result playback uses the frozen reading and original accent after the current word has changed',async()=>{
-  const correction=JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json','utf8')).find((row:any)=>row.senseId==='kaikki:5386f9871d2cf75669');
-  const raw=structuredClone(release.entries.find((e:any)=>e.term==='record'));
-  const sense={...correction.originalSense,definition:correction.definition,example:correction.example};
+  const correction=getVocabularyTeachingPayload().readiness.corrections.find((row)=>row.senseId==='kaikki:5386f9871d2cf75669');
+  if (!correction?.originalSense) throw new Error('Missing readiness correction for record');
+  const raw=requireReleaseEntry('record');
+  const sense: VocabularySense = {...correction.originalSense,id:correction.originalSense.id ?? correction.senseId,pos:correction.originalSense.pos ?? '',definition:correction.definition ?? correction.originalSense.definition ?? '',example:correction.example ?? correction.originalSense.example ?? ''};
   const entry=addVocabularyItem(mocks.fb.state,{...raw,senses:[sense]}).item!;
   const cards=getVocabularyReviewQueue(mocks.fb.state,{entryId:entry.id,senseId:sense.id,mode:'dictation',dueOnly:false});
   const session=updateVocabularySessionAnswer(createVocabularySession(cards,'dictation',{accent:'uk'}),cards[0].id,'recod');
@@ -907,7 +927,7 @@ function activeSpellingError(){
   let session=createVocabularySession([card],'dictation',{},{});
   session=updateVocabularySessionAnswer(session,card.id,'practse');session.submittedAt='2026-10-01T09:00:00Z';
   Object.assign(store,buildVocabularySessionCommit(store,session,[card]).state);
-  return {entry:store.vocabulary.find((row:any)=>row.id===entry.id),record:store.vocabularySessions[0],learning:store.vocabularyStates[0]};
+  return {entry:store.vocabulary.find((row)=>row.id===entry.id)!,record:store.vocabularySessions![0],learning:store.vocabularyStates[0]};
 }
 
 test('details explain a confirmed written mismatch and keep the remedial action on its exact meaning',async()=>{
@@ -923,7 +943,7 @@ test('details explain a confirmed written mismatch and keep the remedial action 
 });
 
 test('a result offers one supported follow-up for its current error and returns to the frozen session',()=>{
-  const {record,learning}=activeSpellingError();learning.cards.dictation.due='2099-01-01T00:00:00Z';
+  const {record,learning}=activeSpellingError();learning.cards.dictation!.due='2099-01-01T00:00:00Z';
   const before=JSON.stringify(mocks.fb.state);showResults(record);
   const panel=screen.getByRole('region',{name:'Suggested follow-up'});
   expect(panel).toHaveTextContent('practise · To repeat an activity to improve.');
@@ -938,8 +958,8 @@ test('a result offers one supported follow-up for its current error and returns 
 
 test.each(['recovered','newer failure','missing snapshot','different meaning'] as const)('results do not revive a %s as current follow-up',change=>{
   const {record,learning,entry}=activeSpellingError();
-  if(change==='recovered')learning.wrong.modes.dictation.active=false;
-  if(change==='newer failure')learning.wrong.modes.dictation.lastFailureAt='2026-10-02T09:00:00Z';
+  if(change==='recovered')learning.wrong.modes.dictation!.active=false;
+  if(change==='newer failure')learning.wrong.modes.dictation!.lastFailureAt='2026-10-02T09:00:00Z';
   if(change==='missing snapshot')delete record.cardSnapshots;
   if(change==='different meaning')entry.senses[0].definition='A different personal meaning.';
   showResults(record);
@@ -1124,8 +1144,7 @@ test("raw evidence without a review retains response, verification, result and d
 });
 test("confirmed register content is labelled reviewed while raw public register is not promoted", async () => {
   const raw = core();
-  const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-  const dictionary=JSON.parse(readFileSync(`public/dictionary/${index.core}`,'utf8'));
+  const dictionary=getDictionaryEntryData('core');
   vi.stubGlobal('fetch',vi.fn(async(url:string)=>({ok:true,json:async()=>url.endsWith('index.json')?{core:'aa.json'}:dictionary})));
   mount(`/vocabulary/entry/${raw.id}?bookId=ielts-vocabulary&unitId=ielts-vocabulary-chapter-12-group-02`);
   const main = screen
@@ -1251,14 +1270,14 @@ test("a deliberate familiarity save targets the displayed new stable sense witho
   await userEvent
     .setup()
     .click(screen.getByRole("option", { name: "Familiar" }));
-  const saved = mocks.fb.persistNow.mock.calls[0][0];
+  const saved = mocks.fb.persistNow.mock.calls[0][0] as TestContextState;
   expect(
-    saved.vocabularyStates.find((row: any) => row.manualStatus === "familiar")
-      .senseId,
+    saved.vocabularyStates.find((row) => row.manualStatus === "familiar")
+      ?.senseId,
   ).toBe("editorial:core:fruit-centre");
   expect(
     saved.vocabulary[0].senses.some(
-      (sense: any) => sense.id === raw.senses[0].id,
+      (sense) => sense.id === raw.senses[0].id,
     ),
   ).toBe(true);
   expect(saved.vocabularyReviews).toHaveLength(0);
@@ -1303,7 +1322,7 @@ test("automatic mastery and manual override are distinct, restoring automatic on
       senseId: "editorial:core:fruit-centre",
       statusSource: "manual",
       manualStatus: "mastered",
-      dimensions: {},
+      dimensions: {} as VocabularyState['dimensions'],
       cards: {},
       wrong: { active: false, successesSinceFailure: 0, modes: {} },
       reviewCount: 0,
@@ -1318,11 +1337,11 @@ test("automatic mastery and manual override are distinct, restoring automatic on
   await userEvent
     .setup()
     .click(screen.getByRole("button", { name: "Use automatic" }));
-  const draft = mocks.fb.persistNow.mock.calls[0][0];
+  const draft = mocks.fb.persistNow.mock.calls[0][0] as TestContextState;
   expect(
     draft.vocabularyStates.find(
-      (row: any) => row.senseId === "editorial:core:fruit-centre",
-    ).statusSource,
+      (row) => row.senseId === "editorial:core:fruit-centre",
+    )?.statusSource,
   ).toBe("automatic");
   expect(draft.vocabularyReviews).toEqual([]);
   expect(draft.vocabularyEvidence).toEqual([]);
@@ -1337,21 +1356,21 @@ test("one linked dictation event appears once with both dimensions and truthful 
     id: "event",
     entryId: raw.id,
     senseId: raw.senses[0].id,
-    mode: "dictation",
-    result: "failure",
+    mode: "dictation" as const,
+    result: "failure" as const,
     response: "color",
     occurredAt: "2026-10-10T10:00:00Z",
     updatedAt: "2026-10-10T10:00:00Z",
   };
   mocks.fb.state.vocabularyReviews = [review];
-  mocks.fb.state.vocabularyEvidence = ["listening", "spelling"].map(
+  mocks.fb.state.vocabularyEvidence = (["listening", "spelling"] as const).map(
     (dimension) => ({
       ...review,
       id: `event:${dimension}`,
       dimension,
-      sourceType: "personal",
+      sourceType: "personal" as const,
       sourceId: "event",
-      verification: "objective",
+      verification: "objective" as const,
     }),
   );
   mount(`/vocabulary/entry/${raw.id}`);
@@ -1365,7 +1384,7 @@ test("one linked dictation event appears once with both dimensions and truthful 
 });
 
 test("steward with collected verb sense still edits the Transport and travel noun sense", async () => {
-  const steward = structuredClone(release.entries.find((entry: any) => entry.term === "steward"));
+  const steward = requireReleaseEntry("steward");
   const verbSense = {
     id: "kaikki:c20fd686aa0d8300ef",
     pos: "verb",
@@ -1395,7 +1414,7 @@ test("steward with collected verb sense still edits the Transport and travel nou
 });
 
 test("historical practice results for range keep the tested PR #42 noun meaning and disclose the updated Actions verb meaning", async () => {
-  const raw = structuredClone(release.entries.find((entry: any) => entry.term === "range"));
+  const raw = requireReleaseEntry("range");
   const oldSense = {
     id: "kaikki:f95bb821d396bdb939",
     pos: "noun",
@@ -1407,7 +1426,7 @@ test("historical practice results for range keep the tested PR #42 noun meaning 
   };
   const savedEntry = addVocabularyItem(mocks.fb.state, {
     ...raw,
-    senses: [oldSense, ...raw.senses.filter((s: any) => s.id !== oldSense.id)],
+    senses: [oldSense, ...raw.senses.filter((s) => s.id !== oldSense.id)],
     sources: [{ type: "wordbook", id: "ielts-vocabulary:ielts-vocabulary-chapter-20-group-04:" + raw.id, bookId: "ielts-vocabulary", unitId: "ielts-vocabulary-chapter-20-group-04" }],
   }).item!;
   const record = {
@@ -1443,14 +1462,14 @@ test("historical practice results for range keep the tested PR #42 noun meaning 
 });
 
 test("occur in Conflict and competition Group 3 highlights occurred in Word details", async () => {
-  const occur = structuredClone(release.entries.find((entry: any) => entry.term === "occur"));
+  const occur = requireReleaseEntry("occur");
   mount(`/vocabulary/entry/${occur.id}?bookId=ielts-vocabulary&unitId=ielts-vocabulary-chapter-18-group-03`);
   const mark = await screen.findByText("occurred", { selector: "mark.vocabulary-example-target" });
   expect(mark).toBeVisible();
 });
 
 test("historical practice results for revise keep the tested PR #42 exam sense and disclose the restored amend-writing sense", async () => {
-  const raw = structuredClone(release.entries.find((entry: any) => entry.term === "revise"));
+  const raw = requireReleaseEntry("revise");
   const oldSense = {
     id: "kaikki:7db231fca0dc078227",
     pos: "verb",
@@ -1462,7 +1481,7 @@ test("historical practice results for revise keep the tested PR #42 exam sense a
   };
   const savedEntry = addVocabularyItem(mocks.fb.state, {
     ...raw,
-    senses: [oldSense, ...raw.senses.filter((s: any) => s.id !== oldSense.id)],
+    senses: [oldSense, ...raw.senses.filter((s) => s.id !== oldSense.id)],
     sources: [{ type: "wordbook", id: "ielts-vocabulary:ielts-vocabulary-chapter-05-group-06:" + raw.id, bookId: "ielts-vocabulary", unitId: "ielts-vocabulary-chapter-05-group-06" }],
   }).item!;
   const record = {

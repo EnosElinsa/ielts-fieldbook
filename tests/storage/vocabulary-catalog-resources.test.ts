@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { buildVocabularyResources } from '../../scripts/vocabularyResources';
-import { readFileSync } from 'node:fs';
 import { loadReleasedVocabulary } from '../../src/storage/vocabularyCatalog';
+import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 const generated = buildVocabularyResources(process.cwd());
@@ -24,7 +25,8 @@ test.each(['teaching', 'entries'] as const)('a large %s load can finish healthy 
     }
     return { ok: Boolean(body), status: body ? 200 : 404, json: async () => JSON.parse(body!) };
   });
-  let result: any, failure: unknown;
+  let result: Awaited<ReturnType<typeof loadEntries>> | undefined;
+  let failure: unknown;
   const loading = (kind === 'teaching' ? loadTeaching({ entryIds }) : loadEntries({ entryIds }))
     .then(value => { result = value; }, error => { failure = error; });
   await vi.runAllTimersAsync();
@@ -32,11 +34,11 @@ test.each(['teaching', 'entries'] as const)('a large %s load can finish healthy 
   expect(failure).toBeUndefined();
   expect(maximum).toBe(4);
   expect(completed).toBe(20);
-  expect(result.entries.map((entry: any) => entry.id).sort()).toEqual(kind === 'entries' ? entryIds.slice().sort() : []);
-  const expectedMemberships = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8')).memberships.filter((row: any) => entryIds.includes(row.entryId));
-  const membershipIds = new Set(result.memberships.map((row: any) => row.id));
-  if (kind === 'teaching') expect(membershipIds).toEqual(new Set(expectedMemberships.map((row: any) => row.id)));
-  else expect(result.memberships).toEqual([]); // Entry-body shards do not carry group memberships.
+  expect(result!.entries.map((entry) => entry.id).sort()).toEqual(kind === 'entries' ? entryIds.slice().sort() : []);
+  const expectedMemberships = cloneVocabularyCatalogData().memberships.filter((row) => entryIds.includes(row.entryId));
+  const membershipIds = new Set(result!.memberships.map((row) => row.id));
+  if (kind === 'teaching') expect(membershipIds).toEqual(new Set(expectedMemberships.map((row) => row.id)));
+  else expect(result!.memberships).toEqual([]); // Entry-body shards do not carry group memberships.
 });
 
 function resourceFetch(delay = 0) {
@@ -167,12 +169,12 @@ test('account teaching prefetch preserves standalone content semantics before an
   const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
   const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
   const { reviewedEntry } = await import('../../src/domain/vocabulary/content');
-  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   resourceFetch();
-  await loadTeaching({ entryIds: released.entries.map((entry: any) => entry.id), allowMissingEntryIds: true });
-  const sparse = new Map(released.entries.map((entry: any) => [entry.id, JSON.stringify(reviewedEntry(entry))]));
+  await loadTeaching({ entryIds: released.entries.map((entry) => entry.id), allowMissingEntryIds: true });
+  const sparse = new Map(released.entries.map((entry) => [entry.id, JSON.stringify(reviewedEntry(entry as unknown as VocabularyEntry))]));
   Object.assign(VOCABULARY_CATALOG, released);
-  const differences = released.entries.filter((entry: any) => sparse.get(entry.id) !== JSON.stringify(reviewedEntry(entry))).map((entry: any) => entry.term);
+  const differences = released.entries.filter((entry) => sparse.get(entry.id) !== JSON.stringify(reviewedEntry(entry as unknown as VocabularyEntry))).map((entry) => entry.term);
   expect(differences.slice(0, 20)).toEqual([]);
 });
 
@@ -181,12 +183,12 @@ test('account teaching prefetch restores source-group curriculum without loading
   const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
   const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
   const { resolveVocabularyLearningContext } = await import('../../src/domain/vocabulary/context');
-  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-  const core = released.entries.find((entry: any) => entry.term === 'core');
+  const released = cloneVocabularyCatalogData();
+  const core = toVocabularyEntry(released.entries.find(entry => entry.term === 'core')!);
   resourceFetch();
   const teaching = await loadTeaching({ entryIds: [core.id, 'custom-entry'], allowMissingEntryIds: true });
   expect(teaching.entries).toEqual([]);
-  expect(teaching.memberships).toEqual(released.memberships.filter((row: any) => row.entryId === core.id));
+  expect(teaching.memberships).toEqual(released.memberships.filter(row => row.entryId === core.id));
   Object.assign(VOCABULARY_CATALOG, teaching);
   const context = resolveVocabularyLearningContext(core, { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-01-group-01' });
   expect(context.curriculum?.basis).toBe('theme');
@@ -199,8 +201,8 @@ test('account teaching prefetch protects private edits when the public catalog e
   const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
   const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
   const { resolveVocabularyLearningContext } = await import('../../src/domain/vocabulary/context');
-  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-  const raw = released.entries.find((entry: any) => entry.term === 'atmosphere');
+  const released = cloneVocabularyCatalogData();
+  const raw = toVocabularyEntry(released.entries.find(entry => entry.term === 'atmosphere')!);
   resourceFetch();
   const teaching = await loadTeaching({ entryIds: [raw.id] });
   Object.assign(VOCABULARY_CATALOG, teaching);
@@ -214,15 +216,15 @@ test('account teaching prefetch preserves edited source meanings across the rele
   const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
   const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
   const { resolveVocabularyLearningContext } = await import('../../src/domain/vocabulary/context');
-  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   resourceFetch();
-  const teaching = await loadTeaching({ entryIds: released.entries.map((entry: any) => entry.id) });
+  const teaching = await loadTeaching({ entryIds: released.entries.map((entry) => entry.id) });
   Object.assign(VOCABULARY_CATALOG, teaching);
-  const entries = new Map(released.entries.map((raw: any) => {
+  const entries = new Map(released.entries.map((raw) => {
     const edited = structuredClone(raw); edited.senses[0].definition = 'My private study note.';
     return [edited.id, edited];
   }));
-  const changed = released.memberships.filter((row: any) => resolveVocabularyLearningContext(entries.get(row.entryId) as any, row).sense?.definition !== 'My private study note.').map((row: any) => `${row.bookId}/${row.unitId}/${row.entryId}`);
+  const changed = released.memberships.filter((row) => resolveVocabularyLearningContext(entries.get(row.entryId) as unknown as VocabularyEntry, row).sense?.definition !== 'My private study note.').map((row) => `${row.bookId}/${row.unitId}/${row.entryId}`);
   expect(changed.slice(0, 15)).toEqual([]);
 }, 10_000);
 

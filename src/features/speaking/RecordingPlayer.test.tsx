@@ -7,7 +7,7 @@ import { RecordingPlayer, SessionAudioPlayer } from '../../components/SessionAud
 import { resetAccountIdentity, setAccountIdentity } from '../../storage/accountIdentity';
 
 const { events, player, create, getAudio } = vi.hoisted(() => {
-  const events: Record<string, (...args: any[]) => void> = {};
+  const events: Record<string, (...args: unknown[]) => void> = {};
   const player = { on: vi.fn((name, callback) => { events[name] = callback; }), load: vi.fn().mockResolvedValue(undefined), destroy: vi.fn(), setTime: vi.fn(), setPlaybackRate: vi.fn(), playPause: vi.fn().mockResolvedValue(undefined) };
   return { events, player, create: vi.fn((_options: { url?: string; media?: HTMLMediaElement; [key: string]: unknown }) => player), getAudio: vi.fn() };
 });

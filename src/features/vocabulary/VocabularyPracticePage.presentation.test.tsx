@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { VocabularyPracticePage } from './VocabularyPracticePage';
 
-const state = vi.hoisted(() => ({ controller: {} as any }));
+const state = vi.hoisted(() => ({ controller: {} as Record<string, unknown> }));
 vi.mock('./useVocabularyPracticeController', () => ({ useVocabularyPracticeController: () => state.controller }));
 vi.mock('./VocabularyNav', () => ({ VocabularyNavigation: () => <nav /> }));
 vi.mock('./VocabularyPracticeSetup', () => ({ VocabularyPracticeSetup: () => <p>Free practice setup</p> }));

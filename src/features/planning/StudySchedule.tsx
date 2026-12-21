@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, RotateCcw, ArrowRight } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { describeScheduleChanges, planningSettingsKey, upcomingReviewTime } from '../../lib/planTemplates';
 import { dateKey } from '../../domain/utils';
 import type { StudyPlan } from '../../domain/plans';
@@ -12,15 +12,6 @@ type ScheduleChangesList = ReturnType<typeof describeScheduleChanges>;
 const FOREGROUND_COOLDOWN_MS = 30_000;
 const minuteBucket = (date: Date) => `${dateKey(date)}:${date.getHours()}:${date.getMinutes()}`;
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function useStudySchedule() {
   const fb = useCoreFieldbook();
@@ -33,12 +24,15 @@ export function useStudySchedule() {
   const now = new Date(Math.max(clock.getTime(), Date.now()));
   const settingsKey = useMemo(() => planningSettingsKey(fb.state.settings), [fb.state.settings]);
   const today = dateKey(now);
-  const nextReviewAt = useMemo(() => Math.min(
-    Infinity,
-    ...((fb.state.plans || []) as StudyPlan[])
-      .filter(plan => !plan.onHold && !plan.archivedAt && plan.dateKey <= today)
-      .map(plan => upcomingReviewTime(plan, now)?.getTime() ?? Infinity),
-  ), [fb.state.plans, today, clock]);
+  const nextReviewAt = useMemo(() => {
+    const current = new Date(Math.max(clock.getTime(), Date.now()));
+    return Math.min(
+      Infinity,
+      ...((fb.state.plans || []) as StudyPlan[])
+        .filter(plan => !plan.onHold && !plan.archivedAt && plan.dateKey <= today)
+        .map(plan => upcomingReviewTime(plan, current)?.getTime() ?? Infinity),
+    );
+  }, [fb.state.plans, today, clock]);
   const nextEvidenceReviewAt = useMemo(() => {
     const evidence = planningEvidenceView(fb.state);
     let next = Infinity;
@@ -69,12 +63,13 @@ export function useStudySchedule() {
       .filter(row => row.origin === 'manual' || row.manuallyEditedAt || row.onHold || row.archivedAt || ['completed', 'skipped'].includes(row.status))
       .map(row => [row.id, row.status, row.dateKey, row.manuallyEditedAt, row.estimatedMinutes, Boolean(row.onHold), Boolean(row.archivedAt)]),
   ]), [fb.state.vocabularySessions, fb.state.sessions, fb.state.examAttempts, fb.state.intensiveSessions, fb.state.assessments, fb.state.errors, fb.state.plans]);
+  const { ensureUnifiedPlans } = fb;
   const refresh = useCallback((reconcile = false) => {
     if (inFlight.current) { if (reconcile) rerun.current = true; return inFlight.current; }
     const operation = Promise.resolve().then(async () => {
       setSaving(true); setError(''); let feedback = '';
       try {
-        if (!await fb.ensureUnifiedPlans({ onError: (message: string) => { feedback = message; }, onChanges: setChanges })) {
+        if (!await ensureUnifiedPlans({ onError: (message: string) => { feedback = message; }, onChanges: setChanges })) {
           setError(feedback || 'Your plan could not be saved. Retry to keep these tasks.');
         }
       } catch (cause) {
@@ -87,7 +82,7 @@ export function useStudySchedule() {
     });
     inFlight.current = operation;
     return operation;
-  }, [fb.ensureUnifiedPlans]);
+  }, [ensureUnifiedPlans]);
   useEffect(() => { void refresh(true); }, [refresh, settingsKey, today, activityKey, revision]);
   useEffect(() => {
     const at = new Date(), midnight = new Date(at); midnight.setHours(24, 0, 0, 0);

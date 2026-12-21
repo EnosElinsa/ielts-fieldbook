@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ModalFrame } from '../../components/ModalFrame';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useSyncStatus } from '../../context/SyncStatusContext';
 import { normalizeDraft } from '../../domain/state';
 import { wordCount } from '../../domain/utils';
@@ -53,15 +53,6 @@ function draftHasContent(draft: RawDraftShape): boolean {
   );
 }
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const fb = useCoreFieldbook();
@@ -71,7 +62,7 @@ export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: 
   const [error, setError] = useState('');
 
   const recoverySavedAt = useMemo(() => {
-    if (!open) return '';
+    if (!open || !fb.recoveryDrafts) return '';
     return readDraftRecovery(accountId())?.savedAt || '';
   }, [open, fb.recoveryDrafts]);
 

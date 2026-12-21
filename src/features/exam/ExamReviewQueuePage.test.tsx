@@ -3,10 +3,34 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { ExamAsset, ExamAttempt, ExamPaper, ExamPassage, ExamQuestion, ExamSection, ExamSentence, IntensiveSession } from '../../domain/exam/types';
+import type { StudySettings } from '../../domain/state';
 import { ExamReviewQueuePage } from './ExamReviewQueuePage';
-const mocks = vi.hoisted(() => ({ state: null as any, catalog: null as any, load: vi.fn(), loadSections: vi.fn() }));
+
+type MockQueueSection = Omit<Partial<ExamSection>, 'sentences'> & { id: string; sentences: Array<Partial<ExamSentence>> };
+type MockQueueCatalog = {
+  schemaVersion: number;
+  papers: Array<Partial<ExamPaper>>;
+  sections: MockQueueSection[];
+  questions: ExamQuestion[];
+  assets: ExamAsset[];
+  passages: ExamPassage[];
+};
+
+type MockQueueState = {
+  examAttempts: Array<Partial<ExamAttempt>>;
+  intensiveSessions: Array<Partial<IntensiveSession>>;
+  settings: Partial<StudySettings>;
+};
+
+const mocks = vi.hoisted(() => ({
+  state: null as unknown as MockQueueState,
+  catalog: null as unknown as MockQueueCatalog,
+  load: vi.fn(),
+  loadSections: vi.fn(),
+}));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => ({ state: mocks.state }) }));
-vi.mock('../../storage/examCatalog', async importOriginal => ({ ...await importOriginal<typeof import('../../storage/examCatalog')>(), loadExamCatalog: (...args: any[]) => mocks.load(...args), loadExamSections: (...args: any[]) => mocks.loadSections(...args) }));
+vi.mock('../../storage/examCatalog', async importOriginal => ({ ...await importOriginal<typeof import('../../storage/examCatalog')>(), loadExamCatalog: (...args: unknown[]) => mocks.load(...args), loadExamSections: (...args: unknown[]) => mocks.loadSections(...args) }));
 beforeEach(() => {
   mocks.state = { examAttempts: [
     { id: 'wrong', skill: 'reading', sourceId: 'part', sectionIds: ['part'], mode: 'practice', status: 'completed', score: 1, total: 2, results: { q1: true, q2: false }, updatedAt: '2026-10-01', errorReasons: { q2: 'Missed paraphrase' } },
@@ -17,7 +41,7 @@ beforeEach(() => {
     { id: 'audio', paperId: 'paper', title: 'Part 1', skill: 'listening', sentences: [{ id: 's1' }, { id: 's2' }] },
   ], questions: [], assets: [], passages: [] };
   mocks.load.mockReset().mockImplementation(async () => mocks.catalog);
-  mocks.loadSections.mockReset().mockImplementation(async (ids: string[]) => ({ ...mocks.catalog, sections: mocks.catalog.sections.filter((row: any) => ids.includes(row.id)) }));
+  mocks.loadSections.mockReset().mockImplementation(async (ids: string[]) => ({ ...mocks.catalog, sections: mocks.catalog.sections.filter((row) => ids.includes(row.id)) }));
 });
 afterEach(cleanup);
 test('reading review queue presents only reading attempts with retained wrong reasons', async () => { render(<MemoryRouter><ExamReviewQueuePage skill="reading" /></MemoryRouter>); expect(await screen.findByText('Garden')).toBeInTheDocument(); expect(screen.getByText('Missed paraphrase')).toBeInTheDocument(); expect(screen.getByRole('link', { name: /Review attempt/ })).toHaveAttribute('href', '/reading/review/wrong'); expect(screen.queryByRole('link', { name: /listen/ })).not.toBeInTheDocument(); });
@@ -46,7 +70,7 @@ test('source failure preserves saved review navigation and can retry metadata', 
 });
 
 test('due listening reviews identify their paper and sentence and preserve the sentence destination', async () => {
-  mocks.load.mockImplementation(async () => ({ ...mocks.catalog, sections: mocks.catalog.sections.map((row: any) => ({ ...row, sentences: [] })) }));
+  mocks.load.mockImplementation(async () => ({ ...mocks.catalog, sections: mocks.catalog.sections.map((row) => ({ ...row, sentences: [] })) }));
   mocks.state.intensiveSessions = [
     { id: 'correct', sectionId: 'audio', sentenceId: 's1', completedAt: '2026-01-01', nextReviewAt: '2026-01-02', dictationResult: 'correct', errorReasons: [] },
     { id: 'excluded', sectionId: 'audio', sentenceId: 's1', completedAt: '2026-01-01', nextReviewAt: '2026-01-02', dictationResult: 'wrong', reviewEnabled: false, errorReasons: [] },
@@ -128,7 +152,7 @@ test('paginates due listening sentence reviews and only loads sections on the ac
     id: `audio-${index + 1}`,
     paperId: 'paper',
     title: `Part ${index + 1}`,
-    skill: 'listening',
+    skill: 'listening' as const,
     sentences: [{ id: `s-${index + 1}` }],
   }));
   mocks.catalog = { ...mocks.catalog, sections };
@@ -167,7 +191,7 @@ test('persists filter, duePage, and page in URL search params across mount and b
     id: `audio-${index + 1}`,
     paperId: 'paper',
     title: `Part ${index + 1}`,
-    skill: 'listening',
+    skill: 'listening' as const,
     sentences: [{ id: `s-${index + 1}` }],
   }));
   mocks.catalog = { ...mocks.catalog, sections };

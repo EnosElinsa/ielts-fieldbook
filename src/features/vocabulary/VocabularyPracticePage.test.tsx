@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { IDBFactory } from 'fake-indexeddb';
 import { createEmptyCard } from 'ts-fsrs';
 import { vocabularySessionDrafts } from '../../storage/vocabularySessionDrafts';
@@ -11,7 +10,8 @@ import "@testing-library/jest-dom/vitest";
 import { VocabularyPracticePage } from "./VocabularyPracticePage";
 import { dateLabel } from './practicePresentation';
 import { completeVocabularyPlan } from '../../domain/plans';
-import { getVocabularyReviewQueue, type VocabularyEntry } from "../../domain/vocabulary";
+import { getVocabularyReviewQueue, type VocabularyEntry, type VocabularyReview, type VocabularyState, type VocabularyStore } from "../../domain/vocabulary";
+import type { CardInput } from 'ts-fsrs';
 import * as vocabularyDomain from '../../domain/vocabulary';
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import { navigateWithPracticeGuard } from '../../lib/practiceNavigation';
@@ -21,12 +21,44 @@ import { freezeVocabularyPronunciation } from '../../domain/vocabulary/sensePron
 import { WorkspaceScrollRestoration } from '../../components/WorkspaceScrollRestoration';
 import * as releasedVocabulary from '../../storage/vocabularyCatalog';
 import { SkipToContent } from '../../components/SkipToContent';
+import { cloneVocabularyCatalogData, ensureVocabularyTeachingRegistered, getDictionaryEntryData, getVocabularyTeachingPayload } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 
 // Large sessions render slowly when other test files share the machine.
 configure({ asyncUtilTimeout: 5000 });
 
+type TestVocabState = Omit<VocabularyState, 'cards'> & {
+  cards: Record<string, CardInput>;
+};
+
+type TestPracticeState = Omit<VocabularyStore, 'vocabularyStates' | 'vocabularyEvidence' | 'vocabularySessions' | 'vocabularyImportBatches'> & {
+  vocabulary: VocabularyEntry[];
+  vocabularyStates: TestVocabState[];
+  vocabularyReviews: VocabularyReview[];
+  vocabularyEvidence: Array<Record<string, unknown>>;
+  vocabularySessions: Array<Record<string, unknown>>;
+  vocabularyActivities: unknown[];
+  wordbookProgress: unknown[];
+  wordbookEnrollments: unknown[];
+  plans?: Array<Record<string, unknown> & { id: string; status: string }>;
+  settings: Record<string, unknown>;
+};
+
+type TestPracticeFb = {
+  state: TestPracticeState;
+  stateRef: { current: TestPracticeState };
+  toast: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  saveVocabularyPreferences: ReturnType<typeof vi.fn>;
+  persistVocabularySession: ReturnType<typeof vi.fn>;
+  loadVocabularyCatalog?: ReturnType<typeof vi.fn>;
+  ensurePlanningRows?: ReturnType<typeof vi.fn>;
+  booted?: boolean;
+  setSkill?: (skill: string, route?: string) => void;
+};
+
 const { fb, player, owner } = vi.hoisted(() => ({
-  fb: { current: null as any },
+  fb: { current: null as unknown as TestPracticeFb },
   player: { play: vi.fn(), stop: vi.fn() },
   owner: { current: "account-one" as string | null },
 }));
@@ -48,7 +80,7 @@ beforeEach(() => {
   owner.current = "account-one";
   player.play.mockReset().mockResolvedValue({ ok: true, source: "speech", accent: "uk", voice: "Test UK voice" });
   player.stop.mockReset();
-  const vocabulary = ["resilient", "sustainable"].map((term, index) => ({
+  const vocabulary: VocabularyEntry[] = ["resilient", "sustainable"].map((term, index) => ({
     id: `entry-${index}`,
     term,
     category: "word",
@@ -67,9 +99,9 @@ beforeEach(() => {
     createdAt: "2020-01-01",
     updatedAt: "2020-01-01",
   }));
-  const state = {
+  const state: TestPracticeState = {
     vocabulary,
-    vocabularyStates: vocabulary.map((entry,index)=>({id:`state-${index}`,entryId:entry.id,senseId:entry.senses[0].id,cards:Object.fromEntries(['dictation','definition','cloze','synonym','distinction','production'].map(mode=>[mode,createEmptyCard(new Date('2020-01-01'))])),dimensions:Object.fromEntries(['meaning','listening','spelling','usage'].map(d=>[d,{successes:0,failures:0,partials:0}])),reviewCount:0,wrong:{active:false,successesSinceFailure:0,modes:{}}})),
+    vocabularyStates: vocabulary.map((entry,index)=>({id:`state-${index}`,entryId:entry.id,senseId:entry.senses[0].id,manualStatus:'new',updatedAt:'2020-01-01',cards:Object.fromEntries(['dictation','definition','cloze','synonym','distinction','production'].map(mode=>[mode,createEmptyCard(new Date('2020-01-01'))])) as Record<string, CardInput>,dimensions:Object.fromEntries(['meaning','listening','spelling','usage'].map(d=>[d,{successes:0,failures:0,partials:0}])) as VocabularyState['dimensions'],reviewCount:0,wrong:{active:false,successesSinceFailure:0,modes:{}}})),
     vocabularyReviews: [],
     vocabularyEvidence: vocabulary.map(entry => ({entryId:entry.id,mode:'dictation',verification:'objective',result:'success'})),
     vocabularySessions: [],
@@ -96,7 +128,7 @@ test('recent sessions list the newest first without changing stored order', asyn
   await readyStart();
   const datesShown = [...view.container.querySelectorAll('.practice-recent .practice-history-row small')].map(node=>node.textContent);
   expect(datesShown).toEqual([2,1,3,0,4].map(index=>dateLabel(dates[index])));
-  expect(fb.current.state.vocabularySessions.map((row:any)=>row.id)).toEqual([0,1,2,3,4].map(index=>`recent-${index}`));
+  expect(fb.current.state.vocabularySessions.map((row)=>row.id)).toEqual([0,1,2,3,4].map(index=>`recent-${index}`));
   expect(view.container.querySelector('.practice-review-help')).not.toHaveAttribute('open');
   const card = screen.getByRole('region',{name:'Session'});
   expect(card).toContainElement(screen.getByRole('button',{name:'Start session'}));
@@ -144,8 +176,8 @@ test('ordinary due review prepares teaching only for saved schedules in its curr
 
 test('mistake review prepares the current mode even when its recovery word is not due', async () => {
   const states=fb.current.state.vocabularyStates;
-  states[0].wrong={active:true,modes:{dictation:{active:true}}};
-  states[1].wrong={active:true,modes:{definition:{active:true}}};
+  states[0].wrong={active:true,modes:{dictation:{active:true}}} as unknown as VocabularyState['wrong'];
+  states[1].wrong={active:true,modes:{definition:{active:true}}} as unknown as VocabularyState['wrong'];
   states[1].cards.definition.due=new Date('2099-01-01');
   fb.current.loadVocabularyCatalog=vi.fn(async()=>true);
   const teaching=vi.spyOn(releasedVocabulary,'loadReleasedVocabularyTeaching').mockResolvedValue({books:[],units:[],entries:[],memberships:[]});
@@ -177,7 +209,7 @@ test('empty due setup skips teaching and becomes available when a schedule reach
   const time=Date.parse('2026-10-21T10:00:00Z');
   vi.useFakeTimers({toFake:['Date','setTimeout','clearTimeout']});
   vi.setSystemTime(time);
-  fb.current.state.vocabularyStates.forEach((row:any)=>{row.cards.definition.due=new Date(time+1000);});
+  fb.current.state.vocabularyStates.forEach((row)=>{row.cards.definition.due=new Date(time+1000);});
   fb.current.loadVocabularyCatalog=vi.fn(async()=>true);
   const teaching=vi.spyOn(releasedVocabulary,'loadReleasedVocabularyTeaching').mockResolvedValue({books:[],units:[],entries:[],memberships:[]});
   try {
@@ -346,7 +378,7 @@ test('historical dictation labels separate meanings of a repeated word without d
 test('historical session lists the part of speech for the displayed definition', async () => {
   const [entry] = fb.current.state.vocabulary;
   const sense = entry.senses[0];
-  const card = getVocabularyReviewQueue(fb.current.state, { entryId: entry.id, senseId: sense.id, mode: 'dictation', dueOnly: false })[0];
+  const card = getVocabularyReviewQueue(fb.current.state as unknown as Partial<VocabularyStore>, { entryId: entry.id, senseId: sense.id, mode: 'dictation', dueOnly: false })[0];
   const assessedSense = { ...sense, definition: 'Definition as tested.', example: 'Example as tested.' };
   fb.current.state.vocabularySessions = [{
     id:'saved-pos', mode:'dictation', status:'submitted', preferences:{}, filter:{},
@@ -363,10 +395,13 @@ test('historical session lists the part of speech for the displayed definition',
   expect(screen.getByRole('link',{name:'Details'}).getAttribute('href')).toContain(`senseId=${sense.id}`);
 });
 test('dictation uses the frozen selected reading and exposes deliberate audio recovery without grading it',async()=>{
-  const raw=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')).entries.find((e:any)=>e.term==='record');
-  const row=JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json','utf8')).find((r:any)=>r.senseId==='kaikki:5386f9871d2cf75669');
-  const sense={...row.originalSense,definition:row.definition,example:row.example};
-  const entry={...raw,senses:[sense]};fb.current.state.vocabulary=[entry];fb.current.state.settings.vocabulary={autoPlay:false,accent:'uk'};
+  const rawFound=cloneVocabularyCatalogData().entries.find((e)=>e.term==='record');
+  if (!rawFound) throw new Error('Missing catalog entry: record');
+  const raw: VocabularyEntry = { createdAt: '', updatedAt: '', ...rawFound };
+  const row=getVocabularyTeachingPayload().readiness.corrections.find((r)=>r.senseId==='kaikki:5386f9871d2cf75669');
+  if (!row?.originalSense) throw new Error('Missing readiness correction for record');
+  const sense={...row.originalSense,id:row.originalSense.id ?? row.senseId,pos:row.originalSense.pos ?? '',definition:row.definition ?? row.originalSense.definition ?? '',example:row.example ?? row.originalSense.example ?? ''};
+  const entry: VocabularyEntry={...raw,senses:[sense]};fb.current.state.vocabulary=[entry];fb.current.state.settings.vocabulary={autoPlay:false,accent:'uk'};
   player.play.mockResolvedValueOnce({ok:false,source:'none',reason:'sense-recording-unavailable',accent:'uk'}).mockResolvedValue({ok:true,source:'recording',accent:'us',senseMatch:'matched'});
   mount(`?entryId=${entry.id}&senseId=${sense.id}&dueOnly=false&mode=dictation`);
   fireEvent.click(await readyStart());
@@ -380,9 +415,12 @@ test('dictation uses the frozen selected reading and exposes deliberate audio re
   expect(draft.cardSnapshots![0].pronunciation).toEqual(freezeVocabularyPronunciation(entry,sense));
 });
 test('audio-loop failure retains the missing-reading explanation and never records a listened activity',async()=>{
-  const raw=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')).entries.find((e:any)=>e.term==='record');
-  const row=JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json','utf8')).find((r:any)=>r.senseId==='kaikki:5386f9871d2cf75669');
-  const sense={...row.originalSense,definition:row.definition,example:row.example};
+  const rawFound=cloneVocabularyCatalogData().entries.find((e)=>e.term==='record');
+  if (!rawFound) throw new Error('Missing catalog entry: record');
+  const raw: VocabularyEntry = { createdAt: '', updatedAt: '', ...rawFound };
+  const row=getVocabularyTeachingPayload().readiness.corrections.find((r)=>r.senseId==='kaikki:5386f9871d2cf75669');
+  if (!row?.originalSense) throw new Error('Missing readiness correction for record');
+  const sense={...row.originalSense,id:row.originalSense.id ?? row.senseId,pos:row.originalSense.pos ?? '',definition:row.definition ?? row.originalSense.definition ?? '',example:row.example ?? row.originalSense.example ?? ''};
   fb.current.state.vocabulary=[{...raw,senses:[sense]}];fb.current.state.settings.vocabulary={autoPlay:false,accent:'uk'};
   player.play.mockResolvedValue({ok:false,source:'none',reason:'sense-recording-unavailable',accent:'uk'});
   mount(`?entryId=${raw.id}&senseId=${sense.id}&dueOnly=false&mode=audio`);
@@ -395,7 +433,9 @@ test('audio-loop failure retains the missing-reading explanation and never recor
   expect(fb.current.state.vocabularyActivities).toEqual([]);
 });
 test('audio practice highlights inflected target word forms such as occurred',async()=>{
-  const raw=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8')).entries.find((e:any)=>e.term==='occur');
+  const rawFound=cloneVocabularyCatalogData().entries.find((e)=>e.term==='occur');
+  if (!rawFound) throw new Error('Missing catalog entry: occur');
+  const raw: VocabularyEntry = { createdAt: '', updatedAt: '', ...rawFound };
   const sense={...raw.senses[0],definition:'To happen or take place.',example:'The dispute occurred just before the final round.'};
   fb.current.state.vocabulary=[{...raw,senses:[sense]}];
   fb.current.state.settings.vocabulary={autoPlay:false,accent:'uk'};
@@ -406,7 +446,7 @@ test('audio practice highlights inflected target word forms such as occurred',as
 });
 test('the home due-review link launches only saved meanings with an actual due schedule and freezes that restriction',async()=>{
   const state=fb.current.state;
-  state.vocabularyStates=[{id:'scheduled',entryId:'entry-0',senseId:'sense-0',cards:{definition:{due:'2020-01-01'}},wrong:{active:false,modes:{}},dimensions:{}}];
+  state.vocabularyStates=[{id:'scheduled',entryId:'entry-0',senseId:'sense-0',cards:{definition:{due:'2020-01-01'}},wrong:{active:false,modes:{}},dimensions:{}} as unknown as TestVocabState];
   mount('?mode=definition&dueOnly=true&scheduledOnly=true');
   await waitFor(()=>expect(screen.getByRole('button',{name:'Start session'})).toHaveAttribute('aria-busy','false'));
   expect(screen.getByText(/1 word ·/)).toBeInTheDocument();
@@ -474,7 +514,7 @@ test.each(['cloze', 'synonym', 'distinction'])('an unsupported single-meaning %s
 
 test.each(['future', 'no-mistakes'])('a %s scheduling filter does not turn an existing meaning into unavailable content', async restriction => {
   const entry = fb.current.state.vocabulary[0];
-  fb.current.state.vocabularyStates = [{ entryId: entry.id, senseId: entry.senses[0].id, cards: { definition: { due: '2099-01-01' } }, wrong: { active: false, modes: {} } }];
+  fb.current.state.vocabularyStates = [{ entryId: entry.id, senseId: entry.senses[0].id, cards: { definition: { due: '2099-01-01' } }, wrong: { active: false, modes: {} } } as unknown as TestVocabState];
   mount(`?entryId=${entry.id}&senseId=${entry.senses[0].id}&mode=definition&dueOnly=${restriction === 'future'}&wrongOnly=${restriction === 'no-mistakes'}`);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Start session' })).toHaveAttribute('aria-busy', 'false'));
   expect(screen.getByText('Definition 0')).toBeInTheDocument();
@@ -506,7 +546,7 @@ test('a supported-mode suggestion preserves scheduling and source restrictions',
   const entry = fb.current.state.vocabulary[0];
   entry.senses[0].example = '';
   entry.sources = [{ type: 'reading', id: 'part-one', skill: 'reading', senseId: 'sense-0' }];
-  fb.current.state.vocabularyStates = [{ entryId: entry.id, senseId: 'sense-0', cards: { definition: { due: '2099-01-01' } } }];
+  fb.current.state.vocabularyStates = [{ entryId: entry.id, senseId: 'sense-0', cards: { definition: { due: '2099-01-01' } } } as unknown as TestVocabState];
   const query = '?entryId=entry-0&senseId=sense-0&dueOnly=true&sourceType=reading&sourceId=part-one&skill=reading&mode=cloze';
   function CurrentSelection() { const location = useLocation(); return <output aria-label="Focused route">{location.search}</output>; }
   render(<MemoryRouter initialEntries={['/vocabulary/review' + query]}><VocabularyPracticePage /><CurrentSelection /></MemoryRouter>);
@@ -520,11 +560,13 @@ test('a supported-mode suggestion preserves scheduling and source restrictions',
 });
 
 test('a meaning-group reference stays readable without a suggested practice mode', async () => {
-  const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-  const entry = catalog.entries.find((item: any) => item.term === 'note');
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-  const sense = JSON.parse(readFileSync('public/dictionary/' + index.note, 'utf8')).senses[0];
-  const correction = JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json', 'utf8')).find((row: any) => row.entryId === entry.id && row.senseId === sense.id);
+  const catalog = cloneVocabularyCatalogData();
+  const rawEntry = catalog.entries.find((item) => item.term === 'note');
+  if (!rawEntry) throw new Error('Missing catalog entry: note');
+  const entry: VocabularyEntry = { createdAt: '', updatedAt: '', ...rawEntry };
+  const sense = getDictionaryEntryData('note').senses[0];
+  const correction = getVocabularyTeachingPayload().readiness.corrections.find((row) => row.entryId === entry.id && row.senseId === sense.id);
+  if (!correction?.definition) throw new Error('Missing readiness correction definition for note');
   fb.current.state.vocabulary = [{ ...entry, senses: [sense] }];
   mount(`?entryId=${entry.id}&senseId=${sense.id}&dueOnly=false&mode=cloze`);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Start session' })).toHaveAttribute('aria-busy', 'false'));
@@ -582,8 +624,8 @@ test('planned review exposes its locked mode, full prompt count and origin witho
 
 test.each([false, true])('locked source ignores hostile URL wordbook/group and retains only bound scope (scoped=%s)', async scoped => {
   groupFixture(2);
-  VOCABULARY_CATALOG.books.push({ id: 'unrelated-book', title: 'Unrelated book', contentStatus: 'complete' } as any);
-  VOCABULARY_CATALOG.units.push({ id: 'unrelated-group', bookId: 'unrelated-book', title: 'Unrelated group', kind: 'group', contentStatus: 'complete' } as any);
+  VOCABULARY_CATALOG.books.push({ id: 'unrelated-book', title: 'Unrelated book', contentStatus: 'complete' } as unknown as (typeof VOCABULARY_CATALOG.books)[number]);
+  VOCABULARY_CATALOG.units.push({ id: 'unrelated-group', bookId: 'unrelated-book', title: 'Unrelated group', kind: 'group', contentStatus: 'complete' } as unknown as (typeof VOCABULARY_CATALOG.units)[number]);
   const refs = [{ entryId: 'group-entry-0', senseId: 'group-sense-0' }];
   fb.current.state.plans = [{ id: 'scope-plan', kind: 'vocabulary', status: 'in_progress', target: { type: 'vocabulary', mode: 'due-review', assessmentMode: 'definition', cards: refs, ...(scoped ? { bookId: 'test-book', unitId: 'test-group' } : {}) } }];
   mount('?planId=scope-plan&bookId=unrelated-book&unitId=unrelated-group&returnTo=%2Fplanning');
@@ -662,21 +704,21 @@ test('planned batch ignores query mode mutation and submits exact frozen cards i
   await waitFor(()=>expect(fb.current.persistVocabularySession).toHaveBeenCalled());
   const submitted=fb.current.persistVocabularySession.mock.calls[0][0].vocabularySessions[0];
   expect(submitted).toMatchObject({mode:'definition',planId:'planned-mode',selection:{cards:refs}});
-  expect(completeVocabularyPlan(fb.current.state,submitted)).toMatchObject({id:'planned-mode',status:'completed'});
+  expect(completeVocabularyPlan(fb.current.state as unknown as Parameters<typeof completeVocabularyPlan>[0],submitted)).toMatchObject({id:'planned-mode',status:'completed'});
 });
 afterEach(() => { cleanup(); window.scrollTo=originalScrollTo; Object.assign(VOCABULARY_CATALOG, originalCatalog); });
 function groupFixture(count: number) {
   const vocabulary = Array.from({ length: count }, (_, index) => ({
     ...fb.current.state.vocabulary[0], id: `group-entry-${index}`, term: `word${index}`,
     senses: [{ ...fb.current.state.vocabulary[0].senses[0], id: `group-sense-${index}` }],
-    sources: [{ type: 'wordbook', id: `source-${index}`, bookId: 'test-book', unitId: 'test-group' }],
+    sources: [{ type: 'wordbook' as const, id: `source-${index}`, bookId: 'test-book', unitId: 'test-group' }],
   }));
   fb.current.state.vocabulary = [...vocabulary].reverse();
   fb.current.loadVocabularyCatalog = vi.fn(async () => true);
-  VOCABULARY_CATALOG.books = [...originalCatalog.books, { id: 'test-book', title: 'Test book', contentStatus: 'complete' } as any];
-  VOCABULARY_CATALOG.units = [...originalCatalog.units, { id: 'test-chapter', bookId: 'test-book', title: 'Natural geography', kind: 'chapter' }, { id: 'test-group', bookId: 'test-book', title: 'Group 1', parentId: 'test-chapter', kind: 'group', contentStatus: 'complete', totalSourceWords: count } as any];
+  VOCABULARY_CATALOG.books = [...originalCatalog.books, { id: 'test-book', title: 'Test book', contentStatus: 'complete' } as unknown as (typeof VOCABULARY_CATALOG.books)[number]];
+  VOCABULARY_CATALOG.units = [...originalCatalog.units, { id: 'test-chapter', bookId: 'test-book', title: 'Natural geography', kind: 'chapter' } as unknown as (typeof VOCABULARY_CATALOG.units)[number], { id: 'test-group', bookId: 'test-book', title: 'Group 1', parentId: 'test-chapter', kind: 'group', contentStatus: 'complete', totalSourceWords: count } as unknown as (typeof VOCABULARY_CATALOG.units)[number]];
   VOCABULARY_CATALOG.entries = [...originalCatalog.entries, ...vocabulary];
-  VOCABULARY_CATALOG.memberships = [...originalCatalog.memberships, ...vocabulary.map((entry, order) => ({ id: `membership-${order}`, entryId: entry.id, bookId: 'test-book', unitId: 'test-group', order })) as any];
+  VOCABULARY_CATALOG.memberships = [...originalCatalog.memberships, ...vocabulary.map((entry, order) => ({ id: `membership-${order}`, entryId: entry.id, bookId: 'test-book', unitId: 'test-group', order })) as unknown as (typeof VOCABULARY_CATALOG.memberships)];
 }
 
 test('group mode menu excludes unavailable tasks and old empty mode links recover',async()=>{
@@ -783,13 +825,13 @@ test("catalog-only draft recovery waits for the saved book and retains answers w
   view.unmount();
   fb.current.state.vocabulary = [];
   Object.assign(VOCABULARY_CATALOG, originalCatalog);
-  fb.current.loadVocabularyCatalog.mockRejectedValue(new Error('offline'));
+  fb.current.loadVocabularyCatalog!.mockRejectedValue(new Error('offline'));
   mount();
   await user.click(await screen.findByRole('button', { name: 'Resume session' }));
   expect(await screen.findByText(/The saved wordbook could not be loaded/)).toBeInTheDocument();
   expect(await screen.findByRole('button', { name: 'Resume session' })).toBeEnabled();
   let release: () => void;
-  fb.current.loadVocabularyCatalog.mockImplementationOnce(() => new Promise<void>(resolve => {
+  fb.current.loadVocabularyCatalog!.mockImplementationOnce(() => new Promise<void>(resolve => {
     release = () => { Object.assign(VOCABULARY_CATALOG, savedCatalog); resolve(); };
   }));
   await user.click(await screen.findByRole('button', { name: 'Resume session' }));
@@ -851,7 +893,7 @@ test("self-review selects open with arrow keys and restore practice focus after 
 
 test("distinction choice focus targets the correct word and preserves radio navigation", async () => {
   const user = userEvent.setup();
-  fb.current.state.vocabulary.forEach((entry: any) => { entry.senses[0].distinctionTask = { prompt: 'Choose a synonym', options: ['A', 'B'], answer: 'A', explanation: 'A is correct.' }; });
+  fb.current.state.vocabulary.forEach((entry) => { entry.senses[0].distinctionTask = { prompt: 'Choose a synonym', options: ['A', 'B'], answer: 'A', explanation: 'A is correct.' }; });
   mount('?mode=distinction');
   await user.click(await readyStart());
   const radio = screen.getAllByRole('radio')[2];
@@ -1000,7 +1042,7 @@ test('successful planned submission retains results while completed account stat
   }
   const frames: string[] = [];
   let recording = false;
-  fb.current.persistVocabularySession.mockImplementation(async (prepared: any) => {
+  fb.current.persistVocabularySession.mockImplementation(async (prepared: TestPracticeState) => {
     fb.current.state = prepared;
     fb.current.stateRef.current = prepared;
     refresh();
@@ -1016,12 +1058,12 @@ test('successful planned submission retains results while completed account stat
   // in a fresh account-state clone while the history navigation can still wait.
   await act(async () => {
     const completed = structuredClone(fb.current.state);
-    completeVocabularyPlan(completed, completed.vocabularySessions.at(-1));
+    completeVocabularyPlan(completed as unknown as Parameters<typeof completeVocabularyPlan>[0], completed.vocabularySessions.at(-1));
     fb.current.state = completed;
     fb.current.stateRef.current = completed;
     refresh();
   });
-  await waitFor(() => expect(fb.current.state.plans[0].status).toBe('completed'));
+  await waitFor(() => expect(fb.current.state.plans![0].status).toBe('completed'));
   await act(async () => {});
   expect(frames.some(frame => frame.includes('This planned task is no longer available'))).toBe(false);
   expect(screen.queryByRole('button', { name: 'Start session' })).not.toBeInTheDocument();
@@ -1037,7 +1079,7 @@ test.each([
   ['dictation', 'sense-0', false],
   ['definition', 'another-sense', false],
 ])('successful results explain remaining mistake recovery only for their own mode and meaning (%s / %s)', async (mode,senseId,shown) => {
-  fb.current.state.vocabularyStates=[{id:'recovering-state',entryId:'entry-0',senseId,cards:{},dimensions:Object.fromEntries(['meaning','listening','spelling','usage'].map(key=>[key,{successes:0,failures:0,partials:0}])),manualStatus:'new',reviewCount:1,wrong:{active:true,successesSinceFailure:1,modes:{[mode]:{active:true,successesSinceFailure:1}}}}];
+  fb.current.state.vocabularyStates=[{id:'recovering-state',entryId:'entry-0',senseId,cards:{},dimensions:Object.fromEntries(['meaning','listening','spelling','usage'].map(key=>[key,{successes:0,failures:0,partials:0}])),manualStatus:'new',reviewCount:1,wrong:{active:true,successesSinceFailure:1,modes:{[mode]:{active:true,successesSinceFailure:1}}}} as unknown as TestVocabState];
   fb.current.state.vocabularySessions=[{id:'recovery-result',mode:'definition',status:'submitted',filter:{},preferences:{},entryIds:['entry-0'],startedAt:'2026-10-16',submittedAt:'2026-10-16',summary:{total:1,correct:1,incorrect:0,pending:0},results:[{cardId:'entry-0:sense-0:definition',entryId:'entry-0',senseId:'sense-0',term:'resilient',definition:'Definition 0',example:'A resilient community.',response:'resilient',expectedAnswer:'resilient',result:'success'}]}];
   render(<MemoryRouter initialEntries={['/vocabulary/review?sessionId=recovery-result']}><VocabularyPracticePage/></MemoryRouter>);
   await screen.findByRole('heading',{name:'1 of 1 correct'});
@@ -1082,7 +1124,7 @@ test("confirms unanswered cards before submitting and keeps production pending",
   await waitFor(() => expect(fb.current.persistVocabularySession).toHaveBeenCalledTimes(1));
   expect(
     fb.current.persistVocabularySession.mock.calls[0][0].vocabularyReviews.map(
-      (review: any) => review.result,
+      (review: VocabularyReview) => review.result,
     ),
   ).toEqual(["pending"]);
   expect(await screen.findByText("Pending", { selector: "dt" })).toBeInTheDocument();
@@ -1140,7 +1182,7 @@ test("clears the old owner session and cancels playback when the account changes
 
 test("fixtures create eligible cards for each objective review", () => {
   expect(
-    getVocabularyReviewQueue(fb.current.state, { mode: "dictation" }),
+    getVocabularyReviewQueue(fb.current.state as unknown as Partial<VocabularyStore>, { mode: "dictation" }),
   ).toHaveLength(2);
 });
 
@@ -1195,11 +1237,11 @@ test("dictation deduplicates senses and follows the frozen snapshot order", asyn
   expect(screen.getAllByRole("textbox")).toHaveLength(2);
   const stored = {session:await savedDraft()};
   const firstEntry = fb.current.state.vocabulary.find(
-    (entry: any) => entry.id === stored.session.cardIds[0].entryId,
+    (entry) => entry.id === stored.session.cardIds[0].entryId,
   );
   await waitFor(() =>
     expect(player.play).toHaveBeenCalledWith(
-      expect.objectContaining({ term: firstEntry.term }),
+      expect.objectContaining({ term: firstEntry!.term }),
       expect.anything(),
     ),
   );
@@ -1314,7 +1356,7 @@ test.each(["definition", "cloze"])(
     await waitFor(()=>expect(fb.current.persistVocabularySession).toHaveBeenCalled());
     expect(
       fb.current.persistVocabularySession.mock.calls[0][0].vocabularyReviews.every(
-        (review: any) =>
+        (review: VocabularyReview) =>
           review.result === "success" && review.mode === reviewMode,
       ),
     ).toBe(true);
@@ -1408,7 +1450,7 @@ function ImperativeNavigation() {
   const [moreOpen, setMoreOpen] = useState(false);
   return <>
     <button onClick={() => navigateWithPracticeGuard('/account', () => navigate('/account'))}>Account menu route</button>
-    <button onClick={() => navigateWithPracticeGuard('/write', () => { fb.current.setSkill('writing', '/write'); navigate('/write'); })}>Command search route</button>
+    <button onClick={() => navigateWithPracticeGuard('/write', () => { fb.current.setSkill?.('writing', '/write'); navigate('/write'); })}>Command search route</button>
     <button onClick={() => setMoreOpen(true)}>Open More</button>
     {moreOpen ? <div role="dialog" aria-label="More navigation"><button onClick={() => { setMoreOpen(false); navigateWithPracticeGuard('/progress', () => navigate('/progress')); }}>Progress from More</button></div> : null}
   </>;
@@ -1497,8 +1539,8 @@ test('legacy identity-only distinction draft keeps the old accepted synonym', as
 
 
 test('explicit unlearned catalog drill keeps its group sense and makes no preparation writes', async()=>{
-  const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));Object.assign(VOCABULARY_CATALOG,released);
-  const raw=released.entries.find((entry:any)=>entry.term==='core');fb.current.state.vocabulary=[];fb.current.state.vocabularyEvidence=[];fb.current.loadVocabularyCatalog=vi.fn(async()=>true);
+  const released=cloneVocabularyCatalogData();Object.assign(VOCABULARY_CATALOG,released);
+  const raw=released.entries.find((entry)=>entry.term==='core');if (!raw) throw new Error('Missing catalog entry: core');fb.current.state.vocabulary=[];fb.current.state.vocabularyEvidence=[];fb.current.loadVocabularyCatalog=vi.fn(async()=>true);
   const before=JSON.stringify(fb.current.state);const view=mount(`?entryId=${raw.id}&senseId=editorial%3Acore%3Afruit-centre&bookId=ielts-vocabulary&unitId=ielts-vocabulary-chapter-12-group-02&dueOnly=false&returnTo=%2Fvocabulary%2Fentry%2F${raw.id}`);
   await waitFor(()=>expect(screen.getByRole('button',{name:'Start session'})).toBeEnabled());expect(screen.getByText(/containing its seeds/)).toBeInTheDocument();
   await userEvent.setup().click(await readyStart());expect(screen.getAllByRole('textbox')).toHaveLength(1);
@@ -1513,9 +1555,10 @@ test('direct historical route loads the frozen session source book without a boo
 });
 
 test.each([false, true])('historical food core retry retains changed-sense dictation with mixed failures=%s', async mixed => {
-  const released = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG, released);
-  const raw = released.entries.find((entry: any) => entry.term === 'core');
+  const raw = released.entries.find((entry) => entry.term === 'core');
+  if (!raw) throw new Error('Missing catalog entry: core');
   const old = {cardId:'ve-7c70dbbe:kaikki:846f18ca02f7f1d01c:dictation',entryId:raw.id,senseId:'kaikki:846f18ca02f7f1d01c',term:'core',expectedAnswer:'core',response:'cor',result:'failure',definition:'Old core definition.',example:''};
   const rows = mixed ? [old, {cardId:'entry-0:sense-0:dictation',entryId:'entry-0',senseId:'sense-0',term:'resilient',expectedAnswer:'resilient',response:'wrong',result:'failure',definition:'Definition 0',example:'A resilient community.'}] : [old];
   // A legacy record can refer to public words absent from the learner's active list.
@@ -1533,7 +1576,7 @@ test.each([false, true])('historical food core retry retains changed-sense dicta
 });
 
 test('historical retry uses the frozen non-dictation task and preserves stored history', async () => {
-  const card = getVocabularyReviewQueue(fb.current.state, {mode:'definition',dueOnly:false})[0];
+  const card = getVocabularyReviewQueue(fb.current.state as unknown as Partial<VocabularyStore>, {mode:'definition',dueOnly:false})[0];
   card.task = {prompt:'Original money meaning.',acceptedAnswers:['original-answer'],explanation:'Original explanation.'};
   const frozen = createVocabularySession([card], 'definition', {order:'source'});
   const row = evaluateVocabularySessionAnswer(card, 'wrong');
@@ -1555,7 +1598,7 @@ test('historical retry uses the frozen non-dictation task and preserves stored h
 });
 
 test('historical retry visibly blocks unavailable tasks instead of silently retrying a subset', async () => {
-  const card = getVocabularyReviewQueue(fb.current.state,{mode:'definition',dueOnly:false})[0];
+  const card = getVocabularyReviewQueue(fb.current.state as unknown as Partial<VocabularyStore>,{mode:'definition',dueOnly:false})[0];
   const row = evaluateVocabularySessionAnswer(card,'wrong');
   fb.current.state.vocabularySessions = [{id:'unavailable-retry',mode:'definition',status:'submitted',filter:{},preferences:{},results:[row,{...row,cardId:'removed:lost:synonym',entryId:'removed',senseId:'lost',term:'lost word'}],entryIds:[card.entryId,'removed'],summary:{total:2,correct:0,incorrect:2,pending:0},startedAt:'2025-01-01',submittedAt:'2025-01-01'}];
   const before = JSON.stringify(fb.current.state);
@@ -1568,8 +1611,9 @@ test('historical retry visibly blocks unavailable tasks instead of silently retr
 });
 
 function delayedHistoryFixture() {
-  const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
-  const raw=released.entries.find((entry:any)=>entry.term==='core');
+  const released=cloneVocabularyCatalogData();
+  const raw=released.entries.find((entry)=>entry.term==='core');
+  if (!raw) throw new Error('Missing catalog entry: core');
   const row={cardId:'ve-7c70dbbe:kaikki:846f18ca02f7f1d01c:dictation',entryId:raw.id,senseId:'kaikki:846f18ca02f7f1d01c',term:'core',expectedAnswer:'core',response:'cor',result:'failure',definition:'Old core definition.',example:''};
   fb.current.state.vocabularySessions=[{id:'delayed-history',mode:'dictation',status:'submitted',selection:{kind:'unit',bookId:'ielts-vocabulary',unitId:'ielts-vocabulary-chapter-12-group-02'},filter:{},preferences:{},results:[row],entryIds:[raw.id],summary:{total:1,correct:0,incorrect:1,pending:0},startedAt:'2025-01-01',submittedAt:'2025-01-01'}];
   VOCABULARY_CATALOG.entries=originalCatalog.entries.filter(entry=>entry.id!==raw.id);
@@ -1589,7 +1633,7 @@ test('historical retry waits for delayed source catalog and prevents duplicate r
   expect(screen.getByRole('button',{name:/Preparing retry/i})).toBeDisabled();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(localStorage.getItem('fieldbook-vocabulary-draft-v1:account-one')).toBeNull();
-  expect(fb.current.loadVocabularyCatalog.mock.calls.filter(([book]:[string])=>book==='ielts-vocabulary')).toHaveLength(2); // one background load, one guarded retry wait
+  expect(fb.current.loadVocabularyCatalog!.mock.calls.filter(([book])=>book==='ielts-vocabulary')).toHaveLength(2); // one background load, one guarded retry wait
   await act(async()=>complete());
   expect(await screen.findByRole('textbox',{name:'Answer 1'})).toBeInTheDocument();
   expect(JSON.stringify(fb.current.state)).toBe(before);
@@ -1605,7 +1649,7 @@ test('historical retry load failure keeps results and supports a successful seco
   expect(screen.getByRole('button',{name:'Retry mistakes'})).toBeEnabled();
   expect(screen.getByRole('table')).toBeInTheDocument();
   expect(localStorage.getItem('fieldbook-vocabulary-draft-v1:account-one')).toBeNull();
-  fb.current.loadVocabularyCatalog.mockImplementation(async()=>complete());
+  fb.current.loadVocabularyCatalog!.mockImplementation(async()=>complete());
   await userEvent.setup().click(screen.getByRole('button',{name:'Retry mistakes'}));
   expect(await screen.findByRole('textbox',{name:'Answer 1'})).toBeInTheDocument();
   expect(JSON.stringify(fb.current.state)).toBe(before);
@@ -1720,8 +1764,8 @@ test('results preserve first-match and any-active mistake recovery counts when d
   const sense=entry.senses[0];
   const sessionId='dup-recovery-session';
   fb.current.state.vocabularyStates=[
-    {entryId:entry.id,senseId:sense.id,cards:{},wrong:{active:true,modes:{dictation:{active:true}}}},
-    {entryId:entry.id,senseId:sense.id,cards:{},wrong:{active:false,modes:{dictation:{active:false}}}},
+    {entryId:entry.id,senseId:sense.id,cards:{},wrong:{active:true,modes:{dictation:{active:true}}}} as unknown as TestVocabState,
+    {entryId:entry.id,senseId:sense.id,cards:{},wrong:{active:false,modes:{dictation:{active:false}}}} as unknown as TestVocabState,
   ];
   fb.current.state.vocabularySessions=[{
     id:sessionId,mode:'dictation',status:'submitted',startedAt:'2026-11-17T10:00:00Z',submittedAt:'2026-11-17T10:05:00Z',
@@ -1773,7 +1817,7 @@ test.each([true, false])('focus layout with immediate feedback uses 2-beat Enter
 
 test('focus layout with immediate feedback advances on 2nd Enter after DistinctionOptions radio selection', async () => {
   const user = userEvent.setup();
-  fb.current.state.vocabulary.forEach((entry: any, i: number) => {
+  fb.current.state.vocabulary.forEach((entry, i: number) => {
     entry.senses[0].distinctionTask = {
       prompt: `Choose option ${i + 1}`,
       options: ['alpha', 'beta'],
@@ -1804,12 +1848,12 @@ test('focus layout with immediate feedback advances on 2nd Enter after Distincti
 });
 
 test('practice session and results use .pill badges, leech callout semantics, and <nav> session pagination', async () => {
-  const entries = Array.from({ length: 51 }, (_, index) => ({
+  const entries: VocabularyEntry[] = Array.from({ length: 51 }, (_, index) => ({
     id: `entry-p-${index}`,
     term: `term${index}`,
-    category: 'word',
+    category: 'word' as const,
     tags: [],
-    sources: [{ type: 'personal', id: 'personal' }],
+    sources: [{ type: 'personal' as const, id: 'personal' }],
     senses: [{
       id: `sense-p-${index}`,
       definition: `Definition p ${index}`,
@@ -1836,7 +1880,7 @@ test('practice session and results use .pill badges, leech callout semantics, an
       verifiedProduction: { successes: 2 },
       leech: { active: true, lapses: 5, detectedAt: '2026-10-10T00:00:00Z' },
     } : {}),
-  }));
+  })) as unknown as TestVocabState[];
 
   mount('?mode=definition&dueOnly=true');
   fireEvent.click(await readyStart());

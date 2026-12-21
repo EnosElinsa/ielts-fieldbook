@@ -4,7 +4,7 @@ import type { ExamQuestion } from '../../domain/exam/types';
 type AnswerKey = Pick<ExamQuestion, 'answer' | 'alternatives'>;
 
 /** Keep the first explicit spelling for each answer the grader treats as equivalent. */
-export function acceptedAnswerVariants(question: AnswerKey): string[] {
+function acceptedAnswerVariants(question: AnswerKey): string[] {
   const seen = new Set<string>();
   return [...(Array.isArray(question.answer) ? question.answer : [question.answer]), ...(question.alternatives || [])]
     .filter(answer => {

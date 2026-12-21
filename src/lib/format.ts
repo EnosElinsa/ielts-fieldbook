@@ -53,10 +53,6 @@ export function formatAccountDate(value: Date | string | number | null | undefin
   return formatDate(value);
 }
 
-export function dayLabel(value: Date | string | number): string {
-  return new Date(value).toLocaleDateString('en-GB', { month: 'short', day: 'numeric', weekday: 'short' });
-}
-
 export function formatDateKey(key: unknown, today = new Date()): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ''))) return String(key || '');
   const date = new Date(`${key}T00:00:00`);
@@ -68,15 +64,6 @@ export function formatDateKey(key: unknown, today = new Date()): string {
 export function formatClock(total: unknown): string {
   const value = Math.max(0, Number(total) || 0);
   return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
-}
-
-export function safeSource(value: unknown): string {
-  try {
-    const url = new URL(String(value || ''));
-    return /^https?:$/.test(url.protocol) ? url.href : '#';
-  } catch {
-    return '#';
-  }
 }
 
 export function safeImage(value: unknown): string {
@@ -107,22 +94,11 @@ export function attemptLabel(session?: { skill?: string; attemptKind?: string } 
   return session?.attemptKind === 'rewrite' ? 'Rewrite' : 'First draft';
 }
 
-export function vocabularyItemSkill(item?: { skill?: string } | null): 'speaking' | 'writing' {
-  return item && item.skill === 'speaking' ? 'speaking' : 'writing';
-}
-
 export function speakingKinds(): string[] {
   return ['speaking-p1', 'speaking-p2', 'speaking-p3', 'stories', 'speaking-mock'];
 }
 
-export function planPillClass(kind?: string): 'blue' | 'red' | 'green' {
-  if (kind === '1' || kind === 'speaking-p1') return 'blue';
-  if (kind === '2' || kind === 'speaking-p2') return 'red';
-  return 'green';
-}
-
 export const vocabularyLabels: Record<string, string> = { word: 'Word', phrase: 'Phrase', sentence: 'Pattern' };
-export const vocabularyStatusLabels: Record<string, string> = { new: 'New', learning: 'Learning', mastered: 'Known' };
 
 const COVERAGE_LABELS: Record<string, string> = {
   unseen: 'Not seen',

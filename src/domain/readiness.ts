@@ -109,11 +109,15 @@ function receptiveReadiness(
 }
 
 export function computeIeltsReadiness(
-  rawState: Record<string, any>,
+  rawState: Record<string, unknown>,
   now?: Date | string | number,
 ): IeltsReadiness {
   const state = planningEvidenceView(rawState || {});
-  const settings = state.settings || {};
+  const settings = (state.settings && typeof state.settings === 'object' ? state.settings : {}) as {
+    examTrack?: string;
+    targetBand?: unknown;
+    examDate?: string;
+  };
   const track: ExamTrack = settings.examTrack === 'general-training' ? 'general-training' : 'academic';
 
   const attempts = (Array.isArray(state.examAttempts) ? state.examAttempts : []) as ExamAttempt[];

@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { beginAccountLoad, resetAccountIdentity, setAccountIdentity } from './accountIdentity';
 import { deleteAllUserAudio, deleteAudio, getAudio, hasAudio, putAudio } from './audio';
 const mocks = vi.hoisted(() => ({
-  session: null as Promise<any> | null,
+  session: null as Promise<{ data: { session: { user: { id: string } } } }> | null,
   upload: vi.fn().mockResolvedValue({ error: null }),
   download: vi.fn().mockResolvedValue({ data: new Blob(['ok']), error: null }),
   list: vi.fn().mockResolvedValue({ data: [], error: null }),
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 test('raw audio cannot upload under a new owner after delayed auth lookup', async () => {
   resetAccountIdentity(); setAccountIdentity('owner-a'); beginAccountLoad();
-  let release!: (result: any) => void; mocks.session = new Promise(resolve => { release = resolve; });
+  let release!: (result: { data: { session: { user: { id: string } } } }) => void; mocks.session = new Promise(resolve => { release = resolve; });
   const upload = putAudio('audio', new Blob(['private recording']), 'owner-a');
   setAccountIdentity('owner-b'); beginAccountLoad();
   release({ data: { session: { user: { id: 'owner-b' } } } });
@@ -89,7 +89,7 @@ test('getAudio, hasAudio, and deleteAudio reject on expectedOwner mismatch or mi
   expect(mocks.download).not.toHaveBeenCalled();
   expect(mocks.remove).not.toHaveBeenCalled();
 
-  let releaseDownload!: (result: any) => void;
+  let releaseDownload!: (result: { data: Blob | null; error: Error | null }) => void;
   mocks.download.mockImplementationOnce(() => new Promise(resolve => { releaseDownload = resolve; }));
   const pendingRead = getAudio('clip-1', 'owner-a');
   await vi.waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(1));
@@ -100,7 +100,7 @@ test('getAudio, hasAudio, and deleteAudio reject on expectedOwner mismatch or mi
 
   setAccountIdentity('owner-a');
   beginAccountLoad();
-  let releaseRemove!: (result: any) => void;
+  let releaseRemove!: (result: { data: unknown[]; error: Error | null }) => void;
   mocks.remove.mockImplementationOnce(() => new Promise(resolve => { releaseRemove = resolve; }));
   const pendingDelete = deleteAudio('clip-1', 'owner-a');
   await vi.waitFor(() => expect(mocks.remove).toHaveBeenCalledTimes(1));

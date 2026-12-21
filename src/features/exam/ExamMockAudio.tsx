@@ -13,11 +13,13 @@ export function ExamMockAudio({ assets, elapsedSeconds, startPosition, onPositio
   const [url, setUrl] = useState(''); const [status, setStatus] = useState<'loading' | 'playing' | 'blocked' | 'error' | 'complete'>(initial.current.index >= assets.length ? 'complete' : 'loading'); const [retry, setRetry] = useState(0); const [position, setPosition] = useState(joinAt.current);
   const audio = useRef<HTMLAudioElement>(null); const callback = useRef(onPosition); callback.current = onPosition;
   const prefix = assets.slice(0, index).reduce((sum, asset) => sum + (asset.duration || 0), 0); const current = assets[index];
+  const currentId = current?.id;
+  const currentAssetRef = useRef(current); currentAssetRef.current = current;
   useEffect(() => {
-    let alive = true; setUrl(''); if (!current || completed) { setStatus('complete'); return; }
-    setStatus('loading'); void resolveExamAsset(current, { force: retry > 0 }).then(value => { if (alive) setUrl(value); }).catch(() => { if (alive) setStatus('error'); });
+    let alive = true; setUrl(''); const asset = currentAssetRef.current; if (!asset || completed) { setStatus('complete'); return; }
+    setStatus('loading'); void resolveExamAsset(asset, { force: retry > 0 }).then(value => { if (alive) setUrl(value); }).catch(() => { if (alive) setStatus('error'); });
     return () => { alive = false; };
-  }, [current?.id, retry, completed]);
+  }, [currentId, retry, completed]);
   useEffect(() => { if (completed) audio.current?.pause(); }, [completed]);
   const play = async () => {
     if (!audio.current || completed || status === 'complete') return;

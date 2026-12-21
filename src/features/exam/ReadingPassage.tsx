@@ -23,7 +23,7 @@ export function readingParagraphs(paragraphs: ExamPassage['paragraphs']) {
   return groups;
 }
 
-export function headingParagraphLabel(questionNumber: number, index: number, paragraphs: ExamPassage['paragraphs']) {
+function headingParagraphLabel(questionNumber: number, index: number, paragraphs: ExamPassage['paragraphs']) {
   const groups = readingParagraphs(paragraphs).filter(group => group.label);
   return groups.find(group => Number(group.marker?.text.trim().match(paragraphMarker)?.[2]) === questionNumber)?.label
     || groups[index]?.label || String.fromCharCode(65 + index);

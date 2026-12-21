@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {expect, test} from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
@@ -10,12 +9,11 @@ import {isVocabularyReadingNote, supplementVocabularySense} from '../../src/doma
 import {getVocabularySenseDiagram} from '../../src/domain/vocabulary/media';
 import {getVocabularyDiagramPackId} from '../../src/features/vocabulary/diagramPacks';
 import type {VocabularyEntry, VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 const terms=['acquire','obtain','gain','earn'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
-const raw=(term:string):VocabularySense[]=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses;
-const entry=(term:string):VocabularyEntry=>catalog.entries.find((e:VocabularyEntry)=>e.term===term);
+const raw=(term:string):VocabularySense[]=>getDictionaryEntryData(term).senses;
+const entry=(term:string):VocabularyEntry=>toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
 const reviews=ledger.records.filter(row=>terms.includes(row.term));
 const rows=corrections.filter(row=>reviews.some(review=>review.entryId===row.entryId&&review.senseId===row.senseId));
 const current=(term:string,n:number)=>{
@@ -68,7 +66,7 @@ test('contextual acquisition diagrams bind the displayed definition and stop mat
   const currentDiagrams=diagrams.filter(row=>terms.includes(row.term));expect(currentDiagrams).toHaveLength(23);
   for(const diagram of currentDiagrams){
     const sense={id:diagram.senseId,definition:diagram.definition,pos:diagram.pos,example:''};
-    const resolved={entry:entry(diagram.term),sense,contentReviewed:false}as any;
+    const resolved={entry:entry(diagram.term),sense};
     expect(getVocabularySenseDiagram(resolved)?.kind).toBe(diagram.kind);
     expect(getVocabularyDiagramPackId(diagram.kind)).toBe(diagram.term[0]);
     expect(getVocabularySenseDiagram({...resolved,sense:{...sense,definition:'My captured context uses a different meaning.'}})).toBeUndefined();

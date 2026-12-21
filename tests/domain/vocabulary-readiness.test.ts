@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import { buildUnitPracticeQueue } from '../../src/domain/vocabulary/selection';
@@ -7,10 +6,12 @@ import { learningTask } from '../../src/domain/vocabulary/content';
 import { createVocabularySession, buildVocabularySessionCommit, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import { getVocabularyReviewQueue } from '../../src/domain/vocabulary';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, getDictionaryEntryData, getVocabularyCatalogData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const original={...VOCABULARY_CATALOG};
-const released=JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
-beforeEach(()=>Object.assign(VOCABULARY_CATALOG,released));
-afterEach(()=>Object.assign(VOCABULARY_CATALOG,original));
+const released=getVocabularyCatalogData();
+const byTerm=(term:string):VocabularyEntry=>toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+beforeEach(()=>Object.assign(VOCABULARY_CATALOG,cloneVocabularyCatalogData()));
+afterEach(()=>{Object.assign(VOCABULARY_CATALOG,original);delete (VOCABULARY_CATALOG as Record<string,unknown>).sourceVerifiedAt;});
 
 test.each([
  ['staff','kaikki:daf17bc0e811ca1e04',/employed|employees/],
@@ -28,9 +29,9 @@ test.each([
  ['unit','kaikki:ccbdcd385564a53bec',/measure/],
  ['accuse','kaikki:24331ec34c786d34ce',/crime|offence/],
 ])('modern default for %s is useful for study and keeps the original dictionary meaning accessible', (term,id,definition) => {
- const raw=structuredClone(released.entries.find((entry:VocabularyEntry)=>entry.term===term));
+ const raw=structuredClone(byTerm(term));
  const before=structuredClone(raw);
- const general=released.memberships.find((row:any)=>row.entryId===raw.id&&row.bookId!=='ielts-vocabulary'&&!row.bookId.startsWith('ielts-listening-practice'));
+ const general=released.memberships.find(row=>row.entryId===raw.id&&row.bookId!=='ielts-vocabulary'&&!row.bookId.startsWith('ielts-listening-practice'));
  for(const request of [{}, ...(general?[general]:[])]) {
   const resolved=resolveVocabularyLearningContext(raw,request);
   expect(resolved.sense?.id).toBe(id);
@@ -49,8 +50,8 @@ test.each([
  ['grandfather','My grandfather taught me how to grow vegetables.'],
  ['personal trainer','The personal trainer designed an exercise programme for the client.'],
 ])('the %s learning example replaces an unsuitable quotation in standalone and group study', (term,example) => {
- const raw=structuredClone(released.entries.find((entry:VocabularyEntry)=>entry.term===term));
- for(const scope of [{},...released.memberships.filter((row:any)=>row.entryId===raw.id)]) {
+ const raw=structuredClone(byTerm(term));
+ for(const scope of [{},...released.memberships.filter(row=>row.entryId===raw.id)]) {
   const resolved=resolveVocabularyLearningContext(raw,scope);
   if(resolved.sense?.id===raw.senses[0].id) expect(resolved.sense.example).toBe(example);
  }
@@ -68,8 +69,8 @@ test.each([
  ['boring','kaikki:89438881f91bb113ab',/not interesting/i,'The lecture was boring, so it was difficult to concentrate.'],
  ['insane','kaikki:f8feb09013eb41108c',/unreasonable|impractical/i,'It would be insane to spend the entire budget on one event.'],
 ])('the common %s meaning and example use the same modern dictionary sense', (term,id,definition,example) => {
- const raw=structuredClone(released.entries.find((entry:VocabularyEntry)=>entry.term===term));
- const membership=released.memberships.find((row:any)=>row.entryId===raw.id&&row.bookId!=='ielts-vocabulary'&&row.bookId!=='ielts-listening-practice-21'&&row.bookId!=='ielts-listening-practice-20') || released.memberships.find((row:any)=>row.entryId===raw.id);
+ const raw=structuredClone(byTerm(term));
+ const membership=released.memberships.find(row=>row.entryId===raw.id&&row.bookId!=='ielts-vocabulary'&&row.bookId!=='ielts-listening-practice-21'&&row.bookId!=='ielts-listening-practice-20') || released.memberships.find(row=>row.entryId===raw.id);
  const before=structuredClone(raw);
  for(const request of [{},membership]) {
   const result=resolveVocabularyLearningContext(raw,request);
@@ -97,13 +98,14 @@ test.each([
  ['cream','Add the cream to the soup and stir gently.'],
  ['supplement','The grant provides a supplement to her regular income.'],
 ])('the %s example illustrates its definition without a fragment or unrelated quotation', (term,example) => {
- const raw=released.entries.find((entry:VocabularyEntry)=>entry.term===term);
+ const raw=byTerm(term);
  expect(resolveVocabularyLearningContext(raw).sense?.example).toBe(example);
 });
 
 test('all public words have a complete core definition and usable example',()=>{
  const failures:string[]=[];
- for (const entry of released.entries as VocabularyEntry[]) {
+ for (const rawEntry of released.entries) {
+  const entry=toVocabularyEntry(rawEntry);
   const sense=resolveVocabularyLearningContext(entry).sense;
   if (!sense?.definition.trim() || !sense.example.trim() || /\ufffd|:\s*$/.test(sense.definition)) failures.push(`${entry.term}: ${sense?.definition || 'missing'} / ${sense?.example || 'missing'}`);
  }
@@ -111,17 +113,25 @@ test('all public words have a complete core definition and usable example',()=>{
 });
 
 test('all groups keep membership order and all words with legacy sense-scoped sources',()=>{
- for (const unit of released.units.filter((u:{kind:string})=>u.kind==='group')) {
-  const members=released.memberships.filter((m:{bookId:string;unitId:string})=>m.bookId===unit.bookId && m.unitId===unit.id).sort((a:{order:number},b:{order:number})=>a.order-b.order);
-  const ids=[...new Set<string>(members.map((m:{entryId:string})=>m.entryId))];
-  const vocabulary=(released.entries as VocabularyEntry[]).filter(e=>ids.includes(e.id)).map(e=>({...e,sources:[{type:'wordbook' as const,id:'legacy',bookId:unit.bookId,unitId:unit.id,senseId:e.senses[0].id}]}));
+ const entriesById=new Map<string,VocabularyEntry>(released.entries.map(e=>[e.id,toVocabularyEntry(e)]));
+ const membersByScope=new Map<string,(typeof released.memberships)[number][]>();
+ for (const m of released.memberships) {
+  const key=`${m.bookId}\0${m.unitId}`;
+  const list=membersByScope.get(key);
+  if (list) list.push(m);
+  else membersByScope.set(key,[m]);
+ }
+ for (const unit of released.units.filter(u=>u.kind==='group')) {
+  const members=(membersByScope.get(`${unit.bookId}\0${unit.id}`)??[]).slice().sort((a,b)=>a.order-b.order);
+  const ids=[...new Set<string>(members.map(m=>m.entryId))];
+  const vocabulary=ids.map(id=>entriesById.get(id)).filter((e):e is VocabularyEntry=>Boolean(e)).map(e=>({...e,sources:[{type:'wordbook' as const,id:'legacy',bookId:unit.bookId,unitId:unit.id,senseId:e.senses[0].id}]}));
   const queue=buildUnitPracticeQueue({vocabulary},unit.bookId,unit.id,'dictation');
   expect(queue.cards.map(card=>card.entryId),`${unit.bookId}/${unit.id}`).toEqual(ids);
  }
 },15_000);
 
 test('new public core content preserves original IDs and learner edits without mutating records',()=>{
- const raw=structuredClone(released.entries.find((e:VocabularyEntry)=>e.term==='short-day')) as VocabularyEntry;
+ const raw=structuredClone(byTerm('short-day'));
  const before=structuredClone(raw);
  const updated=resolveVocabularyLearningContext(raw);
  expect(updated.sense?.id).toBe(raw.senses[0].id);
@@ -137,13 +147,15 @@ test('new public core content preserves original IDs and learner edits without m
  expect(learningTask(edited.entry,edited.sense!,'definition')).toBeUndefined();
 });
 test('an existing pending word receives its core content before the full public catalog loads',()=>{
- const raw=structuredClone(released.entries.find((e:VocabularyEntry)=>e.term==='short-day'));
+ const raw=structuredClone(byTerm('short-day'));
  Object.assign(VOCABULARY_CATALOG,original);
+ delete (VOCABULARY_CATALOG as Record<string,unknown>).sourceVerifiedAt;
  expect(resolveVocabularyLearningContext(raw).sense?.definition).toContain('flower');
 });
 test('same-ID example supplements work before catalog loading while protecting notes',()=>{
- const raw=structuredClone(released.entries.find((e:VocabularyEntry)=>e.term==='hydrosphere'));
+ const raw=structuredClone(byTerm('hydrosphere'));
  Object.assign(VOCABULARY_CATALOG,original);
+ delete (VOCABULARY_CATALOG as Record<string,unknown>).sourceVerifiedAt;
  const resolved=resolveVocabularyLearningContext(raw);
  expect(resolved.sense?.example.trim()).toBeTruthy();
  raw.senses[0].definition='My special definition.';
@@ -151,23 +163,22 @@ test('same-ID example supplements work before catalog loading while protecting n
 });
 
 test('a learner-edited primary sense remains the standalone default when public curation adds another sense',()=>{
- const raw=structuredClone(released.entries.find((e:VocabularyEntry)=>e.term==='topic')) as VocabularyEntry;
+ const raw=structuredClone(byTerm('topic'));
  raw.senses[0].definition='My course-specific topic meaning.';raw.senses[0].example='My course example.';
  const result=resolveVocabularyLearningContext(raw);
  expect(result.sense?.id).toBe(raw.senses[0].id);
  expect(result.sense?.definition).toBe('My course-specific topic meaning.');
 });
 test('a raw dictionary sense already saved by a learner is supplemented rather than mistaken for a personal edit',()=>{
- const raw=structuredClone(released.entries.find((e:VocabularyEntry)=>e.term==='fresher')) as VocabularyEntry;
- const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
- const dictionary=JSON.parse(readFileSync(`public/dictionary/${index.fresher}`,'utf8'));
- raw.senses.unshift(dictionary.senses.find((s:{id:string})=>s.id==='kaikki:ddce4eb4f3da3f28ee'));
+ const raw=structuredClone(byTerm('fresher'));
+ const dictionary=getDictionaryEntryData('fresher');
+ raw.senses.unshift(dictionary.senses.find(s=>s.id==='kaikki:ddce4eb4f3da3f28ee')!);
  const result=resolveVocabularyLearningContext(raw);
  expect(result.sense?.id).toBe('kaikki:ddce4eb4f3da3f28ee');
  expect(result.sense?.example.trim()).toBeTruthy();
 });
 test.each([['topic','subject'],['expire','validity'],['wit','amusing'],['relax','rest'],['draft','writing']])('common default for %s uses its real stable dictionary sense', (term,meaning)=>{
- const raw=released.entries.find((e:VocabularyEntry)=>e.term===term);
+ const raw=byTerm(term);
  const resolved=resolveVocabularyLearningContext(raw);
  expect(resolved.sense?.id).toMatch(/^kaikki:/);
  expect(resolved.sense?.definition.toLowerCase()).toContain(meaning);
@@ -175,7 +186,7 @@ test.each([['topic','subject'],['expire','validity'],['wit','amusing'],['relax',
 });
 
 test.each(['Adelaide','Boston','Victoria','widow','introverted','lemon tree'])('new editorial default for %s can submit with an existing legacy learner entry',term=>{
- const raw=structuredClone(released.entries.find((e:VocabularyEntry)=>e.term===term));
+ const raw=structuredClone(byTerm(term));
  const card=getVocabularyReviewQueue({vocabulary:[raw]},{mode:'dictation',dueOnly:false})[0];
  expect(card.senseId).toMatch(/^editorial:/);
  const state={vocabulary:[raw],vocabularyStates:[],vocabularyEvidence:[],vocabularyReviews:[],vocabularyActivities:[],wordbookProgress:[],wordbookEnrollments:[],vocabularyImportBatches:[],vocabularySessions:[]};
@@ -188,7 +199,7 @@ test.each(['Adelaide','Boston','Victoria','widow','introverted','lemon tree'])('
 
 test('normalizedVocabularyContent reuses cached canonical representations and invalidates on in-place edits', async () => {
  const { hasVocabularyContentVariant, getVocabularyLearningPriority } = await import('../../src/domain/vocabulary/readiness');
- const raw = structuredClone(released.entries.find((entry: VocabularyEntry) => entry.term === 'field work'))!;
+ const raw = structuredClone(byTerm('field work'));
  const scope = { kind: 'default' as const };
  const resolved = resolveVocabularyLearningContext(raw);
  const targetSense = resolved.sense!;

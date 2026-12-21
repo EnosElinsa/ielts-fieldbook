@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ModalFrame } from '../../components/ModalFrame';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { planTaskIdFromHash, studyPlanTitle } from '../../lib/planTargets';
 import { needsCarryoverConfirmation, previewBacklogChange, suggestWaitingTaskDate } from '../../lib/planTemplates';
 import { dateKey } from '../../domain/utils';
@@ -18,15 +18,6 @@ import { ScheduleChanges, scheduleChangeReason, scheduleChangeWhen } from './Sch
 const PAGE_SIZE=20;
 const SYSTEM_REASONS=['merged-review','no-longer-due','replanned-learning'];
 const DEFAULT_FILTERS={status:'all',skill:'all',origin:'all',reason:'all',from:'',to:''};
-function useCoreFieldbook(){
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try{
-    hook='useFieldbookCore' in FieldbookModule?FieldbookModule.useFieldbookCore:undefined;
-  }catch{
-    hook=undefined;
-  }
-  return (hook??FieldbookModule.useFieldbook)();
-}
 
 export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'waiting'|'history';renderTask:(plan:StudyPlan)=>ReactNode}){
   const fb=useCoreFieldbook(),location=useLocation();

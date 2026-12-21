@@ -3,7 +3,7 @@ import { diagnosticPayload } from '../../src/lib/diagnosticPayload';
 type Environment = { DIAGNOSTICS?: { writeDataPoint: (point: { blobs: string[]; doubles: number[] }) => void } };
 export async function onRequest({ request, env }: { request: Request; env: Environment }) {
   const response = (status: number) => new Response(null, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
-  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST', 'Cache-Control': 'no-store' } });
+  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   const origin = new URL(request.url).origin;
   const requestOrigin = request.headers.get('Origin');
   const site = request.headers.get('Sec-Fetch-Site');

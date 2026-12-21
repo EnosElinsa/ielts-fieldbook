@@ -5,11 +5,19 @@ import '@testing-library/jest-dom/vitest';
 import {VocabularyPage} from './VocabularyPages';
 import {addVocabularyItem,getVocabularyReviewQueue} from '../../domain/vocabulary';
 import {buildVocabularySessionCommit,createVocabularySession,updateVocabularySessionAnswer} from '../../domain/vocabulary/session';
-import type {VocabularyDimension,VocabularyMode,VocabularyStore} from '../../domain/vocabulary/types';
+import type {VocabularyDimension,VocabularyMode,VocabularyState,VocabularyStore} from '../../domain/vocabulary/types';
 import {VOCABULARY_CATALOG} from '../../domain/vocabulary/catalog';
 import {loadReleasedVocabularyTeaching} from '../../storage/vocabularyCatalog';
 
-const mocks=vi.hoisted(()=>({fb:null as any,owner:'home-a',draft:null as any}));
+type TestHomeFb = {
+  state: VocabularyStore & { settings?: Record<string, unknown> };
+  vocabularyCatalogRevision: number;
+  persistNow: ReturnType<typeof vi.fn>;
+  openModal: ReturnType<typeof vi.fn>;
+  loadVocabularyCatalog?: ReturnType<typeof vi.fn>;
+};
+
+const mocks=vi.hoisted(()=>({fb:null as unknown as TestHomeFb,owner:'home-a',draft:null as Record<string,unknown>|null}));
 vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>mocks.fb}));
 vi.mock('../../storage/remote',()=>({accountId:()=>mocks.owner}));
 vi.mock('../../storage/vocabularyDrafts',()=>({readVocabularyDraft:()=>mocks.draft}));
@@ -19,14 +27,14 @@ vi.mock('../../domain/vocabulary/catalog',()=>({VOCABULARY_CATALOG:{entries:[],b
 
 beforeEach(()=>{
  mocks.owner='home-a';mocks.draft=null;
- mocks.fb={state:{} as VocabularyStore,vocabularyCatalogRevision:0,persistNow:vi.fn(),openModal:vi.fn()};
+ mocks.fb={state:{} as unknown as TestHomeFb['state'],vocabularyCatalogRevision:0,persistNow:vi.fn(),openModal:vi.fn()};
  Object.assign(VOCABULARY_CATALOG,{entries:[],books:[],units:[],memberships:[]});
- vi.mocked(loadReleasedVocabularyTeaching).mockReset().mockResolvedValue({} as any);
+ vi.mocked(loadReleasedVocabularyTeaching).mockReset().mockResolvedValue({} as Awaited<ReturnType<typeof loadReleasedVocabularyTeaching>>);
 });
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();});
 function saved(id='personal-compass'){
  const {item}=addVocabularyItem(mocks.fb.state,{id,term:'compass',senses:[{id:'saved-direction',pos:'noun',definition:'An instrument that shows direction.',example:'A compass shows north.',source:'Personal note'}]});
- return {entry:item!,learning:mocks.fb.state.vocabularyStates.find((row:any)=>row.entryId===id)!};
+ return {entry:item!,learning:mocks.fb.state.vocabularyStates.find((row)=>row.entryId===id)!};
 }
 function show(){return render(<MemoryRouter initialEntries={['/vocabulary']}><VocabularyPage/></MemoryRouter>);}
 function panel(){return screen.getByRole('region',{name:'Next vocabulary task'});}
@@ -34,7 +42,7 @@ function successes(entryId:string,at=new Date().toISOString(),days=1,production=
  for(let day=0;day<days;day++)for(const dimension of ['meaning','listening','spelling','usage'] as VocabularyDimension[])
  mocks.fb.state.vocabularyEvidence.push({id:`${entryId}:${day}:${dimension}`,entryId,senseId:'saved-direction',dimension,mode:production&&dimension==='usage'?'production':dimension==='usage'?'cloze':dimension==='meaning'?'definition':'dictation',verification:production?'assessed':'objective',result:'success',occurredAt:new Date(Date.parse(at)+day*86400000).toISOString(),sourceType:'personal',sourceId:'lesson'});
 }
-function due(learning:any,mode:VocabularyMode,offset=-1000){learning.cards[mode]={due:new Date(Date.now()+offset)};}
+function due(learning:VocabularyState,mode:VocabularyMode,offset=-1000){learning.cards[mode]={due:new Date(Date.now()+offset)} as VocabularyState['cards'][VocabularyMode];}
 
 test('home offers useful practice for a saved meaning before choosing another wordbook and remains read-only',()=>{
  saved();const before=structuredClone(mocks.fb.state);show();
@@ -59,7 +67,7 @@ test('eligible recovery takes priority over a batch due in another saved mode',(
 test('home shows confirmed-error guidance even when a different exercise has a due batch',()=>{
  const {entry}=saved(),store=mocks.fb.state;
  const card=getVocabularyReviewQueue(store,{entryId:entry.id,senseId:'saved-direction',mode:'dictation',dueOnly:false})[0];
- let session=updateVocabularySessionAnswer(createVocabularySession([card],'dictation',{}),card.id,'compas');session.submittedAt='2026-10-01T09:00:00Z';
+ const session=updateVocabularySessionAnswer(createVocabularySession([card],'dictation',{}),card.id,'compas');session.submittedAt='2026-10-01T09:00:00Z';
  Object.assign(store,buildVocabularySessionCommit(store,session,[card]).state);
  due(store.vocabularyStates[0],'definition',-10000);mocks.fb.state.settings={vocabulary:{mode:'definition'}};
  const before=structuredClone(store);show();
@@ -71,7 +79,7 @@ test('home shows confirmed-error guidance even when a different exercise has a d
 test('one reason stays visible while the error details sit in a closed Why this practice? disclosure',()=>{
  const {entry}=saved(),store=mocks.fb.state;
  const card=getVocabularyReviewQueue(store,{entryId:entry.id,senseId:'saved-direction',mode:'dictation',dueOnly:false})[0];
- let session=updateVocabularySessionAnswer(createVocabularySession([card],'dictation',{}),card.id,'compas');session.submittedAt='2026-10-01T09:00:00Z';
+ const session=updateVocabularySessionAnswer(createVocabularySession([card],'dictation',{}),card.id,'compas');session.submittedAt='2026-10-01T09:00:00Z';
  Object.assign(store,buildVocabularySessionCommit(store,session,[card]).state);
  show();
  expect(within(panel()).getByText(/Your written answer did not match/).closest('details')).toBeNull();
@@ -148,7 +156,7 @@ test('foreground return refreshes eligibility and changing account cancels the o
  const {entry}=saved();successes(entry.id,'2026-10-17T10:01:00Z');const view=show();
  vi.setSystemTime(new Date('2026-10-18T10:01:00Z'));fireEvent.focus(window);
  expect(within(panel()).getByRole('link',{name:/Practise Meaning recall/})).toBeInTheDocument();
- mocks.owner='home-b';mocks.fb.state={vocabulary:[],vocabularyStates:[],vocabularyEvidence:[],wordbookEnrollments:[]};
+ mocks.owner='home-b';mocks.fb.state={vocabulary:[],vocabularyStates:[],vocabularyEvidence:[],wordbookEnrollments:[]} as unknown as TestHomeFb['state'];
  view.rerender(<MemoryRouter><VocabularyPage/></MemoryRouter>);
  const gettingStarted=within(screen.getByRole('region',{name:'Get started with vocabulary'}));
  expect(gettingStarted.getByRole('heading',{name:'Build your vocabulary'})).toBeInTheDocument();
@@ -172,7 +180,7 @@ test('saved meaning guidance precedes an enrolled wordbook while a waiting meani
  const {learning}=saved();
  mocks.fb.state.settings={dailyMinutes:30,days:[1,2,3,4,5,6,7],skills:[],planning:{newWordsPerDay:10}};
  Object.assign(VOCABULARY_CATALOG,{books:[{id:'book',title:'My course'}],units:[{id:'group',bookId:'book',title:'First group',kind:'group',entryIds:['public-word']}],memberships:[{bookId:'book',unitId:'group',entryId:'public-word',order:0}],entries:[{id:'public-word',term:'public word',tags:[],sources:[{type:'wordbook',id:'book:group',bookId:'book',unitId:'group'}],senses:[{id:'public-sense',definition:'An ordinary word.',example:'Use this public word.',pos:'noun'}]}]});
- mocks.fb.state.wordbookEnrollments=[{bookId:'book'}];const view=show();
+ mocks.fb.state.wordbookEnrollments=[{bookId:'book'}] as unknown as VocabularyStore['wordbookEnrollments'];const view=show();
  expect(within(panel()).getByRole('link',{name:/Practise Meaning recall/})).toBeInTheDocument();
  for(const mode of ['definition','dictation','production','cloze'] as VocabularyMode[])due(learning,mode,86400000);
  mocks.fb.state={...mocks.fb.state};view.rerender(<MemoryRouter><VocabularyPage/></MemoryRouter>);
@@ -201,7 +209,7 @@ test('late teaching completion from another account cannot expose its previous s
  saved();let finish:()=>void=()=>{};
  mocks.fb.loadVocabularyCatalog=vi.fn(()=>new Promise<void>(resolve=>{finish=resolve;}));
  const view=show();const finishOld=finish;
- mocks.owner='home-b';mocks.fb.state={vocabulary:[],vocabularyStates:[],vocabularyEvidence:[],wordbookEnrollments:[]};
+ mocks.owner='home-b';mocks.fb.state={vocabulary:[],vocabularyStates:[],vocabularyEvidence:[],wordbookEnrollments:[]} as unknown as TestHomeFb['state'];
  view.rerender(<MemoryRouter><VocabularyPage/></MemoryRouter>);
  await act(async()=>finishOld());
  expect(within(panel()).getByText('Preparing your vocabulary recommendations...')).toBeInTheDocument();

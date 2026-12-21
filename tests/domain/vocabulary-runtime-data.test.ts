@@ -63,7 +63,7 @@ test('registerVocabularyTeaching merges incrementally in O(|incoming|) without r
   } as never);
   registerVocabularyTeaching(updateBatch as never);
   expect(vocabularyTeaching.curriculum.topics).toHaveLength(6);
-  expect(vocabularyTeaching.curriculum.topics.find(row => row.entryId === 'entry-2')?.title).toBe('Group 2 Updated');
+  expect((vocabularyTeaching.curriculum.topics.find(row => row.entryId === 'entry-2') as { title?: string } | undefined)?.title).toBe('Group 2 Updated');
 
   // If external test setup resets the array reference, subsequent merges re-index safely.
   vocabularyTeaching.curriculum.topics = [];

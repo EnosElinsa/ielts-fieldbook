@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, getVocabularyCatalogData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const original = structuredClone(VOCABULARY_CATALOG);
-const catalog = JSON.parse(readFileSync('scripts/data/vocabulary-catalog.json', 'utf8'));
-const entry = (term: string) => structuredClone(catalog.entries.find((e: VocabularyEntry) => e.term === term)) as VocabularyEntry;
-beforeEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(catalog)));
-afterEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(original)));
+const original = { entries: VOCABULARY_CATALOG.entries, books: VOCABULARY_CATALOG.books, units: VOCABULARY_CATALOG.units, memberships: VOCABULARY_CATALOG.memberships };
+const catalog = getVocabularyCatalogData();
+const entry = (term: string) => structuredClone(toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!));
+beforeEach(() => Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData()));
+afterEach(() => { Object.assign(VOCABULARY_CATALOG, original); delete (VOCABULARY_CATALOG as Record<string, unknown>).sourceVerifiedAt; });
 
 test.each(['porch', 'hut', 'nursery'])('explicit current %s meaning resolves from a legacy snapshot and remains assessable', term => {
   const raw = entry(term);
-  const member = catalog.memberships.find((row: any) => row.entryId === raw.id && row.bookId === 'ielts-vocabulary');
+  const member = catalog.memberships.find(row => row.entryId === raw.id && row.bookId === 'ielts-vocabulary')!;
   const before = structuredClone(raw);
   const current = resolveVocabularyLearningContext(raw, member).sense!;
   expect(current.definition).toBeTruthy();
@@ -23,7 +23,7 @@ test.each(['porch', 'hut', 'nursery'])('explicit current %s meaning resolves fro
 });
 
 test('every released membership has a complete explicit learning curriculum without pretending source confirmation', { timeout: 20_000 }, () => {
-  const entries = new Map<string, VocabularyEntry>(catalog.entries.map((entry: VocabularyEntry) => [entry.id, entry]));
+  const entries = new Map<string, VocabularyEntry>(catalog.entries.map(entry => [entry.id, toVocabularyEntry(entry)]));
   for (const m of catalog.memberships) {
     const e = entries.get(m.entryId)!;
     const resolved = resolveVocabularyLearningContext(e, m);
@@ -67,7 +67,7 @@ test('unknown group and learner edits cannot inherit a public curriculum confirm
 
 test('source transcript selections use separate meanings and freeze verified provenance without migrating history', () => {
   const raw=entry('Drone');
-  const m=catalog.memberships.find((row:any)=>row.entryId===raw.id&&row.bookId==='ielts-listening-practice-20');
+  const m=catalog.memberships.find((row)=>row.entryId===raw.id&&row.bookId==='ielts-listening-practice-20');
   const before=structuredClone(raw);
   const resolved=resolveVocabularyLearningContext(raw,m);
   expect(resolved.curriculum?.basis).toBe('source');
@@ -109,7 +109,7 @@ test('a source recommendation cannot override notes on a different primary ident
 
 test.each([['decade',/ten years/],['academic',/education|study|higher learning|scholarship/],['office',/work|room/]])('general lists select modern %s meanings without retargeting legacy identities',(term,expected)=>{
   const raw=entry(term);
-  const membership=catalog.memberships.find((row:any)=>row.entryId===raw.id&&row.bookId==='ielts-listening-vocabulary');
+  const membership=catalog.memberships.find((row)=>row.entryId===raw.id&&row.bookId==='ielts-listening-vocabulary');
   const result=resolveVocabularyLearningContext(raw,membership);
   expect(result.sense?.definition).toMatch(expected);
   expect(result.sense?.id).not.toBe(raw.senses[0].id);

@@ -1,13 +1,14 @@
-// @ts-nocheck
 import { CardSkeleton, InlineLoadingState } from '../../components/AsyncState';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { CalendarClock, Clock3, Replace, RotateCcw, SkipForward, Check, Plus, Copy, SlidersHorizontal, ArrowUp, ArrowDown, MoreHorizontal, ChevronLeft, ChevronRight, ChevronDown, BookOpen } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useToast } from '../../context/ToastContext';
+import type { StudyPlan } from '../../domain/plans';
+import type { TaskEditorMode } from './TaskEditor';
 
 import { dateKey, addLocalDays } from '../../domain/utils';
 import { calendarDays, studyBudget, compareStudyPlans, planSkill, planMinutesLabel, nextUnifiedPlan, previewScheduleReview } from '../../lib/planTemplates';
@@ -28,16 +29,6 @@ import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 
 export function PlanningPage(){return <PlanningCalendar/>;}
 
-function useCoreFieldbook(){
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
-
 function usePlanningViewport(){
   const [isMobile,setIsMobile]=useState(()=>Boolean(window.matchMedia?.('(max-width: 640px)').matches));
   useEffect(()=>{
@@ -50,26 +41,28 @@ function usePlanningViewport(){
 }
 
 function PlanningCalendar(){
-  const fb=useCoreFieldbook();const schedule=useStudySchedule();const now=schedule.now || new Date();const today=dateKey(now);const [editor,setEditor]=useState(null);
+  const fb=useCoreFieldbook();const schedule=useStudySchedule();const now=schedule.now || new Date();const today=dateKey(now);const [editor,setEditor]=useState<{mode:TaskEditorMode;dateKey:string}|null>(null);
   const isMobile=usePlanningViewport();
   const location=useLocation();const [search,setSearch]=useSearchParams();useVocabularyPosition(location.pathname+location.search+location.hash,!schedule.saving);
   const requestedDate=search.get('date');
   const validDate=Boolean(requestedDate&&/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)&&dateKey(new Date(`${requestedDate}T12:00:00`))===requestedDate);
-  const selectDate=value=>{const next=new URLSearchParams(search);next.set('date',value);setSearch(next,{replace:true,state:location.state});};
+  const selectDate=(value:string)=>{const next=new URLSearchParams(search);next.set('date',value);setSearch(next,{replace:true,state:location.state});};
   const overdue=fb.state.plans.filter(plan=>(plan.dateKey<today||plan.onHold)&&!plan.archivedAt&&['pending','in_progress'].includes(plan.status)).slice().sort((a,b)=>a.dateKey.localeCompare(b.dateKey));
   const history=fb.state.plans.filter(plan=>['completed','skipped'].includes(plan.status)).sort((a,b)=>-compareStudyPlans(a,b));
   const requestedView=new URLSearchParams(location.search).get('view');
-  const selectTab=value=>{const next=new URLSearchParams(search);next.set('view',value);setSearch(next,{replace:true,state:location.state});};
+  const selectTab=(value:string)=>{const next=new URLSearchParams(search);next.set('view',value);setSearch(next,{replace:true,state:location.state});};
   const [targetError,setTargetError]=useState(''),[targetRetry,setTargetRetry]=useState(0);
   const targetId = planTaskIdFromHash(location.hash);
   const linkedTask=fb.state.plans.find(plan=>plan.id===targetId);
-  const explicitView=['schedule','waiting','history','task'].includes(requestedView);
-  const tab=explicitView?requestedView:linkedTask?['completed','skipped'].includes(linkedTask.status)?'history':linkedTask.dateKey<today||linkedTask.onHold?'waiting':'schedule':'schedule';
-  const anchor=validDate?requestedDate:tab==='schedule'&&linkedTask?linkedTask.dateKey:today;
+  const explicitView=Boolean(requestedView&&['schedule','waiting','history','task'].includes(requestedView));
+  const tab=explicitView?(requestedView as string):linkedTask?['completed','skipped'].includes(linkedTask.status)?'history':linkedTask.dateKey<today||linkedTask.onHold?'waiting':'schedule':'schedule';
+  const anchor=validDate?requestedDate!:tab==='schedule'&&linkedTask?linkedTask.dateKey:today;
   const days=useMemo(()=>calendarDays(new Date(`${anchor}T12:00:00`)),[anchor]);
-  const horizon=useMemo(()=>calendarDays(now).at(-1),[today]);
+  const horizon=useMemo(()=>calendarDays(new Date(`${today}T12:00:00`)).at(-1) || today,[today]);
   const dateRange=useMemo(()=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric'}).formatRange(new Date(`${days[0]}T12:00:00`),new Date(`${days[6]}T12:00:00`)),[days]);
-  useEffect(()=>{setTargetError('');if(!targetId||linkedTask)return;let active=true;fb.ensurePlanningRows([targetId]).then(state=>{if(active&&!state.plans.some(plan=>plan.id===targetId))setTargetError('This task is unavailable. Check its link or refresh planning.');}).catch(cause=>{if(active)setTargetError(cause.message);});return()=>{active=false;};},[targetId,Boolean(linkedTask),fb.ensurePlanningRows,targetRetry]);
+  const { ensurePlanningRows } = fb;
+  const hasLinkedTask = Boolean(linkedTask);
+  useEffect(()=>{setTargetError('');if(!targetId||hasLinkedTask)return;let active=true;ensurePlanningRows([targetId]).then(state=>{if(active&&!state.plans.some(plan=>plan.id===targetId))setTargetError('This task is unavailable. Check its link or refresh planning.');}).catch((cause:unknown)=>{if(active)setTargetError(cause instanceof Error?cause.message:'Could not load task.');});return()=>{active=false;};},[targetId,hasLinkedTask,ensurePlanningRows,targetRetry]);
   useEffect(()=>{
     const target=linkedTask;if(!target)return;setTargetError('');
     if(explicitView)return;
@@ -77,13 +70,13 @@ function PlanningCalendar(){
     const view=['completed','skipped'].includes(target.status)?'history':target.dateKey<today||target.onHold?'waiting':'schedule';
     const next=new URLSearchParams(search);next.set('view',view);if(view==='schedule'&&!validDate)next.set('date',target.dateKey);
     setSearch(next,{replace:true,state:location.state});
-  },[location.hash,Boolean(linkedTask),requestedView,validDate]);
+  },[linkedTask,explicitView,today,search,validDate,setSearch,location.state]);
   const focus=tab==='schedule'&&days.includes(today)?nextUnifiedPlan(fb.state.plans.filter(plan=>plan.dateKey===today),now):undefined;
-  const proposal=useMemo(()=>tab==='schedule'?previewScheduleReview(fb.state,now):null,[fb.state,tab,schedule.saving,anchor,today,schedule.clock]);
-  const needsWordbook=!(fb.state.wordbookEnrollments||[]).length&&!fb.state.plans.some(plan=>plan.target?.mode==='learning-batch'&&!plan.onHold&&!plan.archivedAt&&['pending','in_progress'].includes(plan.status));
+  const proposal=useMemo(()=>tab==='schedule'?previewScheduleReview(fb.state,new Date(Math.max(schedule.clock?.getTime() ?? Date.now(),Date.now()))):null,[fb.state,tab,schedule.clock]);
+  const needsWordbook=!(fb.state.wordbookEnrollments||[]).length&&!fb.state.plans.some(plan=>plan.target?.type==='vocabulary'&&plan.target.mode==='learning-batch'&&!plan.onHold&&!plan.archivedAt&&['pending','in_progress'].includes(plan.status));
   const tasksByDay=(()=>{
     const daySet=new Set(days);
-    const map=new Map(days.map(day=>[day,[] as any[]]));
+    const map=new Map<string,StudyPlan[]>(days.map(day=>[day,[]]));
     for(const plan of fb.state.plans){
       if(daySet.has(plan.dateKey)&&plan.status!=='skipped'&&!plan.onHold&&!plan.archivedAt)map.get(plan.dateKey)!.push(plan);
     }
@@ -118,7 +111,7 @@ function PlanningCalendar(){
       const tasks=tasksByDay.get(day)||[];
       const used=tasks.filter(plan=>plan.status!=='skipped').reduce((sum,plan)=>sum+Number(plan.estimatedMinutes||0),0);
       const dayBudget=studyBudget(fb.state.settings,day),budget=dayBudget.daily;
-      const newWords=tasks.filter(plan=>plan.status!=='skipped'&&plan.target?.mode==='learning-batch').reduce((sum,plan)=>sum+(plan.target.cards?.length||plan.target.entryIds?.length||plan.quantity||plan.target.batchSize||0),0);
+      const newWords=tasks.filter(plan=>plan.status!=='skipped'&&plan.target?.type==='vocabulary'&&plan.target.mode==='learning-batch').reduce((sum,plan)=>{const target=plan.target.type==='vocabulary'?plan.target:null;return sum+(target?.cards?.length||target?.entryIds?.length||Number(plan.quantity||0)||target?.batchSize||0);},0);
       const completed=tasks.filter(plan=>plan.status==='completed').reduce((sum,plan)=>sum+Number(plan.estimatedMinutes||0),0);
       const goal=dayBudget.planning.newWordsPerDay;
       const dayTitle=day===today?'Today':new Date(`${day}T00:00:00`).toLocaleDateString('en-GB',{weekday:'long'});
@@ -146,7 +139,7 @@ function PlanningCalendar(){
   </section>;
 }
 
-function ScheduleDay({current,isMobile,forceOpen,heading,summary,className,children}){
+function ScheduleDay({current,isMobile,forceOpen,heading,summary,className,children}:{current:boolean;isMobile:boolean;forceOpen:boolean;heading:ReactNode;summary:string;className:string;children:ReactNode}){
   const [expanded,setExpanded]=useState(()=>current||forceOpen||!isMobile);
   const prevMobile=useRef(isMobile);
   useEffect(()=>{if(forceOpen)setExpanded(true);},[forceOpen]);
@@ -160,11 +153,11 @@ function ScheduleDay({current,isMobile,forceOpen,heading,summary,className,child
   return <details className={`${className} study-day-foldable`} open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}><summary className="study-day-toggle">{heading}<span>{summary}<ChevronDown size={17} aria-hidden="true"/></span></summary>{children}</details>;
 }
 
-function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
-  const fb=useCoreFieldbook();const {toast}=useToast();const [dialog,setDialog]=useState(null);const [saving,setSaving]=useState(false);const [error,setError]=useState('');const [errorCode,setErrorCode]=useState(null);const [resumeExtra,setResumeExtra]=useState(0);
+function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}:{plan:StudyPlan;expanded?:boolean;todayFocus?:boolean;now?:Date}){
+  const fb=useCoreFieldbook();const {toast}=useToast();const [dialog,setDialog]=useState<TaskEditorMode|null>(null);const [saving,setSaving]=useState(false);const [error,setError]=useState('');const [errorCode,setErrorCode]=useState<string|null>(null);const [resumeExtra,setResumeExtra]=useState(0);
   const {confirm:confirmSkip,dialog:confirmDialog}=useConfirmationDialog(accountId()||'anonymous');
   const completed=plan.status==='completed';
-  async function change(action){setSaving(true);setError('');setErrorCode(null);setResumeExtra(0);let feedback='';try{if(await fb.changePlan(plan.id,action,{onError:message=>{feedback=message;}})){setDialog(null);return true;}const message=feedback||'Your task could not be saved. Retry the change.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);return false;}catch(cause){const message=cause instanceof Error?cause.message:'Your task could not be saved.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);return false;}finally{setSaving(false);}}
+  async function change(action:Parameters<typeof fb.changePlan>[1]){setSaving(true);setError('');setErrorCode(null);setResumeExtra(0);let feedback='';try{if(await fb.changePlan(plan.id,action,{onError:message=>{feedback=message;}})){setDialog(null);return true;}const message=feedback||'Your task could not be saved. Retry the change.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);return false;}catch(cause){const message=cause instanceof Error?cause.message:'Your task could not be saved.';const over=/exceeds the daily budget by (\d+) minutes/i.exec(message);if(over&&action.type==='resume')setResumeExtra(Number(over[1]));setErrorCode(fb.getPlanningErrorCode?.()||null);setError(message);return false;}finally{setSaving(false);}}
   async function skipTask(){
     const skipOwner=accountId();
     if(plan.status==='in_progress'){
@@ -207,9 +200,9 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
   const reasons=[
     plan.skipReason&&({"merged-review":"Merged into current review planning","replanned-learning":"Unstarted words returned to the current daily learning plan","bulk-skip":"Skipped in backlog","user-skipped":"Skipped by you","no-longer-due":"No review needed any more"})[plan.skipReason],
     plan.onHold&&'Held tasks stay out of automatic scheduling.',
-    plan.waitingReason,
-    plan.reviewReason&&`Review reason: ${({error:'Confirmed mistake',recovery:'Mistake recovery',due:'Scheduled review',missing:'Build a missing skill',spaced:'Spaced consolidation'})[plan.reviewReason]||plan.reviewReason}`,
-  ].filter(Boolean);
+    typeof plan.waitingReason==='string'&&plan.waitingReason,
+    typeof plan.reviewReason==='string'&&plan.reviewReason&&`Review reason: ${({error:'Confirmed mistake',recovery:'Mistake recovery',due:'Scheduled review',missing:'Build a missing skill',spaced:'Spaced consolidation'} as Record<string,string>)[plan.reviewReason]||plan.reviewReason}`,
+  ].filter((reason): reason is string => Boolean(reason));
   const hasDetails=Boolean(material||completionDescription||reasons.length);
   return <article id={`task-${plan.id}`} tabIndex={-1} className={`study-task study-plan-task ${plan.status}`}>
     <div className="study-plan-task-body">
@@ -230,12 +223,12 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
         <DropdownMenu.Trigger asChild><button type="button" className="btn line study-task-menu" aria-label={`Task actions: ${studyPlanTitle(plan)}`} disabled={saving}><MoreHorizontal size={18} aria-hidden="true"/></button></DropdownMenu.Trigger>
         <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content study-task-actions" align="end" sideOffset={6} collisionPadding={12}>
           <DropdownMenu.Label className="dropdown-label">Task actions</DropdownMenu.Label>
-          {[
+          {([
             ['replace','Replace task',Replace,completed||plan.status==='in_progress'],
             ['reschedule','Reschedule task',CalendarClock,completed],
             ['resize','Edit duration',SlidersHorizontal,completed||plan.status==='in_progress'],
             ['duplicate','Duplicate task',Copy,false],
-          ].map(([mode,label,Icon,disabled])=><DropdownMenu.Item key={mode} className="dropdown-item" disabled={disabled} onSelect={()=>{setError('');setDialog(mode);}}><Icon size={16} aria-hidden="true"/>{label}</DropdownMenu.Item>)}
+          ] as const).map(([mode,label,Icon,disabled])=><DropdownMenu.Item key={mode} className="dropdown-item" disabled={disabled} onSelect={()=>{setError('');setDialog(mode);}}><Icon size={16} aria-hidden="true"/>{label}</DropdownMenu.Item>)}
           <DropdownMenu.Separator className="dropdown-separator"/>
           <DropdownMenu.Item className="dropdown-item" disabled={completed} onSelect={()=>void change({type:plan.onHold?'resume':'hold'})}>{plan.onHold?(plan.dateKey>=dateKey(now)?'Return to schedule':'Return to waiting'):'Hold task'}</DropdownMenu.Item>
           <DropdownMenu.Item className="dropdown-item" disabled={completed||plan.onHold} onSelect={()=>void change({type:'reorder',direction:'up'})}><ArrowUp size={16} aria-hidden="true"/>Move task up</DropdownMenu.Item>
@@ -252,7 +245,7 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}){
   </article>;
 }
 
-function LinkedTaskRequirements({plan}) {
+function LinkedTaskRequirements({plan}:{plan:StudyPlan}) {
   const target=plan.target;
   const vocabulary=target?.type==='vocabulary';
   const bookId=vocabulary&&(target.bookId||target.reviewFilter?.bookId);

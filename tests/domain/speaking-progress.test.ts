@@ -44,7 +44,7 @@ test('addStory dedupes by id and updates the existing story', () => {
   assert.deepEqual(state.stories[0].topicIds, [topicId]);
   assert.deepEqual(state.stories[0].tags, ['school', 'travel']);
   const updated = core.updateStory(state, 'st1', { place: 'campus library' }, { now: () => '2026-09-18T02:00:00.000Z' });
-  assert.equal(updated.place, 'campus library');
+  assert.equal(updated!.place, 'campus library');
   assert.equal(core.removeStory(state, 'st1'), true);
   assert.equal(core.removeStory(state, 'missing'), false);
   assert.equal(state.stories.length, 0);
@@ -65,24 +65,24 @@ test('migrate preserves stories, essays, and speaking session fields', () => {
     ],
   });
   assert.equal(migrated.schemaVersion, 13);
-  assert.equal(migrated.sessions.find(item => item.id === 'w1').skill, 'writing');
-  assert.equal(migrated.sessions.find(item => item.id === 'w1').essay, 'keep this essay');
-  const speaking = migrated.sessions.find(item => item.id === 's1');
+  assert.equal(migrated.sessions.find(item => item.id === 'w1')!.skill, 'writing');
+  assert.equal(migrated.sessions.find(item => item.id === 'w1')!.essay, 'keep this essay');
+  const speaking = migrated.sessions.find(item => item.id === 's1')!;
   assert.equal(speaking.skill, 'speaking');
   assert.equal(speaking.part, '2');
   assert.equal(speaking.notes, 'cue outline');
   assert.equal(speaking.essay, 'spoken transcript');
-  assert.equal(migrated.sessions.find(item => item.id === 'bad').skill, 'writing');
-  assert.equal(migrated.sessions.find(item => item.id === 'bad').essay, 'not a third skill');
+  assert.equal(migrated.sessions.find(item => item.id === 'bad')!.skill, 'writing');
+  assert.equal(migrated.sessions.find(item => item.id === 'bad')!.essay, 'not a third skill');
   assert.equal(migrated.stories.length, 2);
-  const story = migrated.stories.find(item => item.id === 'st1');
+  const story = migrated.stories.find(item => item.id === 'st1')!;
   assert.equal(story.title, 'Newer');
   assert.equal(story.people, 'friend');
   assert.equal(story.event, 'trip');
   assert.deepEqual(story.tags, ['school', 'travel']);
   assert.deepEqual(story.topicIds, ['t1', 't2']);
   assert.equal(story.createdAt, '2026-09-01T00:00:00.000Z');
-  assert.ok(migrated.stories.find(item => item.id === 'st2').place, 'street');
+  assert.ok(migrated.stories.find(item => item.id === 'st2')!.place, 'street');
 });
 
 test('createAttempt defaults to writing and accepts speaking fields', () => {
@@ -101,7 +101,7 @@ test('createAttempt defaults to writing and accepts speaking fields', () => {
 
 test('backup validation recognizes stories and merge keeps writing essays', () => {
   assert.equal(core.validateBackup({ stories: [] }).valid, true);
-  assert.equal(core.validateBackup({ stories: [] }).counts.stories, 0);
+  assert.equal(core.validateBackup({ stories: [] }).counts!.stories, 0);
   assert.equal(core.validateBackup({ stories: {} }).valid, false);
   const current = core.migrateState({
     sessions: [{ id: 'w1', questionId: '1342', essay: 'writing survives' }],
@@ -112,8 +112,8 @@ test('backup validation recognizes stories and merge keeps writing essays', () =
     stories: [{ id: 'st1', title: 'Older story' }, { id: 'st2', title: 'Incoming story' }],
   });
   const merged = core.mergeBackup(current, incoming, { includeSettings: false });
-  assert.equal(merged.sessions.find(item => item.id === 'w1').essay, 'writing survives');
-  assert.equal(merged.sessions.find(item => item.id === 'w2').essay, 'other essay');
+  assert.equal(merged.sessions.find(item => item.id === 'w1')!.essay, 'writing survives');
+  assert.equal(merged.sessions.find(item => item.id === 'w2')!.essay, 'other essay');
   assert.deepEqual(merged.stories.map(item => item.id).sort(), ['st1', 'st2']);
-  assert.equal(merged.stories.find(item => item.id === 'st1').title, 'Current story');
+  assert.equal(merged.stories.find(item => item.id === 'st1')!.title, 'Current story');
 });

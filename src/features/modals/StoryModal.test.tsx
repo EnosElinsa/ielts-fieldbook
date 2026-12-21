@@ -5,7 +5,27 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { StoryModal } from './StoryModal';
 import { addStory, updateStory } from '../../domain';
 
-const mock = vi.hoisted(() => ({ owner: 'one', fb: null as any }));
+type MockStoryState = {
+  stories: Array<{ id: string; title: string; tags?: string[]; topicIds?: string[]; [key: string]: unknown }>;
+  speakingTopics: Array<{ id: string; part: number; title: string }>;
+};
+
+type MockStoryFieldbook = {
+  modal: string;
+  editingStoryId?: string;
+  state: MockStoryState;
+  stateRef: { current: MockStoryState };
+  addStory: typeof addStory;
+  updateStory: typeof updateStory;
+  completeStoriesPlan: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  closeModal: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  setEditingStoryId: ReturnType<typeof vi.fn>;
+  storyPresetTopicIds: string[];
+};
+
+const mock = vi.hoisted(() => ({ owner: 'one', fb: null as unknown as MockStoryFieldbook }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mock.fb }));
 vi.mock('../../storage/remote', () => ({ accountId: () => mock.owner }));
 beforeEach(() => {
@@ -16,7 +36,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 test('failed story save keeps all input and retries without claiming success', async () => {
-  mock.fb.persistNow.mockImplementationOnce(async (draft: any) => { mock.fb.stateRef.current = draft; return false; }).mockImplementationOnce(async (draft: any) => { mock.fb.stateRef.current = draft; return true; });
+  mock.fb.persistNow.mockImplementationOnce(async (draft: MockStoryState) => { mock.fb.stateRef.current = draft; return false; }).mockImplementationOnce(async (draft: MockStoryState) => { mock.fb.stateRef.current = draft; return true; });
   const user = userEvent.setup(); render(<StoryModal />);
   await user.type(screen.getByLabelText('Title'), 'A library visit');
   await user.type(screen.getByLabelText('What happened'), 'We finished an essay.');
@@ -71,7 +91,7 @@ test('filters Part 2 topics while preserving checked selections and guards unsav
     ],
   };
   mock.fb.stateRef.current = mock.fb.state;
-  mock.fb.persistNow.mockImplementationOnce(async (draft: any) => { mock.fb.stateRef.current = draft; return true; });
+  mock.fb.persistNow.mockImplementationOnce(async (draft: MockStoryState) => { mock.fb.stateRef.current = draft; return true; });
 
   const user = userEvent.setup();
   render(<StoryModal />);

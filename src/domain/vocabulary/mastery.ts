@@ -628,7 +628,7 @@ function buildFailureIndex(
 
   return (entryId: string, senseId?: string) => {
     if (!entryId) return { evidenceFailures: 0, reviewFailures: 0 };
-    let evidenceFailures = 0;
+    let evidenceFailures: number;
     if (!senseId) {
       evidenceFailures = evidenceByEntry.get(entryId)?.size || 0;
     } else {

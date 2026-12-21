@@ -68,7 +68,7 @@ export function buildQualityReport(input: { sources: QualitySource[]; lessons: Q
       workItemId: 'vq:' + hash(key), entryId, term, senseId: sense.id,
       sourceHash: source ? hash(source.originalSense) : null, displayHash: fingerprint,
       originalSense: source ? structuredClone(source.originalSense) : null, displaySense: structuredClone(sense),
-      reviewStatus: matchesSource ? source.reviewStatus : 'context-review-required',
+      reviewStatus: matchesSource && source ? source.reviewStatus : 'context-review-required',
       priority,
       readingNote: Boolean(metadata.readingNote), referenceOnly: Boolean(metadata.referenceOnly),
       scopes: [], modes: null, rawSignals: [], resolvedSignals: [], signals: [], tier: 2,

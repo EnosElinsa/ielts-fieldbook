@@ -1,28 +1,20 @@
 import { InlineLoadingState } from '../../components/AsyncState';
 import { useEffect, useState } from 'react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function useSpeakingSample(topicId?: string) {
   const fb = useCoreFieldbook();
   const [status, setStatus] = useState('');
   const [revision, setRevision] = useState(0);
+  const { ensureSpeakingSample } = fb;
   useEffect(() => {
-    if (!topicId || !fb.ensureSpeakingSample) return;
+    if (!topicId || !ensureSpeakingSample) return;
     let alive = true;
     setStatus('loading');
-    fb.ensureSpeakingSample(topicId, { force: revision > 0 }).then(() => { if (alive) setStatus(''); }, () => { if (alive) setStatus('error'); });
+    ensureSpeakingSample(topicId, { force: revision > 0 }).then(() => { if (alive) setStatus(''); }, () => { if (alive) setStatus('error'); });
     return () => { alive = false; };
-  }, [topicId, fb.ensureSpeakingSample, revision]);
+  }, [topicId, ensureSpeakingSample, revision]);
   return {status, retry: () => setRevision(value => value + 1)};
 }
 

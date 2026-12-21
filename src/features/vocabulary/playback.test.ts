@@ -46,7 +46,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 describe('vocabulary playback', () => {
   test('selected noun recording wins over an entry-level verified verb recording', async () => {
     const player=createVocabularyPlayback(async()=>({version:'test',recordings:[{...recordings[1],url:'https://example.org/record-verb.ogg'}]}));
-    const result=player.play(recordEntry,{accent:'us',sense:recordNoun} as any);
+    const result=player.play(recordEntry,{accent:'us',sense:recordNoun});
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeAudio.instances[0].src).toBe('https://upload.wikimedia.org/wikipedia/commons/f/f3/En-us-record-noun.ogg');
     FakeAudio.instances[0].onended!();
@@ -54,7 +54,7 @@ describe('vocabulary playback', () => {
     expect(utterances).toHaveLength(0);
   });
   test('an unmatched homograph accent never automatically synthesizes an ambiguous word',async()=>{
-    const result=controllerFor().play(recordEntry,{accent:'uk',sense:recordNoun} as any);
+    const result=controllerFor().play(recordEntry,{accent:'uk',sense:recordNoun});
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeAudio.instances).toHaveLength(0);
     expect(utterances).toHaveLength(0);

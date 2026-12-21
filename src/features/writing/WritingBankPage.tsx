@@ -1,8 +1,7 @@
-// @ts-nocheck
 import { useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Star, List, LayoutGrid, PenLine } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import '../../styles/bank.css';
 import { clipAtWord } from '../../domain';
 import { chartLabels, displayName, formatLabel, safeImage, typeName } from '../../lib/format';
@@ -10,35 +9,31 @@ import { Empty, FilterMenu } from '../../components/ui';
 import { BANK_PAGE_SIZE, BankPagination, bankPage } from '../../components/BankPagination';
 import { WritingChartPreview } from './WritingChartPreview';
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
-
 export function WritingBankPage() {
   const fb = useCoreFieldbook();
   const [params, setParams] = useSearchParams();
-  const results = useRef<HTMLElement>(null);
+  const results = useRef<HTMLDivElement>(null);
   const search = params.get('q') || '';
   const task = params.get('task') || 'all';
   const format = params.get('format') || 'all';
   const progress = params.get('progress') || 'all';
   const sort = params.get('sort') || 'catalog';
   const view = params.get('view') === 'list' ? 'list' : 'grid';
-  const update = (key, value) => setParams((current) => {
+  const update = (key: string, value: string) => setParams((current) => {
     const next = new URLSearchParams(current);
     if (value && value !== 'all' && value !== 'catalog' && value !== 'grid') next.set(key, value);
     else next.delete(key);
     if (key !== 'view') next.delete('page');
     return next;
   }, { replace: true });
-  const practiced = new Set(fb.state.sessions.filter((session) => session.skill !== 'speaking').map((session) => String(session.questionId)));
-  const favorites = new Set(fb.state.settings.favoriteQuestions || []);
+  const practiced = useMemo(
+    () => new Set(fb.state.sessions.filter((session) => session.skill !== 'speaking').map((session) => String(session.questionId))),
+    [fb.state.sessions],
+  );
+  const favorites = useMemo(
+    () => new Set(fb.state.settings.favoriteQuestions || []),
+    [fb.state.settings.favoriteQuestions],
+  );
   const questions = useMemo(() => {
     const q = search.trim().toLowerCase();
     return fb.state.questions.filter(
@@ -48,10 +43,10 @@ export function WritingBankPage() {
         (progress === 'all' || (progress === 'practiced' && practiced.has(String(question.id))) || (progress === 'unpracticed' && !practiced.has(String(question.id))) || (progress === 'favorites' && favorites.has(`writing:${question.id}`))) &&
         (!q || `${question.name} ${question.prompt}`.toLowerCase().includes(q)),
     ).slice().sort((a, b) => sort === 'title' ? String(a.name).localeCompare(String(b.name), undefined, { numeric: true }) : 0);
-  }, [fb.state, search, task, format, progress, sort]);
+  }, [fb.state.questions, search, task, format, progress, practiced, favorites, sort]);
   const page = bankPage(params.get('page'), questions.length);
   const visible = questions.slice((page - 1) * BANK_PAGE_SIZE, page * BANK_PAGE_SIZE);
-  const changePage = value => {
+  const changePage = (value: number) => {
     setParams(current => {
       const next = new URLSearchParams(current);
       if (value === 1) next.delete('page'); else next.set('page', String(value));

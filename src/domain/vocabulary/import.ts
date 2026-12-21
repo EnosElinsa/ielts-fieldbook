@@ -55,7 +55,7 @@ type ImportedVocabularyRecord = {
   provider: ImportProvider;
 };
 
-export type VocabularyImportBatch = {
+type VocabularyImportBatch = {
   schemaVersion: 1;
   provider: ImportProvider;
   accountId: string;
@@ -204,7 +204,7 @@ function normalizeRecord(rawInput: unknown, index: number, provider: ImportProvi
 
 export function parseVocabularyImport(input: unknown, format = 'auto'): VocabularyImportBatch {
   if (typeof input !== 'string' && (!input || typeof input !== 'object')) throw new Error('Import must be JSON or CSV.');
-  const json = typeof input === 'object' || format === 'json' || format === 'guixue' || (format === 'auto' && typeof input === 'string' && /^[\s\ufeff]*[\[{]/.test(input));
+  const json = typeof input === 'object' || format === 'json' || format === 'guixue' || (format === 'auto' && typeof input === 'string' && /^[\s\ufeff]*[{[]/.test(input));
   if (json) {
     const snapshot = (typeof input === 'string' ? JSON.parse(input.replace(/^\ufeff/, '')) : input) as Record<string, unknown>;
     if (snapshot.provider === 'dictionary') {
@@ -448,5 +448,3 @@ export function mergeVocabularyImport(state: Partial<VocabularyStore>, batch: Vo
   for (const key of arrays) stateRecord[key] = normalizeVocabularyIdentities(next[key]);
   return report;
 }
-
-export const parseGuixueSnapshot = (input: unknown) => parseVocabularyImport(input, 'guixue');

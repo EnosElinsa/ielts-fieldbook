@@ -1,4 +1,4 @@
-import { ExamBackLink, ExamStudyLink } from './ExamNavigation';
+import { ExamBackLink } from './ExamNavigation';
 import { SelectField } from '../../components/SelectField';
 import { SaveFailure } from '../../components/SaveFailure';
 import { ReadingPassage, readingQuestionPrompt, HeadingList, HeadingReference, QuestionReference } from './ReadingPassage';
@@ -6,20 +6,19 @@ import { useWorkspacePageState } from '../../lib/workspacePageState';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { InlineLoadingState, PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { useParams, useSearchParams } from 'react-router-dom';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Pause, Play, Compass, Send, Columns2, Rows3, NotebookPen, Map as MapIcon, MoreHorizontal, FilePlus2, Headphones, Keyboard, Trash2, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Play, Send, NotebookPen, Map as MapIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatDateTime, plural } from '../../lib/format';
 import type { ExamAsset, ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
 import { exceedsWordLimit, permitsAnswerNumber } from '../../domain/exam/scoring';
 import { isQuestionAnswered, questionAnsweredSlots, questionEndNumber, questionLabel, questionNumberLabel, questionSlotCount, selectedExamChoices } from '../../domain/exam/questionSlots';
 import { examVocabularySeed } from './vocabularyCapture';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
-import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { ExamSessionHistory } from './ExamSessionHistory';
 import { InlineQuestionNotes, QuestionNotes } from './QuestionNotes';
 import { recoveredExamSessions } from './sessionRecovery';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import { MethodGuide } from './MethodGuide';
@@ -31,6 +30,7 @@ import { SourceAnnotations, AnnotatedText, type SourceSelection } from './Source
 import { ExamImage, ExamStimulus } from './ExamStimulus';
 import { examGapMatches, examGapNumber, questionPresentation, questionNumberPrefixLength } from './questionPresentation';
 import { restoredStimulusImages } from './stimulusDocument';
+import { ExamPracticeToolbar, ExamTimer } from './ExamPracticeToolbar';
 import '../../styles/exam.css';
 import '../../styles/listening-practice.css';
 
@@ -94,60 +94,7 @@ function sameStringArray(left?: string[], right?: string[]): boolean {
   return true;
 }
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
-function cloneProfileScope<T extends Record<string, any>>(state: T): T {
-  let remoteClone: typeof remoteModule.cloneCollections | undefined;
-  try {
-    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
-  } catch {
-    remoteClone = undefined;
-  }
-  if (remoteClone) return remoteClone(state, ['settings']);
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  if (Object.prototype.hasOwnProperty.call(state, 'settings')) {
-    Object.defineProperty(next, 'settings', {
-      value: structuredClone(state.settings),
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
-  }
-  return next;
-}
-
-function ExamTimer({
-  subscribeClock,
-  getClockSeconds,
-  mode,
-  timeLimit,
-  hasAttempt,
-}: {
-  subscribeClock: (listener: () => void) => () => void;
-  getClockSeconds: () => number;
-  mode: 'practice' | 'mock';
-  timeLimit: number;
-  hasAttempt: boolean;
-}) {
-  const elapsed = useSyncExternalStore(subscribeClock, getClockSeconds, getClockSeconds);
-  return (
-    <div className="exam-timer">
-      <span>{mode === 'mock' ? 'Time remaining' : 'Practice time'}</span>
-      <strong role="timer">{mode === 'mock' ? timeLimit ? examClock(timeLimit - (hasAttempt ? elapsed : 0)) : '—' : examClock(elapsed)}</strong>
-    </div>
-  );
-}
 
 function ExamMockAudioTrack({
   subscribeClock,
@@ -241,7 +188,9 @@ function SourceAudio({ asset, attemptId, mock, started, paused, startPosition, o
   useEffect(() => () => { commitRef.current(position.current, attemptIdRef.current); }, []);
   useEffect(() => setMediaError(false), [url]);
   const wasPlaying = useRef(false); const resumeAfterPause = useRef(false);
-  useEffect(() => { if (!audio.current || !url) return; audio.current.currentTime = position.current; audio.current.playbackRate = mock ? 1 : speed; if (mock && started && !paused) void audio.current.play().catch(() => setPlaying(false)); }, [url, started, mock]);
+  const speedRef = useRef(speed); speedRef.current = speed;
+  const pausedRef = useRef(paused); pausedRef.current = paused;
+  useEffect(() => { if (!audio.current || !url) return; audio.current.currentTime = position.current; audio.current.playbackRate = mock ? 1 : speedRef.current; if (mock && started && !pausedRef.current) void audio.current.play().catch(() => setPlaying(false)); }, [url, started, mock]);
   useEffect(() => { if (audio.current) audio.current.playbackRate = mock ? 1 : speed; }, [speed, url, mock]);
   useEffect(() => { if (paused) { resumeAfterPause.current = wasPlaying.current; audio.current?.pause(); } else if (resumeAfterPause.current && url) { resumeAfterPause.current = false; void audio.current?.play().catch(() => setPlaying(false)); } }, [paused, url]);
   const skipBy = (delta: number) => {
@@ -262,39 +211,80 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
   const { toast } = useToast();
   const { openModal, setEditingVocabularyId, setVocabularySeed } = useModal();
   const { sectionId, paperId } = useParams(); const [params, setParams] = useSearchParams(); const mode = paperId ? 'mock' : 'practice'; const sourceId = paperId || sectionId || ''; const retryId = params.get('retry');
+  const attemptParam = params.get('attempt');
+  const newParam = params.get('new');
   const owner = accountId();
-  const sessionRows = useMemo(() => recoveredExamSessions(owner, skill, fb.state.examAttempts || []), [owner, skill, fb.state.examAttempts, params.get('attempt'), retryId, params.get('new')]);
+  const sessionRows = useMemo(() => {
+    void attemptParam;
+    void retryId;
+    void newParam;
+    return recoveredExamSessions(owner, skill, fb.state.examAttempts || []);
+  }, [owner, skill, fb.state.examAttempts, attemptParam, retryId, newParam]);
   const retryAttempt = sessionRows.find(attempt => attempt.id === retryId);
-  const retryQuestionIds = retryAttempt ? new Set(Object.entries(retryAttempt.results || {}).filter(([, correct]) => !correct).map(([id]) => id)) : null;
-  const requestedAttempt = sessionRows.find(row => row.id === params.get('attempt') && row.skill === skill && row.sourceId === sourceId);
+  const retryQuestionIdsKey = retryAttempt
+    ? JSON.stringify(Object.entries(retryAttempt.results || {}).filter(([, correct]) => !correct).map(([id]) => id))
+    : 'none';
+  const retryQuestionIds = useMemo(
+    () => (retryQuestionIdsKey === 'none' ? null : new Set(JSON.parse(retryQuestionIdsKey) as string[])),
+    [retryQuestionIdsKey],
+  );
+  const requestedAttempt = sessionRows.find(row => row.id === attemptParam && row.skill === skill && row.sourceId === sourceId);
   const boundPlanId = requestedAttempt?.planId || params.get('planId');
   const plan = ((fb.state.plans || []) as import('../../domain/plans').StudyPlan[]).find(row => row.id === boundPlanId && row.status === 'in_progress');
   const target = plan?.target;
-  const plannedQuestionIds = mode === 'practice' && target?.type === 'section' && target.skill === skill && target.sectionId === sectionId && target.questionIds?.length ? new Set(target.questionIds) : null;
+  const plannedQuestionIdsKey = mode === 'practice' && target?.type === 'section' && target.skill === skill && target.sectionId === sectionId && target.questionIds?.length
+    ? JSON.stringify(target.questionIds)
+    : 'none';
+  const plannedQuestionIds = useMemo(
+    () => (plannedQuestionIdsKey === 'none' ? null : new Set(JSON.parse(plannedQuestionIdsKey) as string[])),
+    [plannedQuestionIdsKey],
+  );
   const singleSectionId = mode === 'practice' && !retryAttempt && sectionId ? sectionId : '';
   const metadata = useExamCatalog(skill, undefined, singleSectionId ? [singleSectionId] : undefined);
-  const selectedIds = useMemo(() => retryAttempt ? sectionsWithMistakes(retryAttempt) : singleSectionId ? [singleSectionId] : metadata.catalog.sections.filter(section => section.skill === skill && (paperId ? section.paperId === paperId : section.id === sectionId)).sort((a, b) => a.part - b.part).map(section => section.id), [metadata.catalog, paperId, sectionId, skill, retryAttempt, singleSectionId]);
+  const rawSelectedIds = retryAttempt
+    ? sectionsWithMistakes(retryAttempt)
+    : singleSectionId
+      ? [singleSectionId]
+      : metadata.catalog.sections.filter(section => section.skill === skill && (paperId ? section.paperId === paperId : section.id === sectionId)).sort((a, b) => a.part - b.part).map(section => section.id);
+  const selectedIdsKey = rawSelectedIds.join('|');
+  const selectedIds = useMemo(() => (selectedIdsKey ? selectedIdsKey.split('|') : []), [selectedIdsKey]);
   const source = useExamCatalog(skill, undefined, selectedIds); const catalog = source.catalog;
-  const sections = catalog.sections.filter(section => selectedIds.includes(section.id) && section.skill === skill).sort((a, b) => a.part - b.part);
+  const sections = useMemo(
+    () => catalog.sections.filter(section => selectedIds.includes(section.id) && section.skill === skill).sort((a, b) => a.part - b.part),
+    [catalog.sections, selectedIds, skill],
+  );
   const questionRows = useMemo(() => requestedAttempt?.questionSnapshot
     ? requestedAttempt.questionSnapshot.map(question => {
       const stimulusHtml = restoredStimulusImages(question.stimulusHtml, catalog.questions.find(row => row.id === question.id)?.stimulusHtml);
       return stimulusHtml === (question.stimulusHtml || '') ? question : { ...question, stimulusHtml };
     })
     : catalog.questions, [requestedAttempt?.questionSnapshot, catalog.questions]);
-  const questions = questionRows.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill && (!retryQuestionIds || retryQuestionIds.has(question.id)) && (!plannedQuestionIds || plannedQuestionIds.has(question.id))).sort((a, b) => a.number - b.number);
+  const questions = useMemo(
+    () => questionRows.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill && (!retryQuestionIds || retryQuestionIds.has(question.id)) && (!plannedQuestionIds || plannedQuestionIds.has(question.id))).sort((a, b) => a.number - b.number),
+    [questionRows, selectedIds, skill, retryQuestionIds, plannedQuestionIds],
+  );
   const valid = sections.length > 0 && sections.every(section => section.status === 'ready' && catalog.questions.filter(question => question.sectionId === section.id).length > 0 && (skill === 'reading' ? catalog.passages.some(passage => passage.sectionId === section.id) : catalog.assets.some(asset => asset.kind === 'audio' && (asset.id === section.assetId || asset.sectionId === section.id || !asset.sectionId)))) && (mode !== 'mock' || (sections.length === (skill === 'reading' ? 3 : 4) && (skill !== 'listening' || catalog.assets.filter(asset => asset.kind === 'audio').every(asset => !!asset.duration))));
-  const scoped = useMemo(() => valid ? { ...catalog, sections, questions } : EMPTY_EXAM_CATALOG, [catalog, selectedIds.join('|'), questions.map(question => question.id).join('|'), valid]);
-  const controller = useExamAttempt(skill, sourceId, mode, scoped, params.get('attempt'), retryId, boundPlanId, params.get('new') === '1'); const { attempt, update } = controller;
-  const { confirm, dialog: sessionDialog } = useConfirmationDialog(`${accountId()}:${attempt?.id}`);
+  const questionsKey = questions.map(question => question.id).join('|');
+  const sectionsRef = useRef(sections);
+  sectionsRef.current = sections;
+  const questionsRef = useRef(questions);
+  questionsRef.current = questions;
+  const scoped = useMemo(() => {
+    void selectedIdsKey;
+    void questionsKey;
+    return valid ? { ...catalog, sections: sectionsRef.current, questions: questionsRef.current } : EMPTY_EXAM_CATALOG;
+  }, [catalog, selectedIdsKey, questionsKey, valid]);
+  const controller = useExamAttempt(skill, sourceId, mode, scoped, attemptParam, retryId, boundPlanId, newParam === '1'); const { attempt, update, noteAudioPosition, commitAudioPosition } = controller;
+  const attemptId = attempt?.id;
+  const { confirm, dialog: sessionDialog } = useConfirmationDialog(`${accountId()}:${attemptId}`);
   useEffect(() => {
     // A different requested session is still restoring; do not put the previous
     // attempt ID back into the URL while the controller swaps its state.
-    if (params.get('attempt') && params.get('attempt') !== attempt?.id) return;
-    if (!attempt || params.get('attempt') === attempt.id && !params.has('new')) return;
-    const next = new URLSearchParams(params); next.set('attempt', attempt.id); next.delete('new');
+    if (params.get('attempt') && params.get('attempt') !== attemptId) return;
+    if (!attemptId || params.get('attempt') === attemptId && !params.has('new')) return;
+    const next = new URLSearchParams(params); next.set('attempt', attemptId); next.delete('new');
     setParams(next, { replace: true });
-  }, [attempt?.id, params, setParams]);
+  }, [attemptId, params, setParams]);
   const discardSession = async () => {
     if (await confirm({ title: 'Discard this session?', description: 'This session will end without a score. Other sessions, completed results and passage annotations are kept.', confirmLabel: 'Discard session', destructive: true })) await controller.discard();
   };
@@ -323,9 +313,24 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     media.addEventListener('change', sync);
     return () => media.removeEventListener('change', sync);
   }, []);
-  useEffect(() => { setOpenNotes([]); setInlineNotesId(''); setFocusedQuestion(''); }, [attempt?.id]);
-  useEffect(() => { if (selectedIds.length && !selectedIds.includes(activeSectionId)) setActiveSectionId(selectedIds[0]); setFocusedQuestion(''); }, [sourceId, selectedIds.join('|')]);
-  const activeSection = sections.find(section => section.id === activeSectionId) || sections[0]; const currentQuestions = questions.filter(question => question.sectionId === activeSection?.id); const passages = catalog.passages.filter(passage => passage.sectionId === activeSection?.id);
+  useEffect(() => { setOpenNotes([]); setInlineNotesId(''); setFocusedQuestion(''); }, [attemptId]);
+  const activeSectionIdRef = useRef(activeSectionId);
+  activeSectionIdRef.current = activeSectionId;
+  const setActiveSectionIdRef = useRef(setActiveSectionId);
+  setActiveSectionIdRef.current = setActiveSectionId;
+  useEffect(() => {
+    if (selectedIds.length && !selectedIds.includes(activeSectionIdRef.current)) {
+      setActiveSectionIdRef.current(selectedIds[0]);
+    }
+    setFocusedQuestion('');
+  }, [sourceId, selectedIds]);
+  const activeSection = sections.find(section => section.id === activeSectionId) || sections[0];
+  const activeSectionResolvedId = activeSection?.id;
+  const currentQuestions = useMemo(
+    () => questions.filter(question => question.sectionId === activeSectionResolvedId),
+    [questions, activeSectionResolvedId],
+  );
+  const passages = catalog.passages.filter(passage => passage.sectionId === activeSectionResolvedId);
   const paper = (catalog.papers.length ? catalog.papers : metadata.catalog.papers).find(row => row.id === sections[0]?.paperId); const disabled = !attempt || attempt.status !== 'active' || controller.saving;
   const answerSlots = questions.reduce((sum, question) => sum + questionSlotCount(question), 0);
   const completeSectionQuestions = catalog.questions.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill);
@@ -342,9 +347,11 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     pendingScrollTop.current = null;
     setSourceScroll(next);
   };
+  const sourceScrollRef = useRef(sourceScroll);
+  sourceScrollRef.current = sourceScroll;
   useEffect(() => {
-    if (sourcePanel.current && !singlePanelMedia?.matches) sourcePanel.current.scrollTop = sourceScroll;
-  }, [activeSection?.id, mobileTab, source.loading, metadata.loading, attempt?.id, singlePanelMedia]);
+    if (sourcePanel.current && !singlePanelMedia?.matches) sourcePanel.current.scrollTop = sourceScrollRef.current;
+  }, [activeSectionResolvedId, mobileTab, source.loading, metadata.loading, attemptId, singlePanelMedia]);
   useEffect(() => {
     const element = sourcePanel.current;
     if (!element) return;
@@ -478,7 +485,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     setLayout(next); setLayoutError('');
     if (next === 'integrated' && mobileTab === 'answers') setMobileTab('questions');
     if (mode === 'practice') {
-      const draft = cloneProfileScope(fb.stateRef.current);
+      const draft = cloneCollections(fb.stateRef.current, ['settings']);
       const prior = draft.settings.examPractice || {};
       draft.settings.examPractice = { ...prior, layoutBySkill: { ...prior.layoutBySkill, [skill]: next } };
       let message = '';
@@ -487,24 +494,28 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
   };
   const response = (question: ExamQuestion, value: string | string[]) => { if (!attempt) return; update({ responses: { ...attempt.responses, [question.id]: value } }); };
   const audioAsset = catalog.assets.find(asset => asset.kind === 'audio' && (asset.id === activeSection?.assetId || asset.sectionId === activeSection?.id || !asset.sectionId));
+  const audioAssetId = audioAsset?.id;
   const partAudioPositionsRef = useRef(partAudioPositions);
   partAudioPositionsRef.current = partAudioPositions;
   const notePracticeAudioPosition = useCallback((value: number) => {
-    controller.noteAudioPosition(value);
-  }, [controller.noteAudioPosition]);
+    noteAudioPosition(value);
+  }, [noteAudioPosition]);
   const commitPracticeAudioPosition = useCallback((value: number, expectedAttemptId?: string) => {
-    if (expectedAttemptId && attempt?.id && expectedAttemptId !== attempt.id) {
-      controller.commitAudioPosition(value, expectedAttemptId);
+    if (expectedAttemptId && attemptId && expectedAttemptId !== attemptId) {
+      commitAudioPosition(value, expectedAttemptId);
       return;
     }
-    if (audioAsset && Math.abs(value - (partAudioPositionsRef.current[audioAsset.id] ?? 0)) >= 1) {
-      setPartAudioPositions(positions => ({ ...positions, [audioAsset.id]: value }));
+    if (audioAssetId && Math.abs(value - (partAudioPositionsRef.current[audioAssetId] ?? 0)) >= 1) {
+      setPartAudioPositions(positions => ({ ...positions, [audioAssetId]: value }));
     }
-    controller.commitAudioPosition(value, expectedAttemptId);
-  }, [attempt?.id, audioAsset?.id, setPartAudioPositions, controller.commitAudioPosition]);
-  const mockAssets = useMemo(() => { const ordered = sections.flatMap(section => { const asset = catalog.assets.find(row => row.kind === 'audio' && (row.id === section.assetId || row.sectionId === section.id || !row.sectionId)); return asset ? [asset] : []; }); return [...new Map(ordered.map(asset => [asset.id, asset])).values()]; }, [catalog.assets, selectedIds.join('|')]);
-  const materialGroups = currentQuestions.filter((question, index) => !question.groupId || currentQuestions[index - 1]?.groupId !== question.groupId);
-  const presentation = useMemo(() => questionPresentation(currentQuestions), [catalog.questions, requestedAttempt?.questionSnapshot, activeSection?.id, currentQuestions.map(question => question.id).join('|')]);
+    commitAudioPosition(value, expectedAttemptId);
+  }, [attemptId, audioAssetId, setPartAudioPositions, commitAudioPosition]);
+  const mockAssets = useMemo(() => { const ordered = sections.flatMap(section => { const asset = catalog.assets.find(row => row.kind === 'audio' && (row.id === section.assetId || row.sectionId === section.id || !row.sectionId)); return asset ? [asset] : []; }); return [...new Map(ordered.map(asset => [asset.id, asset])).values()]; }, [catalog.assets, sections]);
+  const materialGroups = useMemo(
+    () => currentQuestions.filter((question, index) => !question.groupId || currentQuestions[index - 1]?.groupId !== question.groupId),
+    [currentQuestions],
+  );
+  const presentation = useMemo(() => questionPresentation(currentQuestions), [currentQuestions]);
   const gapCounts = useMemo(() => {
     const counts = new Map<number, number>();
     materialGroups.forEach(question => {
@@ -513,13 +524,13 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
       getHtmlGapCounts(html).forEach((count, number) => counts.set(number, (counts.get(number) || 0) + count));
     });
     return counts;
-  }, [presentation]);
+  }, [materialGroups]);
   const embeddedAssetIds = useMemo(() => new Set(materialGroups.flatMap(question => {
     const html = question.stimulusHtml || '';
     if (!html || !html.includes('exam-asset:')) return [];
     const parsed = parseHtmlDocument(html);
     return [...parsed.querySelectorAll('img')].map(image => image.getAttribute('src') || '').filter(src => src.startsWith('exam-asset:')).map(src => src.slice('exam-asset:'.length));
-  })), [presentation]);
+  })), [materialGroups]);
   const inlineQuestions = new Set(layout === 'integrated' ? currentQuestions.filter(question => gapCounts.get(question.number) === 1 && (!question.options?.length || question.type === 'summary') && ['gap', 'summary', 'map', 'flow'].includes(question.type)).map(question => question.id) : []);
   const limitId = (question: ExamQuestion) => { const info = presentation[currentQuestions.indexOf(question)]; return `exam-limit-${info.sharedLimit ? info.group[0].id : question.id}`; };
   const wordLimit = (question: ExamQuestion) => examWordLimitLabel(question);
@@ -626,48 +637,35 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     setMapPreview(next); setFocusedQuestion(next.id);
   };
   const closeVisual = () => { setMapPreview(null); requestAnimationFrame(() => mapTrigger.current?.focus({ preventScroll: true })); };
-  const moveToolbarFocus = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-    const index = items.indexOf(document.activeElement as HTMLButtonElement);
-    if (index < 0) return;
-    event.preventDefault();
-    items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length].focus();
-  };
   return <section ref={workspaceRoot} className={`view active exam-workspace exam-workspace-${skill}`} onKeyDown={handleShortcut}><div className="exam-workspace-head"><ExamBackLink fallback={`/${skill}`} fallbackLabel="Bank" /><div className="exam-workspace-title"><span className="exam-eyebrow">{paper ? `Cambridge ${paper.book} · Test ${paper.test}` : skill} · {mode === 'mock' ? 'Full mock' : `${sectionLabel} practice`}</span><h2>{mode === 'mock' ? paper?.title || 'Full mock' : activeSection?.title}</h2>{sessionStatus && <p className="exam-session-status">{sessionStatus}</p>}</div><ExamTimer subscribeClock={controller.subscribeClock} getClockSeconds={controller.getClockSeconds} mode={mode} timeLimit={timeLimit} hasAttempt={Boolean(attempt)} /></div>
     <SaveFailure failed={Boolean(controller.error)} role="alert" message={controller.error} saving={controller.saving} onRetry={attempt?.status !== 'completed' ? () => void controller.retrySave() : () => void controller.submit()} />
     {mode === 'mock' && !attempt ? <div className="exam-start"><div className="exam-start-copy"><span className="exam-eyebrow">Exam conditions</span><h3>Settle in before you start.</h3><p>{skill === 'reading' ? 'You have 60 minutes for all three passages.' : 'The recording plays continuously, followed by two minutes to check your answers.'} The clock continues if you leave this page. Method notes and answer checks become available after submission.</p></div>
       <dl className="exam-start-summary"><div><dt>{sectionLabel}s</dt><dd>{sections.length}</dd></div><div><dt>Questions</dt><dd>{sections.reduce((sum, section) => sum + section.questionCount, 0)}</dd></div><div><dt>Time limit</dt><dd>{mockLimit ? examClock(mockLimit) : '—'}</dd></div></dl>
       <ol className="exam-start-parts" aria-label={`${sectionLabel}s in this test`}>{sections.map(section => { const recording = skill === 'listening' ? catalog.assets.find(asset => asset.kind === 'audio' && (asset.id === section.assetId || asset.sectionId === section.id)) : undefined; return <li key={section.id}><strong>{sectionLabel} {section.part}</strong><span>{[genericSectionTitle(section.title, sectionLabel, section.part) ? '' : section.title, plural(section.questionCount, 'question'), recording?.duration ? `${examClock(Math.ceil(recording.duration))} recording` : ''].filter(Boolean).join(' · ')}</span></li>; })}</ol>
       <button type="button" className="btn primary" onClick={controller.start}><Play size={16} aria-hidden="true" />Start mock</button></div> : <>
-      <div className="exam-practice-toolbar" role="toolbar" aria-label="Practice tools" onKeyDown={moveToolbarFocus}>
-        {sections.length > 1 && <div className="exam-part-tabs" role="group" aria-label="Test parts">{sections.map(section => <button type="button" aria-pressed={section.id === activeSection?.id} className={section.id === activeSection?.id ? 'active' : ''} key={section.id} onClick={() => setActiveSectionId(section.id)}>{sectionLabel} {section.part}</button>)}</div>}
-        {unanswered.length > 0 && <button type="button" className="btn text" onClick={goToUnanswered}>Next unanswered</button>}
-        {mode === 'practice' && <><button type="button" className="btn line" onClick={controller.pause} disabled={sessionLocked}>{attempt?.status === 'paused' ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}<span className="exam-tool-label">{attempt?.status === 'paused' ? 'Resume' : 'Pause'}</span></button><button type="button" className="btn line" aria-pressed={attempt?.hintsEnabled} onClick={() => update({ hintsEnabled: !attempt?.hintsEnabled })}><Compass size={15} aria-hidden="true" /><span className="exam-tool-label">Method notes</span></button></>}
-        <div className="exam-toolbar-end">
-          {!compactTools && <div className="exam-layout-controls" role="group" aria-label="Question layout"><button className="exam-layout-option" type="button" aria-label="Integrated view" title="Keep each answer with its question" aria-pressed={layout === 'integrated'} onClick={() => chooseLayout('integrated')}><Rows3 size={16} aria-hidden="true" /><span>Integrated</span></button><button className="exam-layout-option" type="button" aria-label="Split view" title="Show answers in a separate panel" aria-pressed={layout === 'split'} onClick={() => chooseLayout('split')}><Columns2 size={16} aria-hidden="true" /><span>Split</span></button></div>}
-          <button type="button" className="btn line" disabled={sessionLocked} onClick={() => void controller.saveAndExit()}>{controller.saving ? 'Saving…' : 'Save & exit'}</button>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild><button type="button" className="btn line exam-more-actions" aria-label="More session actions"><MoreHorizontal size={18} aria-hidden="true" /></button></DropdownMenu.Trigger>
-            <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content exam-session-actions" align="end" sideOffset={6} collisionPadding={12}>
-              {compactTools && <>
-                <DropdownMenu.Label className="dropdown-label">Question layout</DropdownMenu.Label>
-                <DropdownMenu.RadioGroup value={layout} onValueChange={value => chooseLayout(value === 'split' ? 'split' : 'integrated')}>
-                  <DropdownMenu.RadioItem className="dropdown-item" value="integrated"><Rows3 size={16} aria-hidden="true" />Integrated view<DropdownMenu.ItemIndicator className="item-check"><Check size={15} aria-hidden="true" /></DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>
-                  <DropdownMenu.RadioItem className="dropdown-item" value="split"><Columns2 size={16} aria-hidden="true" />Split view<DropdownMenu.ItemIndicator className="item-check"><Check size={15} aria-hidden="true" /></DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>
-                </DropdownMenu.RadioGroup>
-                <DropdownMenu.Separator className="dropdown-separator" />
-              </>}
-              <DropdownMenu.Label className="dropdown-label">Session</DropdownMenu.Label>
-              {mode === 'practice' && <DropdownMenu.Item className="dropdown-item" disabled={sessionLocked} onSelect={() => void startNewSession()}><FilePlus2 size={16} aria-hidden="true" />New session</DropdownMenu.Item>}
-              {mode === 'practice' && skill === 'listening' && activeSection && <DropdownMenu.Item className="dropdown-item" asChild><ExamStudyLink to={`/listening/intensive/${activeSection.id}`}><Headphones size={16} aria-hidden="true" />Open part intensive</ExamStudyLink></DropdownMenu.Item>}
-              <DropdownMenu.Item className="dropdown-item" onSelect={() => setShortcutsOpen(true)}><Keyboard size={16} aria-hidden="true" />Keyboard shortcuts</DropdownMenu.Item>
-              <DropdownMenu.Separator className="dropdown-separator" />
-              <DropdownMenu.Item className="dropdown-item exam-discard-action" disabled={sessionLocked} onSelect={() => void discardSession()}><Trash2 size={16} aria-hidden="true" />Discard session</DropdownMenu.Item>
-            </DropdownMenu.Content></DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        </div>
-      </div>
+      <ExamPracticeToolbar
+        skill={skill}
+        mode={mode}
+        sections={sections}
+        activeSection={activeSection}
+        sectionLabel={sectionLabel}
+        onSelectSection={setActiveSectionId}
+        hasUnanswered={unanswered.length > 0}
+        onGoToUnanswered={goToUnanswered}
+        sessionLocked={sessionLocked}
+        attemptStatus={attempt?.status}
+        hintsEnabled={attempt?.hintsEnabled}
+        onPause={controller.pause}
+        onToggleHints={() => update({ hintsEnabled: !attempt?.hintsEnabled })}
+        compactTools={compactTools}
+        layout={layout}
+        onChooseLayout={chooseLayout}
+        saving={controller.saving}
+        onSaveAndExit={() => void controller.saveAndExit()}
+        onStartNewSession={() => void startNewSession()}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onDiscardSession={() => void discardSession()}
+      />
       {layoutError && <p className="exam-layout-feedback" role="status">{layoutError}</p>}
       {truncatedPlan && <aside className="exam-completeness-notice" role="status" aria-label={skill === 'reading' ? 'Passage completeness' : 'Part completeness'}><div><strong>This saved task contains {answerSlots} of {completeSectionSlots} questions.</strong><p>Add the missing questions to continue the full {skill === 'reading' ? 'passage' : 'part'}. Your answers, notes and practice time are kept.</p></div><button type="button" className="btn primary" disabled={controller.saving} onClick={() => void controller.expandToFullSection(completeSectionQuestions)}>Continue full {skill === 'reading' ? 'passage' : 'part'}</button></aside>}
       {mode === 'practice' && skill === 'listening' && audioAsset && <div className="exam-practice-recording"><span className="exam-eyebrow">Part {activeSection?.part} · recording</span><SourceAudio key={`${attempt?.id}:${audioAsset.id}`} asset={audioAsset} attemptId={attempt?.id} mock={false} started={!!attempt} paused={attempt?.status === 'paused'} startPosition={sections.length > 1 ? partAudioPositions[audioAsset.id] ?? 0 : attempt?.audioPosition || 0} onNotePosition={notePracticeAudioPosition} onCommitPosition={commitPracticeAudioPosition} /></div>}
