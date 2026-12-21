@@ -6,6 +6,8 @@ import { VocabularyExampleText } from './VocabularyExampleText';
 import corrections from '../../domain/vocabulary/readinessCorrections.json';
 import { supplementVocabularySense } from '../../domain/vocabulary/readiness';
 import type { VocabularySense } from '../../domain/vocabulary/types';
+import { ensureVocabularyTeachingRegistered } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 afterEach(cleanup);
 
 test.each([

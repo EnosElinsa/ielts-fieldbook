@@ -9,8 +9,8 @@ export function verifyImageBytes(bytes, id) {
     ], { input: bytes, timeout: 15_000, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     if (!/^\s*0\s*,/m.test(decoded.toString())) throw new Error('No decoded image frame');
   } catch (error) {
-    if (error.code === 'ENOENT') throw new Error('Install FFmpeg to verify exam images.');
-    throw new Error(`Could not decode exam image ${id}.`);
+    if (error.code === 'ENOENT') throw new Error('Install FFmpeg to verify exam images.', { cause: error });
+    throw new Error(`Could not decode exam image ${id}.`, { cause: error });
   }
 }
 

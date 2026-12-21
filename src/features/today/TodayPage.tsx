@@ -1,10 +1,13 @@
-// @ts-nocheck
 import { PanelLoadingState } from '../../components/AsyncState';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Check, Clock3 } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
-import { dateKey, getVocabularyReviewQueue, studyStreak } from '../../domain';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import type { ExamAttempt } from '../../domain/exam/types';
+import type { StudyPlan } from '../../domain/plans';
+import { dateKey } from '../../domain/utils';
+import { studyStreak } from '../../domain/plans';
+import { getVocabularyReviewQueue } from '../../domain/vocabulary';
 import { daysUntilExam } from '../../domain/utils';
 import { nextUnifiedPlan, selectedStudySkills, compareStudyPlans, studyBudget, planSkill, planMinutesLabel, upcomingReviewTime } from '../../lib/planTemplates';
 import { studyPlanTitle, studyTargetSummary } from '../../lib/planTargets';
@@ -26,25 +29,26 @@ export function TodayPage() {
   return <UnifiedToday />;
 }
 
-const taskStatuses = { pending: 'Not started', in_progress: 'In progress', completed: 'Completed', skipped: 'Skipped' };
-const examAttemptAnchor = attemptId => `exam-attempt-${attemptId}`;
-const examAttemptHash = attemptId => `#${encodeURIComponent(examAttemptAnchor(attemptId))}`;
+const taskStatuses: Record<string, string> = { pending: 'Not started', in_progress: 'In progress', completed: 'Completed', skipped: 'Skipped' };
+const examAttemptAnchor = (attemptId: string) => `exam-attempt-${attemptId}`;
+const examAttemptHash = (attemptId: string) => `#${encodeURIComponent(examAttemptAnchor(attemptId))}`;
 
-function canOpenTodayTask(plan) {
+function canOpenTodayTask(plan: StudyPlan) {
   return plan.status === 'pending' || plan.status === 'in_progress' ||
     (plan.status === 'completed' && Boolean(plan.linkedSessionId) &&
       (plan.kind === 'vocabulary' || ['reading', 'listening'].includes(planSkill(plan))));
 }
 
 function UnifiedToday() {
-  const fb=useFieldbook();const schedule=useStudySchedule();const now=schedule.now || new Date();const today=dateKey(now);
+  const fb=useCoreFieldbook();const schedule=useStudySchedule();const now=useMemo(()=>schedule.now || new Date(),[schedule.now]);const today=dateKey(now);
   const location=useLocation();useVocabularyPosition(location.pathname+location.search+location.hash,!schedule.saving);
-  const plans=(fb.state.plans || []).filter(plan=>!plan.onHold&&!plan.archivedAt);const todays=plans.filter(plan=>plan.dateKey===today).sort(compareStudyPlans);
+  const plans=(fb.state.plans || []).filter(plan=>!plan.onHold&&!plan.archivedAt);
+  const todays=plans.filter(plan=>plan.dateKey===today).sort(compareStudyPlans);
   const active=plans.find(plan=>plan.id===fb.state.activePlanId&&plan.status==='in_progress'&&plan.dateKey<=today);
   const next=active || nextUnifiedPlan(todays,now);
   const laterToday=todays.some(plan=>upcomingReviewTime(plan,now));
-  const examAttempts = planningEvidenceView(fb.state).examAttempts || [];
-  const returnedAttempt = examAttempts.find(attempt => attempt.status !== 'discarded' && location.hash === examAttemptHash(attempt.id));
+  const examAttempts = useMemo(()=>planningEvidenceView(fb.state).examAttempts || [],[fb.state]);
+  const returnedAttempt = useMemo(()=>examAttempts.find(attempt => attempt.status !== 'discarded' && location.hash === examAttemptHash(attempt.id)),[examAttempts,location.hash]);
   const currentAttempt = returnedAttempt || examAttempts.filter(attempt =>
     unfinishedExamSession(attempt) && (!attempt.planId || !plans.some(plan => plan.id === attempt.planId && ['pending','in_progress'].includes(plan.status)))
   ).sort((a,b) => String(b.updatedAt || b.startedAt).localeCompare(String(a.updatedAt || a.startedAt)))[0];
@@ -69,41 +73,45 @@ function UnifiedToday() {
   const previous=overdue.filter(plan=>plan.id!==next?.id).sort((a,b)=>a.dateKey.localeCompare(b.dateKey)||a.id.localeCompare(b.id));
   const returnTarget=plans.find(plan=>location.hash===`#task-${plan.id}`&&plan.dateKey<today&&plan.id!==next?.id);
   const visiblePrevious=[...(returnTarget?[returnTarget]:[]),...previous.filter(plan=>plan.id!==returnTarget?.id)].slice(0,3);
-  const skills=[...selectedStudySkills(fb.state.settings),'vocabulary'];
-  const budget=studyBudget(fb.state.settings,today).daily;const planned=todays.filter(plan=>plan.status!=='skipped').reduce((sum,plan)=>sum+Number(plan.estimatedMinutes||0),0);
+  const skills=useMemo(()=>[...selectedStudySkills(fb.state.settings),'vocabulary'],[fb.state.settings]);
+  const budget=useMemo(()=>studyBudget(fb.state.settings,today).daily,[fb.state.settings,today]);
+  const planned=todays.filter(plan=>plan.status!=='skipped').reduce((sum,plan)=>sum+Number(plan.estimatedMinutes||0),0);
   const upcoming=plans.filter(plan=>plan.dateKey>today&&plan.status==='pending').sort((a,b)=>a.dateKey.localeCompare(b.dateKey))[0];
-  const setup=needsStudySetup(fb.state);const counted=todays.filter(plan=>plan.status!=='skipped');
+  const setup=useMemo(()=>needsStudySetup(fb.state),[fb.state]);
+  const counted=todays.filter(plan=>plan.status!=='skipped');
   const doneMinutes=done.reduce((total,plan)=>total+Number(plan.estimatedMinutes||0),0);
   const summarySkills=skills.filter(skill=>counted.some(plan=>planSkill(plan)===skill));
-  const examDays = daysUntilExam(fb.state.settings?.examDate, now);
-  const streak = studyStreak(planningEvidenceView(fb.state), now);
-  const dueVocabCount = getVocabularyReviewQueue(fb.state, { now, dueOnly: true }).length;
-  const hasLearnedVocab = (fb.state.vocabularyStates || []).some(item =>
+  const examDays = useMemo(()=>daysUntilExam(fb.state.settings?.examDate, now),[fb.state.settings?.examDate,now]);
+  const streak = useMemo(()=>studyStreak(planningEvidenceView(fb.state), now),[fb.state,now]);
+  const dueVocabCount = useMemo(()=>getVocabularyReviewQueue(fb.state, { now, dueOnly: true }).length,[fb.state,now]);
+  const hasLearnedVocab = useMemo(()=>(fb.state.vocabularyStates || []).some(item =>
     Object.values(item?.cards || {}).some(card => card && (card.due || card.reps > 0)),
-  );
+  ),[fb.state.vocabularyStates]);
   return <section className="view active study-today">
-    <header className="study-page-head"><div><p className="kicker">{now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p><h2>Today</h2></div><Link className="btn line" to="/planning"><CalendarDays size={16}/>Planning</Link></header>
+    <header className="study-page-head"><div><p className="kicker">{now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p><h2>Today</h2></div><Link className="btn line" to="/planning"><CalendarDays size={16} aria-hidden="true"/>Planning</Link></header>
     {!setup && (
-      <div className="study-overview-strip" aria-label="Study overview">
+      <section className="study-overview-strip" aria-label="Study overview">
         {examDays !== null && examDays >= 0 ? (
           <span className="pill blue">{examDays === 0 ? 'Exam today' : `${examDays} ${examDays === 1 ? 'day' : 'days'} until exam`}</span>
+        ) : examDays !== null && examDays < 0 ? (
+          <Link className="pill" to="/settings/target">Exam date passed · Update in Settings</Link>
         ) : null}
         <span className="pill">Streak: {streak} {streak === 1 ? 'day' : 'days'}</span>
-        <span className="pill">{dueVocabCount} due vocabulary</span>
+        <Link className="pill" to="/vocabulary/review">{dueVocabCount} due vocabulary</Link>
         {dueVocabCount === 0 && hasLearnedVocab ? (
           <Link className="btn line" to="/vocabulary/review?early=1">Review early</Link>
         ) : null}
-      </div>
+      </section>
     )}
     {setup && <StudySetup key={accountId()} />}
     {schedule.error && <div className="study-alert" role="alert"><span>{schedule.error}</span><button type="button" className="btn line" disabled={schedule.saving} onClick={()=>void schedule.refresh()}>Retry plan</button></div>}
     <ScheduleChanges changes={schedule.changes} />
     <div className={`study-today-main${setup?' is-setup':''}`}>
       <section id={next ? `task-${next.id}` : undefined} tabIndex={-1} className="study-next" aria-busy={schedule.saving} data-plan-id={next?.id}>
-        <p className="kicker">{next?.dateKey<today?'Overdue · In progress':next?.status==='in_progress'?'In progress':next?'Next task':"Today's plan"}</p>
+        <p className="kicker">{next && next.dateKey < today ? 'Overdue · In progress' : next?.status === 'in_progress' ? 'In progress' : next ? 'Next task' : "Today's plan"}</p>
         {!next&&schedule.saving?<PanelLoadingState variant="document" message="Preparing your plan…"/>:<h3>{(next ? studyPlanTitle(next) : '') || (schedule.error?'Plan unavailable':laterToday?'Reviews available later today':budget===0?'Rest day':done.length?'Today is complete':'No tasks planned yet')}</h3>}
         {next&&<p>{studyTargetSummary(next)}</p>}
-        {next ? <><div className="study-task-meta"><span className={`study-skill study-skill-${planSkill(next)}`}>{planSkill(next)}</span><span><Clock3 size={15}/>{planMinutesLabel(next)}</span>{next.dateKey<today&&<span>Due {formatDateKey(next.dateKey)}</span>}</div><LearningTaskDetails plan={next} batchSize={fb.state.settings.vocabulary?.learningBatchSize||10}/><p>{next.description}</p><p className="study-completion-condition">{next.completion?.description}</p><TaskStartButton key={next.id} plan={next} now={now}/></> : <>{budget===0&&<p>Rest day. You can still add a task in Planning.</p>}{upcoming&&<p>Next study day: {new Date(`${upcoming.dateKey}T00:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</p>}<Link className="btn line" to="/planning">Open plan <ArrowRight size={16}/></Link></>}
+        {next ? <><div className="study-task-meta"><span className={`study-skill study-skill-${planSkill(next)}`}>{planSkill(next)}</span><span><Clock3 size={15} aria-hidden="true"/>{planMinutesLabel(next)}</span>{next.dateKey<today&&<span>Due {formatDateKey(next.dateKey)}</span>}</div><LearningTaskDetails plan={next} batchSize={fb.state.settings.vocabulary?.learningBatchSize||10}/><p>{next.description}</p><p className="study-completion-condition">{next.completion?.description}</p><TaskStartButton key={next.id} plan={next} now={now}/></> : <>{budget===0&&<p>Rest day. You can still add a task in Planning.</p>}{upcoming&&<p>Next study day: {new Date(`${upcoming.dateKey}T00:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</p>}<Link className="btn line" to="/planning">Open plan <ArrowRight size={16} aria-hidden="true"/></Link></>}
       </section>
       {!setup&&<section className="study-summary">
         <div className="study-summary-heading">
@@ -119,7 +127,7 @@ function UnifiedToday() {
             return <li key={skill}><span className={`study-skill study-skill-${skill}`}>{skill}</span><span>{skillDone>0&&<Check size={15} aria-hidden="true"/>}{skillDone} done</span></li>;
           })}</ul>
         </details>}
-        {overdue.length>0&&<Link className="study-overdue-link" to="/planning?view=waiting">{overdue.length} overdue {overdue.length===1?'task':'tasks'} <ArrowRight size={15}/></Link>}
+        {overdue.length>0&&<Link className="study-overdue-link" to="/planning?view=waiting">{overdue.length} overdue {overdue.length===1?'task':'tasks'} <ArrowRight size={15} aria-hidden="true"/></Link>}
       </section>}
     </div>
     {todays.length>0&&<section className="study-today-list">
@@ -142,14 +150,14 @@ function UnifiedToday() {
         <h3 id="study-previous-heading">{currentAttempt?.status==='completed'&&visiblePrevious.length===0?'Previous tasks':'Continue previous tasks'}</h3>
         {previous.length>3&&<Link className="btn line study-backlog-link" to="/planning?view=waiting">View all {previous.length} waiting tasks <ArrowRight size={16} aria-hidden="true"/></Link>}
       </header>
-      <div className="study-task-list">{visiblePrevious.map(plan=><article id={`task-${plan.id}`} tabIndex={-1} className={`study-task ${plan.status}`} key={plan.id} data-plan-id={plan.id}><div className="study-task-meta"><span className={`study-skill study-skill-${planSkill(plan)}`}>{planSkill(plan)}</span><span>Due {formatDateKey(plan.dateKey)}</span><span><Clock3 size={14}/>{planMinutesLabel(plan)}</span></div><h4>{studyPlanTitle(plan)}</h4><p>{studyTargetSummary(plan)}</p><LearningTaskDetails plan={plan} batchSize={fb.state.settings.vocabulary?.learningBatchSize||10}/><p>{plan.description}</p><small className="study-completion-condition">{plan.completion?.description}</small><footer><span className="study-task-status">{taskStatuses[plan.status] || plan.status}</span>{canOpenTodayTask(plan)&&<TaskStartButton plan={plan} emphasis={false} now={now}/>}</footer></article>)}
+      <div className="study-task-list">{visiblePrevious.map(plan=><article id={`task-${plan.id}`} tabIndex={-1} className={`study-task ${plan.status}`} key={plan.id} data-plan-id={plan.id}><div className="study-task-meta"><span className={`study-skill study-skill-${planSkill(plan)}`}>{planSkill(plan)}</span><span>Due {formatDateKey(plan.dateKey)}</span><span><Clock3 size={14} aria-hidden="true"/>{planMinutesLabel(plan)}</span></div><h4>{studyPlanTitle(plan)}</h4><p>{studyTargetSummary(plan)}</p><LearningTaskDetails plan={plan} batchSize={fb.state.settings.vocabulary?.learningBatchSize||10}/><p>{plan.description}</p><small className="study-completion-condition">{plan.completion?.description}</small><footer><span className="study-task-status">{taskStatuses[plan.status] || plan.status}</span>{canOpenTodayTask(plan)&&<TaskStartButton plan={plan} emphasis={false} now={now}/>}</footer></article>)}
         {currentAttempt&&<ResumeExamCard attempt={currentAttempt} primary={!next&&visiblePrevious.length===0}/>}
       </div>
     </section>}
   </section>;
 }
 
-function ResumeExamCard({attempt,primary}) {
+function ResumeExamCard({attempt,primary}:{attempt:ExamAttempt;primary:boolean}) {
   const location = useLocation();
   const navigate = useNavigate();
   const {catalog}=useExamCatalog(attempt.skill);
@@ -157,7 +165,7 @@ function ResumeExamCard({attempt,primary}) {
   const mock=attempt.mode==='mock';
   const section=mock?null:catalog.sections.find(row=>row.id===attempt.sectionIds?.[0]);
   const paper=catalog.papers.find(row=>row.id===(mock?attempt.sourceId:section?.paperId));
-  const material=paper&&(mock||section)?`Cambridge ${paper.book} · Test ${paper.test}${mock?' mock':` · ${attempt.skill==='reading'?'Passage':'Part'} ${section.part}`}`:`${attempt.skill} ${mock?'mock':'practice'}`;
+  const material=paper&&(mock||section)?`Cambridge ${paper.book} · Test ${paper.test}${mock?' mock':` · ${attempt.skill==='reading'?'Passage':'Part'} ${section?.part ?? ''}`}`:`${attempt.skill} ${mock?'mock':'practice'}`;
   const limit=Number(attempt.timeLimitSeconds)||0;
   const answered=Object.values(attempt.responses||{}).filter(value=>Array.isArray(value)?value.length>0:String(value??'').trim()!=='').length;
   const saved=attempt.updatedAt||attempt.startedAt;
@@ -168,7 +176,7 @@ function ResumeExamCard({attempt,primary}) {
   const origin = location.pathname + location.search + examAttemptHash(attempt.id);
   const to = withExamReturn(examSessionUrl(attempt), origin);
 
-  function openAttempt(event) {
+  function openAttempt(event: MouseEvent<HTMLAnchorElement>) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
     const owner = accountId();

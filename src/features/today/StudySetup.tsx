@@ -1,54 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Clock3, Save } from 'lucide-react';
-import { DEFAULT_SETTINGS, dateKey, enrollWordbook } from '../../domain';
+import { DEFAULT_SETTINGS, type Draft, type StudySettings, type StudyState } from '../../domain/state';
+import { dateKey } from '../../domain/utils';
+import { enrollWordbook } from '../../domain/vocabulary';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { planningEvidenceView } from '../../domain/planningEvidence';
 import { SelectField } from '../../components/SelectField';
 import { DateField } from '../../components/ui';
-import { useFieldbook } from '../../context/FieldbookContext';
-import * as remoteModule from '../../storage/remote';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { accountId } from '../../storage/remote';
 import { settingsChanges, settingsDraft } from '../settings/settingsDraft';
 
-function cloneVocabularyScope<T extends Record<string, any>>(state: T): T {
-  let remoteClone: typeof remoteModule.cloneCollections | undefined;
-  try {
-    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
-  } catch {
-    remoteClone = undefined;
-  }
-  if (remoteClone) return remoteClone(state, ['wordbookEnrollments', 'vocabulary', 'vocabularyStates']);
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  for (const key of ['wordbookEnrollments', 'vocabulary', 'vocabularyStates']) {
-    if (Object.prototype.hasOwnProperty.call(state, key)) {
-      Object.defineProperty(next, key, {
-        value: structuredClone(state[key]),
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-  }
-  return next;
-}
+const SETUP_ACTIVITY_KEYS = [
+  'sessions',
+  'assessments',
+  'examAttempts',
+  'intensiveSessions',
+  'vocabularyReviews',
+  'vocabularyEvidence',
+  'vocabularyActivities',
+  'wordbookEnrollments',
+  'vocabularySessions',
+  'stories',
+] as const;
 
-export function needsStudySetup(source: any): boolean {
+export function needsStudySetup(
+  source: Partial<StudyState> & { settings?: Partial<StudySettings> },
+): boolean {
   // Lazy-loaded history can arrive as read-only summaries; they still prove the account is in use.
   const state = planningEvidenceView(source);
-  const settings = state.settings || {};
+  const settings: Partial<StudySettings> = state.settings || {};
   // An explicit skill choice, including none (vocabulary only), is a configured plan.
   if (settings.studySetupCompletedAt || settings.targetBand || settings.examDate || Array.isArray(settings.skills)) return false;
   if (settings.dailyMinutes !== DEFAULT_SETTINGS.dailyMinutes || JSON.stringify(settings.days) !== JSON.stringify(DEFAULT_SETTINGS.days) || settings.skillMix !== DEFAULT_SETTINGS.skillMix) return false;
-  if (['sessions', 'assessments', 'examAttempts', 'intensiveSessions', 'vocabularyReviews', 'vocabularyEvidence', 'vocabularyActivities', 'wordbookEnrollments', 'vocabularySessions', 'stories'].some(key => state[key]?.length)) return false;
-  if (state.plans?.some((plan: any) => ['in_progress', 'completed'].includes(plan.status))) return false;
-  return !Object.values(state.drafts || {}).some((draft: any) => [draft.text, draft.transcript, draft.notes, ...Object.values(draft.sections || {})].some(value => String(value || '').trim()));
+  if (SETUP_ACTIVITY_KEYS.some(key => (state[key]?.length ?? 0) > 0)) return false;
+  if (state.plans?.some(plan => ['in_progress', 'completed'].includes(plan.status))) return false;
+  return !Object.values(state.drafts || {}).some((draft: Draft) =>
+    [draft.text, draft.transcript, draft.notes, ...Object.values(draft.sections || {})].some(value => String(value || '').trim()),
+  );
 }
 
 export function StudySetup() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const owner = accountId();
   const baseline = useRef(settingsDraft(fb.state.settings));
   const [draft, setDraft] = useState(baseline.current);
@@ -77,7 +71,7 @@ export function StudySetup() {
         if (!alive.current || owner !== accountId()) return;
         await fb.loadVocabularyCatalog(selectedBookId);
         if (!alive.current || owner !== accountId()) return;
-        const vocabDraft = cloneVocabularyScope(fb.stateRef.current);
+        const vocabDraft = cloneCollections(fb.stateRef.current, ['wordbookEnrollments', 'vocabulary', 'vocabularyStates']);
         enrollWordbook(vocabDraft, selectedBookId);
         const enrolled = await fb.persistNow(vocabDraft, {
           collections: ['wordbookEnrollments', 'vocabulary', 'vocabularyStates'],
@@ -111,7 +105,7 @@ export function StudySetup() {
     finally { busy.current = false; if (alive.current) setSaving(false); }
   }
   return <form className="study-setup" aria-label="First study setup" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
-    <header><div><p className="kicker">Getting started</p><h3>Your study plan</h3></div><span className="study-setup-total"><Clock3 size={16} />{draft.dailyMinutes * draft.days.length} min / week</span></header>
+    <header><div><p className="kicker">Getting started</p><h3>Your study plan</h3></div><span className="study-setup-total"><Clock3 size={16} aria-hidden="true" />{draft.dailyMinutes * draft.days.length} min / week</span></header>
     <fieldset className="study-setup-fields" disabled={saving}>
       <div className="study-setup-time"><label className="field">Minutes a day<input type="number" aria-label="Minutes a day" min={10} max={180} step={1} value={draft.dailyMinutes || ''} onChange={event => update({ dailyMinutes: Number(event.target.value) })} /></label><div className="study-setup-presets" role="group" aria-label="Daily time presets">{[15, 30, 45, 60].map(minutes => <button type="button" key={minutes} aria-pressed={draft.dailyMinutes === minutes} onClick={() => update({ dailyMinutes: minutes })}>{minutes} min</button>)}</div></div>
       <fieldset className="study-setup-choices"><legend>Study days</legend><div className="study-setup-days">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, index) => <label className="check-chip" key={label}><input type="checkbox" aria-label={label} checked={draft.days.includes(index + 1)} onChange={event => update({ days: event.target.checked ? [...draft.days, index + 1].sort() : draft.days.filter(day => day !== index + 1) })} /><span>{label}</span></label>)}</div></fieldset>
@@ -135,8 +129,8 @@ export function StudySetup() {
         >
           <option value="">Decide later</option>
           {VOCABULARY_CATALOG.books
-            .filter((book: any) => book.contentStatus !== 'coming-soon')
-            .map((book: any) => (
+            .filter(book => book.contentStatus !== 'coming-soon')
+            .map(book => (
               <option key={book.id} value={book.id}>{book.title}</option>
             ))}
         </SelectField>
@@ -144,6 +138,6 @@ export function StudySetup() {
       <details className="study-setup-target"><summary>Exam target (optional)</summary><div><label className="field">Target band<input type="number" aria-label="Target band" min={1} max={9} step={0.5} placeholder="None" value={draft.targetBand} onChange={event => update({ targetBand: event.target.value })} /></label><div className="field"><label htmlFor="setup-exam-date">Exam date</label><DateField id="setup-exam-date" label="Exam date" min={dateKey(new Date())} value={draft.examDate} onChange={(examDate: string) => update({ examDate })} /></div></div></details>
     </fieldset>
     {error && <p className="inline-error" role="alert">{error}</p>}
-    <footer><button className="btn primary" type="submit" disabled={saving}><Save size={16} />{saving ? 'Saving...' : error ? 'Retry save' : 'Save study plan'}</button><button className="btn text" type="button" disabled={saving} onClick={() => void save(true)}>Use current plan <ArrowRight size={15} /></button></footer>
+    <footer><button className="btn primary" type="submit" disabled={saving}><Save size={16} aria-hidden="true" />{saving ? 'Saving...' : error ? 'Retry save' : 'Save study plan'}</button><button className="btn text" type="button" disabled={saving} onClick={() => void save(true)}>Use current plan <ArrowRight size={15} aria-hidden="true" /></button></footer>
   </form>;
 }

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { expect, test, vi } from 'vitest';
 import { emptyState, migrateState, migrateStateAsync, persistShape } from '../../src/domain/state';
 import { mergeBackup, validateBackup } from '../../src/domain/backup';
@@ -41,7 +40,7 @@ test('backup recognizes and validates every personal vocabulary collection', () 
 test('legacy assessment suggestions become English vocabulary suggestions', () => {
   const state = migrateState({ assessments: [{ id: 'assessment', lexiconSuggestions: [{ term: 'mitigate', category: 'word', meaning: '\u51cf\u8f7b', example: 'Trees mitigate heat.', tags: ['academic'] }] }] });
   expect(state.assessments[0]).not.toHaveProperty('lexiconSuggestions');
-  expect(state.assessments[0].vocabularySuggestionsList).toEqual([{ term: 'mitigate', category: 'word', meaning: '', example: 'Trees mitigate heat.', tags: ['academic'] }]);
+  expect((state.assessments[0] as unknown as Record<string, unknown>).vocabularySuggestionsList).toEqual([{ term: 'mitigate', category: 'word', meaning: '', example: 'Trees mitigate heat.', tags: ['academic'] }]);
 });
 
 test('backup merges vocabulary edits by timestamp and keeps evidence immutable', () => {
@@ -49,6 +48,6 @@ test('backup merges vocabulary edits by timestamp and keeps evidence immutable',
   const incoming = { vocabulary: [{ id: 'entry', term: 'mitigate', lemma: 'mitigate', tags: ['academic'], updatedAt: '2026-10-02T00:00:00Z' }], vocabularyEvidence: [{ id: 'ev', quote: 'Changed evidence', updatedAt: '2026-10-02T00:00:00Z' }, { id: 'ev2', quote: 'Additional evidence' }] };
   const merged = mergeBackup(current, incoming);
   expect(merged.vocabulary[0].tags).toContain('academic');
-  expect(merged.vocabularyEvidence.find(row => row.id === 'ev').quote).toBe('Original evidence');
+  expect((merged.vocabularyEvidence.find(row => row.id === 'ev') as Record<string, unknown> | undefined)?.quote).toBe('Original evidence');
   expect(merged.vocabularyEvidence.map(row => row.id)).toContain('ev2');
 });

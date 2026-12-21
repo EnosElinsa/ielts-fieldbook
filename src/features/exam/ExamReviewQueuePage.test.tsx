@@ -1,12 +1,36 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { ExamAsset, ExamAttempt, ExamPaper, ExamPassage, ExamQuestion, ExamSection, ExamSentence, IntensiveSession } from '../../domain/exam/types';
+import type { StudySettings } from '../../domain/state';
 import { ExamReviewQueuePage } from './ExamReviewQueuePage';
-const mocks = vi.hoisted(() => ({ state: null as any, catalog: null as any, load: vi.fn(), loadSections: vi.fn() }));
+
+type MockQueueSection = Omit<Partial<ExamSection>, 'sentences'> & { id: string; sentences: Array<Partial<ExamSentence>> };
+type MockQueueCatalog = {
+  schemaVersion: number;
+  papers: Array<Partial<ExamPaper>>;
+  sections: MockQueueSection[];
+  questions: ExamQuestion[];
+  assets: ExamAsset[];
+  passages: ExamPassage[];
+};
+
+type MockQueueState = {
+  examAttempts: Array<Partial<ExamAttempt>>;
+  intensiveSessions: Array<Partial<IntensiveSession>>;
+  settings: Partial<StudySettings>;
+};
+
+const mocks = vi.hoisted(() => ({
+  state: null as unknown as MockQueueState,
+  catalog: null as unknown as MockQueueCatalog,
+  load: vi.fn(),
+  loadSections: vi.fn(),
+}));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => ({ state: mocks.state }) }));
-vi.mock('../../storage/examCatalog', async importOriginal => ({ ...await importOriginal<typeof import('../../storage/examCatalog')>(), loadExamCatalog: (...args: any[]) => mocks.load(...args), loadExamSections: (...args: any[]) => mocks.loadSections(...args) }));
+vi.mock('../../storage/examCatalog', async importOriginal => ({ ...await importOriginal<typeof import('../../storage/examCatalog')>(), loadExamCatalog: (...args: unknown[]) => mocks.load(...args), loadExamSections: (...args: unknown[]) => mocks.loadSections(...args) }));
 beforeEach(() => {
   mocks.state = { examAttempts: [
     { id: 'wrong', skill: 'reading', sourceId: 'part', sectionIds: ['part'], mode: 'practice', status: 'completed', score: 1, total: 2, results: { q1: true, q2: false }, updatedAt: '2026-10-01', errorReasons: { q2: 'Missed paraphrase' } },
@@ -17,7 +41,7 @@ beforeEach(() => {
     { id: 'audio', paperId: 'paper', title: 'Part 1', skill: 'listening', sentences: [{ id: 's1' }, { id: 's2' }] },
   ], questions: [], assets: [], passages: [] };
   mocks.load.mockReset().mockImplementation(async () => mocks.catalog);
-  mocks.loadSections.mockReset().mockImplementation(async (ids: string[]) => ({ ...mocks.catalog, sections: mocks.catalog.sections.filter((row: any) => ids.includes(row.id)) }));
+  mocks.loadSections.mockReset().mockImplementation(async (ids: string[]) => ({ ...mocks.catalog, sections: mocks.catalog.sections.filter((row) => ids.includes(row.id)) }));
 });
 afterEach(cleanup);
 test('reading review queue presents only reading attempts with retained wrong reasons', async () => { render(<MemoryRouter><ExamReviewQueuePage skill="reading" /></MemoryRouter>); expect(await screen.findByText('Garden')).toBeInTheDocument(); expect(screen.getByText('Missed paraphrase')).toBeInTheDocument(); expect(screen.getByRole('link', { name: /Review attempt/ })).toHaveAttribute('href', '/reading/review/wrong'); expect(screen.queryByRole('link', { name: /listen/ })).not.toBeInTheDocument(); });
@@ -46,7 +70,7 @@ test('source failure preserves saved review navigation and can retry metadata', 
 });
 
 test('due listening reviews identify their paper and sentence and preserve the sentence destination', async () => {
-  mocks.load.mockImplementation(async () => ({ ...mocks.catalog, sections: mocks.catalog.sections.map((row: any) => ({ ...row, sentences: [] })) }));
+  mocks.load.mockImplementation(async () => ({ ...mocks.catalog, sections: mocks.catalog.sections.map((row) => ({ ...row, sentences: [] })) }));
   mocks.state.intensiveSessions = [
     { id: 'correct', sectionId: 'audio', sentenceId: 's1', completedAt: '2026-01-01', nextReviewAt: '2026-01-02', dictationResult: 'correct', errorReasons: [] },
     { id: 'excluded', sectionId: 'audio', sentenceId: 's1', completedAt: '2026-01-01', nextReviewAt: '2026-01-02', dictationResult: 'wrong', reviewEnabled: false, errorReasons: [] },
@@ -128,7 +152,7 @@ test('paginates due listening sentence reviews and only loads sections on the ac
     id: `audio-${index + 1}`,
     paperId: 'paper',
     title: `Part ${index + 1}`,
-    skill: 'listening',
+    skill: 'listening' as const,
     sentences: [{ id: `s-${index + 1}` }],
   }));
   mocks.catalog = { ...mocks.catalog, sections };
@@ -159,4 +183,81 @@ test('paginates due listening sentence reviews and only loads sections on the ac
   });
   expect(within(sentencesRegion).getAllByRole('link')).toHaveLength(2);
   expect(within(nav).getByText('Page 2 of 2')).toBeInTheDocument();
+});
+
+test('persists filter, duePage, and page in URL search params across mount and back-navigation without resetting', async () => {
+  const user = userEvent.setup();
+  const sections = Array.from({ length: 14 }, (_, index) => ({
+    id: `audio-${index + 1}`,
+    paperId: 'paper',
+    title: `Part ${index + 1}`,
+    skill: 'listening' as const,
+    sentences: [{ id: `s-${index + 1}` }],
+  }));
+  mocks.catalog = { ...mocks.catalog, sections };
+  mocks.state.intensiveSessions = sections.map((section, index) => ({
+    id: `due-${index + 1}`,
+    sectionId: section.id,
+    sentenceId: `s-${index + 1}`,
+    completedAt: '2026-01-01',
+    nextReviewAt: `2026-01-${String(index + 2).padStart(2, '0')}`,
+    errorReasons: [],
+  }));
+  mocks.state.examAttempts = Array.from({ length: 14 }, (_, index) => ({
+    id: `listen-attempt-${index + 1}`,
+    skill: 'listening',
+    sourceId: 'audio-1',
+    sectionIds: ['audio-1'],
+    mode: 'practice',
+    status: 'completed',
+    score: 2,
+    total: 2,
+    results: { q1: true, q2: true },
+    updatedAt: `2026-10-${String(20 - index).padStart(2, '0')}`,
+  }));
+
+  function Probe() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    return (
+      <>
+        <output aria-label="Queue URL">{location.pathname + location.search}</output>
+        <button type="button" onClick={() => navigate(-1)}>Go back</button>
+      </>
+    );
+  }
+
+  render(
+    <MemoryRouter initialEntries={['/listening/review?filter=all&duePage=2&page=2']}>
+      <Routes>
+        <Route path="/listening/review" element={<ExamReviewQueuePage skill="listening" />} />
+        <Route path="/listening/review/:attemptId" element={<div>Attempt detail</div>} />
+      </Routes>
+      <Probe />
+    </MemoryRouter>,
+  );
+
+  const sentencesRegion = await screen.findByRole('region', { name: 'Sentence reviews' });
+  const attemptsRegion = screen.getByRole('region', { name: 'Practice attempts' });
+  expect(within(attemptsRegion).getByRole('button', { name: 'All attempts (14)' })).toHaveAttribute('aria-pressed', 'true');
+  expect(within(sentencesRegion).getByText('Page 2 of 2')).toBeInTheDocument();
+  expect(within(attemptsRegion).getByText('Page 2 of 2')).toBeInTheDocument();
+  expect(screen.getByLabelText('Queue URL')).toHaveTextContent('/listening/review?filter=all&duePage=2&page=2');
+
+  // Navigate to an attempt and back: filter & pages must remain intact
+  const reviewLinks = within(attemptsRegion).getAllByRole('link', { name: /^Review attempt:/ });
+  await user.click(reviewLinks[0]);
+  expect(await screen.findByText('Attempt detail')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Go back' }));
+  const restoredAttempts = await screen.findByRole('region', { name: 'Practice attempts' });
+  expect(within(restoredAttempts).getByText('Page 2 of 2')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', { name: 'Sentence reviews' })).getByText('Page 2 of 2')).toBeInTheDocument();
+  expect(screen.getByLabelText('Queue URL')).toHaveTextContent('/listening/review?filter=all&duePage=2&page=2');
+
+  // Changing filter resets attempt page and omits default 'wrong' param while keeping duePage=2
+  await user.click(within(restoredAttempts).getByRole('button', { name: 'With mistakes (0)' }));
+  await waitFor(() => {
+    const url = screen.getByLabelText('Queue URL').textContent || '';
+    expect(url).toBe('/listening/review?duePage=2');
+  });
 });

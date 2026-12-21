@@ -1,18 +1,17 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabulary/content';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import { vocabularySensePresentation } from '../../src/domain/vocabulary/dictionaryPresentation';
 import { isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
-import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import type { VocabularySense } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, getDictionaryEntryData, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
+const catalog = cloneVocabularyCatalogData();
 const terms = ['Xerox', 'accountants', 'barrel', 'bead', 'broom', 'cannon', 'clause', 'cosmetics', 'criteria', 'detergent', 'family room', 'glue', 'incidentally', 'livestock', 'living room', 'logogram', 'masquerade', 'missionary', 'motor', 'packing list', 'pan', 'paraphrase', 'print off', 'propaganda', 'quantitative', 'scissors', 'spectrum', 'stale', 'synonym', 'textile'];
 function selected(term: string) {
-  const entry = catalog.entries.find((row: VocabularyEntry) => row.term === term) as VocabularyEntry;
-  const raw = JSON.parse(readFileSync('public/dictionary/' + index[term.toLowerCase()], 'utf8')).senses as VocabularySense[];
+  const entry = toVocabularyEntry(catalog.entries.find(row => row.term === term)!);
+  const raw = getDictionaryEntryData(term.toLowerCase()).senses as VocabularySense[];
   return { entry, raw };
 }
 

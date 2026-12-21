@@ -10,8 +10,18 @@ import { PlanningSettings } from '../../src/features/settings/PlanningSettings';
 import { settingsDraft, type SettingsDraft } from '../../src/features/settings/settingsDraft';
 import { TaskEditor } from '../../src/features/planning/TaskEditor';
 
+type PlanningTestState = Omit<ReturnType<typeof emptyState>, 'wordbookEnrollments'> & {
+  wordbookEnrollments: { bookId: string; id: string }[];
+};
+
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
+  fb: null as unknown as {
+    state: PlanningTestState;
+    stateRef: { current: PlanningTestState };
+    ensureQuestionBank: ReturnType<typeof vi.fn>;
+    loadVocabularyCatalog: ReturnType<typeof vi.fn>;
+    changePlan: ReturnType<typeof vi.fn>;
+  },
   owner: 'account-1',
 }));
 
@@ -97,8 +107,8 @@ describe('TaskEditor preview and batch bounds', () => {
       entryIds: Array.from({ length: 20 }, (_, i) => `e-${i}`),
     };
     const book = { id: 'b1', title: 'Book 1' };
-    VOCABULARY_CATALOG.books.push(book as any);
-    VOCABULARY_CATALOG.units.push(unit as any);
+    VOCABULARY_CATALOG.books.push(book as unknown as (typeof VOCABULARY_CATALOG.books)[number]);
+    VOCABULARY_CATALOG.units.push(unit as unknown as (typeof VOCABULARY_CATALOG.units)[number]);
     try {
       const user = userEvent.setup();
       render(h(TaskEditor, { mode: 'add', plan: null, dateKey: '2026-10-14', onClose: vi.fn() }));
@@ -110,6 +120,11 @@ describe('TaskEditor preview and batch bounds', () => {
       mocks.fb.changePlan.mockClear();
       await user.click(screen.getByRole('combobox', { name: 'Skill' }));
       await user.click(screen.getByRole('option', { name: 'Vocabulary' }));
+      expect(await screen.findByText(/1 matching/)).toBeInTheDocument();
+      const materialSearch = screen.getByRole('searchbox', { name: 'Search material' });
+      fireEvent.change(materialSearch, { target: { value: 'zzzzz' } });
+      expect(screen.getByText(/0 matching/)).toBeInTheDocument();
+      fireEvent.change(materialSearch, { target: { value: '' } });
       const materialSelect = await screen.findByRole('combobox', { name: 'Material' });
       await user.click(materialSelect);
       await user.click(screen.getByRole('option', { name: /Unit 1/ }));
@@ -121,8 +136,26 @@ describe('TaskEditor preview and batch bounds', () => {
       fireEvent.change(batchInput, { target: { value: '2' } });
       expect(screen.getByRole('button', { name: 'Add task' })).toBeEnabled();
     } finally {
-      VOCABULARY_CATALOG.books.splice(VOCABULARY_CATALOG.books.indexOf(book as any), 1);
-      VOCABULARY_CATALOG.units.splice(VOCABULARY_CATALOG.units.indexOf(unit as any), 1);
+      VOCABULARY_CATALOG.books.splice(VOCABULARY_CATALOG.books.indexOf(book as unknown as (typeof VOCABULARY_CATALOG.books)[number]), 1);
+      VOCABULARY_CATALOG.units.splice(VOCABULARY_CATALOG.units.indexOf(unit as unknown as (typeof VOCABULARY_CATALOG.units)[number]), 1);
     }
+  });
+
+  test('renders Choose a wordbook link safely inside and outside router when no vocabulary wordbooks are enrolled', async () => {
+    mocks.fb.state.wordbookEnrollments = [];
+    const user = userEvent.setup();
+
+    const outside = render(h(TaskEditor, { mode: 'add', plan: null, dateKey: '2026-10-14', onClose: vi.fn() }));
+    await user.click(screen.getByRole('combobox', { name: 'Skill' }));
+    await user.click(screen.getByRole('option', { name: 'Vocabulary' }));
+    const outsideLink = await screen.findByRole('link', { name: 'Choose a wordbook' });
+    expect(outsideLink).toHaveAttribute('href', '/vocabulary/wordbooks');
+    outside.unmount();
+
+    render(h(MemoryRouter, null, h(TaskEditor, { mode: 'add', plan: null, dateKey: '2026-10-14', onClose: vi.fn() })));
+    await user.click(screen.getByRole('combobox', { name: 'Skill' }));
+    await user.click(screen.getByRole('option', { name: 'Vocabulary' }));
+    const insideLink = await screen.findByRole('link', { name: 'Choose a wordbook' });
+    expect(insideLink).toHaveAttribute('href', '/vocabulary/wordbooks');
   });
 });

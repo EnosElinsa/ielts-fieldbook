@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 // Fixed counts describe the original batch; later scope variants have separate source and route checks.
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
@@ -6,16 +5,16 @@ import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
 import sources from '../../src/domain/vocabulary/dictionarySenseSources.json';
 import defaults from '../../src/domain/vocabulary/readinessDefaults.json';
 import diagrams from '../../src/domain/vocabulary/senseDiagrams.json';
+import { getDictionaryEntryData } from '../helpers/vocabDataCache';
 const terms=['evidence','proof','argument','opinion'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const raw=(term:string,at:number)=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[at];
+const raw=(term:string,at:number)=>getDictionaryEntryData(term).senses[at];
 const records=ledger.records.filter(r=>terms.includes(r.term));
 const rows=corrections.filter(r=>!('contentVariant' in r)&&records.some(l=>l.entryId===r.entryId&&l.senseId===r.senseId));
 const at=(term:string,n:number)=>rows.find(r=>r.senseId===raw(term,n).id);
 
 test('all 48 preserved identities and one omitted logical child have explicit reviews',()=>{
  expect(records).toHaveLength(49);expect(rows).toHaveLength(49);
- for(const term of terms){const original=JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8'));for(const s of original.senses)expect(rows.some(r=>r.senseId===s.id)).toBe(true);}
+ for(const term of terms){const original=getDictionaryEntryData(term);for(const s of original.senses)expect(rows.some(r=>r.senseId===s.id)).toBe(true);}
  const restored=sources.filter(s=>terms.includes(s.term));expect(restored).toHaveLength(1);expect(restored[0].parentSenseId).toBe(raw('argument',0).id);expect(restored[0].sense.definition).not.toMatch(/#(?:Adjective|Verb)/);
  expect(at('argument',0)).not.toHaveProperty('meaningGroup');
 });

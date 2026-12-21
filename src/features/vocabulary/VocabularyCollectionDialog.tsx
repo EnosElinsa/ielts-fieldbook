@@ -1,19 +1,40 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Save } from 'lucide-react';
 import { ModalFrame } from '../../components/ModalFrame';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useConfirmationDialog } from '../../components/useConfirmationDialog';
+import { SelectField } from '../../components/SelectField';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import type { VocabularySeed } from '../../context/ModalContext';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
 import { accountId } from '../../storage/remote';
 import type { VocabularyEntry, VocabularySource } from '../../domain/vocabulary';
 import { lookupVocabularyCapture, type VocabularyCaptureLookup } from './vocabularyCaptureLookup';
 import { Pronunciation } from './Pronunciation';
 import './vocabulary-collection.css';
 
-type Seed = Omit<Partial<VocabularyEntry>, 'tags'> & { tags?: string[] | string; skill?: string; context?: string; sourceId?: string; sourceType?: string; source?: string };
+type Seed = VocabularySeed;
 const blankForm = { meaning: '', example: '', pos: '', tags: '', collocations: '', usage: '', synonyms: '', antonyms: '' };
+const advancedPlaceholders: Partial<Record<keyof typeof blankForm, string>> = {
+  tags: 'academic; environment',
+  collocations: 'mitigate risk; pose a threat',
+  synonyms: 'resilient; adaptable',
+  antonyms: 'fragile; rigid',
+};
 const split = (value: string) => value.split(';').map(row => row.trim()).filter(Boolean);
+const collectionSnapshot = (
+  term: string,
+  form: typeof blankForm,
+  category: VocabularyEntry['category'],
+  skill: string,
+  selected: string,
+) => JSON.stringify({ term, form, category, skill, selected });
 
 export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed?: Seed | null }) {
-  const fb = useFieldbook() as any;
+  const fb = useCoreFieldbook();
+  const { ensureAccountModule, stateRef, collectVocabularyEntry } = fb;
+  const { toast } = useToast();
+  const { setVocabularySeed, setEditingVocabularyId, closeModal } = useModal();
   const formId = useId();
   const owner = accountId();
   const [term, setTerm] = useState('');
@@ -29,18 +50,31 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [initialSnapshot, setInitialSnapshot] = useState<{ owner: string | null; seed: Seed | null | undefined; json: string } | null>(null);
+  const { confirm, dialog } = useConfirmationDialog(`${owner || 'anonymous'}:vocabulary-collection`);
   const lock = useRef(false);
   const generation = useRef(0);
   const openedFor = useRef(owner);
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current++; }; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    generation.current += 1;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     generation.current++; openedFor.current = owner; lock.current = false;
     if (!open) return;
     const first = seed?.senses?.[0];
-    setTerm(seed?.term || ''); setCategory(seed?.category || 'word'); setSkill(seed?.skill || seed?.sources?.find(source => source.skill)?.skill || '');
-    setForm({ ...blankForm, meaning: first?.definition || seed?.meaning || '', example: first?.example || seed?.example || seed?.context || '', pos: first?.pos || '', tags: Array.isArray(seed?.tags) ? seed.tags.join('; ') : seed?.tags || '' });
+    const initTerm = seed?.term || '';
+    const initCategory = seed?.category || 'word';
+    const initSkill = seed?.skill || seed?.sources?.find(source => source.skill)?.skill || '';
+    const initForm = { ...blankForm, meaning: first?.definition || seed?.meaning || '', example: first?.example || seed?.example || seed?.context || '', pos: first?.pos || '', tags: Array.isArray(seed?.tags) ? seed.tags.join('; ') : seed?.tags || '' };
+    setTerm(initTerm); setCategory(initCategory); setSkill(initSkill);
+    setForm(initForm);
     setPersonal(Boolean(first?.definition || seed?.meaning)); setSelected(''); setLookup(null); setRetry(0); setAccountReady(false); setSaving(false); setError(''); setLoadError('');
+    setInitialSnapshot({ owner, seed, json: collectionSnapshot(initTerm, initForm, initCategory, initSkill, '') });
   }, [open, owner, seed]);
   useEffect(() => {
     if (!open || !term.trim()) { setLoading(false); return; }
@@ -49,10 +83,10 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          await fb.ensureAccountModule('vocabulary');
+          await ensureAccountModule('vocabulary');
           if (!active || accountId() !== owner) return;
           setAccountReady(true);
-          const result = await lookupVocabularyCapture(term, fb.stateRef.current.vocabulary || [], { force: retry > 0 });
+          const result = await lookupVocabularyCapture(term, stateRef.current.vocabulary || [], { force: retry > 0 });
           if (active && accountId() === owner) setLookup(result);
         } catch {
           if (active && accountId() === owner) setLoadError('Your vocabulary could not be loaded. Retry before saving to avoid duplicate words.');
@@ -60,7 +94,7 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
       })();
     }, 150);
     return () => { active = false; clearTimeout(timer); };
-  }, [open, term, retry, owner, fb.ensureAccountModule]);
+  }, [open, term, retry, owner, ensureAccountModule, stateRef]);
   const changeTerm = (value: string) => { setTerm(value); setSelected(''); setLookup(null); setError(''); };
   const match = lookup?.matches.find(row => row.key === selected);
   const originalQuotes = [...new Set((seed?.sources || []).flatMap(source => source.exam?.quote ? [source.exam.quote] : []))];
@@ -77,10 +111,10 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
       collocations: split(form.collocations), usage: form.usage.trim(), synonyms: split(form.synonyms), antonyms: split(form.antonyms), source: 'Personal note' } : match!.sense;
     let feedback = '';
     try {
-      const ok = await fb.collectVocabularyEntry({ term: term.trim(), entry: targetEntry, ...(personal ? { category } : {}),
+      const ok = await collectVocabularyEntry({ term: term.trim(), entry: targetEntry, ...(personal ? { category } : {}),
         sense, sources, ...(personal ? { tags: split(form.tags) } : {}) }, { onError: (message: string) => { feedback = message; } });
       if (!mounted.current || generation.current !== version || accountId() !== saveOwner) return;
-      if (ok) { fb.setVocabularySeed(null); fb.setEditingVocabularyId(null); fb.closeModal(); fb.toast('Saved to My words.'); }
+      if (ok) { setVocabularySeed(null); setEditingVocabularyId(null); closeModal(); toast('Saved to My words.'); }
       else setError(`${feedback || 'Vocabulary could not be saved.'} Your selections and edits are kept; retry saving.`);
     } catch {
       if (mounted.current && generation.current === version && accountId() === saveOwner) setError('Vocabulary could not be saved. Your selections and edits are kept; retry saving.');
@@ -88,12 +122,33 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
       if (mounted.current && generation.current === version && accountId() === saveOwner) { lock.current = false; setSaving(false); }
     }
   };
-  return <ModalFrame open={open} busy={saving} title="Add vocabulary" size="md" onClose={() => fb.closeModal()}
+  const isDirty = Boolean(
+    open
+    && initialSnapshot
+    && initialSnapshot.owner === owner
+    && initialSnapshot.seed === seed
+    && collectionSnapshot(term, form, category, skill, selected) !== initialSnapshot.json,
+  );
+  const requestClose = async () => {
+    if (saving || lock.current) return;
+    if (isDirty) {
+      const currentOwner = accountId();
+      const accepted = await confirm({
+        title: 'Discard unsaved changes?',
+        description: 'Your unsaved edits will be lost.',
+        confirmLabel: 'Discard changes',
+        destructive: true,
+      });
+      if (!accepted || !mounted.current || accountId() !== currentOwner) return;
+    }
+    closeModal();
+  };
+  return <><ModalFrame open={open} busy={saving} title="Add vocabulary" size="md" onClose={() => void requestClose()}
     description="Save to My words. Collecting does not mark a word as learned or start a review schedule."
     footer={<>
       {error && <p role="alert" className="vocabulary-collection-error">{error}</p>}
-      <button className="btn line" type="button" disabled={saving} onClick={() => fb.closeModal()}>Cancel</button>
-      <button className="btn primary" form={formId} type="submit" disabled={saving || loading || !accountReady || !term.trim() || !personal && !match}><Save size={16} />{saving ? 'Saving…' : 'Save to My words'}</button>
+      <button className="btn line" type="button" disabled={saving} onClick={() => void requestClose()}>Cancel</button>
+      <button className="btn primary" form={formId} type="submit" disabled={saving || loading || !accountReady || !term.trim() || !personal && !match}><Save size={16} aria-hidden="true" />{saving ? 'Saving…' : 'Save to My words'}</button>
     </>}>
     <form id={formId} className="vocabulary-collection" onSubmit={event => void save(event)}>
       {originalQuotes.length > 0 && <div className="vocabulary-capture-context"><strong>Original selection</strong><blockquote>{originalQuotes.join(' · ')}</blockquote><p>The original wording and source link are kept when you choose a dictionary form.</p></div>}
@@ -117,12 +172,12 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
           {!form.meaning.trim() && <p className="vocabulary-collection-pending">Pending definition: you can collect this word now and complete its meaning in My words before practising.</p>}
           <label>Example sentence<textarea rows={3} value={form.example} onChange={event => change('example', event.target.value)} /></label>
           <details><summary>More information</summary><div className="vocabulary-collection-advanced">
-            <label>Type<select value={category} onChange={event => setCategory(event.target.value as VocabularyEntry['category'])}>{['word', 'phrase', 'sentence'].map(value => <option key={value} value={value}>{value === 'sentence' ? 'Sentence pattern' : value[0].toUpperCase() + value.slice(1)}</option>)}</select></label>
-            <label>Source skill<select value={skill} disabled={Boolean(seed?.sources?.some(source => source.exam))} onChange={event => setSkill(event.target.value)}><option value="">No skill assigned</option>{['listening', 'reading', 'writing', 'speaking'].map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select></label>
-            {([['pos', 'Part of speech'], ['tags', 'Tags'], ['collocations', 'Collocations'], ['usage', 'Usage notes'], ['synonyms', 'Synonyms'], ['antonyms', 'Antonyms']] as const).map(([key, label]) => <label key={key}>{label}<input value={form[key]} onChange={event => change(key, event.target.value)} /></label>)}
+            <label>Type<SelectField aria-label="Type" value={category} disabled={saving} onValueChange={value => setCategory(value as VocabularyEntry['category'])}>{['word', 'phrase', 'sentence'].map(value => <option key={value} value={value}>{value === 'sentence' ? 'Sentence pattern' : value[0].toUpperCase() + value.slice(1)}</option>)}</SelectField></label>
+            <label>Source skill<SelectField aria-label="Source skill" value={skill} disabled={saving || Boolean(seed?.sources?.some(source => source.exam))} onValueChange={setSkill}><option value="">No skill assigned</option>{['listening', 'reading', 'writing', 'speaking'].map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</SelectField></label>
+            {([['pos', 'Part of speech'], ['tags', 'Tags'], ['collocations', 'Collocations'], ['usage', 'Usage notes'], ['synonyms', 'Synonyms'], ['antonyms', 'Antonyms']] as const).map(([key, label]) => <label key={key}>{label}<input value={form[key]} placeholder={advancedPlaceholders[key]} onChange={event => change(key, event.target.value)} /></label>)}
           </div></details>
         </div>}
       </fieldset>
     </form>
-  </ModalFrame>;
+  </ModalFrame>{dialog}</>;
 }

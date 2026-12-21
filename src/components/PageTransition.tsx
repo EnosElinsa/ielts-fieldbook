@@ -37,26 +37,26 @@ export function PageTransition({ transitionKey, focusKey = transitionKey, skipHe
     schedule();
     return stop;
     // Search and filter changes may animate, but must not move the user's focus.
-  }, [focusKey]);
+  }, [focusKey, scrollRestoration, skipHeadingFocus]);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node || typeof node.animate !== 'function') return;
     const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     if (preference?.matches) return;
+    const target = node;
     let animation: Animation | undefined;
-    let observer: MutationObserver | undefined;
-    const reveal = () => {
-      if (!node.querySelector('.view.active, .async-state-error, .workspace-page-error') || node.querySelector('.async-loading-page')) return;
-      observer?.disconnect();
-      animation = node.animate([
+    const observer = new MutationObserver(() => reveal());
+    function reveal() {
+      if (!target.querySelector('.view.active, .async-state-error, .workspace-page-error') || target.querySelector('.async-loading-page')) return;
+      observer.disconnect();
+      animation = target.animate([
         { opacity: 0.8 },
         { opacity: 1 },
       ], { duration: 160, easing: 'ease-out' });
-    };
-    observer = new MutationObserver(reveal);
-    observer.observe(node, { childList: true, subtree: true });
+    }
+    observer.observe(target, { childList: true, subtree: true });
     reveal();
-    const stop = () => { animation?.cancel(); observer?.disconnect(); };
+    const stop = () => { animation?.cancel(); observer.disconnect(); };
     preference?.addEventListener('change', stop);
     return () => { stop(); preference?.removeEventListener('change', stop); };
   }, [transitionKey]);

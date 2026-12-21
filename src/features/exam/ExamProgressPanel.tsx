@@ -3,7 +3,7 @@ import { SelectField } from '../../components/SelectField';
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { ArrowRight, CheckCheck, Clock3, Target, RotateCcw } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { dueIntensive, examStats } from '../../domain/exam';
 import { rawScoreToBand } from '../../domain/exam/scoring';
 import type { ExamAttempt, ExamSkill, IntensiveSession, QuestionType } from '../../domain/exam/types';
@@ -18,15 +18,6 @@ const percent = (earned: number, total: number) => total > 0 ? `${Math.round(ear
 const studyMinutes = (seconds?: number) => seconds && seconds > 0 ? `${Math.max(1, Math.round(seconds / 60))} min` : '—';
 const date = (value: string) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; since?: number }) {
   const fb = useCoreFieldbook();
@@ -60,7 +51,7 @@ export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; sinc
       { label: 'Marks earned', value: `${stats.correct} / ${stats.total}`, icon: Target },
       { label: 'Practice minutes', value: minutes, icon: Clock3 },
       { label: 'Retries', value: completed.filter(attempt => attempt.retryOfAttemptId).length, icon: RotateCcw },
-    ].map(({ label, value, icon: Icon }) => <div className="progress-metric" key={label}><Icon size={18} /><strong>{value}</strong><span>{label}</span></div>)}</div>
+    ].map(({ label, value, icon: Icon }) => <div className="progress-metric" key={label}><Icon size={18} aria-hidden="true" /><strong>{value}</strong><span>{label}</span></div>)}</div>
     <section className="progress-score-section"><h3>Accuracy by question type</h3>{typeRows.length ? <div className="progress-score-table" tabIndex={0} role="region" aria-label="Accuracy by question type"><table><caption className="sr-only">Accuracy by question type</caption><thead><tr><th scope="col">Question type</th><th scope="col">Marks</th><th scope="col">Accuracy</th></tr></thead><tbody>{typeRows.map(([type, row]) => <tr key={type}><td>{QUESTION_TYPE_NAMES[type as QuestionType] || type}</td><td>{row.correct} / {row.total}</td><td>{percent(row.correct, row.total)}</td></tr>)}</tbody></table></div> : <Empty message="Complete a part to see which question types need work." />}
       <p className="rule-note">Pooled multiple-choice questions contribute their individual marks. Supported practice and mocks are recorded separately below.</p>
     </section>

@@ -16,17 +16,21 @@ export const DEFAULT_PLANNING: PlanningPreferences = {
 };
 const bounded = (value: unknown, fallback: number, min: number, max: number) =>
   value != null && value !== '' && Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Math.round(Number(value)))) : fallback;
-export function normalizePlanning(value: any, legacyMinutes?: number): PlanningPreferences {
-  const raw = value && typeof value === 'object' ? value : {};
+export function normalizePlanning(value: unknown, legacyMinutes?: number): PlanningPreferences {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   const legacy = !value && legacyMinutes !== undefined;
   const ids = (input: unknown) => Array.isArray(input) ? [...new Set(input.filter((id): id is string => typeof id === 'string' && id.trim() === id && id.length > 0 && id.length <= 500))] : [];
-  const weights = Object.fromEntries(PLANNING_SKILLS.map(skill => [skill, bounded(raw.weights?.[skill], 1, 0, 10)])) as PlanningPreferences['weights'];
+  const rawWeights = (raw.weights && typeof raw.weights === 'object' ? raw.weights : {}) as Record<string, unknown>;
+  const weights = Object.fromEntries(PLANNING_SKILLS.map(skill => [skill, bounded(rawWeights[skill], 1, 0, 10)])) as PlanningPreferences['weights'];
+  const rawWeek = (raw.week && typeof raw.week === 'object' ? raw.week : {}) as Record<string, unknown>;
   const week: PlanningPreferences['week'] = {};
   for (let day=1;day<=7;day++) {
-    const row=raw.week?.[day]; if (!row || typeof row !== 'object') continue;
+    const entry = rawWeek[day];
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as Record<string, unknown>;
     week[day] = {
       ...(row.minutes != null && row.minutes !== '' ? {minutes: bounded(row.minutes, 30, 0, 180)} : {}),
-      focus: PLANNING_SKILLS.includes(row.focus) ? row.focus : 'balanced',
+      focus: PLANNING_SKILLS.includes(row.focus as PlanningSkill) ? (row.focus as PlanningSkill) : 'balanced',
     };
   }
   return { vocabularyMode: legacy || raw.vocabularyMode === 'fixed' ? 'fixed' : 'ratio',
@@ -37,7 +41,7 @@ export function normalizePlanning(value: any, legacyMinutes?: number): PlanningP
     blockMinutes: bounded(raw.blockMinutes,30,10,90), multipleTasks: raw.multipleTasks !== false,
     preferFullTasks: raw.preferFullTasks === true, weights, week };
 }
-export function dayBudget(settings: any, key?: string) {
+export function dayBudget(settings: { planning?: unknown; dailyMinutes?: number; days?: number[] }, key?: string) {
   const planning=normalizePlanning(settings.planning,settings.dailyMinutes || 30);
   const weekday=key ? new Date(`${key}T00:00:00`).getDay() || 7 : null;
   const enabled=weekday == null || (settings.days || []).includes(weekday);

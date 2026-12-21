@@ -8,16 +8,16 @@ import defaults from '../../src/domain/vocabulary/readinessDefaults.json';
 import {supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
 import {hasVocabularySenseEdits} from '../../src/domain/vocabulary/content';
 import type {VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData } from '../helpers/vocabDataCache';
 const terms=['learn','teach','training','education'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const raw=(term:string,n:number)=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[n];
+const raw=(term:string,n:number)=>getDictionaryEntryData(term).senses[n];
 const records=ledger.records.filter(r=>terms.includes(r.term));
 const rows=corrections.filter(r=>records.some(l=>l.entryId===r.entryId&&l.senseId===r.senseId));
 const at=(term:string,n:number)=>rows.find(r=>r.senseId===raw(term,n).id);
 
 test('all 25 source meanings are independently reviewed and no children are duplicated',()=>{
  expect(records).toHaveLength(25);expect(rows).toHaveLength(25);expect(sources.filter(s=>terms.includes(s.term))).toHaveLength(0);
- for(const term of terms){const original=JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8'));for(const s of original.senses)expect(rows.some(r=>r.senseId===s.id)).toBe(true);}
+ for(const term of terms){const original=getDictionaryEntryData(term);for(const s of original.senses)expect(rows.some(r=>r.senseId===s.id)).toBe(true);}
 });
 test('learning can describe an attempt, attendance or adverse-experience insight without certifying mastery',()=>{
  expect(at('learn',0)?.definition).toMatch(/try to acquire/);expect(at('learn',0)?.distinctionTask?.answer).toMatch(/attempting to acquire/);

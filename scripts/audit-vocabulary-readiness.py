@@ -106,7 +106,7 @@ def render_markdown(report):
 
 
 def audit():
-    paths = ["public/vocabulary-catalog.json", "public/vocabulary-content-manifest.json",
+    paths = ["scripts/data/vocabulary-catalog.json", "scripts/data/vocabulary-content-manifest.json",
              DOMAIN + "contextSenseOverlay.json", DOMAIN + "learningSenseOverlay.json",
              DOMAIN + "readinessCorrections.json", DOMAIN + "readinessDefaults.json",
              DOMAIN + "readiness.ts", DOMAIN + "context.ts", DOMAIN + "selection.ts"]

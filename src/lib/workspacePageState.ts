@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { useInRouterContext, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { useContext, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router-dom';
 import { accountId } from '../storage/remote';
 
 export const workspacePageStateKey = (owner: string | null, key: string) => `fieldbook:page-state:v1:${JSON.stringify(owner)}:${key}`;
@@ -20,7 +20,7 @@ export function readWorkspacePageState<T>(owner: string | null, key: string, ini
   return initial;
 }
 
-export function writeWorkspacePageState<T>(owner: string | null, key: string, value: T) {
+function writeWorkspacePageState<T>(owner: string | null, key: string, value: T) {
   try { sessionStorage.setItem(workspacePageStateKey(owner, key), JSON.stringify({version: 1, owner, value})); } catch { /* Keep interactive UI when browser storage is blocked. */ }
 }
 
@@ -50,26 +50,34 @@ const deskModes = new Set(['full', 'timed', 'overview', 'outline', 'compare', 'b
 /** Capture the selected desk in the actual history entry so explicit new destinations stay explicit. */
 export function useWorkspaceDeskContext(context: WorkspaceDeskContext, restore: (saved: WorkspaceDeskContext) => void, exists: (id: string) => boolean, ready = true) {
   // Standalone desk previews/tests have no router; the real workspace always has one.
-  const inRouter = useInRouterContext();
-  const location = inRouter ? useLocation() : null;
-  const navigate = inRouter ? useNavigate() : null;
-  const navigationType = inRouter ? useNavigationType() : null;
+  const locationCtx = useContext(UNSAFE_LocationContext);
+  const navigationCtx = useContext(UNSAFE_NavigationContext);
+  const location = locationCtx?.location ?? null;
+  const navigationType = locationCtx?.navigationType ?? null;
+  const navigator = navigationCtx?.navigator ?? null;
+  const basename = navigationCtx?.basename || '/';
   const owner = accountId();
   const restored = useRef<{owner: string | null; key: string} | null>(null);
   const serialized = JSON.stringify(context);
+  const latestRef = useRef({ context, restore, exists });
+  latestRef.current = { context, restore, exists };
   useEffect(() => {
-    if (!ready || !location || !navigate) return;
+    if (!ready || !location || !navigator) return;
+    const { context: currentContext, restore: applyRestore, exists: itemExists } = latestRef.current;
     const saved = location.state?.workspaceDeskContext;
     if (restored.current?.owner !== owner || restored.current.key !== location.key) {
       restored.current = {owner, key: location.key};
       // Our own history-state replacement must not undo a newly selected question.
       const canRestore = navigationType === 'POP' || navigationType === 'PUSH' && location.state?.workspaceModuleRestore?.owner === owner;
-      if (canRestore && saved?.owner === owner && saved.skill === context.skill && typeof saved.id === 'string' && deskModes.has(saved.mode) && exists(saved.id)) {
-        if (JSON.stringify({...saved, owner: undefined}) !== serialized) { restore(saved); return; }
+      if (canRestore && saved?.owner === owner && saved.skill === currentContext.skill && typeof saved.id === 'string' && deskModes.has(saved.mode) && itemExists(saved.id)) {
+        if (JSON.stringify({...saved, owner: undefined}) !== serialized) { applyRestore(saved); return; }
       }
     }
-    const next = {...context, owner};
+    const next = {...currentContext, owner};
     if (JSON.stringify(saved) === JSON.stringify(next)) return;
-    navigate(location.pathname + location.search + location.hash, {replace: true, state: {...location.state, workspaceDeskContext: next}});
-  }, [serialized, owner, location?.key, location?.state, navigationType, ready]);
+    const pathname = basename !== '/'
+      ? (location.pathname === '/' ? basename : `${basename.replace(/\/$/, '')}${location.pathname}`)
+      : location.pathname;
+    navigator.replace(pathname + location.search + location.hash, {...location.state, workspaceDeskContext: next});
+  }, [serialized, owner, location, navigator, basename, navigationType, ready]);
 }

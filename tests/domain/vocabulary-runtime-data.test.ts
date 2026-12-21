@@ -1,0 +1,98 @@
+import { expect, test, vi } from 'vitest';
+
+test('registerVocabularyTeaching merges incrementally in O(|incoming|) without re-scanning existing rows', async () => {
+  vi.resetModules();
+  const { registerVocabularyTeaching, vocabularyTeaching } = await import('../../src/domain/vocabulary/runtimeData');
+
+  const emptyPayload = () => ({
+    senseBaselines: {},
+    curriculum: { common: [], topics: [], source: [], repairs: [], modern: [] },
+    readiness: { core: [], corrections: [], defaults: [] },
+    learning: {},
+    tasks: { senseIds: {} },
+    context: { version: 'context-2026-10-10.2', bindings: [], defaults: [], unresolved: [] },
+  });
+
+  let firstRowReads = 0;
+  const firstRow = {
+    bookId: 'book-1',
+    unitId: 'unit-0',
+    basis: 'theme',
+    title: 'Group 0',
+    sense: { id: 'sense-0', definition: 'Initial', example: 'Ex', pos: 'noun' },
+  } as Record<string, unknown>;
+  Object.defineProperty(firstRow, 'entryId', {
+    enumerable: true,
+    get() {
+      firstRowReads += 1;
+      return 'entry-0';
+    },
+  });
+
+  const batch1 = emptyPayload();
+  batch1.curriculum.topics.push(firstRow as never);
+  registerVocabularyTeaching(batch1 as never);
+  expect(firstRowReads).toBe(1);
+
+  for (let i = 1; i <= 5; i += 1) {
+    const batch = emptyPayload();
+    batch.curriculum.topics.push({
+      bookId: 'book-1',
+      unitId: `unit-${i}`,
+      entryId: `entry-${i}`,
+      basis: 'theme',
+      title: `Group ${i}`,
+      sense: { id: `sense-${i}`, definition: `Def ${i}`, example: 'Ex', pos: 'noun' },
+    } as never);
+    registerVocabularyTeaching(batch as never);
+  }
+
+  // Incremental merge must NOT re-hash/re-read existing rows on subsequent registrations.
+  expect(firstRowReads).toBe(1);
+  expect(vocabularyTeaching.curriculum.topics).toHaveLength(6);
+
+  // Updating an existing identity replaces it cleanly in place.
+  const updateBatch = emptyPayload();
+  updateBatch.curriculum.topics.push({
+    bookId: 'book-1',
+    unitId: 'unit-2',
+    entryId: 'entry-2',
+    basis: 'theme',
+    title: 'Group 2 Updated',
+    sense: { id: 'sense-2', definition: 'Def 2 Updated', example: 'Ex', pos: 'noun' },
+  } as never);
+  registerVocabularyTeaching(updateBatch as never);
+  expect(vocabularyTeaching.curriculum.topics).toHaveLength(6);
+  expect((vocabularyTeaching.curriculum.topics.find(row => row.entryId === 'entry-2') as { title?: string } | undefined)?.title).toBe('Group 2 Updated');
+
+  // If external test setup resets the array reference, subsequent merges re-index safely.
+  vocabularyTeaching.curriculum.topics = [];
+  const resetBatch = emptyPayload();
+  resetBatch.curriculum.topics.push({
+    bookId: 'book-1',
+    unitId: 'unit-new',
+    entryId: 'entry-new',
+    basis: 'theme',
+    title: 'Fresh',
+    sense: { id: 'sense-new', definition: 'Fresh', example: 'Ex', pos: 'noun' },
+  } as never);
+  registerVocabularyTeaching(resetBatch as never);
+  expect(vocabularyTeaching.curriculum.topics).toHaveLength(1);
+
+  // External callers capturing an unowned array reference before registration must not see it mutated in place.
+  const captured = vocabularyTeaching.readiness.corrections;
+  const capturedLen = captured.length;
+  const corrBatch = emptyPayload();
+  corrBatch.readiness.corrections.push({
+    entryId: 'entry-corr',
+    senseId: 'sense-corr',
+    definition: 'Corr',
+    example: 'Ex',
+  } as never);
+  registerVocabularyTeaching(corrBatch as never);
+  expect(captured).toHaveLength(capturedLen);
+  expect(vocabularyTeaching.readiness.corrections).toHaveLength(capturedLen + 1);
+  vocabularyTeaching.readiness.corrections = captured;
+  registerVocabularyTeaching(vocabularyTeaching);
+  expect(vocabularyTeaching.readiness.corrections).toHaveLength(capturedLen);
+});

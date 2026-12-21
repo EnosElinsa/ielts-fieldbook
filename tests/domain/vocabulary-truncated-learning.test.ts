@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabulary/content';
 import { supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
-import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import type { VocabularySense } from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
 const terms = 'charity|mental|and|bandage|discomfort|irrigation|landscape|lung|ownership|picture|resource|southwest|tube|van|assort|backpack|beach|beggar|bias|breed|corridor|dean|deficiency|driver|exclude|glimpse|hazardous|immense|intelligent|irregular|nutrition|proclaim|psychologist|railway station|royal|secondly|see|sideways|sportsman|toil|trailer|transit|writing|analyze|anthropologist|astound|captive|come|commentary|community|continent|deduce|delegation|depart|desert|eaves|emerge|error|expose|extinction|fraction|guardian|hairdressing|inability|interference|invisible|island|labour|lawn|mainland|martial|negatively|noxious|pacific|pamphlet|paramount|patriot|peer|postpone|preview|pronounce|rake|reasonable|redundant|remind|reside|slum|smooth|stern|subgroup|swarm|swim|tender|thaw|unwelcome|variation|version|viaduct'.split('|');
 const sourceIds: Record<string, string> = {
   "charity": "kaikki:3c8fdf130e021433e7",
@@ -108,8 +106,8 @@ const sourceIds: Record<string, string> = {
   "viaduct": "kaikki:237a90cc7d525cfc74"
 };
 function current(term: string) {
-  const entry = catalog.entries.find((row: VocabularyEntry) => row.term === term) as VocabularyEntry;
-  const dictionary = JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses as VocabularySense[];
+  const entry = toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+  const dictionary = getDictionaryEntryData(term).senses as VocabularySense[];
   const raw = dictionary.find(sense => sense.id === sourceIds[term])!;
   expect(raw, term + ' preserved source').toBeDefined();
   return { entry, raw, dictionary, sense: supplementVocabularySense(entry.id, raw, dictionary, hasVocabularySenseEdits) };

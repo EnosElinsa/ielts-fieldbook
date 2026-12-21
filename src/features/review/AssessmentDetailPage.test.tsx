@@ -3,11 +3,26 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { AssessmentRecord, AssessmentVocabularySuggestion, Attempt, SpeakingTopic } from '../../domain/state';
 import { AssessmentDetailPage } from './AssessmentDetailPage';
+
+type MockAssessmentRow = Omit<Partial<AssessmentRecord>, 'vocabularySuggestionsList'> & {
+  vocabularySuggestionsList?: Array<Partial<AssessmentVocabularySuggestion>>;
+};
+
 const mock = vi.hoisted(() => ({ fb: {
-  state: { assessments: [{ id: 'a', skill: 'speaking', sessionId: 's', date: '2026-10-13', overall: '6' }, { id: 'w', skill: 'writing', sessionId: 'ws', task: 'Task 2', date: '2026-10-03T09:00:00.000Z', overall: '6.0', editRows: [{ original: 'a', revised: 'b', reason: 'c', tag: 'TR-DEVELOP' }] }],
-    sessions: [{ id: 's', skill: 'speaking', questionId: 'topic', name: 'Original answer', essay: 'Original', date: '2026-10-12' }, { id: 'r', skill: 'speaking', questionId: 'topic', name: 'Retake', essay: 'Improved', parentSessionId: 's', date: '2026-10-13' }, { id: 'ws', skill: 'writing', questionId: '1343', name: 'C21T1 社会类', essay: 'Housing essay', words: 2, date: '2026-10-02' }],
-    speakingTopics: [{ id: 'topic', title: 'A trip' }] },
+  state: {
+    assessments: [
+      { id: 'a', skill: 'speaking', sessionId: 's', date: '2026-10-13', overall: '6' },
+      { id: 'w', skill: 'writing', sessionId: 'ws', task: 'Task 2', date: '2026-10-03T09:00:00.000Z', overall: '6.0', editRows: [{ original: 'a', revised: 'b', reason: 'c', tag: 'TR-DEVELOP' }] },
+    ] as MockAssessmentRow[],
+    sessions: [
+      { id: 's', skill: 'speaking', questionId: 'topic', name: 'Original answer', essay: 'Original', date: '2026-10-12' },
+      { id: 'r', skill: 'speaking', questionId: 'topic', name: 'Retake', essay: 'Improved', parentSessionId: 's', date: '2026-10-13' },
+      { id: 'ws', skill: 'writing', questionId: '1343', name: 'C21T1 社会类', essay: 'Housing essay', words: 2, date: '2026-10-02' },
+    ] as Array<Partial<Attempt>>,
+    speakingTopics: [{ id: 'topic', title: 'A trip' }] as Array<Partial<SpeakingTopic>>,
+  },
   startTargetedPractice: vi.fn(), downloadFile: vi.fn(), buildSpeakingAssessmentRequest: vi.fn(() => 'Retake request'), openFeedbackImport: vi.fn(), toast: vi.fn(),
 } }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mock.fb }));
@@ -40,7 +55,7 @@ test('edit table exposes caption, column scopes, and row-associated Add and Save
   mock.fb.state.assessments[1] = {
     ...mock.fb.state.assessments[1],
     vocabularySuggestionsList: [{ category: 'phrase', term: 'urban density', meaning: 'concentration of housing' }],
-  } as any;
+  };
   const view = show('/review/w');
   const table = view.container.querySelector('.edit-table')!;
   expect(table.querySelector('caption')).toHaveTextContent('Line-by-line edits');
@@ -52,7 +67,7 @@ test('edit table exposes caption, column scopes, and row-associated Add and Save
 });
 
 test('speaking retake with audioAssessed=true forwards { audioAssessed: true } to buildSpeakingAssessmentRequest', async () => {
-  mock.fb.state.sessions[1] = { ...mock.fb.state.sessions[1], audioAssessed: true } as any;
+  mock.fb.state.sessions[1] = { ...mock.fb.state.sessions[1], audioAssessed: true };
   render(<MemoryRouter initialEntries={['/review/a']}><Routes><Route path="/review/:id" element={<AssessmentDetailPage />} /></Routes></MemoryRouter>);
   await userEvent.click(screen.getByRole('button', { name: 'Request feedback for retake' }));
   expect(mock.fb.buildSpeakingAssessmentRequest).toHaveBeenCalledWith(

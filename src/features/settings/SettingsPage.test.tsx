@@ -10,7 +10,27 @@ import { navigateWithPracticeGuard } from '../../lib/practiceNavigation';
 import { SETTINGS_BACKUP_EVENT } from './backupActions';
 import { rebaseSettingsDraft } from './settingsDraft';
 
-const context = vi.hoisted(() => ({ current: null as any, owner: 'one', setTheme: vi.fn() }));
+import type { PlanningPreferences } from '../../domain/planningPreferences';
+import type { StudyPlan } from '../../domain/plans';
+import type { StudySettings } from '../../domain/state';
+
+type MockSettingsContext = {
+  state: {
+    settings: Omit<Partial<StudySettings>, 'planning'> & {
+      planning?: Partial<PlanningPreferences> & {
+        week?: Record<number, { minutes?: number; focus?: string }>;
+      };
+    };
+    plans: Array<Partial<StudyPlan>>;
+  };
+  stateRef: { current: MockSettingsContext['state'] };
+  saveStudySettings: ReturnType<typeof vi.fn>;
+  saveVocabularyPreferences: ReturnType<typeof vi.fn>;
+  getStudySettingsErrorCode: ReturnType<typeof vi.fn>;
+  refreshPlanningState?: ReturnType<typeof vi.fn>;
+};
+
+const context = vi.hoisted(() => ({ current: null as unknown as MockSettingsContext, owner: 'one', setTheme: vi.fn() }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => context.current }));
 vi.mock('../../context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light', setTheme: context.setTheme }) }));
 vi.mock('../../storage/remote', () => ({ accountId: () => context.owner }));
@@ -30,12 +50,12 @@ beforeEach(() => {
   const state = {
     settings: { examDate: '', targetBand: '', dailyMinutes: 30, focus: 'balanced', skillMix: 'mixed', speakingFocus: 'balanced', days: [1], vocabulary: { ...DEFAULT_VOCABULARY_PREFERENCES } },
     plans: [
-      { id: 'automatic', title: 'Automatic task', origin: 'automatic', status: 'pending', dateKey: date },
-      { id: 'manual', title: 'Manual task', origin: 'manual', status: 'pending', dateKey: date },
-      { id: 'started', title: 'Started task', origin: 'automatic', status: 'in_progress', dateKey: date },
-      { id: 'completed', title: 'Completed task', origin: 'automatic', status: 'completed', dateKey: date },
-      { id: 'skipped', title: 'Skipped task', origin: 'automatic', status: 'skipped', dateKey: date },
-      { id: 'past', title: 'Past task', origin: 'automatic', status: 'pending', dateKey: '2000-01-01' },
+      { id: 'automatic', title: 'Automatic task', origin: 'automatic' as const, status: 'pending' as const, dateKey: date },
+      { id: 'manual', title: 'Manual task', origin: 'manual' as const, status: 'pending' as const, dateKey: date },
+      { id: 'started', title: 'Started task', origin: 'automatic' as const, status: 'in_progress' as const, dateKey: date },
+      { id: 'completed', title: 'Completed task', origin: 'automatic' as const, status: 'completed' as const, dateKey: date },
+      { id: 'skipped', title: 'Skipped task', origin: 'automatic' as const, status: 'skipped' as const, dateKey: date },
+      { id: 'past', title: 'Past task', origin: 'automatic' as const, status: 'pending' as const, dateKey: '2000-01-01' },
     ],
   };
   context.current = {
@@ -252,7 +272,7 @@ test('failed settings save retains all category edits and retries the same patch
   expect(screen.getByRole('alert')).toHaveTextContent('Your changes are still here');
   expect(screen.getByRole('spinbutton', { name: 'Minutes a day' })).toHaveValue(45);
   await user.click(screen.getByRole('button', { name: 'Retry save' }));
-  expect(context.current.saveStudySettings.mock.calls.map((call: any) => call[0])).toEqual([{ dailyMinutes: 45 }, { dailyMinutes: 45 }]);
+  expect(context.current.saveStudySettings.mock.calls.map(([patch]) => patch)).toEqual([{ dailyMinutes: 45 }, { dailyMinutes: 45 }]);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
@@ -501,10 +521,10 @@ test('target vocabulary retention validates 0.75-0.97 and applies recommended re
   const futureDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
   context.current.state.settings.examDate = futureDate;
   const user = userEvent.setup();
-  let view = setup('practice');
+  const view = setup('practice');
   if (!screen.queryByRole('spinbutton', { name: /retention/i })) {
     view.unmount();
-    view = setup('vocabulary');
+    setup('vocabulary');
   }
   const retentionInput = screen.getByRole('spinbutton', { name: /retention/i });
   expect(retentionInput).toHaveAttribute('min', '0.75');
@@ -517,4 +537,55 @@ test('target vocabulary retention validates 0.75-0.97 and applies recommended re
   expect(context.current.saveStudySettings).toHaveBeenCalledWith(expect.objectContaining({
     vocabulary: expect.objectContaining({ targetRetention: 0.94 }),
   }));
+});
+
+test('Reset defaults defers setTheme("system") until Save settings succeeds and discards clean on Discard changes', async () => {
+  setup('schedule');
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole('button', { name: 'Reset defaults' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Reset learning settings?' });
+  await user.click(dialog.querySelector('button.btn.primary') as HTMLElement);
+  expect(context.setTheme).not.toHaveBeenCalled();
+
+  // Discarding cancels the pending theme reset.
+  await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+  expect(context.setTheme).not.toHaveBeenCalled();
+
+  // Loading defaults again and saving applies setTheme('system') only after save succeeds.
+  await user.click(screen.getByRole('button', { name: 'Reset defaults' }));
+  const dialog2 = await screen.findByRole('dialog', { name: 'Reset learning settings?' });
+  await user.click(dialog2.querySelector('button.btn.primary') as HTMLElement);
+  expect(context.setTheme).not.toHaveBeenCalled();
+
+  context.current.saveStudySettings.mockResolvedValueOnce(false);
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(context.setTheme).not.toHaveBeenCalled();
+
+  context.current.saveStudySettings.mockResolvedValueOnce(true);
+  await user.click(screen.getByRole('button', { name: 'Retry save' }));
+  expect(context.setTheme).toHaveBeenCalledWith('system');
+});
+
+test('Settings category tabs expose dirty and error status via descriptions without changing Link accessible names', async () => {
+  setup('schedule');
+  const user = userEvent.setup();
+
+  const scheduleTab = screen.getByRole('link', { name: 'Time and modules' });
+  const vocabTab = screen.getByRole('link', { name: 'Vocabulary sources and balance' });
+  expect(scheduleTab).not.toHaveAccessibleDescription();
+
+  // Dirty edit on schedule sets dot + description on Time and modules while keeping exact Link name.
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Minutes a day' }), { target: { value: '30.5' } });
+  expect(screen.getByRole('link', { name: 'Time and modules' })).toHaveAccessibleDescription(/unsaved changes/i);
+  expect(scheduleTab.querySelector('.settings-tab-dot.is-dirty')).toHaveAttribute('aria-hidden', 'true');
+  expect(vocabTab).not.toHaveAccessibleDescription();
+
+  // Switching to Vocabulary and triggering validation failure marks Time and modules with error dot + description.
+  await user.click(vocabTab);
+  await user.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  const scheduleTabAfterError = screen.getByRole('link', { name: 'Time and modules' });
+  expect(scheduleTabAfterError).toHaveAccessibleDescription(/error/i);
+  expect(scheduleTabAfterError.querySelector('.settings-tab-dot.is-error')).toHaveAttribute('aria-hidden', 'true');
 });

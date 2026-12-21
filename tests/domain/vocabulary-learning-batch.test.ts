@@ -28,7 +28,7 @@ test('frozen learning batches validate identities and reject duplicate or oversi
 });
 
 test('learning assessment keeps the frozen batch despite smaller review preferences and restores it', () => {
-  const session = createVocabularySession(cards, 'dictation', { sessionSize: 1, order: 'source' }, {}, batch() as any);
+  const session = createVocabularySession(cards, 'dictation', { sessionSize: 1, order: 'source' }, {}, batch());
   expect(session.cardIds.map(card => card.entryId)).toEqual(entries.slice(0, 10).map(entry => entry.id));
   expect(session.filter).toMatchObject({ bookId: 'book', unitId: 'group', dueOnly: false });
   expect(writeVocabularyDraft('owner', session)).toBe(true);
@@ -38,7 +38,7 @@ test('learning assessment keeps the frozen batch despite smaller review preferen
 
 test('changed or missing senses fail instead of replacing frozen learning targets', () => {
   const changed = { ...batch(), cards: [{ entryId: 'entry-0', senseId: 'another-sense' }] };
-  expect(() => createVocabularySession(cards, 'dictation', {}, {}, changed as any)).toThrow(/unavailable|frozen|batch/i);
+  expect(() => createVocabularySession(cards, 'dictation', {}, {}, changed)).toThrow(/unavailable|frozen|batch/i);
 });
 
 test('a final learning batch uses source order and keeps only its remaining words', () => {
@@ -53,12 +53,12 @@ test('submitted batches accumulate whole-group progress without including unansw
   let current = state();
   const group = { id: 'group', bookId: 'book', entryIds: entries.map(entry => entry.id) };
   for (const index of [0, 1]) {
-    let session = createVocabularySession(cards, 'dictation', {}, {}, batch(index) as any);
+    let session = createVocabularySession(cards, 'dictation', {}, {}, batch(index));
     for (const ref of session.cardIds) session = updateVocabularySessionAnswer(session, ref.id, entries.find(entry => entry.id === ref.entryId)!.term);
     current = buildVocabularySessionCommit(current, session, cards).state;
     expect(vocabularyGroupProgress(current, group)).toBe(index === 0 ? 'In progress' : 'Studied');
   }
-  const unanswered = createVocabularySession(cards, 'dictation', {}, {}, batch(1) as any);
+  const unanswered = createVocabularySession(cards, 'dictation', {}, {}, batch(1));
   const missingLast = buildVocabularySessionCommit(state(), unanswered, cards).state;
   expect(vocabularyGroupProgress(missingLast, group)).toBe('Not started');
 });

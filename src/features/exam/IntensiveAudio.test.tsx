@@ -140,3 +140,14 @@ it('looping the final sentence ignores the previous track-ended event and comple
   act(()=>{events.play();events.timeupdate(100);events.finish();events.play();events.timeupdate(98);events.timeupdate(100);});
   expect(finished).toHaveBeenCalledTimes(2);
 });
+
+it('exposes waveform as img, sets type="button" on controls, and hides decorative icons', () => {
+  const { container } = render(<IntensiveAudio {...segmentProps} onSentenceEnd={() => {}} />);
+  expect(screen.getByRole('img', { name: 'Listening waveform' })).toBeInTheDocument();
+  for (const button of container.querySelectorAll('button')) {
+    expect(button).toHaveAttribute('type', 'button');
+  }
+  for (const icon of container.querySelectorAll('button svg')) {
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+  }
+});

@@ -78,43 +78,43 @@ test('creates a unified entry across writing and speaking sources', () => {
   const state = core.migrateState({});
   const first = core.addVocabularyItem(state, {
     category: 'phrase', term: 'account for', meaning: '占据；解释', example: 'Online sales account for half of revenue.',
-    tags: 'Task 1; trend', source: 'C21T1',
+    tags: 'Task 1; trend' as unknown as string[], source: 'C21T1',
   }, { id: () => 'l1', now: () => '2026-09-16T00:00:00.000Z' });
   const duplicate = core.addVocabularyItem(state, { category: 'phrase', term: ' Account For ', meaning: '占据；解释' });
   const otherSkill = core.addVocabularyItem(state, { category: 'phrase', term: 'account for', meaning: '占据；解释', skill: 'speaking' }, { id: () => 'l2' });
   assert.equal(first.duplicate, false);
-  assert.ok(first.item.id);
-  assert.deepEqual(first.item.tags, ['Task 1', 'trend']);
+  assert.ok(first.item!.id);
+  assert.deepEqual(first.item!.tags, ['Task 1', 'trend']);
   assert.equal(duplicate.duplicate, true);
   assert.equal(otherSkill.duplicate, true);
   assert.equal(state.vocabulary.length, 1);
-  assert.ok(first.item.sources.some(source => source.skill === 'speaking'));
+  assert.ok(first.item!.sources.some(source => source.skill === 'speaking'));
 });
 
 test('reviews vocabulary using FSRS without overwriting manual familiarity', () => {
   const state = core.migrateState({});
   const added = core.addVocabularyItem(state, { category: 'sentence', term: 'Overall, ...', meaning: '概述句式' }, { id: () => 'l1', now: () => '2026-09-16T00:00:00.000Z' });
-  const first = core.recordVocabularyReview(state, {entryId: added.item.id, mode: 'dictation', result: 'success', occurredAt: '2026-09-16T00:00:00.000Z'});
+  const first = core.recordVocabularyReview(state, {entryId: added.item!.id, mode: 'dictation', result: 'success', occurredAt: '2026-09-16T00:00:00.000Z'});
   const firstReviewCount = first.reviewCount;
   const firstStatus = first.manualStatus;
-  const second = core.recordVocabularyReview(state, {entryId: added.item.id, mode: 'dictation', result: 'success', occurredAt: '2026-09-17T00:00:00.000Z'});
+  const second = core.recordVocabularyReview(state, {entryId: added.item!.id, mode: 'dictation', result: 'success', occurredAt: '2026-09-17T00:00:00.000Z'});
   assert.equal(firstReviewCount, 1);
   assert.equal(firstStatus, 'new');
   assert.equal(second.reviewCount, 2);
-  assert.ok(Date.parse(second.nextReviewAt) > Date.parse('2026-09-17T00:00:00.000Z'));
-  const forgot = core.recordVocabularyReview(state, {entryId: added.item.id, mode: 'dictation', result: 'failure', occurredAt: '2026-09-20T00:00:00.000Z'});
+  assert.ok(Date.parse(second.nextReviewAt!) > Date.parse('2026-09-17T00:00:00.000Z'));
+  const forgot = core.recordVocabularyReview(state, {entryId: added.item!.id, mode: 'dictation', result: 'failure', occurredAt: '2026-09-20T00:00:00.000Z'});
   assert.equal(forgot.wrong.active, true);
-  assert.equal(forgot.wrong.modes.dictation.successesSinceFailure, 0);
-  assert.equal(forgot.cards.dictation.lapses, 1);
+  assert.equal(forgot.wrong.modes.dictation!.successesSinceFailure, 0);
+  assert.equal(forgot.cards.dictation!.lapses, 1);
 });
 
 test('updates and removes accumulation items safely', () => {
   const state = core.migrateState({});
   const added = core.addVocabularyItem(state, { category: 'word', term: 'robust', meaning: '稳健的' }, { id: () => 'l1' });
-  const updated = core.updateVocabularyItem(state, added.item.id, { example: 'A robust method.', tags: ['methods'] });
-  assert.equal(updated.example, 'A robust method.');
-  assert.deepEqual(updated.tags, ['methods']);
-  assert.equal(core.removeVocabularyItem(state, added.item.id), true);
+  const updated = core.updateVocabularyItem(state, added.item!.id, { example: 'A robust method.', tags: ['methods'] });
+  assert.equal(updated!.example, 'A robust method.');
+  assert.deepEqual(updated!.tags, ['methods']);
+  assert.equal(core.removeVocabularyItem(state, added.item!.id), true);
   assert.equal(core.removeVocabularyItem(state, 'missing'), false);
   assert.ok(state.vocabulary[0].tags.includes('archived'));
 });
@@ -123,7 +123,7 @@ test('rejects editing an accumulation item into an existing term', () => {
   const state = core.migrateState({});
   core.addVocabularyItem(state, { term: 'account for' }, { id: () => 'l1' });
   const second = core.addVocabularyItem(state, { term: 'by contrast' }, { id: () => 'l2' });
-  const result = core.updateVocabularyItem(state, second.item.id, { term: 'account for' });
+  const result = core.updateVocabularyItem(state, second.item!.id, { term: 'account for' });
   assert.equal(result, null);
   assert.equal(state.vocabulary[1].term, 'by contrast');
 });
@@ -187,7 +187,7 @@ test('resolves exact session before other attempts', () => {
     ],
   });
   const result = core.resolveAssessmentEssay(state, core.parseAssessmentFile(assessmentText, 'a.md'));
-  assert.equal(result.session.id, 'old-session');
+  assert.equal(result.session!.id, 'old-session');
   assert.equal(result.reason, 'session_id');
 });
 
@@ -201,7 +201,7 @@ test('creates a new attempt from Candidate response instead of silently attachin
   });
   assert.equal(result.created, true);
   assert.equal(result.reason, 'candidate_response');
-  assert.equal(result.session.id, 'old-session');
+  assert.equal(result.session!.id, 'old-session');
   assert.equal(state.sessions.length, 2);
 });
 
@@ -211,7 +211,7 @@ test('reconstructs history when assessment contains the only essay copy', () => 
     id: () => 'generated', now: () => '2026-09-16T00:00:00.000Z',
   });
   assert.equal(result.created, true);
-  assert.equal(result.session.essay, essay);
+  assert.equal(result.session!.essay, essay);
   assert.equal(state.sessions.length, 1);
 });
 
@@ -263,8 +263,8 @@ test('repairs the link when the same assessment is imported again', () => {
   });
   const result = core.importAssessmentText(state, assessmentText, 'assessment.md', { id: () => 'new-assessment' });
   assert.equal(result.duplicate, true);
-  assert.equal(result.assessment.id, 'old-assessment');
-  assert.equal(result.session.id, 'saved-session');
+  assert.equal(result.assessment!.id, 'old-assessment');
+  assert.equal(result.session!.id, 'saved-session');
   assert.equal(state.assessments[0].sessionId, 'saved-session');
   assert.equal(state.assessments[0].missingEssay, false);
   assert.equal(state.sessions[0].assessmentId, 'old-assessment');
@@ -316,7 +316,7 @@ test('includes language accumulation in backup validation and merge', () => {
   const current = core.migrateState({ lexicon: [{ id: 'l1', term: 'account for' }] });
   const incoming = core.migrateState({ lexicon: [{ id: 'l2', term: 'by contrast' }] });
   assert.equal(core.validateBackup({ lexicon: [] }).valid, true);
-  assert.equal(core.validateBackup({ lexicon: [] }).counts.vocabulary, 0);
+  assert.equal(core.validateBackup({ lexicon: [] }).counts!.vocabulary, 0);
   const merged = core.mergeBackup(current, incoming, { includeSettings: false });
   assert.deepEqual(merged.vocabulary.map(item => item.term).sort(), ['account for', 'by contrast']);
 });
@@ -371,12 +371,12 @@ test('migrates source skills and adds a new speaking source', () => {
       { id: 'l2', term: 'overall' },
     ],
   });
-  assert.equal(migrated.vocabulary.find(item => item.term === 'anyway').sources[0].skill, 'speaking');
-  assert.equal(migrated.vocabulary.find(item => item.term === 'overall').sources[0].skill, 'writing');
+  assert.equal(migrated.vocabulary.find(item => item.term === 'anyway')!.sources[0].skill, 'speaking');
+  assert.equal(migrated.vocabulary.find(item => item.term === 'overall')!.sources[0].skill, 'writing');
   const added = core.addVocabularyItem(migrated, { term: 'in advance', skill: 'speaking' }, { id: () => 'l3' });
-  assert.equal(added.item.sources[0].skill, 'speaking');
+  assert.equal(added.item!.sources[0].skill, 'speaking');
   const updated = core.addVocabularyItem(migrated, { term: 'overall', skill: 'speaking' });
-  assert.ok(updated.item.sources.some(source => source.skill === 'speaking'));
+  assert.ok(updated.item!.sources.some(source => source.skill === 'speaking'));
 });
 
 test('names a reconstructed speaking session from speakingTopics', () => {
@@ -410,8 +410,8 @@ Retell the cue card.`;
   });
   const result = core.importAssessmentText(state, text, 'speaking.md', { id: () => 'a-sp', now: () => '2026-09-18T00:00:00.000Z' });
   assert.notEqual(result.invalid, true);
-  assert.equal(result.session.skill, 'speaking');
-  assert.equal(result.session.name, 'A way to save time');
-  assert.equal(result.session.part, '2');
-  assert.equal(result.session.essay, 'I saved time by planning the week.');
+  assert.equal(result.session!.skill, 'speaking');
+  assert.equal(result.session!.name, 'A way to save time');
+  assert.equal(result.session!.part, '2');
+  assert.equal(result.session!.essay, 'I saved time by planning the week.');
 });

@@ -1,9 +1,10 @@
 import { PanelLoadingState } from '../../components/AsyncState';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { ModalFrame } from '../../components/ModalFrame';
 import { DateField, FilterMenu } from '../../components/ui';
 import { SelectField } from '../../components/SelectField';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import type { StudyPlan, StudySkill } from '../../domain/plans';
 import { manualStudyTask, planSkill, studyBudget, validatePlanDuration } from '../../lib/planTemplates';
 import { TASK_PRACTICES } from '../../lib/planningTaskOptions';
@@ -49,6 +50,7 @@ const confirmLabels: Record<TaskEditorMode, string> = {
   resize: 'Save duration',
 };
 
+
 export function TaskEditor({
   mode,
   plan,
@@ -60,7 +62,8 @@ export function TaskEditor({
   dateKey?: string;
   onClose: () => void;
 }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const inRouter = useInRouterContext();
   const owner = accountId();
   const [skill, setSkill] = useState<StudySkill>(plan ? planSkill(plan) : 'writing');
   const [practice, setPractice] = useState<string>(() => {
@@ -88,6 +91,9 @@ export function TaskEditor({
   const [allowOverBudget, setAllowOverBudget] = useState(false);
   const editing = mode === 'add' || mode === 'replace';
   useEffect(() => { if (accountId() !== owner) onClose(); }, [owner, onClose]);
+  const { ensureQuestionBank, loadVocabularyCatalog } = fb;
+  const latestStateRef = useRef(fb.state);
+  latestStateRef.current = fb.state;
   useEffect(() => {
     if (!editing) return;
     let alive = true;
@@ -95,8 +101,9 @@ export function TaskEditor({
     setMaterialError('');
     setMaterials([]);
     const read = async (): Promise<MaterialOption[]> => {
+      const currentState = latestStateRef.current;
       if (skill === 'writing' || skill === 'speaking') {
-        const bank = (await fb.ensureQuestionBank?.(skill, retry > 0) || (skill === 'writing' ? fb.state.questions : fb.state.speakingTopics) || []) as Record<string, unknown>[];
+        const bank = (await ensureQuestionBank?.(skill, retry > 0) || (skill === 'writing' ? currentState.questions : currentState.speakingTopics) || []) as Record<string, unknown>[];
         return bank.filter(row => !row.incomplete).map(row => ({
           id: String(row.id),
           label: String(row.name || row.title || row.topic || row.prompt || `Question ${row.id}`),
@@ -104,13 +111,13 @@ export function TaskEditor({
         }));
       }
       if (skill === 'vocabulary') {
-        await (fb.loadVocabularyCatalog as ((bookId?: string, options?: unknown) => Promise<unknown>) | undefined)?.();
-        const enrolled = new Set((fb.state.wordbookEnrollments as { bookId: string }[] | undefined)?.map(row => row.bookId));
+        await (loadVocabularyCatalog as ((bookId?: string, options?: unknown) => Promise<unknown>) | undefined)?.();
+        const enrolled = new Set((currentState.wordbookEnrollments as { bookId: string }[] | undefined)?.map(row => row.bookId));
         return VOCABULARY_CATALOG.units.filter(row => enrolled.has(row.bookId) && row.kind !== 'chapter').map(row => ({
           id: row.id,
           bookId: row.bookId,
           label: `${VOCABULARY_CATALOG.books.find(book => book.id === row.bookId)?.title || row.bookId} / ${row.title}`,
-          batches: Math.max(1, Math.ceil((row.entryIds?.length || row.totalSourceWords || 10) / (fb.state.settings.vocabulary?.learningBatchSize || 10))),
+          batches: Math.max(1, Math.ceil((row.entryIds?.length || row.totalSourceWords || 10) / (currentState.settings.vocabulary?.learningBatchSize || 10))),
         }));
       }
       const catalog = await loadExamCatalog(skill, undefined, { force: retry > 0 });
@@ -126,7 +133,7 @@ export function TaskEditor({
       })
       .finally(() => { if (alive && accountId() === owner) setLoading(false); });
     return () => { alive = false; };
-  }, [skill, retry, editing, owner]);
+  }, [skill, retry, editing, owner, ensureQuestionBank, loadVocabularyCatalog]);
   useEffect(() => {
     setSentences([]);
     setSentence('');
@@ -147,7 +154,7 @@ export function TaskEditor({
   }, [material, practice, retry, owner]);
   const options = TASK_PRACTICES[skill] || [];
   const selected = materials.find(row => row.id === material);
-  const config = {
+  const config = useMemo(() => ({
     type: mode,
     skill,
     practice,
@@ -158,7 +165,7 @@ export function TaskEditor({
     ...(material && ['reading', 'listening'].includes(skill) ? { sectionId: material } : {}),
     ...(sentence ? { sentenceId: sentence } : {}),
     ...(skill === 'vocabulary' && material ? { bookId: selected?.bookId, unitId: material, batchIndex: batch - 1 } : {}),
-  };
+  }), [mode, skill, practice, minutes, date, allowOverBudget, material, sentence, selected?.bookId, batch]);
   const preview = useMemo((): { task?: StudyPlan; error?: string } => {
     try {
       if (!editing) {
@@ -173,7 +180,7 @@ export function TaskEditor({
     } catch (cause) {
       return { error: cause instanceof Error ? cause.message : 'Invalid task configuration.' };
     }
-  }, [editing, mode, plan, skill, practice, minutes, date, material, selected, sentence, batch, fb.state]);
+  }, [editing, mode, plan, skill, material, practice, selected?.batches, batch, minutes, fb.state, config]);
   const duration = mode === 'resize' || editing ? Number(minutes) : Number(plan?.estimatedMinutes || 0);
   const used = ((fb.state.plans || []) as StudyPlan[])
     .filter(row => row.dateKey === date && row.status !== 'skipped' && !row.onHold && !row.archivedAt && (mode === 'duplicate' || row.id !== plan?.id))
@@ -216,8 +223,8 @@ export function TaskEditor({
       size={editing ? 'md' : 'sm'}
       busy={saving}
       footer={<>
-        <button className="btn line" disabled={saving} onClick={onClose}>Cancel</button>
-        <button className="btn primary" disabled={saving || !date || (over > 0 && !allowOverBudget) || Boolean(preview.error) || (editing && loading)} onClick={() => void save()}>
+        <button type="button" className="btn line" disabled={saving} onClick={onClose}>Cancel</button>
+        <button type="button" className="btn primary" disabled={saving || !date || (over > 0 && !allowOverBudget) || Boolean(preview.error) || (editing && loading)} onClick={() => void save()}>
           {saving ? 'Saving...' : confirmLabels[mode] || 'Save change'}
         </button>
       </>}
@@ -283,7 +290,7 @@ export function TaskEditor({
                   <input type="search" aria-label="Search material" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search questions, passages or groups" />
                 </label>
                 <label className="study-edit-field">
-                  Material
+                  <span>Material <span className="vocabulary-muted">({visible.length} matching)</span></span>
                   <SelectField
                     aria-label="Material"
                     disabled={saving}
@@ -292,7 +299,18 @@ export function TaskEditor({
                     options={[{ value: '', label: practice === 'listening-intensive' ? 'Choose a listening part' : 'Recommended material' }, ...visible.map(row => ({ value: row.id, label: row.label }))]}
                   />
                 </label>
-                {!visible.length && <p className="settings-field-help">{search ? 'No matching materials. Try another search.' : 'No selectable materials loaded. You can retry or use a recommendation.'}</p>}
+                {skill === 'vocabulary' && !loading && !materials.length ? (
+                  <p className="settings-field-help">
+                    No enrolled wordbooks yet.{' '}
+                    {inRouter ? (
+                      <Link to="/vocabulary/wordbooks">Choose a wordbook</Link>
+                    ) : (
+                      <a href="/vocabulary/wordbooks">Choose a wordbook</a>
+                    )}
+                  </p>
+                ) : !visible.length ? (
+                  <p className="settings-field-help">{search ? 'No matching materials. Try another search.' : 'No selectable materials loaded. You can retry or use a recommendation.'}</p>
+                ) : null}
               </>
             )}
             {practice === 'listening-intensive' && material && (

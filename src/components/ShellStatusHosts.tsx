@@ -20,6 +20,16 @@ const AssessmentImportModal = lazy(() => import('../features/modals/AssessmentIm
 const LegalModal = lazy(() => import('../features/modals/LegalModal').then(m => ({ default: m.LegalModal })));
 const DraftRecoveryModal = lazy(() => import('../features/modals/DraftRecoveryModal').then(m => ({ default: m.DraftRecoveryModal })));
 
+export function OfflineBannerHost() {
+  const { online } = useSyncStatus();
+  if (online) return null;
+  return (
+    <div className="recovery-banner offline-banner" role="status" aria-live="polite">
+      <span>You are offline. Changes stay saved on this device and will sync when you reconnect.</span>
+    </div>
+  );
+}
+
 export function SaveFailureHost() {
   const { saveFailed, saveFailureMessage, saveStatus, retryPendingSave } = useSyncStatus();
   return (
@@ -107,6 +117,6 @@ export function ShellModalHost({
 }
 
 export function ShellToastHost() {
-  const { toastMessage, toastVisible, toastRevision } = useToast();
-  return <Toast message={toastMessage} visible={toastVisible} revision={toastRevision} />;
+  const { toastMessage, toastVisible, toastRevision, toastAction } = useToast();
+  return <Toast message={toastMessage} visible={toastVisible} revision={toastRevision} action={toastAction} />;
 }

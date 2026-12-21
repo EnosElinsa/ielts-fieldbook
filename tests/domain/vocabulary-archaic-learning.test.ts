@@ -1,13 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { hasVocabularySenseEdits, learningTask, reviewedEntry } from '../../src/domain/vocabulary/content';
 import { isVocabularyMeaningGroup, isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { freezeVocabularyPronunciation, getVocabularyPronunciation, isFrozenVocabularyPronunciation } from '../../src/domain/vocabulary/sensePronunciation';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const entry = (term: string): VocabularyEntry => catalog.entries.find((row: VocabularyEntry) => row.term === term);
-const raw = (term: string, id: string): VocabularySense => JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses.find((sense: VocabularySense) => sense.id === id);
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
+const entry = (term: string): VocabularyEntry => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw = (term: string, id: string): VocabularySense => getDictionaryEntryData(term).senses.find((sense: VocabularySense) => sense.id === id)!;
 
 test.each([
  ['gravity', 'kaikki:ee237e3c51f2c76939', /attraction between bodies/],

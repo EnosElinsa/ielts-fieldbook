@@ -5,7 +5,19 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { WritingBankPage } from './WritingBankPage';
 
-const { fieldbook } = vi.hoisted(() => ({ fieldbook: { current: null as any } }));
+import type { Attempt, WritingQuestion } from '../../domain/state';
+
+type MockWritingBankFieldbook = {
+  state: {
+    questions: WritingQuestion[];
+    sessions: Partial<Attempt>[];
+    settings: { favoriteQuestions: string[] };
+  };
+  toggleFavorite: ReturnType<typeof vi.fn>;
+  chooseQuestion: ReturnType<typeof vi.fn>;
+};
+
+const { fieldbook } = vi.hoisted(() => ({ fieldbook: { current: null as unknown as MockWritingBankFieldbook } }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => fieldbook.current }));
 function Location() { return <output aria-label="Current URL">{useLocation().search}</output>; }
 beforeEach(() => {

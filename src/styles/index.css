@@ -1,3 +1,0 @@
-/* Fieldbook styles — import order preserves original cascade */
-@import './login.css';
-@import './workspace.css';

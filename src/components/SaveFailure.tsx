@@ -5,7 +5,7 @@ export function SaveFailure({ failed, saving = false, onRetry, message = 'Could 
   return (
     <div className="save-failure" role={role} aria-busy={saving || undefined}>
       <span>{message}</span>
-      {onRetry && <button type="button" className="btn line" disabled={saving} onClick={onRetry}><RotateCcw size={15} />{saving ? 'Saving…' : 'Retry save'}</button>}
+      {onRetry && <button type="button" className="btn line" disabled={saving} onClick={onRetry}><RotateCcw size={15} aria-hidden="true" />{saving ? 'Saving…' : 'Retry save'}</button>}
     </div>
   );
 }

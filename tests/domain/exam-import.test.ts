@@ -10,7 +10,7 @@ test.each(['Q解析', ' Q25解析', ' Q25-26解析'])('transcript ingestion remo
 
 test('reading import recognises letter markers followed by heading question numbers', () => {
  const result=normalizeSourceSection({job:{...job,classify:2},detail:{0:{content:'<p>Source title</p><p>A 14</p><p>First sentence.</p><p>Second sentence.</p><p>B 15</p><p>Another paragraph.</p>',pages:[{desc:'Choose the correct heading.',sections:[{type:'1',questions:[{id:'q',sort:'14',title:'14',option_ids:'a',option_names:'I. Opening'}],options:[{id:'a',title:'I. Opening'}]}]}]}},report:{data:{content_title:'Source title'}}});
- expect(result.passages[0].paragraphs.map(row=>({id:row.id,text:row.text}))).toEqual([{id:'A',text:'First sentence. Second sentence.'},{id:'B',text:'Another paragraph.'}]);
+ expect(result.passages[0].paragraphs.map((row: { id: string; text: string }) => ({ id: row.id, text: row.text }))).toEqual([{id:'A',text:'First sentence. Second sentence.'},{id:'B',text:'Another paragraph.'}]);
 });
 test('source gaps retain alternatives but never expose answer options and strip account data',()=>{
  const result=normalizeSourceSection({job,fetchedAt:'2026-10-11',detail:{0:{mobile:'secret',audio:'https://uimg.gximg.cn/a.mp3',pages:[{title:'Questions 1–2',desc:'Write ONE WORD ONLY',content:'<table><tr><td>Wear #####-1-#####</td></tr></table><script>bad()</script>',sections:[{id:'g',type:'10',questions:[{id:'q',sort:'1',title:'1',option_names:'coat|jacket',option_ids:'a|b'}],options:[{id:'a',title:'coat'},{id:'b',title:'jacket'}]}]}]}},report:{data:{content:{list:[{id:'s',content:'WOMAN: Wear a coat.',begin_time:'1000',end_time:'3000'}]},analysis:{list:[{sort:'1',origin_id:'s',answer_en:'Wear a coat.'}]}}}});
@@ -72,7 +72,7 @@ test('a source declaring questions 1–6 and 7–13 cannot import seven rows as 
  expect(result.questions).toHaveLength(7);
  expect(result.sections[0]).toMatchObject({questionCount:13,status:'incomplete'});
  expect(validateCatalog(result).errors).toContain('Question-count mismatch source:1238: expected 13, received 7');
- expect(result.questions.map((question:any)=>question.id)).toEqual([...Array.from({length:6},(_,index)=>`question:gap-${index+1}`),'question:statement-7']);
+ expect(result.questions.map((question: { id: string }) => question.id)).toEqual([...Array.from({length:6},(_,index)=>`question:gap-${index+1}`),'question:statement-7']);
 });
 
 test('catalog audit counts pooled answer slots and reports duplicated or invalid source numbers without rewriting them',()=>{

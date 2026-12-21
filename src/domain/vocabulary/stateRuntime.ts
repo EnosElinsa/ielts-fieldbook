@@ -1,4 +1,5 @@
 import { hashText, makeId, nowIso } from '../utils';
+import { touchVocabularySlice, vocabularyStatusSource } from './mastery';
 import { normalizeVocabularySource, normalizeVocabularySources, vocabularySourceKey } from './sources';
 import { matchesDictationSpelling } from './spelling';
 import { regularWordForms } from './wordForms';
@@ -15,7 +16,7 @@ import type {
   VocabularyStore,
 } from './types';
 
-const vocabularyLists = [
+export const vocabularyLists = [
   'vocabulary',
   'vocabularyStates',
   'vocabularyEvidence',
@@ -26,19 +27,19 @@ const vocabularyLists = [
   'vocabularyImportBatches',
 ] as const;
 
-const VOCABULARY_MODES: VocabularyMode[] = ['dictation', 'definition', 'cloze', 'synonym', 'distinction', 'production'];
-const VOCABULARY_DIMENSIONS: VocabularyDimension[] = ['meaning', 'listening', 'spelling', 'usage'];
+export const VOCABULARY_MODES: VocabularyMode[] = ['dictation', 'definition', 'cloze', 'synonym', 'distinction', 'production'];
+export const VOCABULARY_DIMENSIONS: VocabularyDimension[] = ['meaning', 'listening', 'spelling', 'usage'];
 
 const han = /[\u3400-\u9fff\uf900-\ufaff]/u;
-const english = (value: unknown) => (typeof value === 'string' && !han.test(value) ? value.trim() : '');
-const englishList = (value: unknown): string[] =>
+export const english = (value: unknown) => (typeof value === 'string' && !han.test(value) ? value.trim() : '');
+export const englishList = (value: unknown): string[] =>
   Array.isArray(value)
     ? [...new Set(value.map(english).filter(Boolean))]
     : typeof value === 'string'
       ? value.split(/[;,]/).map(english).filter(Boolean)
       : [];
 
-function normalizeAnswer(value: unknown) {
+export function normalizeAnswer(value: unknown) {
   return String(value || '')
     .normalize('NFKC')
     .trim()
@@ -48,31 +49,26 @@ function normalizeAnswer(value: unknown) {
     .replace(/\s+/g, ' ');
 }
 
-function vocabularyKey(term: unknown) {
+export function vocabularyKey(term: unknown) {
   return normalizeAnswer(term);
 }
 
-function validTime(value: unknown, fallback = nowIso()) {
+export function validTime(value: unknown, fallback = nowIso()) {
   const date = new Date(String(value || ''));
   return Number.isNaN(date.getTime()) ? fallback : date.toISOString();
 }
 
-function ensureStore(state: Partial<VocabularyStore>): asserts state is VocabularyStore {
+export function ensureStore(state: Partial<VocabularyStore>): asserts state is VocabularyStore {
   vocabularyLists.forEach(key => {
     if (!Array.isArray(state[key])) Object.assign(state, { [key]: [] });
   });
 }
 
-function freshDimension(): DimensionState {
+export function freshDimension(): DimensionState {
   return { successes: 0, failures: 0, partials: 0 };
 }
 
-function vocabularyStatusSource(state?: VocabularyState): 'automatic' | 'manual' {
-  if (state?.statusSource === 'automatic' || state?.statusSource === 'manual') return state.statusSource;
-  return state?.manualStatus && state.manualStatus !== 'new' ? 'manual' : 'automatic';
-}
-
-function ensureLearning(state: VocabularyStore, entry: VocabularyEntry, senseId?: string): VocabularyState {
+export function ensureLearning(state: VocabularyStore, entry: VocabularyEntry, senseId?: string): VocabularyState {
   const sense = entry.senses.find(item => item.id === senseId) || entry.senses[0];
   const existing = state.vocabularyStates.find(item => item.entryId === entry.id && item.senseId === sense.id);
   if (existing) return existing;
@@ -94,10 +90,11 @@ function ensureLearning(state: VocabularyStore, entry: VocabularyEntry, senseId?
     updatedAt: nowIso(),
   };
   state.vocabularyStates.push(learning);
+  touchVocabularySlice(state.vocabularyStates);
   return learning;
 }
 
-type AddVocabularyInput = Partial<VocabularyEntry> & {
+export type AddVocabularyInput = Partial<VocabularyEntry> & {
   skill?: VocabularySource['skill'];
   source?: string;
   meaning?: string;
@@ -106,23 +103,29 @@ type AddVocabularyInput = Partial<VocabularyEntry> & {
   senseId?: string;
 };
 
-function addVocabularyItemRuntime(state: Partial<VocabularyStore>, input: AddVocabularyInput) {
+export function addVocabularyItemRuntime(
+  state: Partial<VocabularyStore>,
+  input: AddVocabularyInput,
+  deps?: { now?: () => string; id?: () => string },
+  findCatalogEntry?: (key: string) => VocabularyEntry | undefined,
+): { item: VocabularyEntry; duplicate: boolean; invalid: false; reason?: undefined } | { item: null; duplicate: false; invalid: true; reason: string } {
   ensureStore(state);
   const term = english(input.term);
-  if (!term) return { item: null, duplicate: false, invalid: true };
+  if (!term) return { item: null, duplicate: false, invalid: true, reason: 'Enter an English word, expression, or pattern.' };
   const key = vocabularyKey(term);
-  const timestamp = nowIso();
+  const catalog = findCatalogEntry?.(key);
+  const timestamp = (deps?.now || nowIso)();
   let item = state.vocabulary.find(entry => vocabularyKey(entry.term) === key);
   const duplicate = Boolean(item);
   if (!item) {
-    const preferredId = input.id || `ve-${hashText(key)}`;
+    const preferredId = input.id || catalog?.id || `ve-${hashText(key)}`;
     let entryId = preferredId;
     let suffix = 1;
     while (state.vocabulary.some(entry => entry.id === entryId)) entryId = `${preferredId}-${suffix++}`;
     item = {
       id: entryId,
-      term,
-      category: input.category || (term.includes(' ') ? 'phrase' : 'word'),
+      term: catalog?.term || term,
+      category: input.category || catalog?.category || (term.includes(' ') ? 'phrase' : 'word'),
       meaning: '',
       example: '',
       tags: [],
@@ -130,6 +133,7 @@ function addVocabularyItemRuntime(state: Partial<VocabularyStore>, input: AddVoc
       senses: [],
       createdAt: timestamp,
       updatedAt: timestamp,
+      ...(catalog?.pronunciation ? { pronunciation: structuredClone(catalog.pronunciation) } : {}),
     };
     state.vocabulary.push(item);
   }
@@ -138,7 +142,7 @@ function addVocabularyItemRuntime(state: Partial<VocabularyStore>, input: AddVoc
     ? input.senses
     : definition
       ? [{ id: input.senseId, definition, example: english(input.example), pos: 'expression', source: 'Personal note' }]
-      : [];
+      : catalog?.senses || [];
   if (!senses.length && !item.senses.length) senses = [{ definition: '', example: english(input.example), pos: 'expression' }];
   const addedSenseIds: string[] = [];
   const senseAliases = new Map<string, string>();
@@ -249,10 +253,15 @@ function addVocabularyItemRuntime(state: Partial<VocabularyStore>, input: AddVoc
       us: english(input.pronunciation.us),
     };
   }
+  touchVocabularySlice(state.vocabulary);
+  touchVocabularySlice(state.vocabularyStates);
   return { item, duplicate, invalid: false };
 }
 
-function normalizeVocabularyCollectionsRuntime(source: Partial<VocabularyStore>): VocabularyStore {
+export function normalizeVocabularyCollectionsRuntime(
+  source: Partial<VocabularyStore>,
+  findCatalogEntry?: (key: string) => VocabularyEntry | undefined,
+): VocabularyStore {
   const data = {} as VocabularyStore;
   vocabularyLists.forEach(key => Object.assign(data, { [key]: Array.isArray(source[key]) ? structuredClone(source[key]) : [] }));
   const raw = data.vocabulary;
@@ -324,7 +333,7 @@ function normalizeVocabularyCollectionsRuntime(source: Partial<VocabularyStore>)
     return data;
   }
   raw.forEach(entry => {
-    const result = addVocabularyItemRuntime(data, entry);
+    const result = addVocabularyItemRuntime(data, entry, undefined, findCatalogEntry);
     if (!result.item) return;
     result.item.createdAt = entry.createdAt || result.item.createdAt;
     result.item.updatedAt = entry.updatedAt || result.item.updatedAt;
@@ -352,18 +361,24 @@ function normalizeVocabularyCollectionsRuntime(source: Partial<VocabularyStore>)
 
 export function migrateLegacyVocabulary(
   source: Partial<VocabularyStore> & { lexicon?: Record<string, unknown>[] },
+  findCatalogEntry?: (key: string) => VocabularyEntry | undefined,
 ): VocabularyStore {
-  const data = normalizeVocabularyCollectionsRuntime(source);
+  const data = normalizeVocabularyCollectionsRuntime(source, findCatalogEntry);
   (source.lexicon || []).forEach(old => {
-    const result = addVocabularyItemRuntime(data, {
-      term: english(old.term),
-      category: old.category as VocabularyEntry['category'],
-      meaning: english(old.meaning),
-      example: english(old.example),
-      tags: englishList(old.tags),
-      skill: old.skill === 'speaking' ? 'speaking' : 'writing',
-      source: english(old.source) || 'Legacy collection',
-    });
+    const result = addVocabularyItemRuntime(
+      data,
+      {
+        term: english(old.term),
+        category: old.category as VocabularyEntry['category'],
+        meaning: english(old.meaning),
+        example: english(old.example),
+        tags: englishList(old.tags),
+        skill: old.skill === 'speaking' ? 'speaking' : 'writing',
+        source: english(old.source) || 'Legacy collection',
+      },
+      undefined,
+      findCatalogEntry,
+    );
     if (!result.item) return;
     const learning = ensureLearning(data, result.item);
     if (learning.legacyProgress) return;
@@ -382,8 +397,7 @@ export function migrateLegacyVocabulary(
   return data;
 }
 
-
-function recordVocabularyEvidenceRuntime(state: Partial<VocabularyStore>, input: VocabularyEvidence) {
+export function recordVocabularyEvidence(state: Partial<VocabularyStore>, input: VocabularyEvidence) {
   ensureStore(state);
   if (
     !VOCABULARY_MODES.includes(input.mode) ||
@@ -429,6 +443,9 @@ function recordVocabularyEvidenceRuntime(state: Partial<VocabularyStore>, input:
   };
   if (!entry.sources.some(s => s.type === source.type && s.id === source.id && s.senseId === source.senseId)) entry.sources.push(source);
   learning.updatedAt = event.occurredAt;
+  touchVocabularySlice(state.vocabularyEvidence);
+  touchVocabularySlice(state.vocabularyStates);
+  touchVocabularySlice(state.vocabulary);
   return learning;
 }
 
@@ -444,7 +461,7 @@ function contentTokens(text: string, exclude: Set<string>): string[] {
   return [...new Set((normalizeAnswer(text).match(/[a-z]{3,}/g) || []).filter(token => !PRODUCTION_STOPWORDS.has(token) && !exclude.has(token)))];
 }
 
-function termOccurs(text: string, term: string, pos?: string): boolean {
+export function termOccurs(text: string, term: string, pos?: string): boolean {
   const normalizedText = normalizeAnswer(text);
   const normalizedTerm = normalizeAnswer(term);
   if (!normalizedText || !normalizedTerm) return false;
@@ -469,7 +486,7 @@ function termOccurs(text: string, term: string, pos?: string): boolean {
   return false;
 }
 
-function selectProductionSense(
+export function selectProductionSense(
   entry: VocabularyEntry,
   attempt: { skill?: VocabularySource['skill']; essay: string },
 ): VocabularySense | undefined {
@@ -522,7 +539,7 @@ export function collectVocabularyProduction(
   });
   attempt.vocabularyTargets = targets;
   targets.forEach(target =>
-    recordVocabularyEvidenceRuntime(state, {
+    recordVocabularyEvidence(state, {
       id: `production:${attempt.id}:${target.entryId}`,
       entryId: target.entryId,
       senseId: target.senseId,

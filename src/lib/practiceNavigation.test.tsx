@@ -75,7 +75,7 @@ test('registerPopStateGuard handles stacked guards, out-of-order unregister, and
 
   const calls: string[] = [];
   let blockOuter = false;
-  let blockInner = true;
+  const blockInner = true;
 
   const lateListener = vi.fn();
   window.addEventListener('popstate', lateListener);
@@ -153,4 +153,72 @@ test('registerPopStateGuard handles stacked guards, out-of-order unregister, and
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
   expect(onConfirm).not.toHaveBeenCalled();
+});
+
+test('usePracticeNavigationGuard resets restoringHistoryRef when active flips false and clears 150ms bypass timer on unmount', () => {
+  vi.useFakeTimers();
+  installEarlyPopStateHost();
+  const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+  const onConfirm = vi.fn();
+
+  function ToggleGuard({ active }: { active: boolean }) {
+    usePracticeNavigationGuard({ active, onConfirmLeave: onConfirm });
+    return <div>{String(active)}</div>;
+  }
+
+  window.history.replaceState({ idx: 2 }, '', '/practice');
+  const view = render(<ToggleGuard active />);
+
+  // Trigger a popstate that uses window.history.go(distance), setting restoringHistoryRef.current = true
+  act(() => {
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { idx: 1 } }));
+  });
+  expect(goSpy).toHaveBeenCalledWith(1);
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+
+  // Deactivate then reactivate without unmounting (and without a synthetic echo popstate)
+  onConfirm.mockClear();
+  view.rerender(<ToggleGuard active={false} />);
+  view.rerender(<ToggleGuard active />);
+
+  // Next popstate must still be guarded (not swallowed as a stale restoration echo)
+  act(() => {
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { idx: 1 } }));
+  });
+  expect(onConfirm).toHaveBeenCalledTimes(1);
+
+  // Confirm leave so the 150ms internalBypass timer is scheduled, then unmount before 150ms elapses
+  const proceed = onConfirm.mock.calls[0][0] as () => void;
+  act(() => {
+    proceed();
+  });
+  expect(vi.getTimerCount()).toBe(1);
+  view.unmount();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('usePracticeNavigationGuard never invokes window.confirm when onConfirmLeave is omitted', () => {
+  installEarlyPopStateHost();
+  const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => {
+    throw new Error('window.confirm must not be called');
+  });
+  const proceedCalls: string[] = [];
+
+  function DefaultGuard() {
+    usePracticeNavigationGuard({ active: true });
+    return <div>guarded</div>;
+  }
+
+  render(<DefaultGuard />);
+
+  act(() => {
+    expect(navigateWithPracticeGuard('/next', () => proceedCalls.push('nav'))).toBe(false);
+  });
+  expect(confirmSpy).not.toHaveBeenCalled();
+  expect(proceedCalls).toEqual(['nav']);
+
+  act(() => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  expect(confirmSpy).not.toHaveBeenCalled();
 });

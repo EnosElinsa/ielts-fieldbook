@@ -1,5 +1,6 @@
 .story-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .story-card { border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); padding: 20px; }
+.story-card.is-highlighted { border-color: var(--blue); box-shadow: 0 0 0 2px var(--soft-blue); }
 .story-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .story-card-head > div { flex: 1; min-width: 0; }
 .story-term { font-size: 17px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
@@ -14,7 +15,6 @@
 .story-actions .story-icon-action { width: 38px; min-width: 38px; color: var(--muted); }
 .story-actions .story-icon-action:hover { color: var(--ink); }
 .story-actions .story-delete:hover { color: var(--red); }
-.story-modal { width: min(650px, 100%); max-height: calc(100vh - 36px); overflow-y: auto; }
 .story-topic-link { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; background: var(--surface-soft); color: var(--muted); font-size: 12px; text-align: left; }
 .story-topic-link:hover { border-color: var(--blue); color: var(--blue); }
 .vocabulary-suggestion { display: flex; justify-content: space-between; gap: 12px; align-items: center; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); padding: 10px; margin-top: 7px; }

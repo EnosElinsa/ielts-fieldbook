@@ -1,5 +1,5 @@
 import {normalizeAnswer} from './index';
-import {evaluateVocabularySessionAnswer} from './session';
+import {evaluateVocabularySessionAnswer} from './sessionEvaluation';
 import type {VocabularySessionRecord,VocabularySessionResult} from './session';
 import type {ReviewCard,VocabularyMode,VocabularyStore} from './types';
 import bindings from './errorFocusBindings.json';

@@ -1,11 +1,11 @@
 import { InlineLoadingState, StateMessage } from '../../components/AsyncState';
 import { BANK_PAGE_SIZE, BankPagination } from '../../components/BankPagination';
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Headphones, RotateCcw } from 'lucide-react';
 import type { ExamAttempt, ExamSkill, IntensiveSession } from '../../domain/exam/types';
 import { dueIntensive } from '../../domain/exam/store';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useExamCatalog } from './useExamCatalog';
 import { ExamStudyLink } from './ExamNavigation';
 import '../../styles/exam.css';
@@ -13,19 +13,57 @@ import '../../styles/exam.css';
 const DUE_PAGE_SIZE = BANK_PAGE_SIZE;
 const ATTEMPTS_PAGE_SIZE = BANK_PAGE_SIZE;
 
+function parsePageParam(value: string | null): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+
 export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const { catalog, loading, error, reload } = useExamCatalog(skill);
-  const [filter, setFilter] = useState<'wrong' | 'all'>('wrong');
-  const [duePage, setDuePage] = useState(1);
-  const [attemptPage, setAttemptPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  const filter: 'wrong' | 'all' = params.get('filter') === 'all' ? 'all' : 'wrong';
+  const duePage = parsePageParam(params.get('duePage'));
+  const attemptPage = parsePageParam(params.get('page'));
+  const prevSkillRef = useRef(skill);
   useEffect(() => {
-    setDuePage(1);
-    setAttemptPage(1);
-  }, [skill]);
-  useEffect(() => {
-    setAttemptPage(1);
-  }, [filter]);
+    if (prevSkillRef.current === skill) return;
+    prevSkillRef.current = skill;
+    setParams(current => {
+      if (!current.has('duePage') && !current.has('page')) return current;
+      const next = new URLSearchParams(current);
+      next.delete('duePage');
+      next.delete('page');
+      return next;
+    }, { replace: true });
+  }, [skill, setParams]);
+  const setFilter = (nextFilter: 'wrong' | 'all') => {
+    if (nextFilter === filter) return;
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (nextFilter === 'wrong') next.delete('filter');
+      else next.set('filter', nextFilter);
+      next.delete('page');
+      return next;
+    }, { replace: true });
+  };
+  const setDuePage = (nextPage: number) => {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (nextPage <= 1) next.delete('duePage');
+      else next.set('duePage', String(nextPage));
+      return next;
+    }, { replace: true });
+  };
+  const setAttemptPage = (nextPage: number) => {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (nextPage <= 1) next.delete('page');
+      else next.set('page', String(nextPage));
+      return next;
+    }, { replace: true });
+  };
   const completed = ((fb.state.examAttempts || []) as ExamAttempt[])
     .filter(attempt => attempt.skill === skill && attempt.status === 'completed')
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

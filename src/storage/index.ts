@@ -1,7 +1,5 @@
-import { emptyState } from '../domain';
+import { emptyState } from '../domain/state';
 import { accountStoreAvailable, hydrateState, saveState, saveVocabularyImport, saveVocabularySession, loadVocabularyCatalog } from './remote';
-
-export const STORE_KEY = 'ielts-writing-fieldbook';
 
 export { accountStoreAvailable, hydrateState, saveState, saveVocabularyImport, saveVocabularySession, loadVocabularyCatalog };
 export { ensureAccountModule, ensureCompleteAccount, getCollectionStatuses, ensureQuestionBank, subscribeQuestionBank, ensureSpeakingSample } from './remote';
@@ -14,8 +12,6 @@ export function loadState() {
 export function readBankCache() {
   return null;
 }
-
-export function applyBankCache() {}
 
 export function writeBankCache() {}
 

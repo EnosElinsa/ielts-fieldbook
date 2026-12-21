@@ -7,13 +7,13 @@ import { buildUnitPracticeQueue } from '../../src/domain/vocabulary/selection';
 import { createVocabularySession, evaluateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import { vocabularyTeaching } from '../../src/domain/vocabulary/runtimeData';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const previous = structuredClone(VOCABULARY_CATALOG);
+const previous = { entries: VOCABULARY_CATALOG.entries, books: VOCABULARY_CATALOG.books, units: VOCABULARY_CATALOG.units, memberships: VOCABULARY_CATALOG.memberships };
 const scope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-17-group-01' };
-const entry = (term: string): VocabularyEntry => structuredClone(released.entries.find((row: VocabularyEntry) => row.term === term));
-beforeEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(released)));
-afterEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(previous)));
+const entry = (term: string): VocabularyEntry => structuredClone(toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!));
+beforeEach(() => Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData()));
+afterEach(() => { Object.assign(VOCABULARY_CATALOG, previous); delete (VOCABULARY_CATALOG as Record<string, unknown>).sourceVerifiedAt; });
 
 test('controversy teaches modern public disagreement with useful contextual contrasts', () => {
   const resolved = resolveVocabularyLearningContext(entry('controversy'), scope);

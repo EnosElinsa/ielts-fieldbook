@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFieldbook } from '../../context/FieldbookContext';
-import { migrateState } from '../../domain';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
+import { migrateState } from '../../domain/state';
+import { mergeBackup, validateBackup } from '../../domain/backup';
+
 import { ModalFrame } from '../../components/ModalFrame';
 import { SaveFailure } from '../../components/SaveFailure';
 import { formatCount } from '../../lib/format';
@@ -21,8 +25,10 @@ const COUNT_LABELS: readonly [string, string][] = [
 ];
 
 export function BackupModal() {
-  const fb = useFieldbook();
-  const open = fb.modal === 'backup';
+  const fb = useCoreFieldbook();
+  const { modal, pendingBackup, setPendingBackup, closeModal } = useModal();
+  const { toast } = useToast();
+  const open = modal === 'backup';
   const [importSettings, setImportSettings] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -37,38 +43,39 @@ export function BackupModal() {
 
   const [legacyReady, setLegacyReady] = useState(0);
   useEffect(() => {
-    if (!open || !fb.pendingBackup) return;
+    if (!open || !pendingBackup) return;
     let active = true;
-    void ensureLegacyVocabularyIdentities(fb.pendingBackup).then(() => {
+    void ensureLegacyVocabularyIdentities(pendingBackup).then(() => {
       if (active) setLegacyReady(value => value + 1);
     });
     return () => { active = false; };
-  }, [open, fb.pendingBackup]);
+  }, [open, pendingBackup]);
 
   useEffect(() => {
     setError('');
     rollbackDownloadedFor.current = null;
-  }, [open, fb.pendingBackup]);
+  }, [open, pendingBackup]);
 
+  const validateBackupFn = (fb as { validateBackup?: typeof validateBackup }).validateBackup ?? validateBackup;
   const preview = useMemo(() => {
-    if (!fb.pendingBackup) return null;
-    const validation = fb.validateBackup(fb.pendingBackup) as { valid: boolean; counts?: Record<string, number> };
+    if (!pendingBackup || legacyReady < 0) return null;
+    const validation = validateBackupFn(pendingBackup) as { valid: boolean; counts?: Record<string, number> };
     if (!validation.valid || !validation.counts) return null;
-    const meta = fb.pendingBackup.backupMeta as { origin?: string } | undefined;
+    const meta = pendingBackup.backupMeta as { origin?: string } | undefined;
     return {
       counts: validation.counts,
       origin: meta && meta.origin,
     };
-  }, [fb.pendingBackup, fb, legacyReady]);
+  }, [pendingBackup, validateBackupFn, legacyReady]);
 
   const close = () => {
     if (saving || lock.current) return;
-    fb.setPendingBackup(null);
-    fb.closeModal();
+    setPendingBackup(null);
+    closeModal();
   };
 
   const importBackup = async () => {
-    const pending = fb.pendingBackup;
+    const pending = pendingBackup;
     if (!pending || lock.current) return;
     lock.current = true;
     const importOwner = accountId();
@@ -87,7 +94,8 @@ export function BackupModal() {
         rollbackDownloadedFor.current = pending;
       }
       const questions = fb.stateRef.current.questions;
-      const draft = fb.mergeBackup(structuredClone(fb.stateRef.current), migrateState(pending), {
+      const maybeMerge = (fb as { mergeBackup?: typeof mergeBackup }).mergeBackup ?? mergeBackup;
+      const draft = maybeMerge(structuredClone(fb.stateRef.current), migrateState(pending), {
         includeSettings: importSettings,
       });
       if (questions.length) draft.questions = questions;
@@ -98,10 +106,10 @@ export function BackupModal() {
         setError(feedback || 'Backup could not be saved. Retry the merge.');
         return;
       }
-      fb.setPendingBackup(null);
-      fb.closeModal();
+      setPendingBackup(null);
+      closeModal();
       if (draft.questions[0]) fb.setSelectedQuestionId(String(draft.questions[0].id));
-      fb.toast('Backup imported. Existing records were kept.');
+      toast('Backup imported. Existing records were kept.');
     } catch {
       if (mounted.current && accountId() === importOwner) {
         setError('Could not load or save the complete account. Your backup is still here. Try again.');

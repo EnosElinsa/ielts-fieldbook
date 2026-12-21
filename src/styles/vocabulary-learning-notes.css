@@ -2,3 +2,6 @@
 .vocabulary-learning-notes > summary { cursor:pointer; width:fit-content; max-width:100%; min-height:32px; color:var(--muted); font-size:12px; line-height:1.7; }
 .vocabulary-learning-notes > summary:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
 .vocabulary-learning-notes .vocabulary-detail { margin-top:12px; }
+@media (max-width: 740px), (pointer: coarse) {
+  .vocabulary-learning-notes > summary { min-height:44px; align-content:center; }
+}

@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
@@ -7,14 +6,13 @@ import diagrams from '../../src/domain/vocabulary/senseDiagrams.json';
 import defaults from '../../src/domain/vocabulary/readinessDefaults.json';
 import {hasVocabularySenseEdits,learningTask} from '../../src/domain/vocabulary/content';
 import {isVocabularyReadingNote,supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
-import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import type {VocabularySense} from '../../src/domain/vocabulary/types';
 import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/context';
 import contextOverlay from '../../src/domain/vocabulary/contextSenseOverlay.json';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 const terms=['describe','explain','illustrate','demonstrate'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
-const raw=(term:string,n:number):VocabularySense=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[n];
+const raw=(term:string,n:number):VocabularySense=>getDictionaryEntryData(term).senses[n];
 const records=ledger.records.filter(r=>terms.includes(r.term));
 const rows=corrections.filter(r=>records.some(l=>l.entryId===r.entryId&&l.senseId===r.senseId));
 const at=(term:string,n:number)=>rows.find(r=>r.senseId===raw(term,n).id);
@@ -22,7 +20,7 @@ const at=(term:string,n:number)=>rows.find(r=>r.senseId===raw(term,n).id);
 test('all eighteen original meanings have independent reviews and no duplicate restored children',()=>{
  expect(records).toHaveLength(18);expect(rows).toHaveLength(18);
  expect(sources.filter(s=>terms.includes(s.term))).toEqual([]);
- for(const term of terms){const original=JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8'));for(const sense of original.senses){
+ for(const term of terms){const original=getDictionaryEntryData(term);for(const sense of original.senses){
   const row=rows.find(r=>r.senseId===sense.id);expect(row?.originalSense).toEqual(sense);expect(row?.referenceUrl).toMatch(/oldid=\d+$/);
  }}
 });
@@ -73,7 +71,7 @@ test('all five obsolete meanings remain reading notes without new sentence-gap e
  const obsolete=[['describe',4],['explain',2],['explain',3],['illustrate',2],['illustrate',3]] as const;
  for(const [term,n]of obsolete){
   const row=at(term,n);expect(row?.learningPriority).toBe('historical');expect(row?.usage).toContain('Obsolete');expect(row?.exampleKind).toBe('reading-note');expect(row?.distinctionTask).toBeUndefined();
-  const entry=catalog.entries.find((e:VocabularyEntry)=>e.term===term) as VocabularyEntry;
+  const entry=toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
   const selected=supplementVocabularySense(entry.id,raw(term,n),[],hasVocabularySenseEdits);
   expect(isVocabularyReadingNote(entry.id,selected)).toBe(true);expect(learningTask({...entry,senses:[selected]},selected,'cloze')).toBeUndefined();
  }
@@ -85,14 +83,14 @@ test('ordinary defaults and all thirteen diagrams bind the exact reviewed meanin
  for(const d of batch){const row=rows.find(r=>r.entryId===d.entryId&&r.senseId===d.senseId);expect(d.definition).toBe(row?.definition);expect(d.pos).toBe('verb');}
 });
 test('reviewed text upgrades original records but preserves a learner replacement sentence',()=>{
- const entry=catalog.entries.find((e:VocabularyEntry)=>e.term==='explain') as VocabularyEntry,original=raw('explain',0);
+ const entry=toVocabularyEntry(getVocabularyCatalogEntryByTerm('explain')!),original=raw('explain',0);
  const selected=supplementVocabularySense(entry.id,original,[original],hasVocabularySenseEdits);
  expect(selected.example).toBe('Could you explain the rule to me?');
  const edited={...selected,example:'Our teacher will explain our own classroom rule.'};
  expect(supplementVocabularySense(entry.id,edited,[original],hasVocabularySenseEdits)).toEqual(edited);
 });
 test('an older common default cannot displace the reviewed default or an explicit updated meaning',()=>{
- const entry=catalog.entries.find((e:VocabularyEntry)=>e.term==='demonstrate') as VocabularyEntry;
+ const entry=toVocabularyEntry(getVocabularyCatalogEntryByTerm('demonstrate')!);
  const before=structuredClone(entry);
  expect(resolveVocabularyLearningContext(entry).sense?.id).toBe(raw('demonstrate',0).id);
  const specific=resolveVocabularyLearningContext({...entry,senses:[raw('demonstrate',3)]},{senseId:raw('demonstrate',3).id});
@@ -101,7 +99,7 @@ test('an older common default cannot displace the reviewed default or an explici
  expect(entry).toEqual(before);
 });
 test('a saved older public default upgrades while actual personal edits retain their selected meaning',()=>{
- const entry=catalog.entries.find((e:VocabularyEntry)=>e.term==='demonstrate') as VocabularyEntry;
+ const entry=toVocabularyEntry(getVocabularyCatalogEntryByTerm('demonstrate')!);
  const legacy=contextOverlay.defaults.find(row=>row.entryId===entry.id)!.sense as VocabularySense;
  const saved={...entry,senses:[structuredClone(legacy)]};
  expect(resolveVocabularyLearningContext(saved).sense?.id).toBe(raw('demonstrate',0).id);

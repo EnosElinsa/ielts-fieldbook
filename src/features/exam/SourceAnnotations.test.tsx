@@ -2,16 +2,30 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import userEvent from '@testing-library/user-event';
+import type { ExamAnnotation } from '../../domain/exam/annotations';
+import type { StudySettings } from '../../domain/state';
 import { SourceAnnotations, AnnotatedText } from './SourceAnnotations';
 import { makeTextAnchor } from '../../domain/exam/annotations';
 
-const mocks = vi.hoisted(() => ({ owner: 'one', fb: null as any }));
+type MockSourceAnnotationsState = {
+  examAnnotations: Array<Partial<ExamAnnotation>>;
+  settings: Partial<StudySettings>;
+};
+
+type MockSourceAnnotationsFieldbook = {
+  state: MockSourceAnnotationsState;
+  stateRef: { current: MockSourceAnnotationsState };
+  persistNow: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+};
+
+const mocks = vi.hoisted(() => ({ owner: 'one', fb: null as unknown as MockSourceAnnotationsFieldbook }));
 vi.mock('../../storage/remote', () => ({ accountId: () => mocks.owner }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 beforeEach(() => {
   localStorage.clear(); mocks.owner = 'one';
-  const state = { examAnnotations: [], settings: {} };
-  mocks.fb = { state, stateRef: { current: state }, persistNow: vi.fn(async (next: any) => { mocks.fb.state = next; mocks.fb.stateRef.current = next; return true; }), toast: vi.fn() };
+  const state: MockSourceAnnotationsState = { examAnnotations: [], settings: {} };
+  mocks.fb = { state, stateRef: { current: state }, persistNow: vi.fn(async (next: MockSourceAnnotationsState) => { mocks.fb.state = next; mocks.fb.stateRef.current = next; return true; }), toast: vi.fn() };
 });
 afterEach(() => { cleanup(); window.getSelection()?.removeAllRanges(); });
 function view(mock = false) {
@@ -94,7 +108,7 @@ test('failed highlight removal stays removed locally and retries after remount',
 
 test('legacy highlights with truncated words collect the complete original word', () => {
   const text = 'The garden opened.'; const onVocabulary = vi.fn();
-  mocks.fb.stateRef.current.examAnnotations = [{ id: 'legacy', sourceId: 's', skill: 'reading', color: 'yellow', quote: 'rd', note: '', updatedAt: '2026-10-14', anchors: [makeTextAnchor('p:A', text, 6, 8, '1')] }];
+  mocks.fb.stateRef.current.examAnnotations = [{ id: 'legacy', sourceId: 's', skill: 'reading' as const, color: 'yellow', quote: 'rd', note: '', updatedAt: '2026-10-14', anchors: [makeTextAnchor('p:A', text, 6, 8, '1')] }];
   const page = render(<SourceAnnotations sourceId="s" skill="reading" onVocabulary={onVocabulary}><AnnotatedText blockId="p:A" text={text} version="1" /></SourceAnnotations>);
   fireEvent.click(page.container.querySelector('.source-highlight')!);
   fireEvent.click(screen.getByRole('button', { name: 'Add selected text to vocabulary' }));
@@ -104,7 +118,7 @@ test('legacy highlights with truncated words collect the complete original word'
 
 test('overlapping notes never block removal of the visible highlight and remain separately editable', async () => {
   const text = 'The garden opened in 1990.';
-  const highlight = { id: 'highlight', sourceId: 's', skill: 'reading', color: 'yellow', quote: 'garden', note: '', updatedAt: '2026-10-14', anchors: [makeTextAnchor('p:A', text, 4, 10, '1')] };
+  const highlight = { id: 'highlight', sourceId: 's', skill: 'reading' as const, color: 'yellow' as const, quote: 'garden', note: '', updatedAt: '2026-10-14', anchors: [makeTextAnchor('p:A', text, 4, 10, '1')] };
   mocks.fb.stateRef.current.examAnnotations = [highlight, { ...highlight, id: 'note', note: 'A separate note', highlighted: false }];
   const page = view(); const user = userEvent.setup();
   await user.click(page.container.querySelector('.source-highlight')!);
@@ -219,7 +233,7 @@ test('a late previous-account save cannot clear the next account recovery or sho
 });
 
 test('sentence visibility hides other source notes without deleting them on save', async () => {
-  const hidden = { id: 'hidden', skill: 'listening', sourceId: 's', color: 'yellow', quote: 'Other sentence', note: 'Unrevealed words', updatedAt: '2026-10-14T00:00:00Z', anchors: [{ blockId: 'sentence:two', quote: 'Other sentence', start: 0, end: 14, prefix: '', suffix: '', contentVersion: '1' }] };
+  const hidden = { id: 'hidden', skill: 'listening' as const, sourceId: 's', color: 'yellow' as const, quote: 'Other sentence', note: 'Unrevealed words', updatedAt: '2026-10-14T00:00:00Z', anchors: [{ blockId: 'sentence:two', quote: 'Other sentence', start: 0, end: 14, prefix: '', suffix: '', contentVersion: '1' }] };
   mocks.fb.stateRef.current.examAnnotations = [hidden];
   render(<SourceAnnotations sourceId="s" skill="listening" allowedBlockIds={['sentence:one']}><AnnotatedText blockId="sentence:one" text="Compared words." version="1" /></SourceAnnotations>);
   expect(screen.queryByText('Unrevealed words')).not.toBeInTheDocument();

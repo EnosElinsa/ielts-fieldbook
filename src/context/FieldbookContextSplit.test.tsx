@@ -5,7 +5,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import * as FieldbookModule from './FieldbookContext';
 import { TaskCollection } from '../features/planning/TaskCollection';
-import { emptyState } from '../domain/state';
+import { emptyState, type StudyState } from '../domain/state';
+import type { StudyPlan } from '../domain/plans';
 
 const readyStatuses = Object.fromEntries([
   'sessions', 'assessments', 'errors', 'plans', 'stories', 'drafts', 'profile', 'lexicon',
@@ -70,7 +71,7 @@ test('split Fieldbook hooks isolate toast/modal/draft/sync updates from useField
       openModal: (modal: string) => void;
       closeModal: () => void;
       setWritingDraft: (id: string, text: string, extra?: object) => void;
-      mutatePlans: (mutate: (draft: any) => void | Promise<void>) => Promise<boolean>;
+      mutatePlans: (mutate: (draft: StudyState) => void | Promise<void>) => Promise<boolean>;
     };
     useToast?: () => { toastMessage: string; toastVisible: boolean; toastRevision: number; toast: (message: string) => void };
     useModal?: () => { modal: string | null; openModal: (modal: string) => void; closeModal: () => void };
@@ -191,7 +192,7 @@ test('split Fieldbook hooks isolate toast/modal/draft/sync updates from useField
   // Plan mutation increments plansRevision.
   await act(async () => {
     await latestCore.mutatePlans(draft => {
-      draft.plans = [{ id: 'plan-1', status: 'pending', dateKey: '2026-12-08' }];
+      draft.plans = [{ id: 'plan-1', status: 'pending', dateKey: '2026-12-08' } as StudyState['plans'][number]];
     });
   });
   expect(latestCore.plansRevision).toBeGreaterThan(initialPlansRevision);
@@ -250,13 +251,13 @@ test('useModal() fallback to a useFieldbook() mock without storyPresetTopicIds k
 test('hasPreparedVocabularyScope([unloadedId]) returns false even when vocabularyAllPrepared is set, and queueSave does not mutate stateRef/live state in place during async commit rebase', async () => {
   const mod = FieldbookModule as typeof FieldbookModule & {
     useFieldbookCore?: () => {
-      state: any;
+      state: StudyState;
       booted: boolean;
       ensureAccountModule: (module: string, options?: { entryIds?: string[] }) => Promise<unknown>;
       ensurePlanningRows: (ids: string[]) => Promise<unknown>;
       hasPreparedVocabularyScope: (entryIds?: string[]) => boolean;
-      persist: (mutate?: (draft: any) => void, options?: { collections?: string[] }) => Promise<boolean>;
-      persistNow: (next: any, options?: { collections?: string[] }) => Promise<boolean>;
+      persist: (mutate?: (draft: StudyState) => void, options?: { collections?: string[] }) => Promise<boolean>;
+      persistNow: (next: StudyState, options?: { collections?: string[] }) => Promise<boolean>;
     };
   };
 
@@ -290,17 +291,17 @@ test('hasPreparedVocabularyScope([unloadedId]) returns false even when vocabular
   await act(async () => {
     await latestCore.ensurePlanningRows(['accepted-plan-1']);
   });
-  expect(latestCore.state.plans.some((p: any) => p.id === 'accepted-plan-1')).toBe(true);
+  expect(latestCore.state.plans.some(p => p.id === 'accepted-plan-1')).toBe(true);
 
   const storageMod = await import('../storage');
   let finishSave!: (ok: boolean) => void;
   vi.mocked(storageMod.saveState).mockImplementationOnce(() => new Promise<boolean>(resolve => { finishSave = resolve; }));
 
-  const frozenPlans = Object.freeze([] as any[]);
+  const frozenPlans = Object.freeze([] as StudyState['plans']);
   const draft = {
     ...latestCore.state,
-    plans: frozenPlans,
-    sessions: [...(latestCore.state.sessions || []), { id: 'scoped-session-1', skill: 'writing', date: '2026-12-08' }],
+    plans: frozenPlans as StudyState['plans'],
+    sessions: [...(latestCore.state.sessions || []), { id: 'scoped-session-1', skill: 'writing', date: '2026-12-08' }] as StudyState['sessions'],
   };
   const livePlansBefore = latestCore.state.plans;
 
@@ -320,7 +321,7 @@ test('hasPreparedVocabularyScope([unloadedId]) returns false even when vocabular
 
   // Neither frozen draft.plans nor live state.plans was mutated in place by acceptedPlanningRows rebase.
   expect(frozenPlans).toHaveLength(0);
-  expect(livePlansBefore.some((p: any) => p.id === 'accepted-plan-1')).toBe(true);
+  expect(livePlansBefore.some(p => p.id === 'accepted-plan-1')).toBe(true);
 });
 
 function FieldbookProviderHarness({ children }: { children: import('react').ReactNode }) {
@@ -332,10 +333,10 @@ test('TaskCollection history read through FieldbookProvider does not loop plansR
   const remoteMod = await import('../storage/remote');
   vi.mocked(remoteMod.loadPlanningHistoryPage).mockClear();
 
-  let latestCore!: { booted: boolean; plansRevision: number; state: { plans: any[] } };
+  let latestCore!: { booted: boolean; plansRevision: number; state: { plans: StudyPlan[] } };
   let openHistory!: () => void;
   function HistoryHarness() {
-    latestCore = (FieldbookModule as any).useFieldbookCore();
+    latestCore = (FieldbookModule as unknown as { useFieldbookCore: () => typeof latestCore }).useFieldbookCore();
     const [show, setShow] = useState(false);
     openHistory = () => setShow(true);
     return (

@@ -19,7 +19,7 @@ export function ModalFrame({ open, onClose, children, title = 'Fieldbook', heade
             <div className="modal-workbench-body">{children}</div>
             {footer ? <footer className="modal-workbench-footer">{footer}</footer> : null}
           </div>
-          <Dialog.Close className="icon-button dialog-close" aria-label="Close dialog" disabled={busy}><X size={18} /></Dialog.Close>
+          <Dialog.Close className="icon-button dialog-close" aria-label="Close dialog" disabled={busy}><X size={18} aria-hidden="true" /></Dialog.Close>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

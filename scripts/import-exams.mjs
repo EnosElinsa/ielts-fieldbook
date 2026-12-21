@@ -26,7 +26,7 @@ for(const q of catalog.questions) {
 let index=0,downloaded=0;
 await Promise.all(Array.from({length:4},async()=>{while(index<catalog.assets.length){const asset=catalog.assets[index++];const file=path.join(output,'assets',asset.storagePath);await fs.mkdir(path.dirname(file),{recursive:true});
  try {
-  let exists=false;try{exists=(await fs.stat(file)).size>0;}catch{}
+  let exists=false;try{exists=(await fs.stat(file)).size>0;}catch{/* Missing or unreadable asset will be downloaded below. */}
   if(!exists){const res=await fetch(asset.sourceUrl,{signal:AbortSignal.timeout(90000)});if(!res.ok)throw new Error(`HTTP ${res.status}`);await fs.writeFile(file,Buffer.from(await res.arrayBuffer()));}
   asset.provenance={...asset.provenance,contentHash:hash(await fs.readFile(file))};
   if(asset.kind==='audio'){try{asset.duration=Number(execFileSync('ffprobe',['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',file],{encoding:'utf8'}).trim());}catch{failures.push({assetId:asset.id,reason:'Audio duration probe failed'});}}

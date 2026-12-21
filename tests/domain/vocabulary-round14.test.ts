@@ -1,17 +1,16 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { reviewedEntry, hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabulary/content';
 import { supplementVocabularySense, isVocabularyMeaningGroup, isVocabularyReadingNote, isVocabularySpellingReference } from '../../src/domain/vocabulary/readiness';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
-import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import type { VocabularySense } from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryById, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const terms = ['course', 'order', 'term', 'break'];
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const entry = (term: string) => catalog.entries.find((row: VocabularyEntry) => row.term === term) as VocabularyEntry;
-const raw = (term: string, at: number) => JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses[at] as VocabularySense;
+const entry = (term: string) => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw = (term: string, at: number) => getDictionaryEntryData(term).senses[at] as VocabularySense;
 const teaching = (term: string, at: number) => supplementVocabularySense(entry(term).id, raw(term, at), [raw(term, at)], hasVocabularySenseEdits);
 const rowFor = (term: string, pattern: RegExp) => {
- const row = corrections.find(row => row.entryId === entry(term).id && pattern.test(row.definition || ''));
+ const entryId = entry(term).id;
+ const row = corrections.find(row => row.entryId === entryId && pattern.test(row.definition || ''));
  expect(row, `${term} teaching for ${pattern}`).toBeDefined();
  return row!;
 };
@@ -97,9 +96,10 @@ test('golf breaking ninety means below ninety, and a tennis break requires the g
  expect(teaching('break', 23).distinctions?.join(' ')).toMatch(/won game/);
 });
 
-for (const row of corrections.filter(row => terms.some(term => row.entryId === entry(term).id) && row.exampleKind === 'reading-note')) {
+const entryIds = new Set(terms.map(term => entry(term).id));
+for (const row of corrections.filter(row => entryIds.has(row.entryId) && row.exampleKind === 'reading-note')) {
  test(`reading explanation ${row.senseId} cannot become a new sentence gap`, () => {
-  const base = catalog.entries.find((entry: VocabularyEntry) => entry.id === row.entryId) as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const selected = supplementVocabularySense(base.id, row.originalSense as VocabularySense, [row.originalSense as VocabularySense], hasVocabularySenseEdits);
   expect(isVocabularyReadingNote(base.id, selected)).toBe(true);
   expect(learningTask(base, selected, 'cloze')).toBeUndefined();

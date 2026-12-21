@@ -58,3 +58,29 @@ test('Toast ignores IME composition Escape and still dismisses on real Escape', 
   fireEvent.keyDown(toastEl, { key: 'Escape' });
   expect(toastEl).not.toHaveClass('show');
 });
+
+test('Toast renders action button outside role="status", invokes onAction and dismisses on click, and clears prior action when omitted', async () => {
+  const onAction = vi.fn();
+  const user = userEvent.setup();
+  const view = render(
+    <Toast
+      message="Task skipped."
+      visible
+      revision={1}
+      action={{ label: 'Undo', onAction }}
+    />,
+  );
+  const status = screen.getByRole('status');
+  expect(status).toHaveTextContent('Task skipped.');
+  const undoBtn = screen.getByRole('button', { name: 'Undo' });
+  expect(status.contains(undoBtn)).toBe(false);
+
+  await user.click(undoBtn);
+  expect(onAction).toHaveBeenCalledTimes(1);
+  expect(status.closest('#toast')).not.toHaveClass('show');
+
+  // Re-opening without an action clears any prior action button.
+  view.rerender(<Toast message="Settings saved." visible revision={2} />);
+  expect(status.closest('#toast')).toHaveClass('show');
+  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+});

@@ -1,7 +1,7 @@
 import { SelectField } from '../../components/SelectField';
 import { PLANNING_SKILLS, type PlanningPreferences } from '../../domain/planningPreferences';
 import type { SettingsDraft } from './settingsDraft';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { Link } from 'react-router-dom';
 import { SettingsSection } from './SettingsSection';
@@ -115,7 +115,7 @@ function WeeklyTemplate({draft,change,resetKey}:{draft:SettingsDraft;change:(pat
 }
 
 export function VocabularySourceSettings({draft,update}:{draft:SettingsDraft;update:(patch:Partial<SettingsDraft>)=>void}){
-  const fb=useFieldbook(),config=draft.planning;
+  const fb=useCoreFieldbook(),config=draft.planning;
   const enrolled=((fb.state.wordbookEnrollments||[]) as {bookId:string}[]).map(row=>row.bookId);
   const ids=[...new Set([...config.wordbookOrder.filter(id=>enrolled.includes(id)),...enrolled])];
   const change=(patch:Partial<PlanningPreferences>)=>update({planning:{...config,...patch}});

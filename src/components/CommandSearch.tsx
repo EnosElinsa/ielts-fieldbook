@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, Headphones, Library, NotebookTabs, PencilLine, Search, UserRound } from 'lucide-react';
 import { ModalFrame } from './ModalFrame';
-import { useFieldbook } from '../context/FieldbookContext';
+import { useCoreFieldbook } from '../context/useCoreFieldbook';
+import { useModal } from '../context/ModalContext';
 import { navigateWithPracticeGuard } from '../lib/practiceNavigation';
 import { moduleFor, workspaceModules } from './workspaceNavigation';
 import { useAccountRequirements } from './AccountDataBoundary';
@@ -16,7 +17,9 @@ const COMMAND_SEARCH_MODULES = ['productive', 'vocabulary', 'receptive'] as cons
 const COMMAND_SEARCH_BANKS = ['writing', 'speaking'] as const;
 const EMPTY_MODULES: readonly ('productive' | 'vocabulary' | 'receptive')[] = [];
 const EMPTY_BANKS: readonly ('writing' | 'speaking')[] = [];
+const EMPTY_SEARCH_ITEMS: SearchItem[] = [];
 const MAX_COMMAND_RESULTS = 12;
+
 
 type IconComponent = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 
@@ -40,7 +43,10 @@ export function examAttemptTitle(row: { skill?: string; sourceId?: string; mode?
 }
 
 export function CommandSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { activeSkill, setSkill, chooseQuestion, setSelectedTopicId, state: fbState, vocabularyCatalogRevision } = fb;
+  const catalogRevision = vocabularyCatalogRevision ?? 0;
+  const { setViewedSession, openModal } = useModal();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
@@ -105,8 +111,8 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       searchText: `${title} Page`.toLowerCase(),
       Icon,
       run: () => {
-        const module = moduleFor(path.split('?')[0], path.includes('?') ? path.slice(path.indexOf('?')) : '', fb.activeSkill);
-        if (['writing', 'speaking', 'reading', 'listening'].includes(module)) fb.setSkill(module, path);
+        const module = moduleFor(path.split('?')[0], path.includes('?') ? path.slice(path.indexOf('?')) : '', activeSkill);
+        if (['writing', 'speaking', 'reading', 'listening'].includes(module)) setSkill(module, path);
         else navigate(path);
       },
     });
@@ -122,38 +128,43 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       primaryNavItems: primaryRaw.map(toNavItem),
       secondaryNavItems: secondaryRaw.map(toNavItem),
     };
-  }, [fb.activeSkill, fb.setSkill, navigate]);
+  }, [activeSkill, setSkill, navigate]);
 
-  const questionItems = useMemo<SearchItem[]>(() => (
-    ((fb.state.questions || []) as { id: string; name: string }[]).map((q) => {
+  const questionItems = useMemo<SearchItem[]>(() => {
+    if (!open || !searching) return EMPTY_SEARCH_ITEMS;
+    return ((fbState.questions || []) as { id: string; name: string }[]).map((q) => {
       const title = displayName(q.name);
-      return { id: `w:${q.id}`, path: '/write', title, kind: 'Writing question', searchText: `${title} Writing question`.toLowerCase(), Icon: PencilLine, run: () => { fb.setSkill('writing', '/write'); fb.chooseQuestion(q.id); } };
-    })
-  ), [fb.state.questions, fb.setSkill, fb.chooseQuestion]);
+      return { id: `w:${q.id}`, path: '/write', title, kind: 'Writing question', searchText: `${title} Writing question`.toLowerCase(), Icon: PencilLine, run: () => { setSkill('writing', '/write'); chooseQuestion(q.id); } };
+    });
+  }, [open, searching, fbState.questions, setSkill, chooseQuestion]);
 
-  const topicItems = useMemo<SearchItem[]>(() => (
-    ((fb.state.speakingTopics || []) as { id: string; title: string }[]).map((q) => ({
-      id: `s:${q.id}`, path: `/speak/topics/${q.id}`, title: q.title, kind: 'Speaking topic', searchText: `${q.title} Speaking topic`.toLowerCase(), Icon: Library, run: () => { fb.setSelectedTopicId(q.id); fb.setSkill('speaking', `/speak/topics/${q.id}`); },
-    }))
-  ), [fb.state.speakingTopics, fb.setSelectedTopicId, fb.setSkill]);
+  const topicItems = useMemo<SearchItem[]>(() => {
+    if (!open || !searching) return EMPTY_SEARCH_ITEMS;
+    return ((fbState.speakingTopics || []) as { id: string; title: string }[]).map((q) => ({
+      id: `s:${q.id}`, path: `/speak/topics/${q.id}`, title: q.title, kind: 'Speaking topic', searchText: `${q.title} Speaking topic`.toLowerCase(), Icon: Library, run: () => { setSelectedTopicId(q.id); setSkill('speaking', `/speak/topics/${q.id}`); },
+    }));
+  }, [open, searching, fbState.speakingTopics, setSelectedTopicId, setSkill]);
 
-  const attemptItems = useMemo<SearchItem[]>(() => (
-    ((fb.state.sessions || []) as { id: string; name: string }[]).map((s) => {
+  const attemptItems = useMemo<SearchItem[]>(() => {
+    if (!open || !searching) return EMPTY_SEARCH_ITEMS;
+    return ((fbState.sessions || []) as { id: string; name: string }[]).map((s) => {
       const title = displayName(s.name);
-      return { id: `a:${s.id}`, path: '', title, kind: 'Your attempt', searchText: `${title} Your attempt`.toLowerCase(), Icon: BookOpen, run: () => { fb.setViewedSession(s); fb.openModal('history'); } };
-    })
-  ), [fb.state.sessions, fb.setViewedSession, fb.openModal]);
+      return { id: `a:${s.id}`, path: '', title, kind: 'Your attempt', searchText: `${title} Your attempt`.toLowerCase(), Icon: BookOpen, run: () => { setViewedSession(s); openModal('history'); } };
+    });
+  }, [open, searching, fbState.sessions, setViewedSession, openModal]);
 
-  const examAttemptItems = useMemo<SearchItem[]>(() => (
-    ((fb.state.examAttempts || []) as { id: string; skill?: string; status?: string; sourceId?: string; mode?: string; score?: number; total?: number; completedAt?: string; updatedAt?: string }[]).filter(row => row.status === 'completed').map(row => {
+  const examAttemptItems = useMemo<SearchItem[]>(() => {
+    if (!open || !searching) return EMPTY_SEARCH_ITEMS;
+    return ((fbState.examAttempts || []) as { id: string; skill?: string; status?: string; sourceId?: string; mode?: string; score?: number; total?: number; completedAt?: string; updatedAt?: string }[]).filter(row => row.status === 'completed').map(row => {
       const skill = row.skill === 'reading' ? 'reading' : 'listening';
       const title = examAttemptTitle(row);
       const kind = `${skill === 'reading' ? 'Reading' : 'Listening'} attempt`;
-      return { id: `exam:${row.id}`, path: `/${skill}/review/${encodeURIComponent(row.id)}`, title, kind, searchText: `${title} ${kind}`.toLowerCase(), Icon: skill === 'reading' ? BookOpen : Headphones, run: () => fb.setSkill(skill, `/${skill}/review/${encodeURIComponent(row.id)}`) };
-    })
-  ), [fb.state.examAttempts, fb.setSkill]);
+      return { id: `exam:${row.id}`, path: `/${skill}/review/${encodeURIComponent(row.id)}`, title, kind, searchText: `${title} ${kind}`.toLowerCase(), Icon: skill === 'reading' ? BookOpen : Headphones, run: () => setSkill(skill, `/${skill}/review/${encodeURIComponent(row.id)}`) };
+    });
+  }, [open, searching, fbState.examAttempts, setSkill]);
 
   const examSectionItems = useMemo<SearchItem[]>(() => {
+    if (!open || !searching) return EMPTY_SEARCH_ITEMS;
     const results: SearchItem[] = [];
     for (const defaultSkill of ['reading', 'listening'] as const) {
       const catalog = examCatalogs[defaultSkill];
@@ -180,15 +191,16 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
           kind,
           searchText: [title, ...passageTitles, paperLabel, paper?.title, skill, 'Cambridge', 'passage', 'section'].filter(Boolean).join(' ').toLowerCase(),
           Icon: skill === 'reading' ? BookOpen : Headphones,
-          run: () => fb.setSkill(skill, path),
+          run: () => setSkill(skill, path),
         });
       }
     }
     return results;
-  }, [examCatalogs, fb.setSkill]);
+  }, [open, searching, examCatalogs, setSkill]);
 
-  const vocabularyItems = useMemo<SearchItem[]>(() => (
-    ((fb.state.vocabulary || []) as { id: string; term: string; meaning?: string; tags?: string[]; senses?: { definition?: string; synonyms?: string[] }[] }[]).filter(p => !p.tags?.includes('archived')).map((p) => {
+  const vocabularyItems = useMemo<SearchItem[]>(() => {
+    if (!open || !searching) return EMPTY_SEARCH_ITEMS;
+    return ((fbState.vocabulary || []) as { id: string; term: string; meaning?: string; tags?: string[]; senses?: { definition?: string; synonyms?: string[] }[] }[]).filter(p => !p.tags?.includes('archived')).map((p) => {
       const senses = Array.isArray(p.senses) ? p.senses : [];
       const definitions = senses.map((sense) => sense?.definition).filter(Boolean) as string[];
       const synonyms = senses.flatMap((sense) => (Array.isArray(sense?.synonyms) ? sense.synonyms : [])).filter(Boolean) as string[];
@@ -204,10 +216,12 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
         Icon: BookOpen,
         run: () => navigate(path),
       };
-    })
-  ), [fb.state.vocabulary, navigate]);
+    });
+  }, [open, searching, fbState.vocabulary, navigate]);
 
   const wordbookItems = useMemo<SearchItem[]>(() => {
+    if (!open || !searching) return EMPTY_SEARCH_ITEMS;
+    if (catalogRevision < 0) return EMPTY_SEARCH_ITEMS;
     const books = (VOCABULARY_CATALOG.books || []) as { id: string; title: string; skill?: string }[];
     const units = (VOCABULARY_CATALOG.units || []) as { id: string; bookId: string; parentId?: string | null; title: string; kind?: string }[];
     const booksById = new Map(books.map((book) => [book.id, book]));
@@ -227,7 +241,9 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
     const unitEntries: SearchItem[] = units.map((unit) => {
       const book = booksById.get(unit.bookId);
       const parent = unit.parentId ? unitsById.get(unit.parentId) : undefined;
-      const path = `/vocabulary/wordbooks/${encodeURIComponent(unit.bookId)}/groups/${encodeURIComponent(unit.id)}/words`;
+      const path = unit.kind === 'chapter'
+        ? `/vocabulary/wordbooks/${encodeURIComponent(unit.bookId)}#chapter-${encodeURIComponent(unit.id)}`
+        : `/vocabulary/wordbooks/${encodeURIComponent(unit.bookId)}/groups/${encodeURIComponent(unit.id)}/words`;
       const kind = [book?.title, parent?.title, unit.kind === 'chapter' ? 'Wordbook chapter' : 'Wordbook group'].filter(Boolean).join(' · ');
       return {
         id: `wu:${unit.bookId}:${unit.id}`,
@@ -240,26 +256,29 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       };
     });
     return [...bookEntries, ...unitEntries];
-  }, [open, VOCABULARY_CATALOG.books.length, VOCABULARY_CATALOG.units.length, navigate]);
+  }, [open, searching, catalogRevision, navigate]);
 
-  const storyItems = useMemo<SearchItem[]>(() => (
-    ((fb.state.stories || []) as { id: string; title?: string; event?: string; people?: string; place?: string; time?: string; feeling?: string; tags?: string[] }[]).map((story) => {
+  const storyItems = useMemo<SearchItem[]>(() => {
+    if (!open || !searching) return EMPTY_SEARCH_ITEMS;
+    return ((fbState.stories || []) as { id: string; title?: string; event?: string; people?: string; place?: string; time?: string; feeling?: string; tags?: string[] }[]).map((story) => {
       const title = story.title || story.event || 'Speaking story';
+      const path = `/stories?story=${encodeURIComponent(story.id)}`;
       return {
         id: `story:${story.id}`,
-        path: '/stories',
+        path,
         title,
         kind: 'Speaking story',
         searchText: [story.title, story.event, story.people, story.place, story.time, story.feeling, ...(Array.isArray(story.tags) ? story.tags : []), 'Speaking story'].filter(Boolean).join(' ').toLowerCase(),
         Icon: NotebookTabs,
-        run: () => fb.setSkill('speaking', '/stories'),
+        run: () => setSkill('speaking', path),
       };
-    })
-  ), [fb.state.stories, fb.setSkill]);
+    });
+  }, [open, searching, fbState.stories, setSkill]);
 
   const trimmedQuery = query.trim().toLowerCase();
+  const tokens = useMemo(() => trimmedQuery.split(/\s+/).filter(Boolean), [trimmedQuery]);
   const items = useMemo<SearchItem[]>(() => {
-    if (!trimmedQuery) return [...primaryNavItems, ...secondaryNavItems];
+    if (!tokens.length) return [...primaryNavItems, ...secondaryNavItems];
     const buckets = [
       primaryNavItems,
       questionItems,
@@ -272,7 +291,10 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       storyItems,
       secondaryNavItems,
     ]
-      .map((category) => category.filter((item) => (item.searchText || `${item.title} ${item.kind}`.toLowerCase()).includes(trimmedQuery)))
+      .map((category) => category.filter((item) => {
+        const text = item.searchText || `${item.title} ${item.kind}`.toLowerCase();
+        return tokens.every((token) => text.includes(token));
+      }))
       .filter((bucket) => bucket.length > 0);
     const matches: SearchItem[] = [];
     for (let depth = 0; matches.length < MAX_COMMAND_RESULTS; depth += 1) {
@@ -287,18 +309,19 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       if (!added) break;
     }
     return matches;
-  }, [primaryNavItems, questionItems, topicItems, attemptItems, examAttemptItems, examSectionItems, vocabularyItems, wordbookItems, storyItems, secondaryNavItems, trimmedQuery]);
+  }, [primaryNavItems, questionItems, topicItems, attemptItems, examAttemptItems, examSectionItems, vocabularyItems, wordbookItems, storyItems, secondaryNavItems, tokens]);
   const activeIndex = Math.min(selected, Math.max(0, items.length - 1));
   useEffect(() => { document.getElementById(`command-${activeIndex}`)?.scrollIntoView?.({ block: 'nearest' }); }, [activeIndex, query, items.length]);
   const choose = (item: SearchItem) => { onClose(); if (item.path) navigateWithPracticeGuard(item.path, item.run); else item.run(); };
   return <ModalFrame open={open} onClose={onClose} title="Search Fieldbook"><div className="modal command-modal">
-    <div className="command-input"><Search size={20} /><input autoFocus role="combobox" aria-autocomplete="list" aria-expanded={items.length > 0} aria-label="Search Fieldbook" placeholder="Search your workspace" value={query} onChange={(e) => { setQuery(e.target.value); setSelected(0); }} aria-controls="command-results" aria-activedescendant={items[activeIndex] ? `command-${activeIndex}` : undefined} onKeyDown={(e) => {
+    <div className="command-input"><Search size={20} aria-hidden="true" /><input autoFocus role="combobox" aria-autocomplete="list" aria-expanded={items.length > 0} aria-label="Search Fieldbook" placeholder="Search your workspace" value={query} onChange={(e) => { setQuery(e.target.value); setSelected(0); }} aria-controls={items.length > 0 ? 'command-results' : undefined} aria-activedescendant={items[activeIndex] ? `command-${activeIndex}` : undefined} onKeyDown={(e) => {
       if (e.defaultPrevented || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); setSelected(Math.max(0, Math.min(activeIndex + 1, items.length - 1))); }
       if (e.key === 'ArrowUp') { e.preventDefault(); setSelected(Math.max(activeIndex - 1, 0)); }
       if (e.key === 'Enter' && items[activeIndex]) { e.preventDefault(); choose(items[activeIndex]); }
     }} /></div>
     {requirements.error ? <div className="command-load-state"><p role="alert">{requirements.error}</p><button type="button" className="btn line" onClick={retrySearch}>Retry search</button></div> : !requirements.ready && <div className="command-load-state"><InlineLoadingState message="Loading workspace results..." onRetry={retrySearch} retryLabel="Retry search" /></div>}
-    <div className="command-results" id="command-results" role="listbox" aria-label="Search results" aria-busy={!requirements.ready}> {items.length ? items.map((item, index) => <button type="button" role="option" tabIndex={-1} aria-selected={activeIndex === index} id={`command-${index}`} key={item.id} onMouseEnter={() => setSelected(index)} onClick={() => choose(item)}><item.Icon size={18} /><span>{item.title}<small>{item.kind}</small></span></button>) : requirements.ready ? <div className="empty">No matching results.</div> : null}</div>
+    <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{requirements.ready ? (items.length ? `${items.length} ${items.length === 1 ? 'result' : 'results'}` : 'No matching results.') : ''}</p>
+    {items.length ? <div className="command-results" id="command-results" role="listbox" aria-label="Search results" aria-busy={!requirements.ready}>{items.map((item, index) => <button type="button" role="option" tabIndex={-1} aria-selected={activeIndex === index} id={`command-${index}`} key={item.id} onMouseEnter={() => setSelected(index)} onClick={() => choose(item)}><item.Icon size={18} aria-hidden="true" /><span>{item.title}<small>{item.kind}</small></span></button>)}</div> : requirements.ready ? <div className="command-results"><div className="empty">No matching results.</div></div> : null}
   </div></ModalFrame>;
 }

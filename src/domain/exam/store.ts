@@ -55,7 +55,25 @@ export function normalizeExamStore(input: unknown): ExamStore {
       ...(validCard ? { fsrsCard: validCard } : {}),
       ...(graduated !== undefined ? { graduated } : {}),
       ...(graduated && graduatedAt ? { graduatedAt } : {}),
-      ...(row.listeningReviews !== undefined ? { listeningReviews: Array.isArray(row.listeningReviews) ? row.listeningReviews.filter((review: IntensiveListeningReview) => review && Number.isFinite(Date.parse(review.reviewedAt)) && (review.reviewEnabled === false && review.nextReviewAt == null || typeof review.nextReviewAt === 'string' && Number.isFinite(Date.parse(review.nextReviewAt))) && [1, 2, 3, 4, 5].includes(review.selfRating)) : [] } : {}),
+      ...(row.listeningReviews !== undefined ? {
+        listeningReviews: Array.isArray(row.listeningReviews)
+          ? row.listeningReviews
+              .filter((review: IntensiveListeningReview) =>
+                review
+                && Number.isFinite(Date.parse(review.reviewedAt))
+                && (
+                  (review.reviewEnabled === false && review.nextReviewAt == null)
+                  || ((review.graduated === true || Boolean(graduated && graduatedAt && review.reviewedAt === graduatedAt)) && review.nextReviewAt == null)
+                  || (typeof review.nextReviewAt === 'string' && Number.isFinite(Date.parse(review.nextReviewAt)))
+                )
+                && [1, 2, 3, 4, 5].includes(review.selfRating))
+              .map((review: IntensiveListeningReview) => {
+                if (review.graduated === undefined || typeof review.graduated === 'boolean') return review;
+                const { graduated: _dropped, ...clean } = review;
+                return clean as IntensiveListeningReview;
+              })
+          : [],
+      } : {}),
     } as IntensiveSession;
   });
   return { examAttempts, intensiveSessions, examAnnotations: normalizeExamAnnotations(source.examAnnotations) };

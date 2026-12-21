@@ -129,13 +129,13 @@ Retell the cue card in two minutes.`;
   const similarParsed = core.parseAssessmentFile(similar, 'speaking.md');
   assert.equal(similarParsed.overall, '6');
   assert.equal(similarParsed.criteria.filter(item => /^[0-9](?:\.5)?$/.test(item.score)).length, 3);
-  assert.match(similarParsed.criteria.find(item => /pronunciation/i.test(item.name)).score, /unscored/i);
+  assert.match(similarParsed.criteria.find(item => /pronunciation/i.test(item.name))!.score, /unscored/i);
 
   const state = core.migrateState({});
   const imported = core.importAssessmentText(state, text, 'speaking.md', { id: () => 'a-sp', now: () => '2026-09-18T00:00:00.000Z' });
   assert.notEqual(imported.invalid, true);
-  assert.equal(imported.assessment.overall, '6');
-  assert.equal(imported.assessment.criteria.filter(item => /^[0-9](?:\.5)?$/.test(item.score)).length, 3);
+  assert.equal(imported.assessment!.overall, '6');
+  assert.equal(imported.assessment!.criteria.filter(item => /^[0-9](?:\.5)?$/.test(item.score)).length, 3);
 });
 
 test('speaking-3 opt-in with audio_assessed=true requests and accepts real Pronunciation scoring while transcript-only still rejects it', () => {
@@ -197,9 +197,9 @@ test('speaking analytics helpers compute WPM, filler counts, and saved vocabular
     { id: 'v1', term: 'resilient' },
     { id: 'v2', term: 'in advance' },
     { id: 'v3', term: 'ephemeral' },
-  ] as any[];
+  ] as unknown as Parameters<typeof core.findSavedVocabularyInTranscript>[1];
   const used = core.findSavedVocabularyInTranscript('People are resilient when they plan in advance.', entries);
-  assert.deepEqual(used.map((e: any) => e.id), ['v1', 'v2']);
+  assert.deepEqual(used.map(e => (e as { id?: string }).id), ['v1', 'v2']);
 });
 
 test('speaking-2 with audio_assessed:true and speaking-3 with audio_assessed:false or missing both reject Pronunciation', () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { addVocabularyItem, getVocabularyReviewQueue, setVocabularyManualStatus } from '../../src/domain/vocabulary';
+import { addVocabularyItem, getVocabularyReviewQueue, recordVocabularyReview, setVocabularyManualStatus } from '../../src/domain/vocabulary';
 import { buildVocabularySessionCommit, createVocabularySession, evaluateVocabularySessionAnswer, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import type { VocabularyStore } from '../../src/domain/vocabulary/types';
 
@@ -136,7 +136,7 @@ describe('vocabulary sessions', () => {
     const first = buildVocabularySessionCommit(state, session, cards);
     const retry = buildVocabularySessionCommit(first.state, session, cards);
     expect(retry.state.vocabularyReviews).toHaveLength(2);
-    expect((retry.state as any).vocabularySessions).toHaveLength(1);
+    expect(retry.state.vocabularySessions).toHaveLength(1);
     expect(retry.state.vocabularyEvidence).toHaveLength(4);
   });
 
@@ -203,5 +203,50 @@ describe('vocabulary sessions', () => {
     session.filter.bookId = 'changed';
     expect(commit.sessionRecord.preferences.volume).toBe(1);
     expect(commit.sessionRecord.filter.bookId).toBe('original');
+  });
+
+  test('immediate-feedback revealed answers without usedHint qualify for Rating.Easy, while usedHint persists across edits and blocks Rating.Easy', () => {
+    const buildState = () => {
+      const { state, cards } = fixture();
+      const target = cards[0];
+      recordVocabularyReview(state, { entryId: target.entryId, senseId: target.senseId, mode: 'dictation', result: 'success', occurredAt: '2026-10-01T10:00:00Z', durationMs: 8000 });
+      recordVocabularyReview(state, { entryId: target.entryId, senseId: target.senseId, mode: 'dictation', result: 'success', occurredAt: '2026-10-01T10:20:00Z', durationMs: 8000 });
+      return { state, cards: getVocabularyReviewQueue(state, { mode: 'dictation', dueOnly: false }) };
+    };
+
+    const fastUnassisted = buildState();
+    const cardA = fastUnassisted.cards[0];
+    let sessionA = createVocabularySession([cardA], 'dictation', { feedback: 'immediate' });
+    sessionA = updateVocabularySessionAnswer(sessionA, cardA.id, cardA.entry.term, { durationMs: 2000 });
+    sessionA = {
+      ...sessionA,
+      submittedAt: '2026-10-05T10:00:00.000Z',
+      answers: {
+        ...sessionA.answers,
+        [cardA.id]: { ...sessionA.answers[cardA.id], revealed: true, result: 'success' },
+      },
+    };
+    const commitA = buildVocabularySessionCommit(fastUnassisted.state, sessionA, [cardA]);
+    const dueUnassisted = Date.parse(String(commitA.state.vocabularyStates.find(s => s.entryId === cardA.entryId && s.senseId === cardA.senseId)!.cards.dictation!.due));
+
+    const fastHinted = buildState();
+    const cardB = fastHinted.cards[0];
+    let sessionB = createVocabularySession([cardB], 'dictation', { feedback: 'immediate' });
+    sessionB = updateVocabularySessionAnswer(sessionB, cardB.id, '', { durationMs: 0, usedHint: true });
+    // Subsequent typing without usedHint in options must preserve usedHint: true
+    sessionB = updateVocabularySessionAnswer(sessionB, cardB.id, cardB.entry.term, { durationMs: 2000 });
+    expect(sessionB.answers[cardB.id].usedHint).toBe(true);
+    sessionB = {
+      ...sessionB,
+      submittedAt: '2026-10-05T10:00:00.000Z',
+      answers: {
+        ...sessionB.answers,
+        [cardB.id]: { ...sessionB.answers[cardB.id], revealed: true, result: 'success' },
+      },
+    };
+    const commitB = buildVocabularySessionCommit(fastHinted.state, sessionB, [cardB]);
+    const dueHinted = Date.parse(String(commitB.state.vocabularyStates.find(s => s.entryId === cardB.entryId && s.senseId === cardB.senseId)!.cards.dictation!.due));
+
+    expect(dueUnassisted).toBeGreaterThan(dueHinted);
   });
 });

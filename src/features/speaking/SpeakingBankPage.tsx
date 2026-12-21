@@ -1,25 +1,27 @@
-// @ts-nocheck
 import { useMemo, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Star, List, LayoutGrid, ArrowRight } from 'lucide-react';
-import { normalizeDraft } from '../../domain';
+import { normalizeDraft, type SpeakingTopic } from '../../domain/state';
 import { draftIsPrepared } from '../../domain/speaking';
 import { splitList } from '../../domain/utils';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import '../../styles/bank.css';
+import '../../styles/speaking.css';
 import { coverageClass, coverageLabel, formatCount, plural } from '../../lib/format';
 import { Empty, FilterMenu } from '../../components/ui';
 import { BANK_PAGE_SIZE, BankPagination, bankPage } from '../../components/BankPagination';
 
-function topicPreview(topic) {
+function topicPreview(topic: SpeakingTopic) {
   if (Number(topic.part) === 1) return (topic.questions || []).slice(0, 2).join(' / ') || topic.title;
   return topic.cueCard || (topic.questions || [])[0] || topic.title;
 }
 
 export function SpeakingBankPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const results = useRef<HTMLElement>(null);
+  const results = useRef<HTMLDivElement>(null);
   const search = params.get('q') || '';
   const part = params.get('part') || 'all';
   const filter = params.get('progress') || 'all';
@@ -29,23 +31,24 @@ export function SpeakingBankPage() {
     () => new Set(fb.state.settings?.favoriteQuestions || []),
     [fb.state.settings?.favoriteQuestions],
   );
-  const update = (key, value) => setParams((current) => {
+  const update = (key: string, value: string) => setParams((current) => {
     const next = new URLSearchParams(current);
     if (value && value !== 'all' && value !== 'catalog' && value !== 'grid') next.set(key, value);
     else next.delete(key);
     if (key !== 'view') next.delete('page');
     return next;
   }, { replace: true });
-  const topics = fb.state.speakingTopics || [];
+  const topics = useMemo(() => fb.state.speakingTopics || [], [fb.state.speakingTopics]);
 
   const { coverageByTopic, counts } = useMemo(() => {
-    const storyTopicIds = new Set();
+    const storyTopicIds = new Set<string>();
     for (const story of fb.state.stories || []) {
       for (const id of splitList(story && story.topicIds)) {
         storyTopicIds.add(id);
       }
     }
-    const sessionStatusByTopic = new Map();
+    type CoverageStatus = 'unseen' | 'prepared' | 'practiced' | 'assessed';
+    const sessionStatusByTopic = new Map<string, CoverageStatus>();
     for (const session of fb.state.sessions || []) {
       if (!session || session.skill !== 'speaking') continue;
       const id = String(session.questionId);
@@ -56,11 +59,11 @@ export function SpeakingBankPage() {
       }
     }
     const drafts = fb.state.drafts || {};
-    const coverageMap = new Map();
-    const summary = { unseen: 0, prepared: 0, practiced: 0, assessed: 0 };
+    const coverageMap = new Map<string, CoverageStatus>();
+    const summary: Record<CoverageStatus, number> = { unseen: 0, prepared: 0, practiced: 0, assessed: 0 };
     for (const topic of topics) {
       const id = String(topic.id ?? '');
-      let statusValue = sessionStatusByTopic.get(id);
+      let statusValue: CoverageStatus | undefined = sessionStatusByTopic.get(id);
       if (!statusValue) {
         if (storyTopicIds.has(id) || draftIsPrepared(normalizeDraft(drafts[id]))) {
           statusValue = 'prepared';
@@ -92,7 +95,7 @@ export function SpeakingBankPage() {
   const page = bankPage(params.get('page'), ordered.length);
   const visible = ordered.slice((page - 1) * BANK_PAGE_SIZE, page * BANK_PAGE_SIZE);
   const groups = [1, 2].map(part => ({ part, title: `Part ${part}`, items: visible.filter(topic => Number(topic.part) === part) })).filter(group => group.items.length);
-  const changePage = value => {
+  const changePage = (value: number) => {
     setParams(current => {
       const next = new URLSearchParams(current);
       if (value === 1) next.delete('page'); else next.set('page', String(value));
@@ -145,8 +148,8 @@ export function SpeakingBankPage() {
         />
         <FilterMenu label="Sort topics" value={sort} onChange={(value) => update('sort', value)} options={[{ value: 'catalog', label: 'Catalog order' }, { value: 'title', label: 'Title A-Z' }]} />
         <div className="bank-view-toggle" role="group" aria-label="Topic layout">
-          <button type="button" className="btn line icon-btn" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'} onClick={() => update('view', 'grid')}><LayoutGrid size={16} /></button>
-          <button type="button" className="btn line icon-btn" aria-label="List view" title="List view" aria-pressed={view === 'list'} onClick={() => update('view', 'list')}><List size={16} /></button>
+          <button type="button" className="btn line icon-btn" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'} onClick={() => update('view', 'grid')}><LayoutGrid size={16} aria-hidden="true" /></button>
+          <button type="button" className="btn line icon-btn" aria-label="List view" title="List view" aria-pressed={view === 'list'} onClick={() => update('view', 'list')}><List size={16} aria-hidden="true" /></button>
         </div>
       </div>
       <BankPagination total={ordered.length} page={page} onChange={changePage} label="Speaking topics, top pagination" />
@@ -168,7 +171,7 @@ export function SpeakingBankPage() {
                             Part {topic.part}
                           </span>
                           <span className={`pill ${coverageClass(statusValue)}`}>{coverageLabel(statusValue)}</span>
-                          <button type="button" className="btn text icon-btn" aria-label={`${favorites.has(`speaking:${topic.id}`) ? 'Remove' : 'Add'} favourite: ${topic.title}`} title="Favourite topic" aria-pressed={favorites.has(`speaking:${topic.id}`)} onClick={() => fb.toggleFavorite(topic.id, 'speaking')}><Star size={17} fill={favorites.has(`speaking:${topic.id}`) ? 'currentColor' : 'none'} /></button>
+                          <button type="button" className="btn text icon-btn" aria-label={`${favorites.has(`speaking:${topic.id}`) ? 'Remove' : 'Add'} favourite: ${topic.title}`} title="Favourite topic" aria-pressed={favorites.has(`speaking:${topic.id}`)} onClick={() => fb.toggleFavorite(topic.id, 'speaking')}><Star size={17} aria-hidden="true" fill={favorites.has(`speaking:${topic.id}`) ? 'currentColor' : 'none'} /></button>
                         </div>
                         <h3>{topic.title}</h3>
                         <p>{topicPreview(topic)}</p>
@@ -180,10 +183,11 @@ export function SpeakingBankPage() {
                             onClick={() => {
                               fb.setSelectedTopicId(String(topic.id));
                               fb.setDeskPart(String(topic.part || '2'));
-                              navigate(`/speak/topics/${topic.id}`);
+                              const returnTo = `/speak/questions${location.search}`;
+                              navigate(`/speak/topics/${topic.id}?returnTo=${encodeURIComponent(returnTo)}`);
                             }}
                           >
-                            Open <ArrowRight size={15} />
+                            Open <ArrowRight size={15} aria-hidden="true" />
                           </button>
                         </div>
                       </article>

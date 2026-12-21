@@ -4,16 +4,25 @@ import { clearPendingAudioAccount, deletePendingAudio, readPendingAudio, writePe
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 test('pending audio uses independent prompt keys and retains the legacy unassociated record', async () => {
-  const rows = new Map();
+  type MockRequest<T = unknown> = { result?: T; onsuccess?: () => void };
+  type MockTx = {
+    oncomplete?: () => void;
+    objectStore: () => {
+      put: (value: { key: string }) => void;
+      delete: (key: string) => void;
+      get: (key: string) => MockRequest;
+    };
+  };
+  const rows = new Map<string, unknown>();
   vi.stubGlobal('indexedDB', { open: () => {
     const db = { close: vi.fn(), transaction: () => {
-      const tx: any = { objectStore: () => ({
-        put: (value: any) => { rows.set(value.key, value); queueMicrotask(() => tx.oncomplete()); },
-        delete: (key: string) => { rows.delete(key); queueMicrotask(() => tx.oncomplete()); },
-        get: (key: string) => { const request: any = {}; queueMicrotask(() => { request.result = rows.get(key); request.onsuccess(); }); return request; },
+      const tx: MockTx = { objectStore: () => ({
+        put: (value: { key: string }) => { rows.set(value.key, value); queueMicrotask(() => tx.oncomplete?.()); },
+        delete: (key: string) => { rows.delete(key); queueMicrotask(() => tx.oncomplete?.()); },
+        get: (key: string) => { const request: MockRequest = {}; queueMicrotask(() => { request.result = rows.get(key); request.onsuccess?.(); }); return request; },
       }) }; return tx;
     } };
-    const request: any = { result: db }; queueMicrotask(() => request.onsuccess()); return request;
+    const request: MockRequest<typeof db> = { result: db }; queueMicrotask(() => request.onsuccess?.()); return request;
   } });
   const legacy = new Blob(['legacy']); const first = new Blob(['first']); const second = new Blob(['second']);
   await writePendingAudio('owner', 'topic', '1', legacy);
@@ -37,19 +46,20 @@ test('pending audio is account scoped and degrades without an authenticated acco
 test('account deletion removes speaking and intensive pending audio without touching other accounts', async () => {
   const rows = new Map([['a-speaking', { accountId: 'a', topicId: 'speaking' }], ['a-intensive', { accountId: 'a', topicId: 'intensive:part' }], ['b-intensive', { accountId: 'b', topicId: 'intensive:part' }]]);
   const close = vi.fn();
-  const request: any = { result: null, onsuccess: null };
-  const tx: any = { oncomplete: null, onerror: null, onabort: null, objectStore: () => ({ openCursor: () => request }) };
+  type CursorValue = { value: { accountId: string; topicId: string }; delete: () => void; continue: () => void };
+  const request: { result: CursorValue | null; onsuccess: (() => void) | null } = { result: null, onsuccess: null };
+  const tx: { oncomplete: (() => void) | null; onerror: (() => void) | null; onabort: (() => void) | null; objectStore: () => { openCursor: () => typeof request } } = { oncomplete: null, onerror: null, onabort: null, objectStore: () => ({ openCursor: () => request }) };
   const db = { close, transaction: () => tx };
   vi.stubGlobal('indexedDB', { open: () => {
-    const opening: any = { result: db, onsuccess: null };
+    const opening: { result: typeof db; onsuccess: (() => void) | null } = { result: db, onsuccess: null };
     queueMicrotask(() => {
-      opening.onsuccess();
+      opening.onsuccess?.();
       const entries = [...rows.entries()]; let index = 0;
       const advance = () => {
         const entry = entries[index++];
         request.result = entry ? { value: entry[1], delete: () => rows.delete(entry[0]), continue: () => queueMicrotask(advance) } : null;
-        request.onsuccess();
-        if (!entry) tx.oncomplete();
+        request.onsuccess?.();
+        if (!entry) tx.oncomplete?.();
       };
       queueMicrotask(advance);
     });

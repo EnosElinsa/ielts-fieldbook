@@ -64,6 +64,7 @@ test('malformed, missing and interrupted request bodies return a bounded error w
   const method = await onRequest({ request: new Request('https://fieldbook.test/api/diagnostics'), env: {} });
   expect(method.status).toBe(405);
   expect(method.headers.get('Allow')).toBe('POST');
+  expect(method.headers.get('X-Content-Type-Options')).toBe('nosniff');
 });
 
 test('analytics failures are best effort and never log exception contents', async () => {

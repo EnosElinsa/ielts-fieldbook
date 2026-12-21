@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { createVocabularySession, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
+import { createVocabularySession, updateVocabularySessionAnswer, type VocabularyPracticeSession } from '../../src/domain/vocabulary/session';
 import { readVocabularyDraft, writeVocabularyDraft, clearVocabularyDraft, ensureVocabularyPronunciationRegistry, verifyVocabularyDraftPronunciations } from '../../src/storage/vocabularyDrafts';
 import type { ReviewCard } from '../../src/domain/vocabulary/types';
 
@@ -36,7 +36,7 @@ describe('vocabulary draft recovery', () => {
     expect(writeVocabularyDraft('alice', session)).toBe(true);
     expect(readVocabularyDraft('alice')?.selection).toBeUndefined();
     expect(writeVocabularyDraft('alice', { ...session, selection: { kind: 'unit', bookId: 'book', unitId: '' } })).toBe(false);
-    expect(writeVocabularyDraft('alice', { ...session, selection: { kind: 'unexpected' } } as any)).toBe(false);
+    expect(writeVocabularyDraft('alice', { ...session, selection: { kind: 'unexpected' } } as unknown as VocabularyPracticeSession)).toBe(false);
   });
   test('keeps answers by owner and clears only the requested account', () => {
     const session = updateVocabularySessionAnswer(createVocabularySession([card], 'dictation', {}), card.id, 'unfinished answer');
@@ -53,7 +53,7 @@ describe('vocabulary draft recovery', () => {
 
   test('persists identifiers and answers without hidden card content', () => {
     const session = createVocabularySession([card], 'dictation', {});
-    writeVocabularyDraft('alice', { ...session, cards: [card], expectedAnswer: 'secret answer' } as any);
+    writeVocabularyDraft('alice', { ...session, cards: [card], expectedAnswer: 'secret answer' } as unknown as VocabularyPracticeSession);
     expect(localStorage.getItem(localStorage.key(0)!)).not.toContain('secret answer');
     expect(readVocabularyDraft('alice')?.preferences.layout).toBe('list');
   });
@@ -115,7 +115,7 @@ describe('vocabulary draft recovery', () => {
     const freshDrafts = await import('../../src/storage/vocabularyDrafts');
     const syncShapeOnly = { ...base, cardSnapshots: [{ ...base.cardSnapshots![0], pronunciation: { version: 1 as const, bindingId: 'unverified-sync-binding' } }] };
     expect(freshDrafts.writeVocabularyDraft('alice', syncShapeOnly)).toBe(true);
-    const malformedFresh = { ...base, cardSnapshots: [{ ...base.cardSnapshots![0], pronunciation: { version: 1, bindingId: 'made-up', url: 'javascript:alert(1)' } as any }] };
+    const malformedFresh = { ...base, cardSnapshots: [{ ...base.cardSnapshots![0], pronunciation: { version: 1, bindingId: 'made-up', url: 'javascript:alert(1)' } as unknown as ReviewCard['pronunciation'] }] };
     expect(freshDrafts.writeVocabularyDraft('alice', malformedFresh)).toBe(false);
     expect(await freshDrafts.verifyVocabularyDraftPronunciations(syncShapeOnly)).toBe(false);
     await freshDrafts.ensureVocabularyPronunciationRegistry();
@@ -125,7 +125,7 @@ describe('vocabulary draft recovery', () => {
     expect(writeVocabularyDraft('alice', legacy)).toBe(true);
     const missing = { ...base, cardSnapshots: [{ ...base.cardSnapshots![0], pronunciation: { version: 1 as const, bindingId: null } }] };
     expect(writeVocabularyDraft('alice', missing)).toBe(true);
-    const malformed = { ...base, cardSnapshots: [{ ...base.cardSnapshots![0], pronunciation: { version: 1, bindingId: 'made-up', url: 'javascript:alert(1)' } as any }] };
+    const malformed = { ...base, cardSnapshots: [{ ...base.cardSnapshots![0], pronunciation: { version: 1, bindingId: 'made-up', url: 'javascript:alert(1)' } as unknown as ReviewCard['pronunciation'] }] };
     expect(writeVocabularyDraft('alice', malformed)).toBe(false);
     const madeUp = { ...base, cardSnapshots: [{ ...base.cardSnapshots![0], pronunciation: { version: 1 as const, bindingId: 'made-up' } }] };
     expect(await verifyVocabularyDraftPronunciations(madeUp)).toBe(false);

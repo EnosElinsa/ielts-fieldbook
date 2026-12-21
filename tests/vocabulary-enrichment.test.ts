@@ -17,10 +17,10 @@ test('Kaikki import uses the specific meaning below a grouping heading and exclu
     writeFileSync(path.join(dir, 'terms.txt'), 'form\n');
     execFileSync(process.execPath, ['scripts/enrich-vocabulary.mjs', '--input', path.join(dir, 'source.jsonl'), '--terms', path.join(dir, 'terms.txt'), '--output', path.join(dir, 'out.json')], { windowsHide: true });
     const [entry] = JSON.parse(readFileSync(path.join(dir, 'out.json'), 'utf8')).entries;
-    expect(entry.senses.map((sense: any) => sense.definition)).toEqual([
+    expect(entry.senses.map((sense: { definition?: string }) => sense.definition)).toEqual([
       'The shape or visible structure of a thing.', 'Level of performance.', 'A blank document to be completed.',
     ]);
     expect(entry.senses[1].example).toBe('The team is in good form.');
-    expect(entry.senses.every((sense: any) => sense.license === 'CC-BY-SA-4.0' && sense.attribution)).toBe(true);
+    expect(entry.senses.every((sense: { license?: string; attribution?: string }) => sense.license === 'CC-BY-SA-4.0' && sense.attribution)).toBe(true);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

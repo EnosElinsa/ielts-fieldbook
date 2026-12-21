@@ -3,11 +3,29 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { ExamAsset, ExamAttempt, ExamPaper, ExamPassage, ExamQuestion, ExamSection } from '../../domain/exam/types';
+import type { StudySettings } from '../../domain/state';
 import { ExamReviewPage } from './ExamReviewPage';
 
+type MockExamReviewState = {
+  settings: Partial<StudySettings>;
+  plans: unknown[];
+  examAttempts: Array<Partial<ExamAttempt>>;
+  vocabulary: unknown[];
+};
+
+type MockExamReviewFieldbook = {
+  state: MockExamReviewState;
+  stateRef: { current: MockExamReviewState };
+  setState: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  ensureAccountModule: ReturnType<typeof vi.fn>;
+};
+
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
-  recovery: new Map<string, any>(),
+  fb: null as unknown as MockExamReviewFieldbook,
+  recovery: new Map<string, unknown>(),
+  catalog: { papers: [] as ExamPaper[], sections: [] as Array<Partial<ExamSection>>, passages: [] as ExamPassage[], questions: [] as ExamQuestion[], assets: [] as ExamAsset[] },
 }));
 
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
@@ -23,10 +41,10 @@ vi.mock('../../storage/examRecovery', () => ({
 }));
 vi.mock('./useExamCatalog', async importOriginal => ({
   ...await importOriginal<typeof import('./useExamCatalog')>(),
-  useExamCatalog: () => ({ catalog: { papers: [], sections: [], passages: [], questions: [], assets: [] }, loading: false, error: '', reload: vi.fn() }),
+  useExamCatalog: () => ({ catalog: mocks.catalog, loading: false, error: '', reload: vi.fn() }),
 }));
 
-function makeAttempt(skill: 'reading' | 'listening', overrides: Record<string, unknown> = {}) {
+function makeAttempt(skill: 'reading' | 'listening', overrides: Partial<ExamAttempt> = {}): Partial<ExamAttempt> {
   return {
     id: `${skill}-1`,
     skill,
@@ -45,7 +63,7 @@ function makeAttempt(skill: 'reading' | 'listening', overrides: Record<string, u
     completedAt: '2026-10-14T11:00:00Z',
     updatedAt: '2026-10-14T11:00:00Z',
     questionSnapshot: [
-      { id: 'q1', number: 1, type: 'gap', prompt: '1. Sample question', answer: 'right', sectionId: 'sec-1', paperId: 'paper-1', skill },
+      { id: 'q1', number: 1, type: 'gap', prompt: '1. Sample question', answer: 'right', sectionId: 'sec-1', paperId: 'paper-1', skill } as unknown as ExamQuestion,
     ],
     ...overrides,
   };
@@ -53,16 +71,19 @@ function makeAttempt(skill: 'reading' | 'listening', overrides: Record<string, u
 
 beforeEach(() => {
   mocks.recovery.clear();
-  const state = {
+  mocks.catalog = { papers: [], sections: [], passages: [], questions: [], assets: [] };
+  const state: MockExamReviewState = {
     settings: { examTrack: 'academic' },
     plans: [],
     examAttempts: [],
+    vocabulary: [],
   };
   mocks.fb = {
     state,
     stateRef: { current: state },
-    setState: vi.fn((next: any) => { mocks.fb.state = next; mocks.fb.stateRef.current = next; }),
+    setState: vi.fn((next: MockExamReviewState) => { mocks.fb.state = next; mocks.fb.stateRef.current = next; }),
     persistNow: vi.fn(async () => true),
+    ensureAccountModule: vi.fn(async () => state),
   };
 });
 
@@ -134,18 +155,28 @@ test('uses split Listening vs Reading error taxonomy and preserves legacy saved 
   expect(within(listbox).queryByRole('option', { name: 'Not Given confused with False' })).not.toBeInTheDocument();
 });
 
-test('unsaved annotation edits activate beforeunload and popstate departure guard', async () => {
+test('unsaved annotation edits activate beforeunload, sticky save bar, and styled leave dialog without window.confirm', async () => {
   mocks.fb.state.examAttempts = [makeAttempt('listening', { id: 'l-guard', score: 0, total: 1 })];
-  renderReview('listening', 'l-guard');
+  const view = render(
+    <MemoryRouter initialEntries={['/listening/review/l-guard']}>
+      <Routes>
+        <Route path="/:skill/review/:attemptId" element={<ExamReviewPage skill="listening" />} />
+        <Route path="/:skill/review" element={<div>Review queue destination</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
 
-  // Clean state does not block beforeunload
+  // Clean state does not block beforeunload and save bar is not sticky
+  const actionsBar = view.container.querySelector('.exam-review-actions');
+  expect(actionsBar).not.toHaveClass('is-sticky');
   const cleanUnload = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(cleanUnload);
   expect(cleanUnload.defaultPrevented).toBe(false);
 
-  // Editing notes makes annotations dirty and activates guard
+  // Editing notes makes annotations dirty, activates sticky bar, and activates styled leave guard
   await userEvent.click(screen.getByText('Add review notes'));
   fireEvent.change(screen.getByLabelText(/Evidence for/i), { target: { value: 'Transcript line 2' } });
+  expect(actionsBar).toHaveClass('is-sticky');
 
   const dirtyUnload = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(dirtyUnload);
@@ -155,5 +186,38 @@ test('unsaved annotation edits activate beforeunload and popstate departure guar
   act(() => {
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
-  expect(confirmSpy.mock.calls.length + screen.queryAllByRole('dialog').length).toBeGreaterThanOrEqual(1);
+  expect(confirmSpy).not.toHaveBeenCalled();
+  const dialog = await screen.findByRole('dialog', { name: 'Leave without saving?' });
+  expect(dialog).toBeVisible();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  // Clicking an internal link opens the styled leave dialog and confirms departure
+  await userEvent.click(screen.getByRole('link', { name: 'Review queue' }));
+  expect(confirmSpy).not.toHaveBeenCalled();
+  const linkDialog = await screen.findByRole('dialog', { name: 'Leave without saving?' });
+  await userEvent.click(within(linkDialog).getByRole('button', { name: 'Leave review' }));
+  expect(await screen.findByText('Review queue destination')).toBeInTheDocument();
+});
+
+test('defers mounting PartVocabularyPanel until Vocabulary from this part disclosure opens', async () => {
+  mocks.catalog = {
+    papers: [],
+    sections: [{ id: 'sec-1', paperId: 'paper-1', skill: 'reading', part: 1, title: 'Passage 1', sentences: [] }],
+    passages: [],
+    questions: [],
+    assets: [],
+  };
+  mocks.fb.state.examAttempts = [makeAttempt('reading', { id: 'r-vocab' })];
+
+  const user = userEvent.setup();
+  renderReview('reading', 'r-vocab');
+
+  const summary = screen.getByText('Vocabulary from this part');
+  expect(mocks.fb.ensureAccountModule).not.toHaveBeenCalled();
+  expect(screen.queryByRole('region', { name: 'Part vocabulary' })).not.toBeInTheDocument();
+
+  await user.click(summary);
+  expect(mocks.fb.ensureAccountModule).toHaveBeenCalledWith('vocabulary');
+  expect(await screen.findByRole('heading', { name: 'Part vocabulary' })).toBeInTheDocument();
 });

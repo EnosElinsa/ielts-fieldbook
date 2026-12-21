@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { IDBFactory } from 'fake-indexeddb';
 import { createEmptyCard } from 'ts-fsrs';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -8,17 +7,44 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { VocabularyPracticePage } from './VocabularyPracticePage';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
+import type { VocabularyEntry, VocabularySense } from '../../domain/vocabulary/types';
+import { ensureVocabularyTeachingRegistered, getVocabularyCatalogData, getVocabularyTeachingPayload } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 
 configure({ asyncUtilTimeout: 5000 });
 
+type TestHistoryState = {
+  vocabulary: Array<Omit<VocabularyEntry, 'senses'> & { senses: Array<VocabularySense & { distinctionTask?: { prompt: string; options: string[]; answer: string; explanation: string } }> }>;
+  vocabularyStates: Array<Record<string, unknown>>;
+  vocabularyReviews: unknown[];
+  vocabularyEvidence: unknown[];
+  vocabularySessions: Array<ReturnType<typeof record>>;
+  vocabularyActivities: unknown[];
+  wordbookProgress: unknown[];
+  wordbookEnrollments: unknown[];
+  plans: Array<{ id: string; status: string; linkedSessionId?: string }>;
+  settings: Record<string, unknown>;
+};
+
+type TestHistoryFb = {
+  state: TestHistoryState;
+  stateRef: { current: TestHistoryState };
+  toast: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  saveVocabularyPreferences: ReturnType<typeof vi.fn>;
+  persistVocabularySession: ReturnType<typeof vi.fn>;
+  loadVocabularyCatalog: ReturnType<typeof vi.fn>;
+  ensurePlanningRows?: ReturnType<typeof vi.fn>;
+};
+
 const { fb, player } = vi.hoisted(() => ({
-  fb: { current: null as any },
+  fb: { current: null as unknown as TestHistoryFb },
   player: { play: vi.fn(), stop: vi.fn() },
 }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => fb.current }));
 vi.mock('../../storage/remote', () => ({ accountId: () => 'history-account' }));
 vi.mock('./playback', () => ({ createVocabularyPlayback: () => player }));
-vi.mock('./VocabularyPages', () => ({ VocabularyNavigation: () => <nav aria-label="Vocabulary views" /> }));
+vi.mock('./VocabularyNav', () => ({ VocabularyNavigation: () => <nav aria-label="Vocabulary views" /> }));
 
 const originalCatalog = { books: [...VOCABULARY_CATALOG.books], units: [...VOCABULARY_CATALOG.units], entries: [...VOCABULARY_CATALOG.entries], memberships: [...VOCABULARY_CATALOG.memberships] };
 const originalScrollTo = window.scrollTo;
@@ -30,7 +56,7 @@ beforeEach(() => {
   player.play.mockReset().mockResolvedValue({ ok: true, source: 'speech', accent: 'uk', voice: 'Test UK voice' });
   player.stop.mockReset();
   const vocabulary = ['resilient', 'sustainable'].map((term, index) => ({
-    id: `entry-${index}`, term, category: 'word', tags: [], sources: [{ type: 'personal', id: 'personal' }],
+    id: `entry-${index}`, term, category: 'word' as const, tags: [], sources: [{ type: 'personal' as const, id: 'personal' }],
     senses: [{ id: `sense-${index}`, definition: `Definition ${index}`, example: `A ${term} community.`, pos: 'adjective' }],
     meaning: `Definition ${index}`, example: `A ${term} community.`, createdAt: '2020-01-01', updatedAt: '2020-01-01',
   }));
@@ -97,9 +123,12 @@ test('historical rows show the tested part of speech for an unmodified sense and
 });
 
 test('a matching recording is passed to playback so a failed card can retry its audio', async () => {
-  const raw = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8')).entries.find((e: any) => e.term === 'record');
-  const correction = JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json', 'utf8')).find((r: any) => r.senseId === 'kaikki:5386f9871d2cf75669');
-  const sense = { ...correction.originalSense, definition: correction.definition, example: correction.example };
+  const rawFound = getVocabularyCatalogData().entries.find((e) => e.term === 'record');
+  if (!rawFound) throw new Error('Missing catalog entry: record');
+  const raw: VocabularyEntry = { createdAt: '', updatedAt: '', ...rawFound };
+  const correction = getVocabularyTeachingPayload().readiness.corrections.find((r) => r.senseId === 'kaikki:5386f9871d2cf75669');
+  if (!correction?.originalSense) throw new Error('Missing readiness correction for record');
+  const sense = { ...correction.originalSense, id: correction.originalSense.id ?? correction.senseId, pos: correction.originalSense.pos ?? '', definition: correction.definition ?? correction.originalSense.definition ?? '', example: correction.example ?? correction.originalSense.example ?? '' };
   fb.current.state.vocabulary = [{ ...raw, senses: [sense] }];
   fb.current.state.settings.vocabulary = { autoPlay: false, accent: 'uk' };
   player.play.mockResolvedValueOnce({ ok: false, source: 'none', reason: 'sense-recording-failed', accent: 'uk' }).mockResolvedValue({ ok: true, source: 'recording', accent: 'us', senseMatch: 'matched' });

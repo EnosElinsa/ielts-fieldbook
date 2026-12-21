@@ -1,7 +1,7 @@
 import { Settings2, X } from "lucide-react";
 import { IconButton } from "../../components/IconButton";
 import { ModalFrame } from "../../components/ModalFrame";
-import { VocabularyNavigation } from "./VocabularyPages";
+import { VocabularyNavigation } from "./VocabularyNav";
 import { VocabularyPracticeSetup } from "./VocabularyPracticeSetup";
 import { VocabularyPracticeSession } from "./VocabularyPracticeSession";
 import { VocabularyPracticeResults } from "./VocabularyPracticeResults";
@@ -43,7 +43,7 @@ export function VocabularyPracticePage() {
             disabled={saving}
             onClick={() => { const to = `/settings/practice?${new URLSearchParams({returnTo:location.pathname + location.search + location.hash})}`; navigateWithPracticeGuard(to, () => navigate(to, {state:vocabularyForwardState(location)})); }}
           >
-            <Settings2 size={18} />
+            <Settings2 size={18} aria-hidden="true" />
           </IconButton>
           {session ? (
             <button
@@ -52,7 +52,7 @@ export function VocabularyPracticePage() {
               disabled={saving}
               onClick={pauseSession}
             >
-              <X size={16} />
+              <X size={16} aria-hidden="true" />
               Exit session
             </button>
           ) : null}

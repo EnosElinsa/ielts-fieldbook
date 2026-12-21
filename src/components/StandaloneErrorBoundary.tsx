@@ -49,8 +49,8 @@ function PageFailure({ error, standalone, onRetry, onDismiss }: {
       {onDismiss
         ? <button type="button" className="btn line" onClick={onDismiss}>Keep studying</button>
         : reload
-        ? <a className="btn line" href="/today"><ArrowLeft size={16} /> Return to Today</a>
-        : <Link className="btn line" to="/today"><ArrowLeft size={16} /> Return to Today</Link>}
+        ? <a className="btn line" href="/today"><ArrowLeft size={16} aria-hidden="true" /> Return to Today</a>
+        : <Link className="btn line" to="/today"><ArrowLeft size={16} aria-hidden="true" /> Return to Today</Link>}
     </StateMessage>
   </div>;
 }

@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { IconButton, TooltipProvider } from './IconButton';
 import { Shell } from './Shell';
+import { SyncStatusContext } from '../context/SyncStatusContext';
 import { SETTINGS_BACKUP_EVENT } from '../features/settings/backupActions';
 
 const { fb, owner, preloadRoute } = vi.hoisted(() => ({
@@ -18,7 +20,7 @@ const { fb, owner, preloadRoute } = vi.hoisted(() => ({
     saveFailureMessage: '',
     saveStatus: 'saved',
     persistNow: vi.fn(async () => true),
-    recoveryDrafts: null as Record<string, any> | null,
+    recoveryDrafts: null as Record<string, Record<string, unknown>> | null,
     resolveDraftRecovery: vi.fn(async () => true),
     activeSkill: 'writing',
     setSkill: vi.fn(),
@@ -27,15 +29,15 @@ const { fb, owner, preloadRoute } = vi.hoisted(() => ({
     state: {
       questions: [],
       speakingTopics: [],
-      sessions: [] as any[],
-      assessments: [] as any[],
-      drafts: {} as Record<string, any>,
+      sessions: [] as Array<Record<string, unknown>>,
+      assessments: [] as Array<Record<string, unknown>>,
+      drafts: {} as Record<string, Record<string, unknown>>,
       vocabulary: [],
       examAttempts: [],
       plans: [],
       settings: { days: [1, 2, 3, 4, 5, 6, 7] },
       studyActivityDates: undefined as string[] | undefined,
-      planningEvidence: undefined as any[] | undefined,
+      planningEvidence: undefined as Array<Record<string, unknown>> | undefined,
     },
     modal: null,
     openModal: vi.fn(),
@@ -339,5 +341,111 @@ describe('Phase 4 Shell offline banner, Ctrl+K hint, draft diff dialog, and cond
       fireEvent.click(confirmBtn);
     }
     await waitFor(() => expect(fb.resolveDraftRecovery).toHaveBeenCalled());
+  });
+
+  test('draft recovery banner scopes role="status" to text span and DraftRecoveryModal uses CSS classes without inline styles', async () => {
+    fb.state.drafts = { q1: { text: 'Cloud essay', updatedAt: '2026-10-14T09:00:00Z' } };
+    fb.recoveryDrafts = { q1: { text: 'Local unsaved essay', promptText: 'Describe a chart', updatedAt: '2026-10-14T10:00:00Z' } };
+    const view = renderShell();
+
+    const bannerText = screen.getByText('Unsaved drafts from this browser are available.');
+    expect(bannerText.tagName).toBe('SPAN');
+    expect(bannerText).toHaveAttribute('role', 'status');
+    const banner = bannerText.closest('.recovery-banner');
+    expect(banner).not.toBeNull();
+    expect(banner).not.toHaveAttribute('role', 'status');
+
+    fireEvent.click(screen.getByRole('button', { name: /Review drafts/i }));
+    const dialog = await screen.findByRole('dialog');
+    const modalBody = dialog.querySelector('.draft-recovery-modal');
+    expect(modalBody).not.toBeNull();
+    expect(modalBody).not.toHaveAttribute('style');
+    expect(modalBody!.querySelectorAll('[style]').length).toBe(0);
+    expect(modalBody!.querySelector('.draft-recovery-card')).not.toBeNull();
+    expect(modalBody!.querySelector('.draft-recovery-panes')).not.toBeNull();
+
+    for (const svg of Array.from(view.container.querySelectorAll('aside.rail svg, header.top svg'))) {
+      expect(svg).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
+  test('Keep cloud drafts requires styled confirmation and aborts if account switches before confirming', async () => {
+    fb.state.drafts = { q1: { text: 'Cloud essay', updatedAt: '2026-10-14T09:00:00Z' } };
+    fb.recoveryDrafts = { q1: { text: 'Local unsaved essay', updatedAt: '2026-10-14T10:00:00Z' } };
+    renderShell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep cloud drafts' }));
+    expect(fb.resolveDraftRecovery).not.toHaveBeenCalled();
+
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Keep cloud drafts?' });
+    expect(confirmDialog).toHaveTextContent(/Discard unsaved local browser drafts/i);
+
+    // Canceling leaves drafts untouched.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keep cloud drafts?' })).not.toBeInTheDocument());
+    expect(fb.resolveDraftRecovery).not.toHaveBeenCalled();
+
+    // Confirming invokes resolveDraftRecovery(false).
+    fireEvent.click(screen.getByRole('button', { name: 'Keep cloud drafts' }));
+    await screen.findByRole('dialog', { name: 'Keep cloud drafts?' });
+    const dialogEl = screen.getByRole('dialog', { name: 'Keep cloud drafts?' });
+    const confirmBtn = Array.from(dialogEl.querySelectorAll('button')).find((b) => b.textContent === 'Keep cloud drafts')!;
+    fireEvent.click(confirmBtn);
+    await waitFor(() => expect(fb.resolveDraftRecovery).toHaveBeenCalledWith(false));
+
+    // Account switch while dialog is open prevents resolving for the stale owner.
+    fb.resolveDraftRecovery.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep cloud drafts' }));
+    await screen.findByRole('dialog', { name: 'Keep cloud drafts?' });
+    owner.current = 'user-2';
+    const dialogEl2 = screen.getByRole('dialog', { name: 'Keep cloud drafts?' });
+    const confirmBtn2 = Array.from(dialogEl2.querySelectorAll('button')).find((b) => b.textContent === 'Keep cloud drafts')!;
+    fireEvent.click(confirmBtn2);
+    expect(fb.resolveDraftRecovery).not.toHaveBeenCalled();
+  });
+
+  test('Phase 4 M4: OfflineBannerHost isolates Shell from SyncStatusContext online updates', () => {
+    let outletRenders = 0;
+    function OutletSpy() {
+      outletRenders += 1;
+      return <div>Today content</div>;
+    }
+    let setSyncOnline!: (value: boolean) => void;
+    function SyncHarness({ children }: { children: ReactNode }) {
+      const [onlineState, setOnlineState] = useState(true);
+      setSyncOnline = setOnlineState;
+      return (
+        <SyncStatusContext.Provider
+          value={{
+            saveStatus: 'saved',
+            saveFailed: false,
+            saveFailureMessage: '',
+            online: onlineState,
+            retryPendingSave: vi.fn(async () => true),
+          }}
+        >
+          {children}
+        </SyncStatusContext.Provider>
+      );
+    }
+    render(
+      <SyncHarness>
+        <MemoryRouter initialEntries={['/today']}>
+          <Routes>
+            <Route element={<Shell />}>
+              <Route path="/today" element={<OutletSpy />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </SyncHarness>,
+    );
+    const rendersBefore = outletRenders;
+    expect(screen.queryByText(/You are offline/i)).not.toBeInTheDocument();
+
+    act(() => {
+      setSyncOnline(false);
+    });
+    expect(screen.getByText(/You are offline/i)).toBeInTheDocument();
+    expect(outletRenders).toBe(rendersBefore);
   });
 });

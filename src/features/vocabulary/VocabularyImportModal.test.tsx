@@ -1,11 +1,20 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { VocabularyImportModal } from "./VocabularyImportModal";
 
+type TestImportFb = {
+  modal: string;
+  stateRef: { current: { vocabularyImportBatches: Array<{ id: string }> } };
+  persistVocabularyImport: ReturnType<typeof vi.fn>;
+  closeModal: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  downloadFile?: ReturnType<typeof vi.fn>;
+};
+
 const { fb, importer } = vi.hoisted(() => ({
-  fb: { current: null as any },
+  fb: { current: null as unknown as TestImportFb },
   importer: { merge: vi.fn() },
 }));
 vi.mock("../../context/FieldbookContext", () => ({
@@ -34,7 +43,7 @@ beforeEach(() => {
     closeModal: vi.fn(),
     toast: vi.fn(),
   };
-  importer.merge.mockReset().mockImplementation((draft: any) => {
+  importer.merge.mockReset().mockImplementation((draft: { vocabularyImportBatches: Array<{ id: string }> }) => {
     draft.vocabularyImportBatches.push({ id: "batch-1" });
     return { imported: 1 };
   });
@@ -141,4 +150,24 @@ test("displays CSV column guide and triggers sample CSV download", async () => {
     revokeSpy.mockRestore();
     clickSpy.mockRestore();
   }
+});
+
+test("clears file input value synchronously so re-selecting the same valid or rejected file fires onChange", async () => {
+  render(<VocabularyImportModal />);
+  const input = document.getElementById("vocabulary-import-file") as HTMLInputElement;
+  const badFile = new File(["oops"], "notes.txt", { type: "text/plain" });
+  Object.defineProperty(input, "files", { configurable: true, value: [badFile] });
+  const valueSetter = vi.spyOn(input, "value", "set");
+
+  fireEvent.change(input);
+  expect(valueSetter).toHaveBeenCalledWith("");
+  expect(screen.getByRole("alert")).toHaveTextContent("Choose a CSV vocabulary file.");
+
+  valueSetter.mockClear();
+  const csvFile = new File(["term\nresilient"], "vocab.csv", { type: "text/csv" });
+  Object.defineProperty(csvFile, "text", { value: async () => "term\nresilient" });
+  Object.defineProperty(input, "files", { configurable: true, value: [csvFile] });
+  fireEvent.change(input);
+  expect(valueSetter).toHaveBeenCalledWith("");
+  expect(await screen.findByRole("textbox", { name: "CSV contents" })).toHaveValue("term\nresilient");
 });

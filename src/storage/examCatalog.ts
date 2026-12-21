@@ -69,7 +69,20 @@ async function readExamCatalog(skill?: ExamSkill, book?: number): Promise<ExamCa
   let catalog = emptyCatalog();
   if (supabaseConfigured()) {
     try {
-      const paperRows = await readRows('exam_papers', paperFields, book === undefined ? undefined : 'payload->>book', book === undefined ? undefined : [String(book)]);
+      if (book === undefined) {
+        const [paperRows, sectionRows] = await Promise.all([
+          readRows('exam_papers', paperFields),
+          readRows('exam_sections', sectionFields, undefined, undefined, skill),
+        ]);
+        catalog.papers = payload<ExamPaper>(paperRows);
+        if (!catalog.papers.length) return catalog;
+        const paperIds = new Set(catalog.papers.map(paper => paper.id));
+        catalog.sections = payload<ExamSection>(sectionRows)
+          .filter(section => paperIds.has(section.paperId))
+          .map(section => ({ ...section, sentences: [] }));
+        return catalog;
+      }
+      const paperRows = await readRows('exam_papers', paperFields, 'payload->>book', [String(book)]);
       catalog.papers = payload<ExamPaper>(paperRows);
       if (!catalog.papers.length) return catalog;
       catalog.sections = payload<ExamSection>(await readRows('exam_sections', sectionFields, 'payload->>paperId', catalog.papers.map(paper => paper.id), skill))
@@ -104,13 +117,20 @@ async function readExamSections(ids: string[]): Promise<ExamCatalog> {
   if (supabaseConfigured()) {
     try {
       const catalog = emptyCatalog();
-      catalog.sections = payload(await readRows('exam_sections', 'id,payload', 'id', ids));
-      if (catalog.sections.length !== ids.length) throw new Error('Some selected sections are unavailable. Refresh the catalog and retry.');
-      const paperIds = [...new Set(catalog.sections.map(section => section.paperId))];
-      const [papers, passages, questions, assets] = await Promise.all([
-        readRows('exam_papers', 'id,payload', 'id', paperIds), readRows('exam_passages', 'id,payload', 'payload->>sectionId', ids),
-        readRows('exam_questions', 'id,payload', 'payload->>sectionId', ids), readRows('exam_assets', 'id,payload', 'payload->>paperId', paperIds),
+      const [sectionRows, passages, questions] = await Promise.all([
+        readRows('exam_sections', 'id,payload', 'id', ids),
+        readRows('exam_passages', 'id,payload', 'payload->>sectionId', ids),
+        readRows('exam_questions', 'id,payload', 'payload->>sectionId', ids),
       ]);
+      catalog.sections = payload(sectionRows);
+      if (catalog.sections.length !== ids.length) throw new Error('Some selected sections are unavailable. Refresh the catalog and retry.');
+      const paperIds = [...new Set(catalog.sections.map(section => section.paperId).filter(Boolean))];
+      const [papers, assets] = paperIds.length
+        ? await Promise.all([
+            readRows('exam_papers', 'id,payload', 'id', paperIds),
+            readRows('exam_assets', 'id,payload', 'payload->>paperId', paperIds),
+          ])
+        : [[], []];
       catalog.papers = payload(papers); catalog.passages = payload(passages); catalog.questions = payload(questions);
       const assetIds = new Set([...catalog.sections.map(section => section.assetId), ...catalog.questions.map(question => question.assetId), ...catalog.sections.flatMap(section => section.sentences.map(sentence => sentence.assetId))].filter(Boolean));
       catalog.assets = payload<ExamAsset>(assets).filter(asset => !asset.sectionId || ids.includes(asset.sectionId) || assetIds.has(asset.id));

@@ -20,15 +20,13 @@
 }
 .account-id{display:flex;align-items:center;gap:12px}
 .account-id h2,.account-id h4{margin:0;font:650 22px/1.2 Manrope,Arial,sans-serif;color:var(--ink)}
-.avatar{width:44px;height:44px;border-radius:50%;background:var(--red);color:var(--sheet);display:grid;place-items:center;font:600 16px Manrope,Arial,sans-serif;flex:none}
-.avatar-nav{width:16px;height:16px;font-size:8px;line-height:1}
 .account-email-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin-top:6px;font:500 12px/1.4 Manrope,Arial,sans-serif}
 .account-email-status.is-confirmed{color:var(--success)}
 .account-email-status.is-pending{color:var(--red)}
 .account-resend{padding:4px 6px;min-width:44px;min-height:32px;border:0;background:none;color:var(--red);font:inherit;letter-spacing:inherit;text-decoration:underline;cursor:pointer;border-radius:4px}
 .account-resend:hover{background:var(--soft-red)}
 .account-resend:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-@media(max-width:740px){.account-resend{min-height:44px}}
+@media(max-width:740px),(pointer:coarse){.account-resend{min-height:44px}}
 .account-resend:disabled{cursor:wait;opacity:.6}
 .account-danger{border:1px solid color-mix(in srgb,var(--red) 40%,var(--rule));background:var(--soft-red)}
 .account .account-danger h3,.account .account-danger h4{color:var(--red)}
@@ -39,7 +37,6 @@
 @media(max-width:900px){.settings-group .account .split>.panel+.panel{border-top:1px solid var(--rule);padding-top:18px}}
 .settings-group .account .account-danger{border:1px solid color-mix(in srgb,var(--red) 40%,var(--rule));border-radius:8px;padding:18px 20px;background:var(--soft-red)}
 .account h2,.account h3,.account-name{font-family:Manrope,Arial,sans-serif}
-.account-section{border-color:var(--rule)}
 .account input{background:var(--sheet);border-color:var(--input-border);color:var(--ink)}
 .account .field input,
 .account .field select,

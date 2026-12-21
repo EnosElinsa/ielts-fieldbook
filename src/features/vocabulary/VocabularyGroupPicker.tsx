@@ -16,6 +16,10 @@ type VocabularyGroupPickerProps = {
 
 export function VocabularyGroupPicker({ state, bookId, currentUnitId, onSelect, onClose }: VocabularyGroupPickerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const composingRef = useRef(false);
+  const suppressCancelRef = useRef(false);
+  const suppressTimerRef = useRef<number | undefined>(undefined);
+  const pointerDownInsideRef = useRef(false);
   const [search, setSearch] = useState('');
   const [chapterId, setChapterId] = useState(() => VOCABULARY_CATALOG.units.find(unit => unit.bookId === bookId && unit.id === currentUnitId)?.parentId || '');
   const book = VOCABULARY_CATALOG.books.find(book => book.id === bookId);
@@ -50,12 +54,69 @@ export function VocabularyGroupPicker({ state, bookId, currentUnitId, onSelect, 
     const previous = document.activeElement as HTMLElement | null;
     dialog.current?.showModal?.();
     requestAnimationFrame(() => dialog.current?.querySelector('[aria-current=true]')?.scrollIntoView?.({ block: 'nearest' }));
-    return () => previous?.focus?.();
+    return () => {
+      if (suppressTimerRef.current !== undefined) window.clearTimeout(suppressTimerRef.current);
+      previous?.focus?.();
+    };
   }, []);
   const shown = groups.filter(group => (search.trim() || !chapterId || chapterId === '*' || within(group, chapterId)) && path(group).toLowerCase().includes(search.toLowerCase().trim()));
   const modes: VocabularyMode[] = ['dictation', 'cloze', 'synonym', 'distinction'];
+  const isOutsideDialog = (clientX: number, clientY: number) => {
+    const el = dialog.current;
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return true;
+    return clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom;
+  };
   return (
-    <dialog className="vocabulary-group-picker" ref={dialog} aria-labelledby="group-picker-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+    <dialog
+      className="vocabulary-group-picker"
+      ref={dialog}
+      aria-labelledby="group-picker-title"
+      {...({ closedby: 'any' } as Record<string, string>)}
+      onCompositionStart={() => { composingRef.current = true; }}
+      onCompositionEnd={() => {
+        composingRef.current = false;
+        requestAnimationFrame(() => { suppressCancelRef.current = false; });
+      }}
+      onKeyDown={event => {
+        if (event.key !== 'Escape') {
+          suppressCancelRef.current = false;
+          return;
+        }
+        const native = event.nativeEvent as KeyboardEvent & { keyCode?: number };
+        if (composingRef.current || native.isComposing || event.keyCode === 229 || native.keyCode === 229) {
+          suppressCancelRef.current = true;
+          if (suppressTimerRef.current !== undefined) window.clearTimeout(suppressTimerRef.current);
+          suppressTimerRef.current = window.setTimeout(() => { suppressCancelRef.current = false; }, 0);
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        event.preventDefault();
+        onClose();
+      }}
+      onCancel={event => {
+        event.preventDefault();
+        const native = event.nativeEvent as Event & { isComposing?: boolean };
+        const suppressed = suppressCancelRef.current;
+        suppressCancelRef.current = false;
+        if (composingRef.current || suppressed || native.isComposing) return;
+        onClose();
+      }}
+      onClose={() => onClose()}
+      onPointerDown={event => {
+        const el = dialog.current;
+        pointerDownInsideRef.current = Boolean(el && (event.target !== el || !isOutsideDialog(event.clientX, event.clientY)));
+      }}
+      onClick={event => {
+        const el = dialog.current;
+        const startedInside = pointerDownInsideRef.current;
+        pointerDownInsideRef.current = false;
+        if (!el || !el.open || event.target !== el || startedInside) return;
+        if (isOutsideDialog(event.clientX, event.clientY)) onClose();
+      }}
+    >
       <header>
         <div>
           <h2 id="group-picker-title">Choose a group</h2>

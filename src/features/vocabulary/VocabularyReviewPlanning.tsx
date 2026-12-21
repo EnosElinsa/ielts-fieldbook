@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react';
+import { ModalFrame } from '../../components/ModalFrame';
 import { SelectField } from '../../components/SelectField';
 import { DateField } from '../../components/ui';
-import * as Dialog from '@radix-ui/react-dialog';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { TaskStartButton } from '../planning/StudySchedule';
 import { dateKey } from '../../domain/utils';
 import { normalizeReviewScope } from '../../domain/vocabulary/reviewPlanning';
@@ -21,7 +21,7 @@ function reviewRange(plan:StudyPlan){
 }
 
 export function PlannedReviewList(){
- const fb=useFieldbook();
+ const fb=useCoreFieldbook();
  const tasks=((fb.state.plans||[]) as StudyPlan[]).filter(plan=>plan.skill==='vocabulary'&&plan.target?.type==='vocabulary'&&plan.target.mode==='due-review'&&!plan.archivedAt&&!plan.onHold&&['pending','in_progress'].includes(plan.status)).sort((a,b)=>a.dateKey.localeCompare(b.dateKey));
  const today=dateKey(new Date());
  const current=tasks.filter(plan=>plan.dateKey<=today),upcoming=tasks.filter(plan=>plan.dateKey>today);
@@ -37,7 +37,7 @@ export function PlannedReviewList(){
 
 export function ScheduleVocabularyReview({controller:c}:{controller:VocabularyPracticeController}){
  const dateId=useId();
- const fb=useFieldbook();const [open,setOpen]=useState(false),[date,setDate]=useState(dateKey(new Date())),[binding,setBinding]=useState('dynamic'),[extra,setExtra]=useState(false),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
+ const fb=useCoreFieldbook();const [open,setOpen]=useState(false),[date,setDate]=useState(dateKey(new Date())),[binding,setBinding]=useState('dynamic'),[extra,setExtra]=useState(false),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
  const assessed=!['audio','production'].includes(c.mode),type=c.wrongOnly?'wrong':c.dueOnly?'due':'custom';
  const cards=c.queue.slice(0,c.preferences.sessionSize).map(({entryId,senseId})=>({entryId,senseId}));
  async function save(){setSaving(true);setMessage('');let error='';try{const count=binding==='frozen'?cards.length:c.preferences.sessionSize;const saved=await fb.changePlan(null,{type:'add',skill:'vocabulary',practice:'due-review',assessmentMode:c.mode,dateKey:date,estimatedMinutes:count,reviewType:type,binding,reviewFilter:normalizeReviewScope(c.filter),questionOrder:c.preferences.order,...(c.customCardIds!==null&&type==='custom'?{selectedMeanings:c.queue.map(({entryId,senseId})=>({entryId,senseId}))}:{}),...(binding==='frozen'?{cards}:{}),allowOverBudget:extra},{onError:(value:string)=>{error=value;}});if(saved){setMessage('Review task saved. It is available in Planned review and Planning.');setOpen(false);}else setMessage(error||'Could not save this review task. Your choices are retained.');}catch(cause){setMessage(cause instanceof Error?cause.message:'Could not save this review task.');}finally{setSaving(false);}}
@@ -59,5 +59,34 @@ export function ReviewStartButton({controller:c,disabled,label}:{controller:Voca
   });
   if(matches.length)setMatching(matches);else c.begin();
  }
- return <><button className="btn primary practice-start" type="button" disabled={disabled} aria-busy={!c.localDrafts.ready||!c.catalogReady} onClick={start}>{label}</button><Dialog.Root open={Boolean(matching)} onOpenChange={open=>{if(!open)setMatching(null);}}><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content"><Dialog.Title>Link to a planned review?</Dialog.Title><Dialog.Description>Choose one task to practise its complete requirements. A separate session updates your vocabulary without completing a plan task.</Dialog.Description><div className="practice-match-list">{matching?.map(plan=><article key={plan.id}><strong>{plan.title}</strong><p>{plan.dateKey} · {plan.origin==='manual'?'User arranged':'System arranged'} · {plan.estimatedMinutes} questions</p><TaskStartButton plan={plan}/></article>)}</div><button type="button" className="btn line" onClick={()=>{setMatching(null);c.begin();}}>Start a separate session</button></Dialog.Content></Dialog.Portal></Dialog.Root></>;
+ return (
+  <>
+    <button className="btn primary practice-start" type="button" disabled={disabled} aria-busy={!c.localDrafts.ready||!c.catalogReady} onClick={start}>{label}</button>
+    <ModalFrame
+      open={Boolean(matching)}
+      onClose={() => setMatching(null)}
+      title="Link to a planned review?"
+      description="Choose one task to practise its complete requirements. A separate session updates your vocabulary without completing a plan task."
+      size="md"
+      footer={<button type="button" className="btn line" onClick={() => { setMatching(null); c.begin(); }}>Start a separate session</button>}
+    >
+      <div className="practice-match-list">
+        {matching?.map(plan => {
+          const questionSummary = plan.target?.type === 'vocabulary' && plan.target.binding === 'frozen' && plan.target.cards?.length
+            ? `${plan.target.cards.length} fixed questions · `
+            : plan.quantity
+              ? `${plan.quantity} questions · `
+              : '';
+          return (
+            <article key={plan.id}>
+              <strong>{plan.title}</strong>
+              <p>{plan.dateKey} · {plan.origin === 'manual' ? 'User arranged' : 'System arranged'} · {questionSummary}{plan.estimatedMinutes} min</p>
+              <TaskStartButton plan={plan} />
+            </article>
+          );
+        })}
+      </div>
+    </ModalFrame>
+  </>
+ );
 }

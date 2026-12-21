@@ -103,5 +103,5 @@ export function VocabularyBackLink({fallback, label, className = 'btn text'}: {f
     event.preventDefault();
     navigateWithPracticeGuard(back.to, back.goBack);
   }
-  return <Link className={className} to={back.to} data-practice-navigation onClick={onClick}><ArrowLeft size={15}/>{label || back.label}</Link>;
+  return <Link className={className} to={back.to} data-practice-navigation onClick={onClick}><ArrowLeft size={15} aria-hidden="true"/>{label || back.label}</Link>;
 }

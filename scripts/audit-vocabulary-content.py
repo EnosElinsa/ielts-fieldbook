@@ -9,7 +9,7 @@ from pathlib import Path
 def read(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
-catalog = read('public/vocabulary-catalog.json')
+catalog = read('scripts/data/vocabulary-catalog.json')
 index = read('public/dictionary/index.json')
 manifest = read('src/domain/vocabulary/contextSenseOverlay.json')
 tasks = read('src/domain/vocabulary/taskSenseBindings.json')

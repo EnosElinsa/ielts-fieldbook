@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { makeTextAnchor, resolveTextAnchor, annotationSegments, normalizeExamAnnotations } from './annotations';
+import { makeTextAnchor, resolveTextAnchor, annotationSegments, normalizeExamAnnotations, type ExamAnnotation } from './annotations';
 import { migrateState, persistShape } from '../state';
 import { validateBackup, mergeBackup } from '../backup';
 import { USER_LISTS, USER_TABLES } from '../../storage/sync';
@@ -43,5 +43,5 @@ test('source annotations are normalized, persisted, backed up and registered for
   const noteOnly = { ...row, highlighted: false };
   expect(persistShape(migrateState({ examAnnotations: [noteOnly] })).examAnnotations).toEqual([noteOnly]);
   expect(mergeBackup(migrateState({}), { examAnnotations: [noteOnly] }, {}).examAnnotations).toEqual([noteOnly]);
-  expect(annotationSegments('p:A', 'garden', '1', [noteOnly as any])).toMatchObject([{ text: 'garden', annotationIds: ['note'], color: undefined }]);
+  expect(annotationSegments('p:A', 'garden', '1', [noteOnly as unknown as ExamAnnotation])).toMatchObject([{ text: 'garden', annotationIds: ['note'], color: undefined }]);
 });

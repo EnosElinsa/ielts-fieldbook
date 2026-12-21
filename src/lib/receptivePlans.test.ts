@@ -1,9 +1,25 @@
 import { expect, test } from 'vitest';
-import { completeReceptivePlanIfMatched, receptivePlanPath, retireInactiveSentenceReviews } from './receptivePlans';
+import { completeReceptivePlanIfMatched, receptivePlanPath, retireInactiveSentenceReviews, type ReceptivePlanLike } from './receptivePlans';
 import { studyStreak } from '../domain/plans';
+import type { ExamAttempt, IntensiveSession } from '../domain/exam/types';
+
+type TestPlan = ReceptivePlanLike & { id: string; status: string };
+type TestExamAttempt = Partial<ExamAttempt> & {
+  errorReasons?: Record<string, string>;
+  evidence?: Record<string, string>;
+  keywords?: Record<string, unknown>;
+};
+type TestIntensiveSession = Partial<IntensiveSession>;
+type TestReceptiveState = {
+  plans: TestPlan[];
+  activePlanId: string | null;
+  examAttempts: TestExamAttempt[];
+  intensiveSessions: TestIntensiveSession[];
+};
+
 const startedAt = '2026-10-11T10:00:00Z';
 const completedAt = '2026-10-11T11:00:00Z';
-const base = (kind: string) => ({ plans: [{ id: 'plan', kind, status: 'in_progress', startedAt, sectionId: 'part' }], activePlanId: 'plan', examAttempts: [], intensiveSessions: [] } as any);
+const base = (kind: string): TestReceptiveState => ({ plans: [{ id: 'plan', kind, status: 'in_progress', startedAt, sectionId: 'part' }], activePlanId: 'plan', examAttempts: [], intensiveSessions: [] });
 
 test('ending future reviews still completes a listening check with actual saved recall', () => {
   const state = base('listening-intensive');
@@ -16,7 +32,7 @@ test('legacy automatic listening checks retain their completion rule without cha
   const state=base('listening-intensive');
   state.plans[0]={...state.plans[0],origin:'automatic',schemaVersion:2,target:{type:'intensive',sectionId:'part',sentenceId:'s1'},completion:{type:'review',description:'Complete the selected sentence listening review.'}};
   state.intensiveSessions=[{id:'intensive',sectionId:'part',sentenceId:'s1',stage:6,completedAt:'2026-10-01',listeningReviews:[{reviewedAt:completedAt,selfRating:4,planId:'plan'}]}];
-  const full=structuredClone(state); full.plans[0].completion.description='Complete the selected sentence practice.';
+  const full=structuredClone(state); full.plans[0].completion!.description='Complete the selected sentence practice.';
   expect(completeReceptivePlanIfMatched(full)).toBeNull();
   const wrongSource=structuredClone(state); wrongSource.plans[0].driver='intensive:another-session';
   expect(completeReceptivePlanIfMatched(wrongSource)).toBeNull();
@@ -26,7 +42,7 @@ test('legacy automatic listening checks retain their completion rule without cha
 test('removing a sentence retires only untouched automatic reminders and preserves work and user choices', () => {
   const template = { origin: 'automatic', status: 'pending', kind: 'listening-intensive', target: { type: 'intensive', reviewMode: 'listening-check', sectionId: 'part', sentenceId: 's1' } };
   const plans = [{ ...template, id: 'old' }, { ...template, id: 'carried', originalDateKey: '2020-01-01' }, { ...template, id: 'running', status: 'in_progress', startedAt }, { ...template, id: 'manual', origin: 'manual' }, { ...template, id: 'done', status: 'completed', completedAt }, { ...template, id: 'edited', manuallyEditedAt: startedAt }, { ...template, id: 'practice', target: { type: 'intensive', sectionId: 'part', sentenceId: 's1' } }];
-  const state: any = { plans, intensiveSessions: [{ id: 's', sectionId: 'part', sentenceId: 's1', completedAt, dictationResult: 'correct' }] };
+  const state = { plans, intensiveSessions: [{ id: 's', sectionId: 'part', sentenceId: 's1', completedAt, dictationResult: 'correct' }] as Partial<IntensiveSession>[] };
   const before = structuredClone(plans);
   retireInactiveSentenceReviews(state);
   expect(plans.slice(0, 2).every(plan => plan.status === 'skipped')).toBe(true);
@@ -56,14 +72,14 @@ test('a listening check completes only its own due-review plan and retains the i
   const state = base('listening-intensive');
   const plan = state.plans[0]; plan.sentenceId = 's1';
   plan.target = { type: 'intensive', reviewMode: 'listening-check', sectionId: 'part', sentenceId: 's1' };
-  const row = { id: 'intensive', planId: 'original', sectionId: 'part', sentenceId: 's1', completedAt: '2026-10-01T00:00:00Z', stage: 6, listeningReviews: [{ reviewedAt: completedAt, selfRating: 4, nextReviewAt: '2026-10-15', planId: 'other' }] };
+  const row = { id: 'intensive', planId: 'original', sectionId: 'part', sentenceId: 's1', completedAt: '2026-10-01T00:00:00Z', stage: 6, listeningReviews: [{ reviewedAt: completedAt, selfRating: 4 as const, nextReviewAt: '2026-10-15', planId: 'other' }] };
   state.intensiveSessions = [row];
   expect(completeReceptivePlanIfMatched(state)).toBeNull();
   row.listeningReviews[0].planId = plan.id;
   row.stage = 4; // Older completed records can lack the current final-stage number.
   expect(completeReceptivePlanIfMatched(state)).toMatchObject({ linkedSessionId: row.id, completedAt });
   expect(row.completedAt).toBe('2026-10-01T00:00:00Z');
-  plan.status = 'in_progress'; delete plan.target.reviewMode;
+  plan.status = 'in_progress'; delete plan.target!.reviewMode;
   expect(completeReceptivePlanIfMatched(state)).toBeNull();
 });
 test('resuming an older active attempt can complete a newly started practice plan', () => {
@@ -75,7 +91,7 @@ test('resuming an older active attempt can complete a newly started practice pla
 test('a linked listening practice completes at zero accuracy without review notes', () => {
   const state = base('listening-practice');
   state.plans[0].target = { type: 'section', skill: 'listening', sectionId: 'part', mode: 'practice', questionIds: ['q1', 'q2'] };
-  state.examAttempts = [{ id: 'attempt', planId: 'plan', skill: 'listening', mode: 'practice', status: 'completed', sectionIds: ['part'], questionSnapshot: [{ id: 'q1' }, { id: 'q2' }], responses: { q1: 'wrong', q2: 'wrong' }, results: { q1: false, q2: false }, score: 0, errorReasons: {}, completedAt }];
+  state.examAttempts = [{ id: 'attempt', planId: 'plan', skill: 'listening', mode: 'practice', status: 'completed', sectionIds: ['part'], questionSnapshot: [{ id: 'q1' }, { id: 'q2' }] as ExamAttempt['questionSnapshot'], responses: { q1: 'wrong', q2: 'wrong' }, results: { q1: false, q2: false }, score: 0, errorReasons: {}, completedAt }];
   expect(completeReceptivePlanIfMatched(state)).toMatchObject({ status: 'completed', linkedSessionId: 'attempt' });
 });
 
@@ -84,9 +100,9 @@ test('a listening review needs a saved reason for each mistake and does not requ
   plan.attemptId = 'attempt'; plan.target = { type: 'exam-review', skill: 'listening', attemptId: 'attempt' };
   state.examAttempts = [{ id: 'attempt', planId: 'plan', skill: 'listening', status: 'completed', completedAt: '2026-10-10', updatedAt: completedAt, results: { q1: false, q2: false }, score: 0, evidence: {}, keywords: {}, errorReasons: {} }];
   const before = structuredClone(state);
-  state.examAttempts[0].errorReasons.q1 = 'Wrong detail';
+  state.examAttempts[0].errorReasons!.q1 = 'Wrong detail';
   expect(completeReceptivePlanIfMatched(state, before)).toBeNull();
-  state.examAttempts[0].errorReasons.q2 = 'Lost concentration';
+  state.examAttempts[0].errorReasons!.q2 = 'Lost concentration';
   expect(completeReceptivePlanIfMatched(state, before)).toMatchObject({ status: 'completed', linkedSessionId: 'attempt' });
   expect(state.examAttempts[0].score).toBe(0);
 });
@@ -95,7 +111,7 @@ test('review completes only when proof and diagnosis are saved for the target at
   state.examAttempts = [{ id: 'exam', skill: 'reading', status: 'completed', results: { q1: false }, evidence: { q1: '' }, errorReasons: {} }];
   const before = structuredClone(state);
   expect(completeReceptivePlanIfMatched(state, before)).toBeNull();
-  state.examAttempts[0].evidence.q1 = 'Passage paragraph B'; state.examAttempts[0].errorReasons.q1 = 'Missed paraphrase';
+  state.examAttempts[0].evidence!.q1 = 'Passage paragraph B'; state.examAttempts[0].errorReasons!.q1 = 'Missed paraphrase';
   expect(completeReceptivePlanIfMatched(state, before)?.linkedSessionId).toBe('exam');
 });
 test('completed receptive work counts toward the scheduled streak, unfinished work does not', () => {
@@ -113,8 +129,8 @@ test('review plans open the canonical queue and targeted practice opens its part
 
 test('typed receptive plans reject other plan ids, mixed sections, incompatible mode and unrelated review edits',()=>{
   const state=base('reading-practice');state.plans[0].target={type:'section',skill:'reading',sectionId:'part',mode:'practice'};
-  const attempt={id:'exam',planId:'plan',skill:'reading',mode:'practice',status:'completed',startedAt,completedAt,sectionIds:['part']};
-  for(const patch of [{planId:'other'},{mode:'mock'},{sectionIds:['part','other']}]){state.examAttempts=[{...attempt,...patch}];expect(completeReceptivePlanIfMatched(state)).toBeNull();}
+  const attempt: TestExamAttempt = { id: 'exam', planId: 'plan', skill: 'reading', mode: 'practice', status: 'completed', startedAt, completedAt, sectionIds: ['part'] };
+  for (const patch of [{ planId: 'other' }, { mode: 'mock' as const }, { sectionIds: ['part', 'other'] }]) { state.examAttempts = [{ ...attempt, ...patch }]; expect(completeReceptivePlanIfMatched(state)).toBeNull(); }
   state.plans[0].kind='reading-review';state.plans[0].attemptId='exam';state.plans[0].target={type:'exam-review',skill:'reading',attemptId:'exam'};
   state.examAttempts=[{...attempt,updatedAt:completedAt,results:{q1:false},evidence:{q1:''},errorReasons:{q1:''}}];const before=structuredClone(state);
   Object.assign(state.examAttempts[0],{evidence:{q1:'Passage proof'},errorReasons:{q1:'Missed detail'},planId:'other'});

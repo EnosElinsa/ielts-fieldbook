@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { vocabularyPartOfSpeech, vocabularyPartOfSpeechLabel, vocabularySensePresentation } from "./dictionaryPresentation";
+import { getDictionaryEntryData, getDictionaryIndexData } from '../../../tests/helpers/vocabDataCache';
 const sense = {
   id: "sense",
   pos: "noun",
@@ -88,10 +88,10 @@ test.each([
   expect(vocabularyPartOfSpeech(pos)).toBe(label);
 });
 test('every word class stored in the dictionary data has a learner-facing English label', () => {
-  const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8')) as Record<string, string>;
+  const index = getDictionaryIndexData() as Record<string, string>;
   const classes = new Set<string>();
   for (const file of new Set(Object.values(index))) {
-    for (const sense of JSON.parse(readFileSync(`public/dictionary/${file}`, 'utf8')).senses ?? []) classes.add(sense.pos);
+    for (const sense of getDictionaryEntryData(file).senses ?? []) classes.add(sense.pos);
   }
   expect([...classes].sort()).toEqual(expect.arrayContaining(['adj', 'prep_phrase', 'det', 'num', 'pron', 'intj']));
   for (const pos of classes) {

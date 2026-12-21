@@ -4,10 +4,28 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { BackupModal } from './BackupModal';
 
+type MockBackupFieldbook = {
+  modal: string;
+  pendingBackup: { backupMeta: { origin: string; exportedAt: string } };
+  state: { questions: Array<{ id: string }>; plans: unknown[]; sessions: unknown[] };
+  stateRef: { current: { questions: Array<{ id: string }>; plans: unknown[]; sessions: unknown[] } };
+  validateBackup: ReturnType<typeof vi.fn>;
+  ensureCompleteAccount: ReturnType<typeof vi.fn>;
+  downloadFile: ReturnType<typeof vi.fn>;
+  dateKey: () => string;
+  persistShape: (value: unknown) => unknown;
+  mergeBackup: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  setSelectedQuestionId: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  closeModal: ReturnType<typeof vi.fn>;
+  setPendingBackup: ReturnType<typeof vi.fn>;
+};
+
 const { fb, owner } = vi.hoisted(() => ({
   owner: { current: 'owner-1' as string | null },
   fb: {
-    current: null as any,
+    current: null as unknown as MockBackupFieldbook,
   },
 }));
 
@@ -46,7 +64,7 @@ beforeEach(() => {
     downloadFile: vi.fn(),
     dateKey: () => '2026-10-14',
     persistShape: (value: unknown) => value,
-    mergeBackup: vi.fn((left: any) => left),
+    mergeBackup: vi.fn((left: unknown) => left),
     persistNow: vi.fn(async () => true),
     setSelectedQuestionId: vi.fn(),
     toast: vi.fn(),

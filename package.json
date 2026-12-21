@@ -1,6 +1,7 @@
 {
   "name": "ielts-fieldbook",
   "version": "1.0.0",
+  "type": "module",
   "description": "English-only IELTS study workspace for writing, speaking, reading, listening and vocabulary, with guided practice and spaced review.",
   "license": "MIT",
   "author": "Zhiyuan Cai",
@@ -29,16 +30,20 @@
     "enrich:vocabulary": "node scripts/enrich-vocabulary.mjs",
     "fetch:vocabulary-dictionary": "node scripts/fetch-open-vocabulary.mjs",
     "test": "vitest run",
+    "test:fast": "vitest run --project unit --project ui",
+    "test:content": "vitest run --project vocab-content",
     "vocabulary:quality": "vite-node scripts/audit-vocabulary-quality.ts",
     "vocabulary:prepare": "vite-node scripts/prepare-vocabulary-candidates.ts",
     "vocabulary:sources": "vite-node scripts/collect-vocabulary-sources.ts",
     "test:identities": "node scripts/verify-vocabulary-identities.mjs && node tests/storage/neutral-identities-sql.cjs",
+    "test:sql": "node tests/storage/phase1-sql.cjs && node tests/storage/phase2-sql.cjs && node tests/storage/vocabulary-session-sql.cjs && node tests/storage/workspace-commit-sql.cjs && node tests/storage/neutral-identities-sql.cjs",
     "collect:exams": "node scripts/collect-exams.mjs",
     "import:exams": "node scripts/import-exams.mjs",
     "seed:exams": "node scripts/seed-exams.mjs",
     "align:exams": "python scripts/align-exams.py",
     "test:browser": "playwright test",
-    "check:types": "node scripts/check-type-safety.mjs"
+    "check:types": "node scripts/check-type-safety.mjs",
+    "check:lint": "eslint ."
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.2.0",
@@ -60,6 +65,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@electric-sql/pglite": "0.5.9",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
@@ -69,10 +75,14 @@
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "fake-indexeddb": "^6.2.6",
+    "globals": "^17.15.0",
     "jsdom": "^25.0.1",
     "parse5": "^7.3.0",
     "typescript": "~5.7.2",
+    "typescript-eslint": "^8.76.0",
     "vite": "^6.4.4",
     "vite-node": "3.2.4",
     "vitest": "4.1.12"

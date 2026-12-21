@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import { getVocabularyReviewQueue, normalizeVocabularyCollections } from '../../src/domain/vocabulary';
@@ -8,12 +7,14 @@ import { vocabularyCurriculum } from '../../src/domain/vocabulary/curriculum';
 import { learningTask, reviewedEntry } from '../../src/domain/vocabulary/content';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, getVocabularyCatalogData, getVocabularyCatalogEntryById, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const initial = structuredClone(VOCABULARY_CATALOG);
-const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const released = getVocabularyCatalogData();
+
+const initial = { entries: VOCABULARY_CATALOG.entries, books: VOCABULARY_CATALOG.books, units: VOCABULARY_CATALOG.units, memberships: VOCABULARY_CATALOG.memberships };
 const group = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-13-group-01' };
-beforeEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(released)));
-afterEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(initial)));
+beforeEach(() => Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData()));
+afterEach(() => { Object.assign(VOCABULARY_CATALOG, initial); delete (VOCABULARY_CATALOG as Record<string, unknown>).sourceVerifiedAt; });
 
 const travel = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-14-group-01' };
 const government = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-15-group-01' };
@@ -78,7 +79,7 @@ test('a personal edit to a saved public default stays visible in its group', () 
 });
 
 test('express teaches the transport adjective in the travel group and retains the everyday verb outside it', () => {
-  const entry = released.entries.find((row: VocabularyEntry) => row.term === 'express') as VocabularyEntry;
+  const entry = toVocabularyEntry(getVocabularyCatalogEntryByTerm('express')!);
   const everyday = resolveVocabularyLearningContext(entry).sense!;
   const group = resolveVocabularyLearningContext(entry, travel).sense!;
   expect(everyday.id).toBe('kaikki:961f46e917baaeef40');
@@ -104,7 +105,7 @@ test.each([
 });
 
 function legacyEntry(term: string, provider: 'guixue' | 'wordbook', scope = group): VocabularyEntry {
-  const entry: VocabularyEntry = structuredClone(released.entries.find((row: VocabularyEntry) => row.term === term));
+  const entry: VocabularyEntry = structuredClone(toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!));
   // Before optional fields were preserved, the importer/normalizer materialized
   // missing distinctions as []. This is published source data, not a user edit.
   entry.senses = entry.senses.map(sense => ({ ...sense, distinctions: sense.distinctions || [] }));
@@ -134,7 +135,7 @@ test.each(['guixue', 'wordbook'] as const)('legacy %s records use the group mean
 
 test('all words in the affected group resolve the same teaching from public and old imported snapshots', () => {
   for (const member of released.memberships.filter((row: typeof group) => row.bookId === group.bookId && row.unitId === group.unitId)) {
-    const raw = released.entries.find((row: VocabularyEntry) => row.id === member.entryId);
+    const raw = toVocabularyEntry(getVocabularyCatalogEntryById(member.entryId)!);
     const current = resolveVocabularyLearningContext(raw, group);
     const imported = resolveVocabularyLearningContext(legacyEntry(raw.term, 'guixue'), group);
     expect(imported.sense, raw.term).toEqual(current.sense);
@@ -143,7 +144,7 @@ test('all words in the affected group resolve the same teaching from public and 
 });
 
 test('old imported group cards and recorded syllabus replacements match current public teaching across wordbooks', { timeout: 20_000 }, () => {
-  const entries = new Map<string, VocabularyEntry>(released.entries.map((entry: VocabularyEntry) => [entry.id, entry]));
+  const entries = new Map<string, VocabularyEntry>(released.entries.map(entry => [entry.id, toVocabularyEntry(entry)]));
   for (const { bookId, unitId, entryId } of released.memberships) {
     const scope = { bookId, unitId };
     const entry = entries.get(entryId)!;
@@ -205,7 +206,7 @@ test.each([
   ['exam-capture', () => ({ type: 'reading' as const, id: 'c18-t1-p1', senseId: 'kaikki:93b14cc5ea123d3592', exam: { sectionId: 'c18-t1-p1' } })],
 ] as const)('saved promotion snapshots with materialized empty distinctions (%s) resolve and upgrade to Society and economy Group 1 meaning', (_label, makeSource) => {
   const economy = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01' };
-  const entry: VocabularyEntry = structuredClone(released.entries.find((row: VocabularyEntry) => row.term === 'promotion'));
+  const entry: VocabularyEntry = structuredClone(toVocabularyEntry(getVocabularyCatalogEntryByTerm('promotion')!));
   entry.senses = entry.senses.map(sense => ({ ...sense, distinctions: [] }));
   entry.sources = [makeSource(entry.id)];
   const before = structuredClone(entry);

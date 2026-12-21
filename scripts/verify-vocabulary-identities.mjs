@@ -4,8 +4,16 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { compactVocabularyIdentities } from './compact-vocabulary-identities.mjs';
 
-const catalog=JSON.parse(fs.readFileSync('public/vocabulary-catalog.json','utf8'));
-const prior=JSON.parse(execFileSync('git',['show','HEAD:public/vocabulary-catalog.json'],{encoding:'utf8',maxBuffer:30*1024*1024}));
+function readPriorCatalog() {
+  try {
+    return execFileSync('git', ['show', 'HEAD:scripts/data/vocabulary-catalog.json'], { encoding: 'utf8', maxBuffer: 30 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch {
+    return execFileSync('git', ['show', 'HEAD:public/vocabulary-catalog.json'], { encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 });
+  }
+}
+
+const catalog=JSON.parse(fs.readFileSync('scripts/data/vocabulary-catalog.json','utf8'));
+const prior=JSON.parse(readPriorCatalog());
 const mappingPath='src/domain/vocabulary/identityMapping.json';
 const mapping=JSON.parse(fs.readFileSync(mappingPath,'utf8'));
 assert.equal(mapping.books.length,6); assert.equal(mapping.units.length,206); assert.equal(mapping.memberships.length,9205);

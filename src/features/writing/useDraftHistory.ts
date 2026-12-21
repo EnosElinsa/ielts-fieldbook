@@ -1,19 +1,19 @@
 import { useRef, useState } from 'react';
 
-export const COALESCE_MS = 500;
+const COALESCE_MS = 500;
 
-export type DraftSelection = {
+type DraftSelection = {
   field: string;
   start: number;
   end: number;
 };
 
-export type DraftHistoryEntry<T> = {
+type DraftHistoryEntry<T> = {
   value: T;
   selection: DraftSelection | null;
 };
 
-export type DraftPushMeta = {
+type DraftPushMeta = {
   selection?: DraftSelection | null;
   prevText?: string;
   nextText?: string;

@@ -1,20 +1,19 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
 import sources from '../../src/domain/vocabulary/dictionarySenseSources.json';
 import diagrams from '../../src/domain/vocabulary/senseDiagrams.json';
 import defaults from '../../src/domain/vocabulary/readinessDefaults.json';
+import { getDictionaryEntryData } from '../helpers/vocabDataCache';
 const terms=['study','research','experiment','experience'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const raw=(term:string,at:number)=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[at];
+const raw=(term:string,at:number)=>getDictionaryEntryData(term).senses[at];
 const records=ledger.records.filter(r=>terms.includes(r.term));
 const rows=corrections.filter(r=>records.some(l=>l.entryId===r.entryId&&l.senseId===r.senseId));
 const at=(term:string,n:number)=>rows.find(r=>r.senseId===raw(term,n).id);
 
 test('all 39 preserved records are reviewed without duplicating source meanings',()=>{
  expect(records).toHaveLength(39);expect(rows).toHaveLength(39);expect(sources.filter(s=>terms.includes(s.term))).toHaveLength(0);
- for(const term of terms){const original=JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8'));for(const s of original.senses)expect(rows.some(r=>r.senseId===s.id)).toBe(true);}
+ for(const term of terms){const original=getDictionaryEntryData(term);for(const s of original.senses)expect(rows.some(r=>r.senseId===s.id)).toBe(true);}
 });
 test('study separates revision, courses, intended application and close examination',()=>{
  expect(at('study',0)?.distinctionTask?.answer).toMatch(/previously learned/);expect(at('study',1)?.distinctionTask?.answer).toMatch(/completion still open/);

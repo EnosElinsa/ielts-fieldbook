@@ -1,16 +1,22 @@
-// @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { speakingCoverage } from '../../domain';
+import type { SpeakingTopic } from '../../domain/state';
 import { speakingPrompts } from '../../domain/speaking';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { useDraftStatus } from '../../context/DraftStatusContext';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
+import '../../styles/desk.css';
+import '../../styles/speaking.css';
+import '../../styles/stories.css';
 import { useSpeakingSample, SpeakingSampleStatus } from './useSpeakingSample';
 import { coverageClass, coverageLabel } from '../../lib/format';
 import { Empty, FilterMenu } from '../../components/ui';
 import { accountId } from '../../storage/remote';
 
-function SampleBlock({ topic, part }) {
+function SampleBlock({ topic, part }: { topic: SpeakingTopic; part?: string }) {
   const wanted = String(part || topic.part);
   const hint = (
     <p className="file-hint">Use this example to plan your own answer. In Part 2, speak for 1–2 minutes.</p>
@@ -86,10 +92,23 @@ function SampleBlock({ topic, part }) {
   );
 }
 
+function safeSpeakingReturnTo(raw: string | null): string {
+  if (!raw || /[\r\n]/.test(raw) || raw.includes('//') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)) {
+    return '/speak/questions';
+  }
+  return raw === '/speak/questions' || raw.startsWith('/speak/questions?') || raw.startsWith('/speak/questions#')
+    ? raw
+    : '/speak/questions';
+}
+
 export function SpeakingTopicPage() {
   const { id } = useParams();
-  const fb = useFieldbook();
-  const navigate = useNavigate();
+  const fb = useCoreFieldbook();
+  const { draftSaveStatus } = useDraftStatus();
+  const { toast } = useToast();
+  const { openModal, setEditingStoryId, setStoryPresetTopicIds } = useModal();
+  const [params] = useSearchParams();
+  const backTo = safeSpeakingReturnTo(params.get('returnTo'));
   const [attachStoryId, setAttachStoryId] = useState('');
   const [attaching, setAttaching] = useState(false);
   const attachLock = useRef(false);
@@ -107,7 +126,7 @@ export function SpeakingTopicPage() {
     return (
       <section className="view active">
         <Empty message={fb.state.speakingTopics.length ? 'Speaking question not found.' : 'The speaking bank did not load.'} />
-        <Link className="btn line" to="/speak/questions">
+        <Link className="btn line" to={backTo}>
           <ArrowLeft size={16} aria-hidden="true" />Back to questions
         </Link>
       </section>
@@ -119,7 +138,7 @@ export function SpeakingTopicPage() {
   const topicPrompt = speakingPrompts(topic, String(topic.part))[0] || null;
   const notePromptKey = topicPrompt?.promptKey;
   const draft = fb.speakingDraft(topic.id, notePromptKey);
-  const saveStatus = fb.draftSaveStatus?.(topic.id, notePromptKey) || 'saved';
+  const saveStatus = draftSaveStatus?.(topic.id, notePromptKey) || 'saved';
   const notesStatusLabel = saveStatus === 'failed' || saveStatus === 'error' ? 'Notes could not be saved.' : saveStatus === 'unsaved' ? 'Notes have unsaved changes.' : saveStatus === 'pending' ? 'Waiting to save notes...' : saveStatus === 'saving' ? 'Saving notes...' : saveStatus === 'saved' ? 'Notes saved.' : 'Autosave enabled.';
   const stories = isPart2 ? (fb.state.stories || []).filter((story) => (story.topicIds || []).includes(topic.id)) : [];
 
@@ -132,7 +151,7 @@ export function SpeakingTopicPage() {
           <span className={`pill ${coverageClass(statusValue)}`}>{coverageLabel(statusValue)}</span>
           {topic.incomplete ? <span className="pill">Incomplete</span> : null}
         </div>
-        <Link className="btn line" to="/speak/questions">
+        <Link className="btn line" to={backTo}>
           <ArrowLeft size={16} aria-hidden="true" />Back to questions
         </Link>
       </div>
@@ -187,9 +206,9 @@ export function SpeakingTopicPage() {
                         className="btn line"
                         type="button"
                         onClick={() => {
-                          fb.setEditingStoryId(story.id);
-                          fb.setStoryPresetTopicIds([]);
-                          fb.openModal('story');
+                          setEditingStoryId(story.id);
+                          setStoryPresetTopicIds([]);
+                          openModal('story');
                         }}
                       >
                         Edit
@@ -229,7 +248,7 @@ export function SpeakingTopicPage() {
                     onClick={async () => {
                       if (!isPart2 || attachLock.current) return;
                       if (!attachStoryId) {
-                        fb.toast('Choose a story first.');
+                        toast('Choose a story first.');
                         return;
                       }
                       const attachOwner = accountId();
@@ -244,7 +263,7 @@ export function SpeakingTopicPage() {
                         });
                         const saved = await fb.persistNow(draftState, { collections: ['stories'] });
                         if (!mounted.current || accountId() !== attachOwner) return;
-                        if (saved) fb.toast('Added to this topic.');
+                        if (saved) toast('Added to this topic.');
                       } finally {
                         attachLock.current = false;
                         if (mounted.current) setAttaching(false);
@@ -257,9 +276,9 @@ export function SpeakingTopicPage() {
                     className="btn line"
                     type="button"
                     onClick={() => {
-                      fb.setEditingStoryId(null);
-                      fb.setStoryPresetTopicIds([topic.id]);
-                      fb.openModal('story');
+                      setEditingStoryId(null);
+                      setStoryPresetTopicIds([topic.id]);
+                      openModal('story');
                     }}
                   >
                     Write one for this topic

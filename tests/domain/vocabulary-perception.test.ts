@@ -1,19 +1,21 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
 import {hasVocabularySenseEdits,learningTask} from '../../src/domain/vocabulary/content';
 import {getVocabularyLearningPriority,isVocabularyReadingNote,supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
 import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/context';
-import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import type {VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 const terms=['observe','perceive','notice','detect'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
-const originals=Object.fromEntries(terms.map(term=>[term,JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses as VocabularySense[]]));
-const entry=(term:string)=>catalog.entries.find((item:VocabularyEntry)=>item.term===term) as VocabularyEntry;
+const originals=Object.fromEntries(terms.map(term=>[term,getDictionaryEntryData(term).senses as VocabularySense[]]));
+const entry=(term:string)=>toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
 const raw=(term:string,at:number)=>originals[term][at];
-const row=(term:string,at:number)=>corrections.find(item=>item.entryId===entry(term).id&&item.senseId===raw(term,at).id)!;
+const row=(term:string,at:number)=>{
+ const entryId=entry(term).id;
+ const senseId=raw(term,at).id;
+ return corrections.find(item=>item.entryId===entryId&&item.senseId===senseId)!;
+};
 const selected=(term:string,at:number)=>supplementVocabularySense(entry(term).id,raw(term,at),[],hasVocabularySenseEdits);
 
 test('all twenty-two perception records keep their independent source identities', { timeout: 15_000 }, ()=>{

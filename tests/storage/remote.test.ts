@@ -1,8 +1,48 @@
-// @ts-nocheck
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { StudyState } from '../../src/domain/state';
+import type { VocabularySessionRecord } from '../../src/domain/vocabulary/session';
+import type { AccountCollection } from '../../src/storage/accountModules';
 afterEach(() => vi.useRealTimers());
 
-const mocks = vi.hoisted(() => ({ rows: {}, upserts: [], deletes: [], rpcCalls: [], rpcError: null, rpcResult: null, rpcPromise: null, reads: [], failTable: null, profile: { settings: {}, active_plan_id: null, reviewed_at: null }, user: 'account-1', sessions: [] }));
+type MockRow = { id: string; payload: Record<string, unknown> };
+type MockBatch = {
+  id: string;
+  baseline?: { planStamp?: string; planSet?: unknown };
+  lists: Record<string, { upserts: MockRow[]; deletes: string[] }>;
+  drafts?: { upserts: MockRow[]; deletes: string[] };
+};
+type MockDeferred = { promise: Promise<boolean>; resolve: (value: boolean) => void };
+
+function makeDeferred(): MockDeferred {
+  let resolve!: (value: boolean) => void;
+  const promise = new Promise<boolean>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+const mocks = vi.hoisted(() => ({
+  rows: {} as Record<string, MockRow[]>,
+  upserts: [] as { table: string; rows: Record<string, unknown>[] }[],
+  deletes: [] as { table: string; userId: string; ids: string[] }[],
+  rpcCalls: [] as { name: string; args: { batch: MockBatch; [key: string]: unknown } }[],
+  headers: [] as { name: string; header: string; value: string }[],
+  selects: [] as { table: string; projection?: string }[],
+  reads: [] as string[],
+  readPromises: {} as Record<string, PromiseLike<void> | undefined>,
+  readError: null as string | null,
+  rpcError: null as unknown,
+  rpcResult: null as unknown,
+  rpcPromise: null as Promise<void> | null,
+  workspaceResult: null as ((batch: MockBatch) => unknown) | Record<string, unknown> | null,
+  failTable: null as string | null,
+  profile: { settings: {}, active_plan_id: null, reviewed_at: null } as Record<string, unknown>,
+  user: 'account-1',
+  sessions: [] as { user: string; promise?: Promise<unknown> }[],
+  scopedPlans: null as MockRow[] | null,
+  planStamp: 'a'.repeat(32),
+  historyRows: [] as MockRow[],
+  signal: undefined as AbortSignal | undefined,
+}));
+
 vi.mock('../../src/lib/supabase', () => ({
   supabaseConfigured: () => true,
   getSupabase: () => ({
@@ -12,45 +52,55 @@ vi.mock('../../src/lib/supabase', () => ({
       if (next && next.promise) await next.promise;
       return { data: { session: { user: { id }, access_token: `test-token-${id}` } }, error: null };
     } },
-    rpc: (name, args) => {
+    rpc: (name: string, args: { batch: MockBatch; options?: { allIds?: boolean } }) => {
       const response = (async () => {
-      if(name==='load_planning_workspace'){if(mocks.readPromises.plans)await mocks.readPromises.plans;return {error:null,data:{profile:mocks.profile,plans:structuredClone(mocks.scopedPlans||mocks.rows.plans||[]),planStamp:mocks.planStamp,historyCount:25}};}
-      if(name==='load_planning_history')return {error:null,data:{plans:structuredClone(mocks.historyRows||[]),total:25,offset:20,planStamp:mocks.planStamp,ids:args.options.allIds?['history-one','history-two']:null}};
-      mocks.rpcCalls.push({ name, args: structuredClone(args) });
-      if (mocks.rpcPromise) await mocks.rpcPromise;
-      if (name === 'commit_workspace_changes') {
-        const tables = (await import('../../src/storage/sync')).USER_TABLES;
-        const changes = { ...args.batch.lists, ...(args.batch.drafts ? { drafts: args.batch.drafts } : {}) };
-        // Project the transaction request into rows to keep the existing payload assertions.
-        for (const [key, diff] of Object.entries(changes)) {
-          const table = tables[key] || key;
-          if (diff.upserts.length) mocks.upserts.push({ table, rows: structuredClone(diff.upserts.map(row => ({ ...row, user_id: mocks.user }))) });
-          if (diff.deletes.length) mocks.deletes.push({ table, userId: mocks.user, ids: [...diff.deletes] });
+        if (name === 'load_planning_workspace') {
+          if (mocks.readPromises.plans) await mocks.readPromises.plans;
+          return { error: null, data: { profile: mocks.profile, plans: structuredClone(mocks.scopedPlans || mocks.rows.plans || []), planStamp: mocks.planStamp, historyCount: 25 } };
         }
-        return { error: mocks.rpcError || (mocks.failTable ? new Error('Rejected transaction') : null), data: mocks.workspaceResult || { id: args.batch.id, alreadyCommitted: false, ...(args.batch.baseline?.planStamp?{planStamp:mocks.planStamp}:{}) } };
-      }
-      return { error: mocks.rpcError, data: mocks.rpcResult };
-      })();
-      response.setHeader = (header, value) => {
+        if (name === 'load_planning_history') {
+          return { error: null, data: { plans: structuredClone(mocks.historyRows || []), total: 25, offset: 20, planStamp: mocks.planStamp, ids: args.options?.allIds ? ['history-one', 'history-two'] : null } };
+        }
+        mocks.rpcCalls.push({ name, args: structuredClone(args) });
+        if (mocks.rpcPromise) await mocks.rpcPromise;
+        if (name === 'commit_workspace_changes') {
+          const tables = (await import('../../src/storage/sync')).USER_TABLES as Record<string, string>;
+          const changes = { ...args.batch.lists, ...(args.batch.drafts ? { drafts: args.batch.drafts } : {}) };
+          // Project the transaction request into rows to keep the existing payload assertions.
+          for (const [key, diff] of Object.entries(changes)) {
+            const table = tables[key] || key;
+            if (diff.upserts.length) mocks.upserts.push({ table, rows: structuredClone(diff.upserts.map(row => ({ ...row, user_id: mocks.user }))) });
+            if (diff.deletes.length) mocks.deletes.push({ table, userId: mocks.user, ids: [...diff.deletes] });
+          }
+          return { error: mocks.rpcError || (mocks.failTable ? new Error('Rejected transaction') : null), data: (typeof mocks.workspaceResult === 'function' ? mocks.workspaceResult(args.batch) : mocks.workspaceResult) || { id: args.batch.id, alreadyCommitted: false, ...(args.batch.baseline?.planStamp ? { planStamp: mocks.planStamp } : {}) } };
+        }
+        return { error: mocks.rpcError, data: mocks.rpcResult };
+      })() as Promise<{ error: unknown; data: unknown }> & { setHeader: (header: string, value: string) => unknown; abortSignal: (signal: AbortSignal) => unknown };
+      response.setHeader = (header: string, value: string) => {
         mocks.headers.push({ name, header, value });
         return response;
       };
-      response.abortSignal = signal => { mocks.signal = signal; return response; };
+      response.abortSignal = (signal: AbortSignal) => { mocks.signal = signal; return response; };
       return response;
     },
-    from: (table) => ({
-      select: (projection) => {
-        mocks.selects.push({table,projection});
+    from: (table: string) => ({
+      select: (projection?: string) => {
+        mocks.selects.push({ table, projection });
         let rows = mocks.rows[table] || [];
         const query = {
-          range: async (from, to) => {
+          range: async (from: number, to: number) => {
             mocks.reads.push(table);
             if (mocks.readPromises[table]) await mocks.readPromises[table];
-            const page=rows.slice(from,to+1).map(row=>projection?.includes(':payload->')?Object.fromEntries(projection.split(',').map(part=>{const [alias,path]=part.split(':');return [alias,path?row.payload?.[path.replace(/^payload->>?/,'')]:row[alias]];})):row);
+            const page = rows.slice(from, to + 1).map(row => projection?.includes(':payload->')
+              ? Object.fromEntries(projection.split(',').map(part => {
+                const [alias, path] = part.split(':');
+                return [alias, path ? row.payload?.[path.replace(/^payload->>?/, '')] : (row as Record<string, unknown>)[alias]];
+              }))
+              : row);
             return { data: structuredClone(page), error: mocks.readError === table ? new Error('Read failed') : null };
           },
-          eq: (key, value) => { rows = rows.filter(row => (key.startsWith('payload->>') ? row.payload?.[key.slice(10)] : row[key]) === value); return query; },
-          in: (key, values) => { rows = rows.filter(row => values.includes(key.startsWith('payload->>') ? row.payload?.[key.slice(10)] : row[key])); return query; },
+          eq: (key: string, value: unknown) => { rows = rows.filter(row => (key.startsWith('payload->>') ? row.payload?.[key.slice(10)] : (row as Record<string, unknown>)[key]) === value); return query; },
+          in: (key: string, values: unknown[]) => { rows = rows.filter(row => values.includes(key.startsWith('payload->>') ? row.payload?.[key.slice(10)] : (row as Record<string, unknown>)[key])); return query; },
           order: () => { rows = rows.slice().sort((left, right) => String(left.id).localeCompare(String(right.id))); return query; },
           maybeSingle: async () => {
             mocks.reads.push(table);
@@ -60,11 +110,11 @@ vi.mock('../../src/lib/supabase', () => ({
         };
         return query;
       },
-      upsert: async (rows) => {
+      upsert: async (rows: Record<string, unknown>[]) => {
         mocks.upserts.push({ table, rows: structuredClone(rows) });
         return { error: mocks.failTable === table ? new Error('Network failure') : null };
       },
-      delete: () => ({ eq: (_key, userId) => ({ in: async (_field, ids) => { mocks.deletes.push({ table, userId, ids: [...ids] }); return { error: null }; } }) }),
+      delete: () => ({ eq: (_key: string, userId: string) => ({ in: async (_field: string, ids: string[]) => { mocks.deletes.push({ table, userId, ids: [...ids] }); return { error: null }; } }) }),
       update: () => ({ eq: async () => ({ error: null }) }),
     }),
   }),
@@ -101,8 +151,9 @@ test('planning reads submitted vocabulary evidence for its started tasks without
   ];
   const remote = await import('../../src/storage/remote');
   await remote.hydrateState({modules:[]});
-  const {data} = await remote.ensureAccountModule('planning');
-  expect(data.planningEvidence.find(row=>row.id==='vocabularySessions').rows).toEqual([{id:'linked',planId:plan.id,...evidence}]);
+  const result = await remote.ensureAccountModule('planning');
+  const data = result.data as Partial<StudyState>;
+  expect(data.planningEvidence!.find(row=>row.id==='vocabularySessions')!.rows).toEqual([{id:'linked',planId:plan.id,...evidence}]);
   expect(data.vocabularySessions).toBeUndefined();
   expect(remote.getCollectionStatuses().vocabularySessions).toBe('unloaded');
 });
@@ -149,8 +200,8 @@ test('scoped planning hydration and paged history preserve unseen identities and
   remote.rememberPlanningRows(page.rows);
   state.plans.push(...page.plans);state.plans[0].title='Changed active task';
   expect(await remote.saveState(state)).toBe(true);
-  const batch=mocks.rpcCalls.at(-1).args.batch;
-  expect(batch.baseline.planStamp).toBe('a'.repeat(32));expect(batch.baseline.planSet).toBeUndefined();
+  const batch=mocks.rpcCalls.at(-1)!.args.batch;
+  expect(batch.baseline!.planStamp).toBe('a'.repeat(32));expect(batch.baseline!.planSet).toBeUndefined();
   expect(batch.lists.plans.deletes).toEqual([]);expect(batch.lists.plans.upserts.map(row=>row.id)).toEqual(['p1']);
 });
 
@@ -171,13 +222,13 @@ test('ordinary vocabulary loading excludes immutable session history and partial
   expect(mocks.reads).not.toContain('vocabulary_import_batches');
   expect(getCollectionStatuses().vocabularySessions).toBe('unloaded');
   const detail=await loadVocabularySession('visible');
-  expect(detail.cardSnapshots).toEqual([{large:'frozen'}]);
+  expect(detail!.cardSnapshots).toEqual([{large:'frozen'}]);
   expect(getCollectionStatuses().vocabularySessions).toBe('unloaded');
-  state.vocabularySessions=[detail];state.settings.dailyMinutes=45;
+  state.vocabularySessions=[detail!];state.settings.dailyMinutes=45;
   expect(await saveState(state)).toBe(true);
-  expect(mocks.rpcCalls.at(-1).args.batch.lists.vocabularySessions).toBeUndefined();
-  const full=await ensureAccountModule('vocabulary');
-  expect(full.data.vocabularySessions.map(row=>row.id)).toEqual(['unseen','visible']);
+  expect(mocks.rpcCalls.at(-1)!.args.batch.lists.vocabularySessions).toBeUndefined();
+  const fullData = (await ensureAccountModule('vocabulary')).data as Partial<StudyState>;
+  expect(fullData.vocabularySessions!.map(row=>row.id)).toEqual(['unseen','visible']);
 });
 
 test('planning reads only scheduling evidence, never marks partial histories writable and retires summaries on full load',async()=>{
@@ -201,11 +252,12 @@ test('planning reads only scheduling evidence, never marks partial histories wri
   expect(getCollectionStatuses()).toMatchObject({sessions:'unloaded',assessments:'unloaded',examAttempts:'unloaded',stories:'unloaded'});
   state.settings.dailyMinutes=45;
   expect(await saveState(state,undefined,{collections:['profile','sessions','examAttempts']})).toBe(true);
-  expect(mocks.rpcCalls.at(-1).args.batch.lists).toEqual({});
+  expect(mocks.rpcCalls.at(-1)!.args.batch.lists).toEqual({});
   expect(mocks.deletes).toEqual([]);
-  const full=await ensureAccountModule('productive');
-  expect(full.data.sessions[0].essay).toBe('Private long essay');
-  expect(full.data.planningEvidence.map(row=>row.id)).not.toContain('sessions');
+  const full = await ensureAccountModule('productive');
+  const fullData = full.data as Partial<StudyState>;
+  expect(fullData.sessions![0].essay).toBe('Private long essay');
+  expect(fullData.planningEvidence!.map(row=>row.id)).not.toContain('sessions');
   const after=planningEvidenceView({...state,...full.data,sessions:[]});
   expect(after.sessions).toEqual([]); // Deleting a fully loaded row cannot resurrect a summary.
 });
@@ -241,13 +293,13 @@ test('workspace deadline aborts transport, ignores late receipts and retries the
   const { hydrateState, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState(); state.drafts.q1.text = 'recoverable edit';
   vi.useFakeTimers();
-  let release; mocks.rpcPromise = new Promise(resolve => { release = resolve; });
+  let release!: () => void; mocks.rpcPromise = new Promise<void>(resolve => { release = resolve; });
   const first = saveState(state);
   await vi.advanceTimersByTimeAsync(1);
   const batch = structuredClone(mocks.rpcCalls[0].args.batch);
   await vi.advanceTimersByTimeAsync(20000);
   expect(await first).toBe(false);
-  expect(mocks.signal.aborted).toBe(true);
+  expect(mocks.signal!.aborted).toBe(true);
   release(); await vi.advanceTimersByTimeAsync(0);
   mocks.rpcPromise = null;
   expect(await saveState(state)).toBe(true);
@@ -273,7 +325,7 @@ test('base hydration defers productive drafts and never diffs unloaded module re
   expect(mocks.reads).toEqual([]); // Planning comes from one scoped, coherent RPC.
   expect(state.drafts).toEqual({});
   expect(getCollectionStatuses()).toMatchObject({ plans: 'ready', drafts: 'unloaded', profile: 'ready', sessions: 'unloaded', vocabulary: 'unloaded', examAttempts: 'unloaded' });
-  state.sessions.push({ id: 'local-unloaded' });
+  state.sessions.push({ id: 'local-unloaded' } as unknown as StudyState['sessions'][number]);
   state.plans[0].status = 'completed';
   expect(await saveState(state)).toBe(true);
   expect(mocks.rpcCalls[0].args.batch.lists).toHaveProperty('plans');
@@ -290,7 +342,7 @@ test('a scoped plan save does not traverse unrelated account content', async () 
   Object.defineProperty(state,'vocabulary',{enumerable:true,get(){unrelatedReads++;return [{id:'unrelated',term:'personal'}];}});
   expect(await saveState(state,undefined,{collections:['plans','profile']})).toBe(true);
   expect(unrelatedReads).toBe(0);
-  expect(Object.keys(mocks.rpcCalls.at(-1).args.batch.lists)).toEqual(['plans']);
+  expect(Object.keys(mocks.rpcCalls.at(-1)!.args.batch.lists)).toEqual(['plans']);
 });
 
 test('productive loading restores drafts once, establishes their save baseline and supports retries', async () => {
@@ -301,10 +353,11 @@ test('productive loading restores drafts once, establishes their save baseline a
   expect(getCollectionStatuses().drafts).toBe('error');
   state.settings.dailyMinutes = 45;
   expect(await saveState(state)).toBe(true);
-  expect(mocks.rpcCalls.at(-1).args.batch.drafts).toBeUndefined();
+  expect(mocks.rpcCalls.at(-1)!.args.batch.drafts).toBeUndefined();
   mocks.readError = null;
   const loaded = await ensureAccountModule('productive');
-  expect(loaded.data.drafts.q1.text).toBe('Before');
+  const loadedData = loaded.data as Partial<StudyState>;
+  expect(loadedData.drafts!.q1.text).toBe('Before');
   expect(getCollectionStatuses().drafts).toBe('ready');
   const reads = mocks.reads.filter(table => table === 'drafts').length;
   expect((await ensureAccountModule('productive')).data.drafts).toEqual(loaded.data.drafts);
@@ -312,7 +365,7 @@ test('productive loading restores drafts once, establishes their save baseline a
   Object.assign(state, loaded.data);
   state.drafts.q1.text = 'Changed after scoped load';
   expect(await saveState(state)).toBe(true);
-  expect(mocks.rpcCalls.at(-1).args.batch.drafts.upserts[0].payload.text).toBe('Changed after scoped load');
+  expect(mocks.rpcCalls.at(-1)!.args.batch.drafts!.upserts[0].payload.text).toBe('Changed after scoped load');
   expect(mocks.deletes).toEqual([]);
 });
 
@@ -320,7 +373,7 @@ test('a queued base snapshot cannot delete collections loaded after its save sco
   mocks.rows.sessions = [{ id: 'remote-session', payload: { id: 'remote-session', skill: 'writing' } }];
   const { hydrateState, ensureAccountModule, getCollectionStatuses, saveState } = await import('../../src/storage/remote');
   const queued = await hydrateState({ modules: [] });
-  const collections = Object.entries(getCollectionStatuses()).filter(([, status]) => status === 'ready').map(([key]) => key);
+  const collections = Object.entries(getCollectionStatuses()).filter(([, status]) => status === 'ready').map(([key]) => key as AccountCollection);
   queued.settings.dailyMinutes = 45;
   const loaded = await ensureAccountModule('productive');
   mocks.rpcError = new Error('Transient failure');
@@ -350,8 +403,8 @@ test('workspace and specialized writes pin the verified account session token', 
 });
 
 test('route prefetch overlaps blocked base hydration and later module loading reuses the same reads', async () => {
-  let releaseBase;
-  mocks.readPromises.plans = new Promise(resolve => { releaseBase = resolve; });
+  let releaseBase!: () => void;
+  mocks.readPromises.plans = new Promise<void>(resolve => { releaseBase = resolve; });
   mocks.rows.sessions = [{id:'prefetched-session', payload:{id:'prefetched-session', skill:'writing'}}];
   const { hydrateState, ensureAccountModule, getCollectionStatuses } = await import('../../src/storage/remote');
   let resolved = false;
@@ -363,7 +416,7 @@ test('route prefetch overlaps blocked base hydration and later module loading re
   const state = await base;
   expect(state.sessions).toEqual([]);
   const loaded = await ensureAccountModule('productive');
-  expect(loaded.data.sessions[0].id).toBe('prefetched-session');
+  expect((loaded.data as Partial<StudyState>).sessions![0].id).toBe('prefetched-session');
   expect(mocks.reads.filter(table => table === 'sessions')).toHaveLength(1);
 });
 
@@ -373,17 +426,17 @@ test('prefetched vocabulary remains excluded from saves until consumed and inclu
   const state = await hydrateState({modules:[],prefetchModules:['vocabulary']});
   expect(getCollectionStatuses().vocabulary).toBe('unloaded');
   state.settings.dailyMinutes = 45;
-  state.vocabulary = [{id:'unloaded-local',term:'mitigate'}];
+  state.vocabulary = [{id:'unloaded-local',term:'mitigate'} as unknown as StudyState['vocabulary'][number]];
   expect(await saveState(state)).toBe(true);
   expect(mocks.rpcCalls[0].args.batch.lists).not.toHaveProperty('vocabulary');
   const { data } = await ensureAccountModule('vocabulary');
-  expect(data.vocabulary[0].term).toBe('adapt');
+  expect((data as Partial<StudyState>).vocabulary![0].term).toBe('adapt');
   expect(mocks.reads.filter(table => table === 'lexicon')).toHaveLength(1);
 });
 
 test('prefetch rows cannot cross an account reset even if the old request finishes later', async () => {
-  let release;
-  mocks.readPromises.sessions = new Promise(resolve => { release = resolve; });
+  let release!: () => void;
+  mocks.readPromises.sessions = new Promise<void>(resolve => { release = resolve; });
   mocks.rows.sessions = [{id:'old',payload:{id:'old'}}];
   const { hydrateState, ensureAccountModule, resetAccountStore } = await import('../../src/storage/remote');
   await hydrateState({modules:[],prefetchModules:['productive']});
@@ -394,7 +447,7 @@ test('prefetch rows cannot cross an account reset even if the old request finish
   await hydrateState({modules:[],prefetchModules:['productive']});
   release();
   const loaded = await ensureAccountModule('productive');
-  expect(loaded.data.sessions.map(row => row.id)).toEqual(['new']);
+  expect((loaded.data as Partial<StudyState>).sessions!.map(row => row.id)).toEqual(['new']);
 });
 
 test('unused failed prefetch leaves base usable and module retry starts fresh reads', async () => {
@@ -409,10 +462,10 @@ test('unused failed prefetch leaves base usable and module retry starts fresh re
 });
 
 test('bank prefetch waits for verified identity, overlaps base load, and leaves base banks empty', async () => {
-  let releaseSession, releaseBase;
-  const verified = new Promise(resolve => { releaseSession = resolve; });
+  let releaseSession!: () => void, releaseBase!: () => void;
+  const verified = new Promise<void>(resolve => { releaseSession = resolve; });
   mocks.sessions.push({user:'account-1',promise:verified});
-  mocks.readPromises.plans = new Promise(resolve => { releaseBase = resolve; });
+  mocks.readPromises.plans = new Promise<void>(resolve => { releaseBase = resolve; });
   mocks.rows.writing_questions = [{id:'q',payload:{title:'Question'}}];
   const { hydrateState, ensureQuestionBank } = await import('../../src/storage/remote');
   const loading = hydrateState({modules:[],prefetchBanks:['writing','writing']});
@@ -449,7 +502,7 @@ test('module loads deduplicate in flight and normalize only their own collection
   const [first, second] = await Promise.all([ensureAccountModule('productive'), ensureAccountModule('productive')]);
   expect(first).toEqual(second);
   expect(Object.keys(first.data)).toEqual(['sessions', 'assessments', 'errors', 'stories', 'drafts']);
-  expect(first.data.sessions[0].id).toBe('session');
+  expect((first.data as Partial<StudyState>).sessions![0].id).toBe('session');
   expect(mocks.reads).toEqual(['sessions', 'assessments', 'errors', 'stories', 'drafts']);
   await ensureAccountModule('productive');
   expect(mocks.reads).toHaveLength(5);
@@ -461,7 +514,7 @@ test('failed module reads remain unloaded for saving and can be retried', async 
   mocks.readError = 'sessions';
   await expect(ensureAccountModule('productive')).rejects.toThrow('Read failed');
   expect(getCollectionStatuses().sessions).toBe('error');
-  state.sessions = [{ id: 'unsafely-loaded' }];
+  state.sessions = [{ id: 'unsafely-loaded' } as unknown as StudyState['sessions'][number]];
   expect(await saveState(state)).toBe(true);
   expect(mocks.rpcCalls).toEqual([]);
   mocks.readError = null;
@@ -472,8 +525,8 @@ test('failed module reads remain unloaded for saving and can be retried', async 
 test('an old module read cannot publish into a replacement account', async () => {
   const { hydrateState, ensureAccountModule, resetAccountStore, getCollectionStatuses } = await import('../../src/storage/remote');
   await hydrateState({ modules: [] });
-  let resolve;
-  mocks.readPromises.sessions = new Promise(done => { resolve = done; });
+  let resolve!: () => void;
+  mocks.readPromises.sessions = new Promise<void>(done => { resolve = done; });
   const loading = ensureAccountModule('productive');
   resetAccountStore();
   mocks.user = 'account-2';
@@ -515,7 +568,7 @@ test('complete account loading includes unloaded modules and excludes public cat
   await hydrateState({ modules: [] });
   mocks.reads = [];
   const complete = await ensureCompleteAccount();
-  expect(complete.vocabulary[0].term).toBe('adapt');
+  expect(complete.vocabulary![0].term).toBe('adapt');
   expect(Object.values(getCollectionStatuses()).every(status => status === 'ready')).toBe(true);
   expect(mocks.reads).not.toContain('writing_questions');
   expect(mocks.reads).not.toContain('speaking_samples');
@@ -526,8 +579,8 @@ test('a workspace response from the old generation never acknowledges the new ac
   const { hydrateState, resetAccountStore, saveState } = await import('../../src/storage/remote');
   const first = await hydrateState({ modules: [] });
   first.plans[0].status = 'completed';
-  let resolve;
-  mocks.rpcPromise = new Promise(done => { resolve = done; });
+  let resolve!: () => void;
+  mocks.rpcPromise = new Promise<void>(done => { resolve = done; });
   const saving = saveState(first);
   await Promise.resolve();
   await Promise.resolve();
@@ -546,8 +599,8 @@ test('changes made while a workspace RPC is pending remain available for the nex
   const { hydrateState, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState({ modules: ['productive'] });
   state.drafts.q1.text = 'First edit';
-  let resolve;
-  mocks.rpcPromise = new Promise(done => { resolve = done; });
+  let resolve!: () => void;
+  mocks.rpcPromise = new Promise<void>(done => { resolve = done; });
   const saving = saveState(state);
   await Promise.resolve();
   await Promise.resolve();
@@ -556,7 +609,7 @@ test('changes made while a workspace RPC is pending remain available for the nex
   expect(await saving).toBe(true);
   mocks.rpcPromise = null;
   expect(await saveState(state)).toBe(true);
-  expect(mocks.rpcCalls[1].args.batch.drafts.upserts[0].payload.text).toBe('Second edit');
+  expect(mocks.rpcCalls[1].args.batch.drafts!.upserts[0].payload.text).toBe('Second edit');
 });
 
 test('in-place changes after hydration produce plan and draft upserts with current metadata', async () => {
@@ -566,14 +619,14 @@ test('in-place changes after hydration produce plan and draft upserts with curre
   state.plans[0].status = 'in_progress';
   state.plans[0].startedAt = '2026-10-10T00:00:00.000Z';
   state.drafts.q1.text = 'After';
-  state.drafts.q1.targetErrorIds.push('target-2');
+  state.drafts.q1.targetErrorIds!.push('target-2');
   expect(await saveState(state)).toBe(true);
-  expect(mocks.upserts.find(call => call.table === 'plans').rows[0]).toMatchObject({ user_id: 'account-1', id: 'p1', payload: { status: 'in_progress', startedAt: '2026-10-10T00:00:00.000Z', targetErrorIds: ['target-1'] } });
-  expect(mocks.upserts.find(call => call.table === 'drafts').rows[0]).toMatchObject({ user_id: 'account-1', id: 'q1', payload: { text: 'After', practiceMode: 'overview', targetErrorIds: ['target-1', 'target-2'] } });
+  expect(mocks.upserts.find(call => call.table === 'plans')!.rows[0]).toMatchObject({ user_id: 'account-1', id: 'p1', payload: { status: 'in_progress', startedAt: '2026-10-10T00:00:00.000Z', targetErrorIds: ['target-1'] } });
+  expect(mocks.upserts.find(call => call.table === 'drafts')!.rows[0]).toMatchObject({ user_id: 'account-1', id: 'q1', payload: { text: 'After', practiceMode: 'overview', targetErrorIds: ['target-1', 'target-2'] } });
   mocks.upserts = [];
   state.plans[0].status = 'completed';
   expect(await saveState(state)).toBe(true);
-  expect(mocks.upserts.find(call => call.table === 'plans').rows[0].payload.status).toBe('completed');
+  expect((mocks.upserts.find(call => call.table === 'plans')!.rows[0].payload as Record<string, unknown>).status).toBe('completed');
 });
 
 test('exam hydration and retries persist separate account rows without creating writing sessions', async () => {
@@ -592,8 +645,8 @@ test('exam hydration and retries persist separate account rows without creating 
   mocks.upserts = [];
   mocks.failTable = null;
   expect(await saveState(state)).toBe(true);
-  expect(mocks.upserts.find(call => call.table === 'exam_attempts').rows[0]).toMatchObject({ user_id: 'account-1', payload: { responses: { q: 'after' } } });
-  expect(mocks.upserts.find(call => call.table === 'intensive_sessions').rows[0].payload.replayCount).toBe(2);
+  expect(mocks.upserts.find(call => call.table === 'exam_attempts')!.rows[0]).toMatchObject({ user_id: 'account-1', payload: { responses: { q: 'after' } } });
+  expect((mocks.upserts.find(call => call.table === 'intensive_sessions')!.rows[0].payload as Record<string, unknown>).replayCount).toBe(2);
   expect(mocks.upserts.some(call => call.table === 'sessions')).toBe(false);
   mocks.upserts = [];
   expect(await saveState(state)).toBe(true);
@@ -603,21 +656,21 @@ test('exam hydration and retries persist separate account rows without creating 
 test('failed save can retry the same payload and successful duplicate save does not rewrite rows', async () => {
   const { hydrateState, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState();
-  state.sessions.push({ id: 'attempt-1', skill: 'writing', essay: 'Candidate response.', practiceMode: 'full', targetErrorIds: ['target-1'] });
-  state.errors.push({ id: 'attempt-1-manual-error-0', sourceSessionId: 'attempt-1', code: 'TA-DATA', text: 'Wrong figure.' });
+  state.sessions.push({ id: 'attempt-1', skill: 'writing', essay: 'Candidate response.', practiceMode: 'full', targetErrorIds: ['target-1'] } as unknown as StudyState['sessions'][number]);
+  state.errors.push({ id: 'attempt-1-manual-error-0', sourceSessionId: 'attempt-1', code: 'TA-DATA', text: 'Wrong figure.' } as unknown as StudyState['errors'][number]);
   state.plans[0].status = 'completed';
   mocks.failTable = 'plans';
   expect(await saveState(state)).toBe(false);
   expect(mocks.rpcCalls).toHaveLength(1);
   expect(mocks.rpcCalls[0].name).toBe('commit_workspace_changes');
   const firstBatch = structuredClone(mocks.rpcCalls[0].args.batch);
-  const firstErrors = mocks.upserts.find(call => call.table === 'errors').rows;
+  const firstErrors = mocks.upserts.find(call => call.table === 'errors')!.rows;
   mocks.upserts = [];
   mocks.failTable = null;
   expect(await saveState(state)).toBe(true);
   expect(mocks.rpcCalls[1].args.batch).toEqual(firstBatch);
-  expect(mocks.upserts.find(call => call.table === 'errors').rows.map(row => row.id)).toEqual(firstErrors.map(row => row.id));
-  expect(mocks.upserts.find(call => call.table === 'sessions').rows[0].payload).toEqual(state.sessions[0]);
+  expect(mocks.upserts.find(call => call.table === 'errors')!.rows.map(row => row.id)).toEqual(firstErrors.map(row => row.id));
+  expect(mocks.upserts.find(call => call.table === 'sessions')!.rows[0].payload).toEqual(state.sessions[0]);
   mocks.upserts = [];
   expect(await saveState(state)).toBe(true);
   expect(mocks.upserts).toEqual([]);
@@ -626,11 +679,10 @@ test('failed save can retry the same payload and successful duplicate save does 
 test('a queued account A save does not execute against account B after reset', async () => {
   const { hydrateState, saveState, resetAccountStore } = await import('../../src/storage/remote');
   await hydrateState();
-  const stateA = { plans: [{ id: 'a', status: 'pending' }], drafts: {}, sessions: [], assessments: [], lexicon: [], errors: [], stories: [], settings: {}, activePlanId: null, reviewedAt: null };
-  const pending = { promise: null, resolve: null };
-  pending.promise = new Promise(resolve => { pending.resolve = resolve; });
+  const stateA = { plans: [{ id: 'a', status: 'pending' }], drafts: {}, sessions: [], assessments: [], lexicon: [], errors: [], stories: [], settings: {}, activePlanId: null, reviewedAt: null } as unknown as StudyState;
+  const pending = makeDeferred();
   mocks.sessions.push({ user: 'account-1', promise: pending.promise });
-  let saveA;
+  let saveA: boolean | undefined;
   const runA = saveState(stateA).then(value => { saveA = value; return value; });
   mocks.user = 'account-2';
   resetAccountStore();
@@ -642,8 +694,7 @@ test('a queued account A save does not execute against account B after reset', a
 
 test('a stale hydration result cannot replace a newer account snapshot', async () => {
   const { hydrateState, resetAccountStore } = await import('../../src/storage/remote');
-  const old = { promise: null, resolve: null };
-  old.promise = new Promise(resolve => { old.resolve = resolve; });
+  const old = makeDeferred();
   mocks.sessions.push({ user: 'account-a', promise: old.promise });
   const oldLoad = hydrateState();
   resetAccountStore();
@@ -654,7 +705,7 @@ test('a stale hydration result cannot replace a newer account snapshot', async (
   await expect(oldLoad).rejects.toThrow('superseded');
 });
 
-async function actResolve(deferred, value) {
+async function actResolve(deferred: MockDeferred, value: boolean) {
   deferred.resolve(value);
   await Promise.resolve();
   await Promise.resolve();
@@ -675,7 +726,7 @@ test('legacy hydration is saved into vocabulary tables without writing lexicon o
 test('atomic import advances only vocabulary snapshot and failed import retries the full diff', async () => {
   const { hydrateState, saveVocabularyImport, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState();
-  state.vocabulary.push({ id: 'word', lemma: 'mitigate', term: 'mitigate' });
+  state.vocabulary.push({ id: 'word', lemma: 'mitigate', term: 'mitigate' } as unknown as StudyState['vocabulary'][number]);
   state.vocabularyImportBatches.push({ id: 'batch-1', createdAt: '2026-10-10T00:00:00Z' });
   state.plans[0].status = 'completed';
   state.drafts.q1.text = 'Edited during import';
@@ -687,15 +738,15 @@ test('atomic import advances only vocabulary snapshot and failed import retries 
   expect(mocks.rpcCalls[1].args.batch.lists).not.toHaveProperty('plans');
   expect(await saveState(state)).toBe(true);
   expect(mocks.upserts.some(call => call.table === 'vocabulary')).toBe(false);
-  expect(mocks.upserts.find(call => call.table === 'plans').rows[0].payload.status).toBe('completed');
-  expect(mocks.upserts.find(call => call.table === 'drafts').rows[0].payload.text).toBe('Edited during import');
+  expect((mocks.upserts.find(call => call.table === 'plans')!.rows[0].payload as Record<string, unknown>).status).toBe('completed');
+  expect((mocks.upserts.find(call => call.table === 'drafts')!.rows[0].payload as Record<string, unknown>).text).toBe('Edited during import');
 });
 
 test('import acknowledges only its upserts and leaves vocabulary deletions for the workspace transaction', async () => {
   mocks.rows.vocabulary = [{ id: 'kept-word', payload: { id: 'kept-word', term: 'adapt' } }];
   const { hydrateState, saveVocabularyImport, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState();
-  state.vocabulary = [{ id: 'new-word', term: 'mitigate' }];
+  state.vocabulary = [{ id: 'new-word', term: 'mitigate' } as unknown as StudyState['vocabulary'][number]];
   state.vocabularyImportBatches.push({ id: 'new-import' });
   expect(await saveVocabularyImport(state, 'new-import')).toBe(true);
   expect(await saveState(state)).toBe(true);
@@ -707,8 +758,7 @@ test('an import awaiting authentication cannot run after an account reset', asyn
   const { hydrateState, saveVocabularyImport, resetAccountStore } = await import('../../src/storage/remote');
   const state = await hydrateState();
   state.vocabularyImportBatches.push({ id: 'batch-1' });
-  const pending = { promise: null, resolve: null };
-  pending.promise = new Promise(resolve => { pending.resolve = resolve; });
+  const pending = makeDeferred();
   mocks.sessions.push({ user: 'account-1', promise: pending.promise });
   const importing = saveVocabularyImport(state, 'batch-1');
   resetAccountStore();
@@ -721,12 +771,12 @@ test('an import awaiting authentication cannot run after an account reset', asyn
 test('replayed import batches do not acknowledge vocabulary edits that were not committed', async () => {
   const { hydrateState, saveVocabularyImport, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState();
-  state.vocabulary.push({ id: 'new-word', term: 'mitigate' });
+  state.vocabulary.push({ id: 'new-word', term: 'mitigate' } as unknown as StudyState['vocabulary'][number]);
   state.vocabularyImportBatches.push({ id: 'existing-batch' });
   mocks.rpcResult = { id: 'existing-batch', alreadyCommitted: true };
   expect(await saveVocabularyImport(state, 'existing-batch')).toBe(true);
   expect(await saveState(state)).toBe(true);
-  expect(mocks.upserts.find(call => call.table === 'vocabulary').rows[0].id).toBe('new-word');
+  expect(mocks.upserts.find(call => call.table === 'vocabulary')!.rows[0].id).toBe('new-word');
 });
 
 test('legacy catalog query scopes normalize before remote reads and retain neutral row ids', async () => {
@@ -749,26 +799,26 @@ test('lazy vocabulary catalog loads bounded selected book memberships and exact 
   mocks.rows.word_entries = ['mitigate', 'adapt', 'unrelated'].map((term, index) => ({ id: `word-${index + 1}`, payload: { id: `word-${index + 1}`, term } }));
   const { loadVocabularyCatalog } = await import('../../src/storage/remote');
   const result = await loadVocabularyCatalog({ bookId: 'book', limit: 1 });
-  expect(result.entries.map(row => row.term)).toEqual(['mitigate']);
+  expect(result.entries.map(row => (row as { term?: string }).term)).toEqual(['mitigate']);
   expect(result.memberships).toHaveLength(1);
   expect(result.nextOffset).toBe(1);
-  expect((await loadVocabularyCatalog({ term: '  MITIGATE ' })).entries.map(row => row.term)).toEqual(['mitigate']);
+  expect((await loadVocabularyCatalog({ term: '  MITIGATE ' })).entries.map(row => (row as { term?: string }).term)).toEqual(['mitigate']);
   mocks.reads = [];
   expect((await loadVocabularyCatalog()).entries).toEqual([]);
   expect(mocks.reads).toEqual(['wordbooks']);
 });
 
-function completedVocabularySession(id = 'practice-1') {
-  return { id, status: 'submitted', mode: 'learn', submittedAt: '2026-10-10T01:00:00.000Z', summary: { completed: 1, correct: 1 } };
+function completedVocabularySession(id = 'practice-1'): VocabularySessionRecord {
+  return { id, status: 'submitted', mode: 'learn', submittedAt: '2026-10-10T01:00:00.000Z', summary: { completed: 1, correct: 1 } } as unknown as VocabularySessionRecord;
 }
 
 test('session completion uses one atomic RPC and retries every row after failure', async () => {
   const { hydrateState, saveVocabularySession } = await import('../../src/storage/remote');
   const state = await hydrateState();
   state.vocabularySessions = [completedVocabularySession()];
-  state.vocabulary.push({ id: 'word-1', term: 'mitigate' });
-  state.vocabularyStates.push({ id: 'word-1', vocabularyId: 'word-1', recognition: 1 });
-  state.vocabularyReviews.push({ id: 'practice-1:word-1', sessionId: 'practice-1', vocabularyId: 'word-1', rating: 'good' });
+  state.vocabulary.push({ id: 'word-1', term: 'mitigate' } as unknown as StudyState['vocabulary'][number]);
+  state.vocabularyStates.push({ id: 'word-1', vocabularyId: 'word-1', recognition: 1 } as unknown as StudyState['vocabularyStates'][number]);
+  state.vocabularyReviews.push({ id: 'practice-1:word-1', sessionId: 'practice-1', vocabularyId: 'word-1', rating: 'good' } as unknown as StudyState['vocabularyReviews'][number]);
   state.plans[0].status = 'completed';
   mocks.rpcError = new Error('Rejected transaction');
   const onError = vi.fn();
@@ -793,7 +843,7 @@ test('session commit acknowledges its upserts without acknowledging drafts, plan
   const { hydrateState, saveVocabularySession, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState();
   state.vocabularySessions = [completedVocabularySession()];
-  state.vocabulary = [{ id: 'new-word', term: 'mitigate' }];
+  state.vocabulary = [{ id: 'new-word', term: 'mitigate' } as unknown as StudyState['vocabulary'][number]];
   state.plans[0].status = 'completed';
   state.drafts.q1.text = 'Live writing draft';
   mocks.rpcResult = { id: 'practice-1', alreadyCommitted: false };
@@ -801,8 +851,8 @@ test('session commit acknowledges its upserts without acknowledging drafts, plan
   expect(await saveState(state)).toBe(true);
   expect(mocks.upserts.some(call => call.table === 'vocabulary')).toBe(false);
   expect(mocks.upserts.some(call => call.table === 'vocabulary_sessions')).toBe(false);
-  expect(mocks.upserts.find(call => call.table === 'plans').rows[0].payload.status).toBe('completed');
-  expect(mocks.upserts.find(call => call.table === 'drafts').rows[0].payload.text).toBe('Live writing draft');
+  expect((mocks.upserts.find(call => call.table === 'plans')!.rows[0].payload as Record<string, unknown>).status).toBe('completed');
+  expect((mocks.upserts.find(call => call.table === 'drafts')!.rows[0].payload as Record<string, unknown>).text).toBe('Live writing draft');
   expect(mocks.deletes).toEqual([{ table: 'vocabulary', userId: 'account-1', ids: ['kept-word'] }]);
 });
 
@@ -810,8 +860,7 @@ test('session completion never runs after authentication is superseded even by t
   const { hydrateState, saveVocabularySession, resetAccountStore } = await import('../../src/storage/remote');
   const state = await hydrateState();
   state.vocabularySessions = [completedVocabularySession()];
-  const pending = { promise: null, resolve: null };
-  pending.promise = new Promise(resolve => { pending.resolve = resolve; });
+  const pending = makeDeferred();
   mocks.sessions.push({ user: 'account-1', promise: pending.promise });
   const saving = saveVocabularySession(state, 'practice-1');
   resetAccountStore();
@@ -825,9 +874,8 @@ test('a completed session response cannot acknowledge a replacement account snap
   const { hydrateState, saveVocabularySession, resetAccountStore, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState();
   state.vocabularySessions = [completedVocabularySession()];
-  const pending = { promise: null, resolve: null };
-  pending.promise = new Promise(resolve => { pending.resolve = resolve; });
-  mocks.rpcPromise = pending.promise;
+  const pending = makeDeferred();
+  mocks.rpcPromise = pending.promise as unknown as Promise<void>;
   mocks.rpcResult = { id: 'practice-1', alreadyCommitted: false };
   const saving = saveVocabularySession(state, 'practice-1');
   await Promise.resolve();
@@ -837,28 +885,28 @@ test('a completed session response cannot acknowledge a replacement account snap
   const replacement = await hydrateState();
   await actResolve(pending, true);
   expect(await saving).toBe(false);
-  replacement.vocabulary.push({ id: 'account-2-word', term: 'adapt' });
+  replacement.vocabulary.push({ id: 'account-2-word', term: 'adapt' } as unknown as StudyState['vocabulary'][number]);
   expect(await saveState(replacement)).toBe(true);
-  expect(mocks.upserts.find(call => call.table === 'vocabulary').rows[0]).toMatchObject({ user_id: 'account-2', id: 'account-2-word' });
+  expect(mocks.upserts.find(call => call.table === 'vocabulary')!.rows[0]).toMatchObject({ user_id: 'account-2', id: 'account-2-word' });
 });
 
 test('session replay does not acknowledge later vocabulary edits', async () => {
   const { hydrateState, saveVocabularySession, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState();
   state.vocabularySessions = [completedVocabularySession()];
-  state.vocabulary.push({ id: 'later-word', term: 'mitigate' });
+  state.vocabulary.push({ id: 'later-word', term: 'mitigate' } as unknown as StudyState['vocabulary'][number]);
   mocks.rpcResult = { id: 'practice-1', alreadyCommitted: true };
   expect(await saveVocabularySession(state, 'practice-1')).toBe(true);
   expect(await saveState(state)).toBe(true);
-  expect(mocks.upserts.find(call => call.table === 'vocabulary').rows[0].id).toBe('later-word');
+  expect(mocks.upserts.find(call => call.table === 'vocabulary')!.rows[0].id).toBe('later-word');
 });
 
 test('a replay followed by a new session never resends another session history', async () => {
   const { hydrateState, saveVocabularySession } = await import('../../src/storage/remote');
   const state = await hydrateState();
   state.vocabularySessions = [completedVocabularySession()];
-  for (const key of ['vocabularyReviews', 'vocabularyEvidence', 'vocabularyActivities']) {
-    state[key].push({ id: `practice-1:${key}`, sessionId: 'practice-1' });
+  for (const key of ['vocabularyReviews', 'vocabularyEvidence', 'vocabularyActivities'] as const) {
+    (state[key] as unknown[]).push({ id: `practice-1:${key}`, sessionId: 'practice-1' });
   }
   mocks.rpcError = { message: 'Response lost after commit' };
   expect(await saveVocabularySession(state, 'practice-1')).toBe(false);
@@ -866,20 +914,20 @@ test('a replay followed by a new session never resends another session history',
   mocks.rpcResult = { id: 'practice-1', alreadyCommitted: true };
   expect(await saveVocabularySession(state, 'practice-1')).toBe(true);
   state.vocabularySessions.push({ ...completedVocabularySession(), id: 'practice-2' });
-  for (const key of ['vocabularyReviews', 'vocabularyEvidence', 'vocabularyActivities']) {
-    state[key].push({ id: `practice-2:${key}`, sessionId: 'practice-2' });
+  for (const key of ['vocabularyReviews', 'vocabularyEvidence', 'vocabularyActivities'] as const) {
+    (state[key] as unknown[]).push({ id: `practice-2:${key}`, sessionId: 'practice-2' });
   }
   mocks.rpcResult = { id: 'practice-2', alreadyCommitted: false };
   expect(await saveVocabularySession(state, 'practice-2')).toBe(true);
-  for (const key of ['vocabularyReviews', 'vocabularyEvidence', 'vocabularyActivities']) {
-    expect(mocks.rpcCalls.at(-1).args.batch.lists[key].map(row => row.payload.sessionId)).toEqual(['practice-2']);
+  for (const key of ['vocabularyReviews', 'vocabularyEvidence', 'vocabularyActivities'] as const) {
+    expect((mocks.rpcCalls.at(-1)!.args.batch.lists[key] as unknown as MockRow[]).map(row => row.payload.sessionId)).toEqual(['practice-2']);
   }
 });
 
 test('session completion rejects missing or unfinished session records before an RPC', async () => {
   const { hydrateState, saveVocabularySession } = await import('../../src/storage/remote');
   const state = await hydrateState();
-  state.vocabularySessions = [{ id: 'practice-1', status: 'active', summary: null }];
+  state.vocabularySessions = [{ id: 'practice-1', status: 'active', summary: null } as unknown as VocabularySessionRecord];
   expect(await saveVocabularySession(state, 'missing')).toBe(false);
   expect(await saveVocabularySession(state, 'practice-1')).toBe(false);
   expect(mocks.rpcCalls).toEqual([]);
@@ -907,21 +955,20 @@ test('an invalid session acknowledgement does not advance the account snapshot',
   const { hydrateState, saveVocabularySession, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState();
   state.vocabularySessions = [completedVocabularySession()];
-  state.vocabulary.push({ id: 'not-acknowledged', term: 'adapt' });
+  state.vocabulary.push({ id: 'not-acknowledged', term: 'adapt' } as unknown as StudyState['vocabulary'][number]);
   mocks.rpcResult = { id: 'different-session', alreadyCommitted: false };
   expect(await saveVocabularySession(state, 'practice-1')).toBe(false);
   expect(await saveState(state)).toBe(true);
-  expect(mocks.upserts.find(call => call.table === 'vocabulary').rows[0].id).toBe('not-acknowledged');
+  expect(mocks.upserts.find(call => call.table === 'vocabulary')!.rows[0].id).toBe('not-acknowledged');
 });
 
 test('edits made while the session RPC is pending remain available for a later save', async () => {
   const { hydrateState, saveVocabularySession, saveState } = await import('../../src/storage/remote');
   const state = await hydrateState();
   state.vocabularySessions = [completedVocabularySession()];
-  state.vocabulary.push({ id: 'word-1', term: 'adapt' });
-  const pending = { promise: null, resolve: null };
-  pending.promise = new Promise(resolve => { pending.resolve = resolve; });
-  mocks.rpcPromise = pending.promise;
+  state.vocabulary.push({ id: 'word-1', term: 'adapt' } as unknown as StudyState['vocabulary'][number]);
+  const pending = makeDeferred();
+  mocks.rpcPromise = pending.promise as unknown as Promise<void>;
   mocks.rpcResult = { id: 'practice-1', alreadyCommitted: false };
   const saving = saveVocabularySession(state, 'practice-1');
   await Promise.resolve();
@@ -930,7 +977,7 @@ test('edits made while the session RPC is pending remain available for a later s
   await actResolve(pending, true);
   expect(await saving).toBe(true);
   expect(await saveState(state)).toBe(true);
-  expect(mocks.upserts.find(call => call.table === 'vocabulary').rows[0].payload.term).toBe('later edit');
+  expect((mocks.upserts.find(call => call.table === 'vocabulary')!.rows[0].payload as Record<string, unknown>).term).toBe('later edit');
 });
 
 test('ensureSpeakingSample times out hung reads at 15s and honors force: true on retry', async () => {
@@ -950,4 +997,187 @@ test('ensureSpeakingSample times out hung reads at 15s and honors force: true on
   const fresh = await ensureSpeakingSample('t1', { force: true });
   expect(fresh).toEqual({ id: 't1', sampleAnswer: 'Cached sample' });
   expect(mocks.reads.filter(table => table === 'speaking_samples')).toHaveLength(2);
+});
+
+test('classifySaveError treats PT409 and HTTP 409 as PLANNING_CONFLICT', async () => {
+  const { classifySaveError } = await import('../../src/storage/remote');
+  expect(classifySaveError({ code: 'PT409', message: 'Conflict' }).code).toBe('PLANNING_CONFLICT');
+  expect(classifySaveError({ status: 409, message: 'Conflict' }).code).toBe('PLANNING_CONFLICT');
+});
+
+test('saveState syncs planStamp on valid 32-hex receipts and preserves existing stamp on profile-only saves', async () => {
+  const { hydrateState, saveState } = await import('../../src/storage/remote');
+  const state = await hydrateState({ modules: [] });
+
+  // 1. Profile-only save omitting planStamp retains the hydrated planStamp ('a'.repeat(32))
+  state.settings.dailyMinutes = 45;
+  expect(await saveState(state)).toBe(true);
+  expect(mocks.rpcCalls.at(-1)!.args.batch.baseline).not.toHaveProperty('planStamp');
+
+  // 2. Non-plans save returning a valid 32-hex planStamp updates cached planStamp
+  const stampB = 'b'.repeat(32);
+  mocks.workspaceResult = batch => ({ id: batch.id, alreadyCommitted: false, planStamp: stampB });
+  state.settings.dailyMinutes = 50;
+  expect(await saveState(state)).toBe(true);
+
+  // 3. Subsequent plan save sends the synced stampB in baseline.planStamp
+  const stampC = 'c'.repeat(32);
+  mocks.workspaceResult = batch => ({ id: batch.id, alreadyCommitted: false, planStamp: stampC });
+  state.plans[0].title = 'Updated after non-plans planStamp sync';
+  expect(await saveState(state)).toBe(true);
+  expect(mocks.rpcCalls.at(-1)!.args.batch.baseline!.planStamp).toBe(stampB);
+
+  // 4. Subsequent plan save receives stampC
+  state.plans[0].title = 'Updated again';
+  expect(await saveState(state)).toBe(true);
+  expect(mocks.rpcCalls.at(-1)!.args.batch.baseline!.planStamp).toBe(stampC);
+});
+
+test('saveState ignores invalid planStamp on non-plans commits', async () => {
+  const { hydrateState, saveState } = await import('../../src/storage/remote');
+  mocks.planStamp = 'a'.repeat(32);
+  const state = await hydrateState({ modules: [] });
+
+  mocks.workspaceResult = batch => ({ id: batch.id, alreadyCommitted: false, planStamp: 'not-a-hex-stamp' });
+  state.settings.dailyMinutes = 55;
+  expect(await saveState(state)).toBe(true);
+
+  mocks.workspaceResult = null;
+  state.plans[0].title = 'After invalid non-plans stamp';
+  expect(await saveState(state)).toBe(true);
+  expect(mocks.rpcCalls.at(-1)!.args.batch.baseline!.planStamp).toBe('a'.repeat(32));
+});
+
+test('remote.ts and storage/index.ts use direct leaf domain imports instead of the ../domain barrel', async () => {
+  const { readFileSync } = await import('node:fs');
+  const remoteSrc = readFileSync('src/storage/remote.ts', 'utf8');
+  const indexSrc = readFileSync('src/storage/index.ts', 'utf8');
+  expect(remoteSrc).not.toMatch(/from\s+['"]\.\.\/domain['"]/);
+  expect(indexSrc).not.toMatch(/from\s+['"]\.\.\/domain['"]/);
+});
+
+test('ensureAccountModule(vocabularyCore) runs table reads and vocabulary_sessions pagination concurrently and bounds failed session payload batches at 4', async () => {
+  let releaseVocabulary!: () => void;
+  mocks.readPromises.vocabulary = new Promise<void>(resolve => { releaseVocabulary = resolve; });
+
+  const failedIds = Array.from({ length: 400 }, (_, i) => `vs-fail-${String(i).padStart(3, '0')}`);
+  const ts = (i: number) => `2026-10-01T00:00:${String(i % 60).padStart(2, '0')}.000Z`;
+  mocks.rows.vocabulary = failedIds.map((_, i) => ({
+    id: `e-${i}`,
+    payload: {
+      id: `e-${i}`,
+      term: `term${i}`,
+      category: 'word',
+      meaning: 'Meaning',
+      example: 'Example.',
+      tags: [],
+      sources: [],
+      senses: [{ id: 's1', definition: 'Meaning', example: 'Example.', pos: 'noun' }],
+      createdAt: ts(i),
+      updatedAt: ts(i),
+    },
+  }));
+  mocks.rows.vocabulary_states = failedIds.map((_, i) => ({
+    id: `state-${i}`,
+    payload: {
+      id: `state-${i}`,
+      entryId: `e-${i}`,
+      senseId: 's1',
+      wrong: { active: true, modes: { dictation: { active: true, lastFailureAt: ts(i) } } },
+    },
+  }));
+  mocks.rows.vocabulary_evidence = failedIds.map((sessionId, i) => ({
+    id: `ev-${i}`,
+    payload: {
+      id: `ev-${i}`,
+      entryId: `e-${i}`,
+      senseId: 's1',
+      mode: 'dictation',
+      dimension: 'spelling',
+      result: 'failure',
+      occurredAt: ts(i),
+      sessionId,
+    },
+  }));
+  mocks.rows.vocabulary_sessions = failedIds.map(id => ({
+    id,
+    payload: { id, mode: 'dictation', status: 'submitted', results: [] },
+  }));
+
+  const remote = await import('../../src/storage/remote');
+  await remote.hydrateState({ modules: [] });
+
+  const loading = remote.ensureAccountModule('vocabularyCore');
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  // vocabulary_sessions metadata pagination must start concurrently with vocabulary table reads.
+  expect(mocks.reads).toContain('vocabulary');
+  expect(mocks.reads).toContain('vocabulary_sessions');
+
+  let sessionInFlight = 0;
+  let sessionPeakInFlight = 0;
+  let releaseSessions!: () => void;
+  let markFourInFlight!: () => void;
+  const fourInFlight = new Promise<void>(resolve => { markFourInFlight = resolve; });
+  let sessionGate = new Promise<void>(resolve => { releaseSessions = resolve; });
+  mocks.readPromises.vocabulary_sessions = {
+    then<TResult1 = void, TResult2 = never>(
+      onFulfilled?: ((value: void) => TResult1 | PromiseLike<TResult1>) | null,
+      onRejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+    ) {
+      sessionInFlight += 1;
+      sessionPeakInFlight = Math.max(sessionPeakInFlight, sessionInFlight);
+      if (sessionInFlight === 4) markFourInFlight();
+      return sessionGate.then(() => { sessionInFlight -= 1; }).then(onFulfilled, onRejected);
+    },
+  };
+
+  releaseVocabulary();
+  await Promise.race([
+    fourInFlight,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Expected 4 concurrent vocabulary_sessions batch reads')), 5000)),
+  ]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(sessionPeakInFlight).toBe(4);
+  releaseSessions();
+  sessionGate = Promise.resolve();
+  delete mocks.readPromises.vocabulary_sessions;
+
+  const result = await loading;
+  expect((result.data.vocabularySessions as unknown[]).length).toBe(400);
+});
+
+test('loadPlanningRows fetches 80-ID chunks with bounded concurrency of 4', async () => {
+  const ids = Array.from({ length: 400 }, (_, i) => `plan-${String(i).padStart(3, '0')}`);
+  mocks.rows.plans = ids.map(id => ({ id, payload: { id, status: 'completed', dateKey: '2026-10-01' } }));
+
+  const remote = await import('../../src/storage/remote');
+  await remote.hydrateState({ modules: [] });
+
+  let inFlight = 0;
+  let peakInFlight = 0;
+  let releaseNext!: () => void;
+  let gate = new Promise<void>(resolve => { releaseNext = resolve; });
+
+  mocks.readPromises.plans = {
+    then<TResult1 = void, TResult2 = never>(
+      onFulfilled?: ((value: void) => TResult1 | PromiseLike<TResult1>) | null,
+      onRejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+    ) {
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      return gate.then(() => { inFlight -= 1; }).then(onFulfilled, onRejected);
+    },
+  };
+
+  const pending = remote.loadPlanningRows(ids);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  expect(peakInFlight).toBe(4);
+  releaseNext();
+  gate = Promise.resolve();
+  delete mocks.readPromises.plans;
+
+  const loaded = await pending;
+  expect(loaded.plans).toHaveLength(400);
 });

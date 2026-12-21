@@ -104,7 +104,7 @@ test.each(['input', 'pointerdown', 'keydown', 'popstate'])(
 test('offline, blocked browser storage, unrelated errors and changed routes never force a reload', () => {
   sessionStorage.clear();
   const reload = vi.fn();
-  let stop = installPageLoadRecovery(reload);
+  const stop = installPageLoadRecovery(reload);
   const error = new TypeError('Failed to fetch dynamically imported module: /assets/page.js');
   try {
     const online=vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);

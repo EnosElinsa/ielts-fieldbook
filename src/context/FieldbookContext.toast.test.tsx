@@ -20,8 +20,9 @@ function ToastHarness() {
   return (
     <>
       <button type="button" onClick={() => fb.toast('Copied prompt.')}>Trigger toast</button>
+      <button type="button" onClick={() => fb.toast('Task skipped.', { action: { label: 'Undo', onAction: () => fb.toast('Restored.') } })}>Trigger action toast</button>
       <span data-testid="toast-revision">{fb.toastRevision}</span>
-      <Toast message={fb.toastMessage} visible={fb.toastVisible} revision={fb.toastRevision} />
+      <Toast message={fb.toastMessage} visible={fb.toastVisible} revision={fb.toastRevision} action={fb.toastAction} />
     </>
   );
 }
@@ -49,4 +50,29 @@ test('repeated identical fb.toast calls increment toastRevision and reopen Toast
   expect(screen.getByTestId('toast-revision')).toHaveTextContent('2');
   expect(toastEl).toHaveClass('show');
   expect(screen.getByRole('status')).toHaveTextContent('Copied prompt.');
+});
+
+test('fb.toast supports optional action and clears prior action on subsequent 1-arg toast calls', async () => {
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter>
+      <FieldbookProvider>
+        <ToastHarness />
+      </FieldbookProvider>
+    </MemoryRouter>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Trigger action toast' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Task skipped.');
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+  // Subsequent 1-arg toast call clears prior action.
+  await user.click(screen.getByRole('button', { name: 'Trigger toast' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Copied prompt.');
+  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+
+  // Clicking Undo invokes the action callback and dismisses.
+  await user.click(screen.getByRole('button', { name: 'Trigger action toast' }));
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Restored.');
 });

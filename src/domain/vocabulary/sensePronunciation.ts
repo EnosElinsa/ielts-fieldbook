@@ -9,6 +9,12 @@ export type FrozenVocabularyPronunciation = { version: 1; bindingId: string | nu
 type Binding = typeof registry.bindings[number];
 type Group = { id: string; term: string; scope: string; sourceUrl: string; ipa: Partial<Record<VocabularyAccent, string>> & { general?: string }; audioMarkup: string[]; recordings: Partial<Record<VocabularyAccent, string>> };
 const bindings = new Map(registry.bindings.map(row => [row.id, row]));
+const bindingsByEntryId = new Map<string, Binding[]>();
+for (const row of registry.bindings) {
+  const list = bindingsByEntryId.get(row.entryId);
+  if (list) list.push(row);
+  else bindingsByEntryId.set(row.entryId, [row]);
+}
 const groups = new Map((registry.groups as Group[]).map(row => [row.id, row]));
 const recordings = new Map((registry.recordings as (VocabularyRecording & { id: string })[]).map(row => [row.id, row]));
 const protectedTerms = new Set(registry.protectedTerms);
@@ -47,9 +53,10 @@ export function getVocabularyPronunciation(entry: VocabularyEntry, sense?: Vocab
   if (frozen === 'legacy') return { required: false, legacy: true, recordings: [] };
   const required = protectedTerms.has(entry.term.trim().toLowerCase());
   if (frozen !== undefined && !isFrozenVocabularyPronunciation(frozen, entry, sense)) return { required: true, invalid: true, recordings: [] };
+  const entryBindings = frozen === undefined ? bindingsByEntryId.get(entry.id) : undefined;
   const binding = frozen !== undefined
     ? frozen.bindingId === null ? undefined : bindings.get(frozen.bindingId)
-    : registry.bindings.find(row => exactMatch(row, entry, sense)) || registry.bindings.find(row => curriculumMatch(row, entry, sense));
+    : entryBindings?.find(row => exactMatch(row, entry, sense)) || entryBindings?.find(row => curriculumMatch(row, entry, sense));
   const group = binding ? groups.get(binding.groupId) : undefined;
   return { required: required || frozen !== undefined, ...(binding && group ? { binding, group } : {}),
     recordings: group ? Object.values(group.recordings).flatMap(id => { const audio = id ? recordings.get(id) : undefined; return audio ? [audio] : []; }) : [] };

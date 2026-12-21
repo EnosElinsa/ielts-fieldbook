@@ -31,23 +31,53 @@ export const vocabularyTeaching: VocabularyTeachingData = {
 };
 export let vocabularyTeachingRevision = 0;
 const identity = (row: { entryId: string; bookId?: string; unitId?: string; senseId?: string; sense?: VocabularySense; variantId?: string }) => JSON.stringify([row.bookId, row.unitId, row.entryId, row.senseId || row.sense?.id, ...(row.variantId ? [row.variantId] : [])]);
-function mergeRows<T extends Parameters<typeof identity>[0]>(current: T[], incoming: T[]): T[] {
-  return [...new Map([...current, ...incoming].map(row => [identity(row), row])).values()];
+type SectionIndex = {
+  array: object[] | null;
+  positions: Map<string, number>;
+};
+const sectionIndexes = new Map<string, SectionIndex>();
+function mergeRows<T extends Parameters<typeof identity>[0]>(sectionKey: string, current: T[], incoming: T[]): T[] {
+  if (!incoming.length || current === incoming) return current;
+  const target = current.slice();
+  let state = sectionIndexes.get(sectionKey);
+  if (!state || state.array !== current) {
+    const positions = new Map<string, number>();
+    for (let i = 0; i < target.length; i += 1) {
+      positions.set(identity(target[i]), i);
+    }
+    state = { array: target, positions };
+    sectionIndexes.set(sectionKey, state);
+  } else {
+    state.array = target;
+  }
+  const { positions } = state;
+  for (let i = 0; i < incoming.length; i += 1) {
+    const row = incoming[i];
+    const key = identity(row);
+    const index = positions.get(key);
+    if (index !== undefined) {
+      target[index] = row;
+    } else {
+      positions.set(key, target.length);
+      target.push(row);
+    }
+  }
+  return target;
 }
 
 /** Called before scoped content is exposed to the synchronous domain resolvers. */
 export function registerVocabularyTeaching(data: VocabularyTeachingData) {
   for (const key of Object.keys(vocabularyTeaching.curriculum) as (keyof VocabularyTeachingData['curriculum'])[]) {
-    vocabularyTeaching.curriculum[key] = mergeRows(vocabularyTeaching.curriculum[key], data.curriculum[key]);
+    vocabularyTeaching.curriculum[key] = mergeRows(`curriculum:${key}`, vocabularyTeaching.curriculum[key], data.curriculum[key]);
   }
-  vocabularyTeaching.readiness.core = mergeRows(vocabularyTeaching.readiness.core, data.readiness.core);
-  vocabularyTeaching.readiness.corrections = mergeRows(vocabularyTeaching.readiness.corrections, data.readiness.corrections);
-  vocabularyTeaching.readiness.defaults = mergeRows(vocabularyTeaching.readiness.defaults, data.readiness.defaults);
+  vocabularyTeaching.readiness.core = mergeRows('readiness:core', vocabularyTeaching.readiness.core, data.readiness.core);
+  vocabularyTeaching.readiness.corrections = mergeRows('readiness:corrections', vocabularyTeaching.readiness.corrections, data.readiness.corrections);
+  vocabularyTeaching.readiness.defaults = mergeRows('readiness:defaults', vocabularyTeaching.readiness.defaults, data.readiness.defaults);
   Object.assign(vocabularyTeaching.learning, data.learning);
   Object.assign(vocabularyTeaching.senseBaselines, data.senseBaselines);
   Object.assign(vocabularyTeaching.tasks.senseIds, data.tasks.senseIds);
-  vocabularyTeaching.context.bindings = mergeRows(vocabularyTeaching.context.bindings, data.context.bindings);
-  vocabularyTeaching.context.defaults = mergeRows(vocabularyTeaching.context.defaults, data.context.defaults);
-  vocabularyTeaching.context.unresolved = mergeRows(vocabularyTeaching.context.unresolved, data.context.unresolved);
+  vocabularyTeaching.context.bindings = mergeRows('context:bindings', vocabularyTeaching.context.bindings, data.context.bindings);
+  vocabularyTeaching.context.defaults = mergeRows('context:defaults', vocabularyTeaching.context.defaults, data.context.defaults);
+  vocabularyTeaching.context.unresolved = mergeRows('context:unresolved', vocabularyTeaching.context.unresolved, data.context.unresolved);
   vocabularyTeachingRevision += 1;
 }

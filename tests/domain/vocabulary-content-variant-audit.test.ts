@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 // @ts-expect-error Executable audit is an ES module.
 import { inspectDictionaryReview } from '../../scripts/audit-vocabulary-dictionary.mjs';
-const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>[k,stable(v)])):value;
-const fingerprint=value=>hash(stable(value));
+const hash=(value: unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const stable=(value: unknown): unknown=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>[k,stable(v)])):value;
+const fingerprint=(value: unknown)=>hash(stable(value));
 const editable=['definition','example','pos','collocations','usage','synonyms','antonyms','distinctions','distinctionTask','wordFamily','register'];
-const project=sense=>Object.fromEntries(['id',...editable].filter(k=>Object.hasOwn(sense,k)).map(k=>[k,sense[k]]));
+const project=(sense: Record<string, unknown>)=>Object.fromEntries(['id',...editable].filter(k=>Object.hasOwn(sense,k)).map(k=>[k,sense[k]]));
 const editorial={source:'Fieldbook core content review',license:'CC-BY-4.0',attribution:'Fieldbook editorial contributors'};
 const raw={id:'river',definition:'Land beside a river.',example:'',pos:'noun'};
 const reviewed={...raw,definition:'Land along a river.',example:'We sat on the river bank.',collocations:['river bank'],distinctions:['Shore is usual beside a sea.']};
 const sourceScope={kind:'dictionary-source'},groupScope={kind:'group',bookId:'book',unitId:'unit'};
-function variant(id,before,after,scopes,meta={}){return {entryId:'bank',senseId:raw.id,variantId:id,...Object.fromEntries(editable.filter(k=>Object.hasOwn(after,k)).map(k=>[k,after[k]])),originalSense:raw,previousSenses:[before],...meta,contentVariant:{schemaVersion:1,workItemId:id,sourceView:scopes.some(s=>s.kind==='dictionary-source'),sourceHash:hash(raw),beforeContent:project(before),afterContent:project(after),beforeDisplayHash:fingerprint(before),reviewedMaterialHash:fingerprint(after),afterDisplayHash:fingerprint({...after,editorial}),scopes}};}
+function variant(id: string, before: Record<string, unknown>, after: Record<string, unknown>, scopes: Array<{ kind: string; bookId?: string; unitId?: string }>, meta: Record<string, unknown> = {}){return {entryId:'bank',senseId:raw.id,variantId:id,...Object.fromEntries(editable.filter(k=>Object.hasOwn(after,k)).map(k=>[k,after[k]])),originalSense:raw,previousSenses:[before],...meta,contentVariant:{schemaVersion:1,workItemId:id,sourceView:scopes.some(s=>s.kind==='dictionary-source'),sourceHash:hash(raw),beforeContent:project(before),afterContent:project(after),beforeDisplayHash:fingerprint(before),reviewedMaterialHash:fingerprint(after),afterDisplayHash:fingerprint({...after,editorial}),scopes}};}
 const review={term:'bank',entryId:'bank',senseId:raw.id,sourceHash:hash(raw),reviewedAreas:['definition','example','collocations','distinctions']};
 const input={entries:[{id:'bank',term:'bank'}],dictionaries:{bank:{senses:[raw]}},corrections:[],records:[],diagrams:[]};
 test('canonical source and same-ID group siblings are separately checked',()=>{

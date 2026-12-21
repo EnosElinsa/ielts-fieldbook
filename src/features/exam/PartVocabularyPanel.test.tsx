@@ -7,8 +7,19 @@ import { emptyState } from '../../domain';
 import { addVocabularyItem } from '../../domain/vocabulary';
 import { resetDictionaryCache } from '../vocabulary/dictionary';
 import { PartVocabularyPanel } from './PartVocabularyPanel';
+import type { StudyState } from '../../domain/state';
 import type { ExamCatalog, ExamAttempt } from '../../domain/exam/types';
-const mocks = vi.hoisted(() => ({ fb: null as any, owner: 'one' }));
+
+type MockPartVocabFieldbook = {
+  state: StudyState;
+  stateRef: { current: StudyState };
+  ensureAccountModule: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  saveVocabularyEntry: ReturnType<typeof vi.fn>;
+  persistNow?: ReturnType<typeof vi.fn>;
+};
+
+const mocks = vi.hoisted(() => ({ fb: null as unknown as MockPartVocabFieldbook, owner: 'one' }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../storage/remote', () => ({ accountId: () => mocks.owner }));
 const provenance = { sourceUrl: '', sourceVersion: '1', fetchedAt: '', contentHash: '', authorization: 'owned' };
@@ -17,7 +28,7 @@ const attempt = { id: 'attempt', sectionIds: ['one', 'two'], skill: 'reading', m
 const senses = [{ id: 'river', definition: 'Land beside a river.', pos: 'noun', example: '' }, { id: 'money', definition: 'A financial institution.', pos: 'noun', example: '' }];
 beforeEach(() => {
   resetDictionaryCache(); mocks.owner = 'one';
-  const state = emptyState(); mocks.fb = { state, stateRef: { current: state }, ensureAccountModule: vi.fn().mockResolvedValue(state), toast: vi.fn(), saveVocabularyEntry: vi.fn(async (input: any) => { addVocabularyItem(state, input); return true; }) };
+  const state = emptyState(); mocks.fb = { state, stateRef: { current: state }, ensureAccountModule: vi.fn().mockResolvedValue(state), toast: vi.fn(), saveVocabularyEntry: vi.fn(async (input: Parameters<typeof addVocabularyItem>[1]) => { addVocabularyItem(state, input); return true; }) };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith('index.json') ? { bank: 'aa.json' } : { senses } })));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -37,9 +48,9 @@ test('dictionary loading is lazy, and only confirmed meanings and exact occurren
   expect(mocks.fb.state.vocabularyEvidence).toEqual([]);
   await userEvent.setup().click(screen.getByRole('button', { name: 'Save selected meanings (1)' }));
   await screen.findByText('1 word saved.');
-  expect(mocks.fb.state.vocabulary[0].senses.map((sense: any) => sense.id)).toEqual(['river']);
+  expect(mocks.fb.state.vocabulary[0].senses.map((sense) => sense.id)).toEqual(['river']);
   expect(mocks.fb.state.vocabulary[0].sources).toHaveLength(2);
-  expect(mocks.fb.state.vocabulary[0].sources.every((source: any) => source.id === 'one' && source.senseId === 'river')).toBe(true);
+  expect(mocks.fb.state.vocabulary[0].sources.every((source) => source.id === 'one' && source.senseId === 'river')).toBe(true);
   expect(mocks.fb.state.vocabularyStates[0]).toMatchObject({ reviewCount: 0, cards: {} });
   expect(mocks.fb.state.vocabularyEvidence).toEqual([]);
 });
@@ -156,4 +167,33 @@ test.each(['failure', 'success'])('late saved vocabulary hydration %s cannot rep
   await act(async () => finishOld());
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Saved (1)' })).toBeInTheDocument();
+});
+
+test('saveSelected batches multiple meanings into one persistNow transaction when available', async () => {
+  const batchedCatalog = {
+    ...catalog,
+    passages: [{ id: 'p1', sectionId: 'one', paragraphs: [{ id: 'A', text: 'The bank holds river water and river stone.' }], provenance }],
+  } as unknown as ExamCatalog;
+  mocks.fb.persistNow = vi.fn(async (draft: StudyState) => {
+    mocks.fb.state = draft;
+    mocks.fb.stateRef.current = draft;
+    return true;
+  });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('index.json')) return { ok: true, json: async () => ({ bank: 'aa.json', water: 'ab.json' }) };
+    if (url.includes('aa.json')) return { ok: true, json: async () => ({ senses: [senses[0]] }) };
+    return { ok: true, json: async () => ({ senses: [{ id: 'liquid', definition: 'Clear liquid.', pos: 'noun', example: '' }] }) };
+  }));
+  const user = userEvent.setup();
+  render(<MemoryRouter><PartVocabularyPanel catalog={batchedCatalog} attempt={attempt} sectionId="one" /></MemoryRouter>);
+  await user.click(screen.getByRole('button', { name: /Vocabulary candidates/ }));
+  await user.click(await screen.findByRole('button', { name: 'Choose meanings for bank' }));
+  await user.click(await screen.findByRole('checkbox', { name: /Land beside a river/ }));
+  await user.click(screen.getByRole('button', { name: 'Choose meanings for water' }));
+  await user.click(await screen.findByRole('checkbox', { name: /Clear liquid/ }));
+  await user.click(screen.getByRole('button', { name: 'Save selected meanings (2)' }));
+  await screen.findByText('2 words saved.');
+  expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
+  expect(mocks.fb.persistNow).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ collections: ['vocabulary', 'vocabularyStates'] }));
+  expect(mocks.fb.saveVocabularyEntry).not.toHaveBeenCalled();
 });

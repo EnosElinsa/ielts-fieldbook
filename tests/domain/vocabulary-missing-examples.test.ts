@@ -5,12 +5,13 @@ import { vocabularySensePresentation } from '../../src/domain/vocabulary/diction
 import { supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import type { ReadinessSupplement } from '../../src/domain/vocabulary/runtimeData';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import { getVocabularyCatalogData, getVocabularyTeachingPayload } from '../helpers/vocabDataCache';
 
 const baseline = JSON.parse(readFileSync('src/domain/vocabulary/resourceMissingExamplesBaseline.json', 'utf8'));
 const identities = new Set(baseline.removeCorrections.map((row: { entryId: string; senseId: string }) => JSON.stringify([row.entryId, row.senseId])));
-const corrections = JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json', 'utf8')) as ReadinessSupplement[];
+const corrections = getVocabularyTeachingPayload().readiness.corrections as ReadinessSupplement[];
 const rows = corrections.filter(row => identities.has(JSON.stringify([row.entryId, row.senseId])));
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8')) as { entries: VocabularyEntry[] };
+const catalog = getVocabularyCatalogData() as { entries: VocabularyEntry[] };
 
 test('the missing-example batch gives all 77 exact meanings a visible sentence and a usable sentence gap', () => {
   expect(rows).toHaveLength(77);

@@ -2,10 +2,20 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { ExamAttempt, ExamCatalog, ExamQuestion } from '../../domain/exam/types';
+import type { ExamAttempt, ExamCatalog, ExamQuestion, IntensiveSession } from '../../domain/exam/types';
+import type { StudyPlan } from '../../domain/plans';
 import { ExamReviewPage } from './ExamReviewPage';
 
-const mocks = vi.hoisted(() => ({ fb: null as any, catalog: null as unknown as ExamCatalog }));
+type MockAcceptedAnswersState = {
+  examAttempts: ExamAttempt[];
+  intensiveSessions: IntensiveSession[];
+  plans: StudyPlan[];
+};
+
+const mocks = vi.hoisted(() => ({
+  fb: null as unknown as { state: MockAcceptedAnswersState; stateRef: { current: MockAcceptedAnswersState } },
+  catalog: null as unknown as ExamCatalog,
+}));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../storage/remote', () => ({ accountId: () => 'answer-review-account' }));
 vi.mock('./useExamCatalog', async importOriginal => ({

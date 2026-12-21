@@ -33,7 +33,7 @@ export function InlineQuestionNotes({ questions, selectedId, onSelect, onClose, 
     {selected && <div id={groupId} className="exam-inline-notes-editor">
       <div className="exam-inline-notes-controls"><label>Question for notes<SelectField aria-label="Question for notes" value={selected.id} onValueChange={onSelect} options={questions.map(question => ({ value: question.id, label: `${questionLabel(question)}${evidence[question.id]?.trim() || keywords[question.id]?.trim() ? ' · Notes added' : ''}` }))} /></label>
         <button type="button" className="btn text" onClick={() => onReturn(selected)}>Return to answer {selected.number}</button>
-        <button type="button" className="icon-button" aria-label="Close question notes" title="Close question notes" onClick={onClose}><X size={18} /></button>
+        <button type="button" className="icon-button" aria-label="Close question notes" title="Close question notes" onClick={onClose}><X size={18} aria-hidden="true" /></button>
       </div>
       <QuestionNotes {...props} question={selected} evidence={evidence[selected.id] || ''} keywords={keywords[selected.id] || ''} onEvidence={value => onEvidence(selected.id, value)} onKeywords={value => onKeywords(selected.id, value)} />
     </div>}

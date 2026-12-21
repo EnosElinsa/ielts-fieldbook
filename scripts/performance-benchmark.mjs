@@ -21,7 +21,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 const sourcePaths = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(path => /^(?:src\/|scripts\/|supabase\/|package(?:-lock)?\.json$|vite(?:st)?\.config\.ts$)/.test(path));
 const sourceHash = createHash('sha256');
 for (const path of [...new Set(sourcePaths)].sort()) { sourceHash.update(path); sourceHash.update(await readFile(resolve(path))); }
-const fixturePaths = ['public/vocabulary-catalog.json', 'public/sample/questions.json', 'public/sample/speaking-questions.json', 'public/sample/speaking-samples.json'];
+const fixturePaths = ['scripts/data/vocabulary-catalog.json', 'public/sample/questions.json', 'public/sample/speaking-questions.json', 'public/sample/speaking-samples.json'];
 const fixtureFiles = await Promise.all(fixturePaths.map(path => readFile(resolve(path), 'utf8')));
 const [catalog, questions, speaking, samples] = fixtureFiles.map(JSON.parse);
 const env = await readFile(resolve(args.env || '.env'), 'utf8').catch(() => '');

@@ -38,7 +38,7 @@ def content_candidates(sense):
 
 def audit():
     readiness = READINESS.audit()
-    catalog = READINESS.read("public/vocabulary-catalog.json")
+    catalog = READINESS.read("scripts/data/vocabulary-catalog.json")
     memberships = readiness["memberships"]
     entry_ids = {e["id"] for e in catalog["entries"]}
     membership_keys = {READINESS.member_key(m) for m in catalog["memberships"]}

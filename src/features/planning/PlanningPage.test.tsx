@@ -1,21 +1,39 @@
-// @ts-nocheck
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { emptyState, dateKey } from '../../domain';
+import type { StudyPlan } from '../../domain/plans';
+import type { StudyState } from '../../domain/state';
 import { PlanningPage } from './PlanningPage';
-const mocks=vi.hoisted(()=>({state:null,generate:vi.fn(),change:vi.fn(),start:vi.fn(),bulk:vi.fn(),rows:vi.fn(),errorCode:vi.fn(()=>null),refresh:vi.fn()}));
-vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({state:mocks.state,ensureUnifiedPlans:mocks.generate,changePlan:mocks.change,startPlan:mocks.start,saveBacklogPreview:mocks.bulk,ensurePlanningRows:mocks.rows,getPlanningErrorCode:mocks.errorCode,refreshPlanningState:mocks.refresh})}));
+const mocks=vi.hoisted(()=>({state:{} as StudyState,generate:vi.fn(),change:vi.fn(),start:vi.fn(),bulk:vi.fn(),rows:vi.fn(),errorCode:vi.fn<() => string | null>(()=>null),refresh:vi.fn(),toast:vi.fn()}));
+vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({state:mocks.state,ensureUnifiedPlans:mocks.generate,changePlan:mocks.change,startPlan:mocks.start,saveBacklogPreview:mocks.bulk,ensurePlanningRows:mocks.rows,getPlanningErrorCode:mocks.errorCode,refreshPlanningState:mocks.refresh,toast:mocks.toast})}));
 vi.mock('../../storage/examCatalog',()=>({loadExamCatalog:vi.fn().mockResolvedValue({sections:[],papers:[]}),loadExamSections:vi.fn().mockResolvedValue({sections:[]})}));
-beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(2026,9,17,12));mocks.state=emptyState();mocks.generate.mockReset().mockResolvedValue(true);mocks.change.mockReset().mockResolvedValue(true);mocks.start.mockReset().mockResolvedValue(true);mocks.bulk.mockReset().mockResolvedValue(true);mocks.state.plans=[{id:'task',dateKey:dateKey(new Date()),status:'pending',skill:'writing',title:'Chart',description:'Selected question',estimatedMinutes:20}];});
+const makePlan=(patch: Partial<StudyPlan> & { id: string }): StudyPlan => ({
+  dateKey: dateKey(new Date()),
+  status: 'pending',
+  skill: 'writing',
+  kind: '1',
+  title: patch.id,
+  description: '',
+  estimatedMinutes: 20,
+  origin: 'automatic',
+  schemaVersion: 2,
+  generationKey: '',
+  startedAt: null,
+  completedAt: null,
+  target: { type: 'question', skill: 'writing', questionId: 'q1', mode: 'overview' },
+  completion: { type: 'attempt', description: '' },
+  ...patch,
+});
+beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(2026,9,17,12));mocks.state=emptyState();mocks.generate.mockReset().mockResolvedValue(true);mocks.change.mockReset().mockResolvedValue(true);mocks.start.mockReset().mockResolvedValue(true);mocks.bulk.mockReset().mockResolvedValue(true);mocks.toast.mockReset();mocks.state.plans=[makePlan({id:'task',dateKey:dateKey(new Date()),status:'pending',skill:'writing',title:'Chart',description:'Selected question',estimatedMinutes:20})];});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><PlanningPage/></MemoryRouter>);
 function PlanningAddress(){const location=useLocation();return <output aria-label="Planning address">{location.search+location.hash}</output>;}
 
 test('an encoded task link opens its requirements, with access to all history',async()=>{
- mocks.state.plans=[{...mocks.state.plans[0],id:'review:1',status:'completed',target:{type:'question',questionId:'question'}},
+ mocks.state.plans=[{...mocks.state.plans[0],id:'review:1',status:'completed',target:{type:'question',skill:'writing',questionId:'question',mode:'overview'}},
    {...mocks.state.plans[0],id:'other',title:'Unrelated task',status:'completed'}];
  render(<MemoryRouter initialEntries={['/planning?view=task#task-review%3A1']}><PlanningPage/></MemoryRouter>);
  const task=await screen.findByRole('region',{name:'Linked task'});
@@ -24,7 +42,7 @@ test('an encoded task link opens its requirements, with access to all history',a
  expect(task.querySelector('.study-task-details')).toHaveAttribute('open');
  expect(screen.queryByRole('heading',{name:'Unrelated task'})).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Select this page'})).not.toBeInTheDocument();
- await userEvent.click(screen.getByRole('button',{name:'History',exact:true}));
+ await userEvent.click(screen.getByRole('button',{name:/^History$/}));
  expect(screen.getByRole('heading',{name:'Unrelated task'})).toBeVisible();
 });
 
@@ -50,12 +68,12 @@ test('linked vocabulary requirements show the saved mode and completion conditio
 test('returning to Schedule keeps its range even after the linked task was completed',async()=>{
  mocks.state.plans[0].status='completed';mocks.state.plans[0].dateKey='2026-10-25';
  render(<MemoryRouter initialEntries={['/planning?view=schedule&date=2026-10-24#task-task']}><PlanningPage/><PlanningAddress/></MemoryRouter>);
- expect(screen.getByRole('button',{name:'Schedule',exact:true})).toHaveAttribute('aria-pressed','true');
+ expect(screen.getByRole('button',{name:/^Schedule$/})).toHaveAttribute('aria-pressed','true');
  expect(screen.getByRole('navigation',{name:'Schedule dates'})).toHaveTextContent('24 – 30 Oct 2026');
  expect(screen.getByRole('heading',{name:'Chart'})).toBeInTheDocument();
- await userEvent.click(screen.getByRole('button',{name:'History',exact:true}));
+ await userEvent.click(screen.getByRole('button',{name:/^History$/}));
  expect(screen.getByLabelText('Planning address')).toHaveTextContent('view=history&date=2026-10-24');
- await userEvent.click(screen.getByRole('button',{name:'Schedule',exact:true}));
+ await userEvent.click(screen.getByRole('button',{name:/^Schedule$/}));
  expect(screen.getByRole('navigation',{name:'Schedule dates'})).toHaveTextContent('24 – 30 Oct 2026');
 });
 
@@ -68,7 +86,7 @@ test('Planning stores tab and range changes in its returnable URL',async()=>{
 });
 
 test('missing a wordbook explains allocation without reporting daily goal deficits',()=>{
- mocks.state.settings.planning={newWordsPerDay:10};
+ mocks.state.settings.planning={...mocks.state.settings.planning,newWordsPerDay:10};
  const {container}=mount();
  expect(screen.getByRole('link',{name:'Choose a wordbook'})).toHaveAttribute('href','/vocabulary/wordbooks');
  expect(container.querySelector('.study-day-stats')).not.toHaveTextContent('below daily goal');
@@ -76,15 +94,15 @@ test('missing a wordbook explains allocation without reporting daily goal defici
 });
 
 test('the range controls precede prompts and only the current range identifies today’s focus',async()=>{
- mocks.state.settings.planning={newWordsPerDay:10};
+ mocks.state.settings.planning={...mocks.state.settings.planning,newWordsPerDay:10};
  mount();
  const dates=screen.getByRole('navigation',{name:'Schedule dates'});
  const wordbook=screen.getByRole('link',{name:'Choose a wordbook'});
- const task=screen.getByRole('heading',{name:'Chart'}).closest('article');
+ const task=screen.getByRole('heading',{name:'Chart'}).closest('article')!;
  expect(dates.compareDocumentPosition(wordbook)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(dates.compareDocumentPosition(task)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(within(task).getByText("Today's focus")).toBeVisible();
- expect(screen.getAllByRole('button',{name:'Start',exact:true})).toHaveLength(1);
+ expect(screen.getAllByRole('button',{name:/^Start$/})).toHaveLength(1);
  await userEvent.click(within(dates).getByRole('button',{name:'Next week'}));
  expect(dates).toHaveTextContent('24 – 30 Oct 2026');
  expect(screen.queryByText(/next seven days|today's focus/i)).not.toBeInTheDocument();
@@ -125,9 +143,9 @@ test('day summary explains saved word selections and keeps configuration in Sett
  Object.assign(mocks.state.settings,{dailyMinutes:90,days:[1,2,3,4,5,6,7]});
  mocks.state.settings.planning.newWordsPerDay=15;
  mocks.state.settings.vocabulary.learningBatchSize=20;
- const vocabulary={id:'partial-batch',dateKey:dateKey(new Date()),status:'pending',skill:'vocabulary',origin:'manual',title:'Vocabulary - Learn 10 words',estimatedMinutes:30,target:{type:'vocabulary',mode:'learning-batch',assessmentMode:'definition',batchIndex:1,batchSize:10,cards:Array.from({length:7},(_,i)=>({entryId:`word-${i}`,senseId:'meaning'}))}};
- mocks.state.plans=[vocabulary,{...mocks.state.plans[0],status:'completed'},...['skipped','held','archived'].map(id=>({...mocks.state.plans[0],id,estimatedMinutes:100,...(id==='skipped'?{status:'skipped'}:id==='held'?{onHold:true}:{archivedAt:'2026-10-16T12:00:00Z'})}))];
- const {container}=mount();const day=within(container.querySelector('.study-day'));
+ const vocabulary=makePlan({id:'partial-batch',dateKey:dateKey(new Date()),status:'pending',skill:'vocabulary',kind:'vocabulary',origin:'manual',title:'Vocabulary - Learn 10 words',estimatedMinutes:30,target:{type:'vocabulary',mode:'learning-batch',assessmentMode:'definition',batchIndex:1,batchSize:10,cards:Array.from({length:7},(_,i)=>({entryId:`word-${i}`,senseId:'meaning'}))}});
+ mocks.state.plans=[vocabulary,{...mocks.state.plans[0],status:'completed'},...['skipped','held','archived'].map(id=>({...mocks.state.plans[0],id,estimatedMinutes:100,...(id==='skipped'?{status:'skipped' as const}:id==='held'?{onHold:true}:{archivedAt:'2026-10-16T12:00:00Z'})}))];
+ const {container}=mount();const day=within(container.querySelector<HTMLElement>('.study-day')!);
  const summary=day.getByLabelText('Daily plan summary');
  expect(summary).toHaveTextContent('Planned time50 / 90 min40 min free');
  expect(summary).toHaveTextContent('Completed20 min30 min remaining');
@@ -147,7 +165,7 @@ test('day summary explains saved word selections and keeps configuration in Sett
 
 test('manual rest-day tasks show extra time without a false new-word deficit',()=>{
  mocks.state.settings.days=[];
- const {container}=mount();const summary=within(container.querySelector('.study-day')).getByLabelText('Daily plan summary');
+ const {container}=mount();const summary=within(container.querySelector<HTMLElement>('.study-day')!).getByLabelText('Daily plan summary');
  expect(summary).toHaveTextContent('Planned time20 / 0 min20 min extra');
  expect(summary).toHaveTextContent('No daily goal on rest days');
  expect(summary).not.toHaveTextContent(/below daily goal/);
@@ -155,11 +173,11 @@ test('manual rest-day tasks show extra time without a false new-word deficit',()
 
 test('a zero new-word goal is presented as paused automatic learning',()=>{
  mocks.state.settings.days=[1,2,3,4,5,6,7];mocks.state.settings.planning.newWordsPerDay=0;
- const {container}=mount();const summary=within(container.querySelector('.study-day')).getByLabelText('Daily plan summary');
+ const {container}=mount();const summary=within(container.querySelector<HTMLElement>('.study-day')!).getByLabelText('Daily plan summary');
  expect(summary).toHaveTextContent('Automatic learning paused');
  expect(summary).not.toHaveTextContent(/below daily goal/);
 });
-async function taskAction(name){
+async function taskAction(name: string){
   await userEvent.click(screen.getByRole('button',{name:'Task actions: Chart'}));
   await userEvent.click(screen.getByRole('menuitem',{name}));
 }
@@ -209,7 +227,7 @@ test('replace and reschedule save explicit actions',async()=>{
   await userEvent.click(within(dialog).getByRole('button',{name:'Move task'}));expect(mocks.change).toHaveBeenLastCalledWith('task',{type:'reschedule',dateKey:dateKey(new Date()),allowOverBudget:false},{onError:expect.any(Function)});
 });
 test('the date field saves its chosen date and cannot change during saving',async()=>{
-  let finish; mocks.change.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  let finish!: (value: boolean) => void; mocks.change.mockImplementationOnce(()=>new Promise<boolean>(resolve=>{finish=resolve;}));
   mount();await taskAction('Reschedule task');
   fireEvent.change(screen.getByLabelText('Study date'),{target:{value:dateKey(new Date())}});
   await userEvent.click(screen.getByRole('button',{name:'Move task'}));
@@ -220,7 +238,7 @@ test('the date field saves its chosen date and cannot change during saving',asyn
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 test('skill selection stays disabled while its replacement saves',async()=>{
-  let finish; mocks.change.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  let finish!: (value: boolean) => void; mocks.change.mockImplementationOnce(()=>new Promise<boolean>(resolve=>{finish=resolve;}));
   mount();await taskAction('Replace task');
   await userEvent.click(screen.getByRole('combobox',{name:'Skill'}));
   await userEvent.click(screen.getByRole('option',{name:'Speaking'}));
@@ -234,7 +252,7 @@ test('skill selection stays disabled while its replacement saves',async()=>{
 test('skip and restore preserve explicit tasks',async()=>{
   const view=mount();await taskAction('Skip task');expect(mocks.change).toHaveBeenCalledWith('task',{type:'skip'},{onError:expect.any(Function)});
   mocks.state.plans[0].status='skipped';view.rerender(<MemoryRouter><PlanningPage/></MemoryRouter>);
-  await userEvent.click(screen.getByRole('button',{name:'History',exact:true}));await userEvent.click(screen.getByRole('button',{name:'Restore task'}));await userEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Restore task'}));expect(mocks.change).toHaveBeenLastCalledWith('task',expect.objectContaining({type:'restore'}),{onError:expect.any(Function)});
+  await userEvent.click(screen.getByRole('button',{name:/^History$/}));await userEvent.click(screen.getByRole('button',{name:'Restore task'}));await userEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Restore task'}));expect(mocks.change).toHaveBeenLastCalledWith('task',expect.objectContaining({type:'restore'}),{onError:expect.any(Function)});
 });
 test('failed edit stays open and keeps the selected date for retry',async()=>{
   mocks.change.mockResolvedValueOnce(false);mount();await taskAction('Reschedule task');
@@ -260,9 +278,10 @@ test('each day exposes creation and shows its budget before saving a manual task
 });
 
 test('a legacy task without an estimate says so and adds no planned time',()=>{
- mocks.state.plans=[{id:'legacy',kind:'1',dateKey:dateKey(new Date()),status:'pending',title:'Legacy chart'}];
- const {container}=mount();const day=within(container.querySelector('.study-day'));
- const task=container.querySelector('#task-legacy');
+ mocks.state.plans=[makePlan({id:'legacy',kind:'1',dateKey:dateKey(new Date()),status:'pending',title:'Legacy chart',estimatedMinutes:0})];
+ delete (mocks.state.plans[0] as Partial<StudyPlan>).estimatedMinutes;
+ const {container}=mount();const day=within(container.querySelector<HTMLElement>('.study-day')!);
+ const task=container.querySelector<HTMLElement>('#task-legacy')!;
  expect(task).toHaveTextContent('No time estimate');
  expect(task.querySelector('.study-skill')).toHaveTextContent(/^writing$/);
  expect(day.getByLabelText('Daily plan summary')).toHaveTextContent(/^Planned time0 \//);
@@ -270,12 +289,12 @@ test('a legacy task without an estimate says so and adds no planned time',()=>{
 });
 
 test('a rescheduled task reads Moved from Mon 12 Oct and keeps its details closed',()=>{
- Object.assign(mocks.state.plans[0],{originalDateKey:'2026-10-12',origin:'manual',completion:{description:'Save a response for this question.'}});
- const {container}=mount();const task=container.querySelector('#task-task');
+ Object.assign(mocks.state.plans[0],{originalDateKey:'2026-10-12',origin:'manual',completion:{type:'attempt',description:'Save a response for this question.'}});
+ const {container}=mount();const task=container.querySelector<HTMLElement>('#task-task')!;
  expect(task).toHaveTextContent('Moved from Mon 12 Oct');
  expect(task).toHaveTextContent('Added by you');
  expect(task).not.toHaveTextContent(/Originally|Rescheduled to|System arranged|User arranged/);
- const details=task.querySelector('details.study-task-details');
+ const details=task.querySelector<HTMLElement>('details.study-task-details')!;
  expect(details).not.toHaveAttribute('open');
  expect(within(details).getByText('Details')).toBeInTheDocument();
  expect(details).toHaveTextContent('Done when Save a response for this question.');
@@ -294,7 +313,7 @@ test('planned task retains a stable focus anchor for practice returns',async()=>
 });
 
 test('waiting selection protects started tasks and keeps failed bulk saves retryable',async()=>{
- mocks.state.plans.push({id:'old',dateKey:'2020-01-01',status:'pending',skill:'writing',kind:'1',title:'Old pending',estimatedMinutes:20},{id:'started',dateKey:'2020-01-02',status:'in_progress',startedAt:'2020-01-02',skill:'writing',kind:'1',title:'Old started',estimatedMinutes:20});
+ mocks.state.plans.push(makePlan({id:'old',dateKey:'2020-01-01',status:'pending',skill:'writing',kind:'1',title:'Old pending',estimatedMinutes:20}),makePlan({id:'started',dateKey:'2020-01-02',status:'in_progress',startedAt:'2020-01-02',skill:'writing',kind:'1',title:'Old started',estimatedMinutes:20}));
  mount();await userEvent.click(screen.getByRole('button',{name:/Waiting ·/}));
  expect(screen.getByRole('checkbox',{name:'Select Old pending'})).not.toBeChecked();
  expect(screen.getByRole('checkbox',{name:'Select Old started'})).toBeDisabled();
@@ -306,8 +325,8 @@ test('waiting selection protects started tasks and keeps failed bulk saves retry
 });
 
 test('automatic replan preview distinguishes selected tasks from related schedule changes',async()=>{
- Object.assign(mocks.state.settings,{dailyMinutes:30,days:[1,2,3,4,5,6,7],skills:['writing'],planning:{vocabularyMode:'ratio',vocabularyPercent:0,newWordsPerDay:0,carryoverPercent:30}});
- mocks.state.plans=[{id:'study-2026-10-17-slot-1',dateKey:'2026-10-17',status:'pending',origin:'automatic',schemaVersion:2,skill:'writing',kind:'1',title:'Original automatic work',estimatedMinutes:30},{id:'waiting',dateKey:'2026-10-16',status:'pending',origin:'manual',skill:'writing',kind:'1',title:'Selected waiting work',estimatedMinutes:6,target:{type:'question'}}];
+ Object.assign(mocks.state.settings,{dailyMinutes:30,days:[1,2,3,4,5,6,7],skills:['writing'],planning:{...mocks.state.settings.planning,vocabularyMode:'ratio',vocabularyPercent:0,newWordsPerDay:0,carryoverPercent:30}});
+ mocks.state.plans=[makePlan({id:'study-2026-10-17-slot-1',dateKey:'2026-10-17',status:'pending',origin:'automatic',schemaVersion:2,skill:'writing',kind:'1',title:'Original automatic work',estimatedMinutes:30}),makePlan({id:'waiting',dateKey:'2026-10-16',status:'pending',origin:'manual',skill:'writing',kind:'1',title:'Selected waiting work',estimatedMinutes:6,target:{type:'question',skill:'writing',questionId:'q1',mode:'overview'}})];
  mount();await userEvent.click(screen.getByRole('button',{name:/Waiting ·/}));
  await userEvent.click(screen.getByRole('checkbox',{name:'Select Selected waiting work'}));
  await userEvent.click(screen.getByRole('button',{name:'Preview automatic replan'}));
@@ -319,8 +338,8 @@ test('automatic replan preview distinguishes selected tasks from related schedul
 });
 
 test('history keeps skipped identities and restores only through an explicit dated action',async()=>{
- mocks.state.plans.push({id:'skipped-old',dateKey:'2020-01-01',status:'skipped',skipReason:'bulk-skip',skill:'writing',title:'Skipped old task',estimatedMinutes:20});
- mount();await userEvent.click(screen.getByRole('button',{name:'History',exact:true}));
+ mocks.state.plans.push(makePlan({id:'skipped-old',dateKey:'2020-01-01',status:'skipped',skipReason:'bulk-skip',skill:'writing',title:'Skipped old task',estimatedMinutes:20}));
+ mount();await userEvent.click(screen.getByRole('button',{name:/^History$/}));
  expect(screen.getByRole('heading',{name:'Skipped old task'})).toBeInTheDocument();
  await userEvent.click(screen.getByRole('button',{name:'Restore task'}));expect(screen.getByRole('dialog',{name:'Restore task'})).toBeInTheDocument();
 });
@@ -330,7 +349,7 @@ test('skipped tasks leave the daily schedule and remain restorable in history',a
  mount();
  expect(screen.queryByRole('heading',{name:'Skipped vocabulary fragment'})).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Restore task'})).not.toBeInTheDocument();
- await userEvent.click(screen.getByRole('button',{name:'History',exact:true}));
+ await userEvent.click(screen.getByRole('button',{name:/^History$/}));
  expect(screen.getByRole('heading',{name:'Skipped vocabulary fragment'})).toBeInTheDocument();
  expect(screen.getByRole('button',{name:'Restore task'})).toBeInTheDocument();
 });
@@ -338,7 +357,7 @@ test('skipped tasks leave the daily schedule and remain restorable in history',a
 test('replanned learning is a system decision with its original selection in history',async()=>{
  mocks.state.plans.push({...mocks.state.plans[0],id:'replanned',status:'skipped',origin:'automatic',skipReason:'replanned-learning',title:'Old learning selection'});
  mount();
- await userEvent.click(screen.getByRole('button',{name:'History',exact:true}));
+ await userEvent.click(screen.getByRole('button',{name:/^History$/}));
  await userEvent.click(screen.getByRole('combobox',{name:'Status'}));
  await userEvent.click(screen.getByRole('option',{name:'Skipped by you'}));
  expect(screen.queryByRole('heading',{name:'Old learning selection'})).not.toBeInTheDocument();
@@ -350,7 +369,7 @@ test('replanned learning is a system decision with its original selection in his
 });
 
 test('history pagination locates a deep link and separates user skips from system handling',async()=>{
-  mocks.state.plans=Array.from({length:25},(_,index)=>({id:`history-${index}`,dateKey:`2020-01-${String(index+1).padStart(2,'0')}`,status:'skipped',skipReason:index===24?'no-longer-due':'user-skipped',skill:'vocabulary',title:`History item ${index}`,estimatedMinutes:1}));
+  mocks.state.plans=Array.from({length:25},(_,index)=>makePlan({id:`history-${index}`,dateKey:`2020-01-${String(index+1).padStart(2,'0')}`,status:'skipped',skipReason:index===24?'no-longer-due':'user-skipped',skill:'vocabulary',title:`History item ${index}`,estimatedMinutes:1}));
   render(<MemoryRouter initialEntries={['/planning#task-history-0']}><PlanningPage/></MemoryRouter>);
   expect(await screen.findByRole('heading',{name:'History item 0'})).toBeInTheDocument();
   expect(screen.getByText(/Page 2 of 2/)).toBeInTheDocument();
@@ -363,7 +382,7 @@ test('history pagination locates a deep link and separates user skips from syste
 });
 
 test('waiting distinguishes this-page selection from all filtered tasks before a bulk preview',async()=>{
-  mocks.state.plans=Array.from({length:25},(_,index)=>({id:`waiting-${index}`,dateKey:'2020-01-01',status:'pending',origin:'manual',skill:'writing',kind:'1',title:`Waiting item ${index}`,estimatedMinutes:5}));
+  mocks.state.plans=Array.from({length:25},(_,index)=>makePlan({id:`waiting-${index}`,dateKey:'2020-01-01',status:'pending',origin:'manual',skill:'writing',kind:'1',title:`Waiting item ${index}`,estimatedMinutes:5}));
   mount();await userEvent.click(screen.getByRole('button',{name:/Waiting ·/}));
   await userEvent.click(screen.getByRole('button',{name:'Select this page'}));
   expect(screen.getAllByRole('checkbox',{checked:true})).toHaveLength(20);
@@ -375,10 +394,10 @@ test('waiting distinguishes this-page selection from all filtered tasks before a
 
 test('system-handled history excludes archived tasks and still offers an explicit archive filter',async()=>{
   mocks.state.plans=[
-    {id:'visible',dateKey:'2020-01-01',status:'skipped',skipReason:'no-longer-due',origin:'automatic',skill:'vocabulary',title:'Current decision',estimatedMinutes:1},
-    {id:'archived',dateKey:'2020-01-01',status:'skipped',skipReason:'no-longer-due',origin:'automatic',archivedAt:'2020-02-01T00:00:00Z',skill:'vocabulary',title:'Archived decision',estimatedMinutes:1},
+    makePlan({id:'visible',dateKey:'2020-01-01',status:'skipped',skipReason:'no-longer-due',origin:'automatic',skill:'vocabulary',title:'Current decision',estimatedMinutes:1}),
+    makePlan({id:'archived',dateKey:'2020-01-01',status:'skipped',skipReason:'no-longer-due',origin:'automatic',archivedAt:'2020-02-01T00:00:00Z',skill:'vocabulary',title:'Archived decision',estimatedMinutes:1}),
   ];
-  mount();await userEvent.click(screen.getByRole('button',{name:'History',exact:true}));
+  mount();await userEvent.click(screen.getByRole('button',{name:/^History$/}));
   await userEvent.click(screen.getByRole('combobox',{name:'Status'}));
   await userEvent.click(screen.getByRole('option',{name:'System handled'}));
   expect(screen.getByRole('heading',{name:'Current decision'})).toBeInTheDocument();
@@ -418,7 +437,7 @@ test('resuming a held task over budget offers Keep extra minutes override and re
 test('TaskEditor preserves vocabulary due-review and learning-batch modes when opened on an existing vocabulary task', async () => {
   const today = dateKey(new Date());
   mocks.state.plans = [
-    {
+    makePlan({
       id: 'vocab-due',
       dateKey: today,
       status: 'pending',
@@ -427,8 +446,8 @@ test('TaskEditor preserves vocabulary due-review and learning-batch modes when o
       title: 'Vocabulary · Review due words',
       estimatedMinutes: 5,
       target: { type: 'vocabulary', mode: 'due-review', assessmentMode: 'dictation', binding: 'dynamic', cards: [] },
-    },
-    {
+    }),
+    makePlan({
       id: 'vocab-batch',
       dateKey: today,
       status: 'pending',
@@ -436,8 +455,8 @@ test('TaskEditor preserves vocabulary due-review and learning-batch modes when o
       kind: 'vocabulary',
       title: 'Vocabulary · Learn batch',
       estimatedMinutes: 10,
-      target: { type: 'vocabulary', mode: 'learning-batch', assessmentMode: 'definition', batchSize: 10 },
-    },
+      target: { type: 'vocabulary', mode: 'learning-batch', assessmentMode: 'definition', batchSize: 10, cards: [] },
+    }),
   ];
 
   const user = userEvent.setup();
@@ -456,7 +475,7 @@ test('TaskEditor preserves vocabulary due-review and learning-batch modes when o
 
 test('bulkWaiting post-save shows an expanded ScheduleChanges summary with dates, duration, and reason', async () => {
   mocks.state.plans = [
-    { id: 'old-pending', dateKey: '2020-01-01', status: 'pending', skill: 'writing', kind: '1', title: 'Old pending', estimatedMinutes: 20 },
+    makePlan({ id: 'old-pending', dateKey: '2020-01-01', status: 'pending', skill: 'writing', kind: '1', title: 'Old pending', estimatedMinutes: 20 }),
   ];
   const user = userEvent.setup();
   mount();
@@ -477,7 +496,7 @@ test('bulkWaiting post-save shows an expanded ScheduleChanges summary with dates
 test('foldable schedule days render no heading inside summary and avoid duplicate day h3 elements', () => {
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   mocks.state.plans = [
-    { id: 'future-plan', dateKey: tomorrow, status: 'pending', skill: 'writing', kind: '2', title: 'Tomorrow essay', estimatedMinutes: 40 },
+    makePlan({ id: 'future-plan', dateKey: tomorrow, status: 'pending', skill: 'writing', kind: '2', title: 'Tomorrow essay', estimatedMinutes: 40 }),
   ];
   const { container } = mount();
   const summaries = container.querySelectorAll('details.study-day > summary');
@@ -504,4 +523,51 @@ test('typed PLANNING_CONFLICT error triggers refresh recovery while OFFLINE hide
   render(<MemoryRouter><PlanningPage /></MemoryRouter>);
   await screen.findByRole('button', { name: 'Retry plan' });
   expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+test('skipping an in_progress task requires confirmation and successful skip offers Undo toast that restores or reports failure', async () => {
+  mocks.state.plans = [{
+    ...mocks.state.plans[0],
+    id: 'in-prog',
+    status: 'in_progress',
+    title: 'Active essay',
+  }];
+  const user = userEvent.setup();
+  mount();
+
+  await user.click(screen.getByRole('button', { name: 'Task actions: Active essay' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Skip task' }));
+
+  const confirmDialog = await screen.findByRole('dialog', { name: 'Skip this in-progress task?' });
+  expect(mocks.change).not.toHaveBeenCalled();
+
+  await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel' }));
+  expect(mocks.change).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('button', { name: 'Task actions: Active essay' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Skip task' }));
+  const confirmDialog2 = await screen.findByRole('dialog', { name: 'Skip this in-progress task?' });
+  await user.click(within(confirmDialog2).getByRole('button', { name: 'Skip task' }));
+
+  await waitFor(() => expect(mocks.change).toHaveBeenCalledWith('in-prog', { type: 'skip' }, { onError: expect.any(Function) }));
+  expect(mocks.toast).toHaveBeenCalledWith('Task skipped.', {
+    action: { label: 'Undo', onAction: expect.any(Function) },
+  });
+
+  // Trigger Undo -> succeeds.
+  const undoAction = mocks.toast.mock.calls[0][1].action.onAction;
+  mocks.toast.mockClear();
+  await act(async () => { undoAction(); });
+  expect(mocks.change).toHaveBeenLastCalledWith('in-prog', { type: 'restore' }, { onError: expect.any(Function) });
+
+  // Trigger Undo when restore fails (e.g. over budget) -> surfaces error via toast.
+  mocks.change.mockImplementationOnce(async (_id, _action, opts) => {
+    opts?.onError?.('Resuming this task exceeds the daily budget by 10 minutes.');
+    return false;
+  });
+  mocks.toast.mockClear();
+  await act(async () => { undoAction(); });
+  await waitFor(() => {
+    expect(mocks.toast).toHaveBeenCalledWith('Resuming this task exceeds the daily budget by 10 minutes.');
+  });
 });

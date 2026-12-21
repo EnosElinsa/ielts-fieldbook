@@ -1,16 +1,14 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import {hasVocabularySenseEdits,learningTask,reviewedEntry} from '../../src/domain/vocabulary/content';
 import {isVocabularyMeaningGroup,isVocabularyReadingNote,supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
 // Fixed counts describe the original batch; later scope variants have separate source and route checks.
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import sources from '../../src/domain/vocabulary/dictionarySenseSources.json';
-import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import type {VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const terms=['approach','benefit','available','claim'];
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const entry=(term:string)=>catalog.entries.find((e:VocabularyEntry)=>e.term===term) as VocabularyEntry;
-const raw=(term:string,at:number)=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[at] as VocabularySense;
+const entry=(term:string)=>toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw=(term:string,at:number)=>getDictionaryEntryData(term).senses[at] as VocabularySense;
 const teaching=(term:string,at:number)=>supplementVocabularySense(entry(term).id,raw(term,at),[raw(term,at)],hasVocabularySenseEdits);
 
 test.each(terms)('%s retains a learner’s independent example after public teaching arrives',term=>{

@@ -7,11 +7,10 @@ import { vocabularyCurriculumBaselines } from '../../src/domain/vocabulary/curri
 import { buildUnitPracticeQueue } from '../../src/domain/vocabulary/selection';
 import { isVocabularyMeaningGroup, isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const entry = (term: string): VocabularyEntry => catalog.entries.find((row: VocabularyEntry) => row.term === term);
-const raw = (term: string, id: string): VocabularySense => JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses.find((sense: VocabularySense) => sense.id === id);
+const entry = (term: string): VocabularyEntry => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw = (term: string, id: string): VocabularySense => getDictionaryEntryData(term).senses.find((sense: VocabularySense) => sense.id === id)!;
 
 test.each([
   ['academic', 'adj', /university/], ['allowance', 'noun', /amount of money/], ['crush', 'verb', /press or squeeze/],
@@ -42,7 +41,7 @@ test.each([
 
 test('shoot illustrates launching a projectile instead of substituting the weapon as its object', () => {
   // Locate this preserved broad source sense independently of its import order.
-  const dictionary: { senses: VocabularySense[] } = JSON.parse(readFileSync('public/dictionary/' + index.shoot, 'utf8'));
+  const dictionary: { senses: VocabularySense[] } = getDictionaryEntryData('shoot');
   const original = dictionary.senses.find(sense => sense.definition.startsWith('To launch (forcefully project)'))!;
   const current = supplementVocabularySense(entry('shoot').id, original, [original], hasVocabularySenseEdits);
   expect(current.example).toBe('The archer shot an arrow at the target.');
@@ -86,7 +85,7 @@ test('the two new direction/duration questions keep their exact selected meaning
 
 test('technology group turn selects rotation as a lexical child and retains the previous topic baseline', () => {
   const original = { ...VOCABULARY_CATALOG };
-  Object.assign(VOCABULARY_CATALOG, catalog);
+  Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData());
   try {
     const request = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-06-group-02' };
     const current = resolveVocabularyLearningContext(entry('turn'), request);
@@ -98,5 +97,5 @@ test('technology group turn selects rotation as a lexical child and retains the 
     expect(baselines.some(sense => sense.example === 'The wheel turns as the motor runs.')).toBe(true);
     const personal = { ...baselines.find(sense => sense.example === 'The wheel turns as the motor runs.')!, source: 'Personal note', example: 'My own example of rotation.' };
     expect(resolveVocabularyLearningContext({ ...entry('turn'), senses: [personal] }, request).sense).toEqual(personal);
-  } finally { Object.assign(VOCABULARY_CATALOG, original); }
+  } finally { Object.assign(VOCABULARY_CATALOG, original); delete (VOCABULARY_CATALOG as Record<string, unknown>).sourceVerifiedAt; }
 });

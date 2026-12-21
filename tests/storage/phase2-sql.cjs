@@ -7,6 +7,7 @@ const { PGlite } = require(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 
 const MIGRATION_DIR = path.resolve(__dirname, '../../supabase/migrations');
 const PHASE2_MIGRATION = '20261208120000_phase2_sql_and_rls_consolidation.sql';
+const M1_MIGRATION = '20261215120000_plan_revision_and_trigger_hardening.sql';
 const HEX32 = /^[a-f0-9]{32}$/;
 
 const LEGACY_16_TABLES = [
@@ -45,6 +46,18 @@ async function bootstrapSchema(db, { withStorage = false } = {}) {
       if tg_op = 'UPDATE' and new.updated_at < old.updated_at then
         return null;
       end if;
+      return new;
+    end;
+    $$;
+
+    create function public.handle_new_user()
+    returns trigger
+    language plpgsql
+    security definer
+    set search_path = public
+    as $$
+    begin
+      insert into public.profiles (id) values (new.id) on conflict (id) do nothing;
       return new;
     end;
     $$;
@@ -164,6 +177,9 @@ async function main() {
   const phase2Path = path.join(MIGRATION_DIR, PHASE2_MIGRATION);
   assert.ok(fs.existsSync(phase2Path), `Missing migration: ${PHASE2_MIGRATION}`);
   const phase2Sql = fs.readFileSync(phase2Path, 'utf8');
+  const m1Path = path.join(MIGRATION_DIR, M1_MIGRATION);
+  assert.ok(fs.existsSync(m1Path), `Missing migration: ${M1_MIGRATION}`);
+  const m1Sql = fs.readFileSync(m1Path, 'utf8');
 
   // 1a. Idempotency without storage.objects (to_regclass('storage.objects') guard)
   const db = new PGlite();
@@ -171,6 +187,8 @@ async function main() {
     await bootstrapSchema(db, { withStorage: false });
     await db.exec(phase2Sql);
     await db.exec(phase2Sql);
+    await db.exec(m1Sql);
+    await db.exec(m1Sql);
 
     // 2. All 6 internal *_rows / *_neutral_rows helper functions must be dropped.
     const droppedHelpers = [
@@ -210,9 +228,18 @@ async function main() {
       profile: { settings: { activeSkill: 'writing' }, activePlanId: 'p-fresh-1', reviewedAt: null },
     })]);
     assert.equal(firstCommit.rows[0].value.alreadyCommitted, false);
+    assert.match(firstCommit.rows[0].value.planStamp || '', HEX32);
+    const firstCommitReplay = await db.query('select public.commit_workspace_changes($1::jsonb) as value', [JSON.stringify({
+      id: 'fresh-commit-1',
+      lists: { plans: { upserts: [{ id: 'p-fresh-1', payload: { id: 'p-fresh-1', status: 'pending', dateKey: '2026-12-08' } }], deletes: [] } },
+      profile: { settings: { activeSkill: 'writing' }, activePlanId: 'p-fresh-1', reviewedAt: null },
+    })]);
+    assert.equal(firstCommitReplay.rows[0].value.alreadyCommitted, true);
+    assert.equal(firstCommitReplay.rows[0].value.planStamp, firstCommit.rows[0].value.planStamp);
     const missingProfileStampAfter = (await db.query('select public.planning_state_stamp() as value')).rows[0].value;
     assert.match(missingProfileStampAfter, HEX32);
     assert.notEqual(missingProfileStampAfter, missingProfileStampBefore);
+    assert.equal(firstCommit.rows[0].value.planStamp, missingProfileStampAfter);
 
     // Test load_planning_workspace & load_planning_history return matching 32-hex stamp
     const ws1 = (await db.query('select public.load_planning_workspace($1::jsonb) as value', [JSON.stringify({ today: '2026-12-08' })])).rows[0].value;
@@ -221,6 +248,31 @@ async function main() {
     const hist1 = (await db.query('select public.load_planning_history($1::jsonb) as value', [JSON.stringify({})])).rows[0].value;
     assert.match(hist1.planStamp || hist1.stamp || '', HEX32);
     assert.equal(hist1.planStamp || hist1.stamp, missingProfileStampAfter);
+
+    // Single-tab sequence: profile-only commit does NOT bump plan_revision, so subsequent baselined plan commit succeeds
+    const revBeforeProfileOnly = Number((await db.query('select plan_revision from public.profiles where id = $1', [freshUser])).rows[0].plan_revision);
+    const profileOnlyCommit = await db.query('select public.commit_workspace_changes($1::jsonb) as value', [JSON.stringify({
+      id: 'fresh-profile-only-1',
+      lists: {},
+      profile: { settings: { activeSkill: 'reading' }, activePlanId: 'p-fresh-1', reviewedAt: null },
+      baseline: { profile: ws1.profile ? { settings: ws1.profile.settings, activePlanId: ws1.profile.active_plan_id, reviewedAt: ws1.profile.reviewed_at } : null },
+    })]);
+    assert.equal(profileOnlyCommit.rows[0].value.alreadyCommitted, false);
+    assert.equal(profileOnlyCommit.rows[0].value.planStamp, undefined);
+    const revAfterProfileOnly = Number((await db.query('select plan_revision from public.profiles where id = $1', [freshUser])).rows[0].plan_revision);
+    assert.equal(revAfterProfileOnly, revBeforeProfileOnly, 'profile-only commit must NOT bump plan_revision');
+    assert.equal((await db.query('select public.planning_state_stamp() as value')).rows[0].value, ws1.planStamp);
+
+    const baselinedPlanCommit = await db.query('select public.commit_workspace_changes($1::jsonb) as value', [JSON.stringify({
+      id: 'fresh-plan-after-profile-1',
+      lists: { plans: { upserts: [{ id: 'p-fresh-after-profile', payload: { id: 'p-fresh-after-profile', status: 'pending', dateKey: '2026-12-08' } }], deletes: [] } },
+      baseline: { planStamp: ws1.planStamp, plans: { 'p-fresh-after-profile': null } },
+    })]);
+    assert.equal(baselinedPlanCommit.rows[0].value.alreadyCommitted, false);
+    assert.match(baselinedPlanCommit.rows[0].value.planStamp || '', HEX32);
+    assert.notEqual(baselinedPlanCommit.rows[0].value.planStamp, ws1.planStamp);
+    const stampAfterBaselinedPlan = (await db.query('select public.planning_state_stamp() as value')).rows[0].value;
+    assert.equal(baselinedPlanCommit.rows[0].value.planStamp, stampAfterBaselinedPlan);
 
     // Intervening unbaselined plans write bumps plan_revision & changes planning_state_stamp() -> stale baseline rejects with PT409
     const revBeforeWrite = Number((await db.query('select plan_revision from public.profiles where id = $1', [freshUser])).rows[0].plan_revision);
@@ -239,7 +291,7 @@ async function main() {
       () => db.query('select public.commit_workspace_changes($1::jsonb)', [JSON.stringify({
         id: 'stale-stamp-commit',
         lists: { plans: { upserts: [{ id: 'p-fresh-2', payload: { id: 'p-fresh-2', status: 'pending' } }], deletes: [] } },
-        baseline: { planStamp: missingProfileStampAfter },
+        baseline: { planStamp: stampAfterBaselinedPlan },
       })]),
       err => { assert.equal(err.code, 'PT409'); return true; },
     );
@@ -495,6 +547,7 @@ async function main() {
       'vocabulary_sessions_plan_id_idx',
       'vocabulary_sessions_status_submitted_idx',
       'workspace_commit_receipts_committed_at_idx',
+      'workspace_commit_receipts_user_committed_at_idx',
     ];
     const actualIndexes = (await db.query(`
       select indexname from pg_indexes
@@ -595,8 +648,60 @@ async function main() {
       'workspace_commit_receipts_committed_at_idx',
     );
 
+    const noiseUser = '00000000-0000-0000-0000-000000000004';
+    await db.exec(`insert into auth.users values ('${noiseUser}');`);
+    for (let i = 0; i < 300; i += 1) {
+      await db.query(`
+        insert into public.workspace_commit_receipts (user_id, id, payload_hash, committed_at)
+        values ($1, $2, $2, now() - interval '32 days')
+      `, [noiseUser, `expired-noise-${i}`]);
+    }
+    await db.exec('analyze public.workspace_commit_receipts;');
+    await explainPlan(
+      `select ctid from public.workspace_commit_receipts where user_id = $1 and committed_at < now() - interval '30 days' order by committed_at asc limit 100`,
+      [account],
+      'workspace_commit_receipts_user_committed_at_idx',
+    );
+    await db.query('delete from auth.users where id = $1', [noiseUser]);
+    await db.exec('analyze public.workspace_commit_receipts;');
+
+    // Trigger EXECUTE privilege hardening across all 5 trigger functions
+    const triggerFns = [
+      'public.bump_plans_revision_on_upsert()',
+      'public.bump_plans_revision_on_delete()',
+      'public.handle_new_user()',
+      'public.keep_newer_row()',
+      'public.keep_vocabulary_history()',
+    ];
+    for (const fn of triggerFns) {
+      for (const role of ['public', 'anon', 'authenticated']) {
+        const hasPriv = (await db.query(
+          'select has_function_privilege($1, $2, $3) as v',
+          [role, fn, 'EXECUTE'],
+        )).rows[0].v;
+        assert.equal(hasPriv, false, `Expected ${role} NOT to have EXECUTE on ${fn}`);
+      }
+    }
+
+    // Private receipt-pruning isolation & caller guard
+    const publicPruneProc = (await db.query(
+      "select to_regprocedure('public._prune_own_expired_workspace_receipts()') as value",
+    )).rows[0].value;
+    assert.equal(publicPruneProc, null, 'public._prune_own_expired_workspace_receipts() must be dropped');
+
     await db.exec(`set role authenticated; set request.jwt.claim.sub = '${account}';`);
     await assert.rejects(() => db.query(`select public.prune_workspace_commit_receipts(interval '30 days', 100)`));
+    await assert.rejects(
+      () => db.query('select private._prune_own_expired_workspace_receipts()'),
+      /Unauthorized workspace receipt prune/i,
+    );
+
+    // Confirm immutable_history trigger still fires for authenticated even without direct EXECUTE grant
+    await db.query(`insert into public.vocabulary_reviews (user_id, id, payload) values ($1, 'imm-trig-1', '{"id":"imm-trig-1","v":1}'::jsonb)`, [account]);
+    await assert.rejects(
+      () => db.query(`update public.vocabulary_reviews set payload = '{"id":"imm-trig-1","v":2}'::jsonb where user_id = $1 and id = 'imm-trig-1'`, [account]),
+      /Vocabulary history is immutable/i,
+    );
 
     await db.query('select public.commit_workspace_changes($1::jsonb)', [JSON.stringify({ id: 'prune-trigger-1', lists: {} })]);
     const countAccountExpired = async () => (await db.query(`
@@ -625,6 +730,8 @@ async function main() {
     await bootstrapSchema(dbWithStorage, { withStorage: true });
     await dbWithStorage.exec(phase2Sql);
     await dbWithStorage.exec(phase2Sql);
+    await dbWithStorage.exec(m1Sql);
+    await dbWithStorage.exec(m1Sql);
 
     const storagePolicies = (await dbWithStorage.query(`
       select policyname, qual, with_check

@@ -1,6 +1,6 @@
 /** Exact routes prepare one word; evidence-scoped setup prepares teaching in its controller. */
 export function vocabularyTeachingScope(pathname: string, search: string): string[] | undefined {
-  const validId = (id: string) => id.length > 0 && id.length <= 512 && id === id.trim() && !/[\/\\\u0000-\u001f\u007f\ufffd]/.test(id);
+  const validId = (id: string) => id.length > 0 && id.length <= 512 && id === id.trim() && !/[/\\\u007f\ufffd]/.test(id) && ![...id].some(ch => ch.charCodeAt(0) < 0x20);
   const details = /^\/vocabulary\/entry\/([^/]+)\/?$/.exec(pathname);
   if (details) {
     try {

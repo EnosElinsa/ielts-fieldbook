@@ -2,11 +2,12 @@
 .vocabulary-collection-error { flex-basis: 100%; margin: 0; color: var(--red, var(--ink)); font-size: 13px; line-height: 1.6; }
 .vocabulary-collection-fields, .vocabulary-collection-matches { padding: 0; margin: 0; border: 0; min-width: 0; }
 .vocabulary-collection-fields > label, .vocabulary-collection-personal > label, .vocabulary-collection-advanced > label { display: grid; gap: 7px; font-size: 13px; font-weight: 600; }
-.vocabulary-collection input:where(:not([type=radio])), .vocabulary-collection textarea, .vocabulary-collection select { width: 100%; min-width: 0; padding: 10px 12px; background: var(--sheet); color: var(--ink); border: 1px solid var(--input-border, var(--rule)); border-radius: 6px; font: inherit; font-weight: 400; }
+.vocabulary-collection input:where(:not([type=radio])), .vocabulary-collection textarea, .vocabulary-collection select, .vocabulary-collection .select-field { width: 100%; min-width: 0; padding: 10px 12px; background: var(--sheet); color: var(--ink); border: 1px solid var(--input-border, var(--rule)); border-radius: var(--radius-sm, 6px); font: inherit; font-weight: 400; }
+.vocabulary-collection .select-field { min-height: 44px; }
 .vocabulary-collection textarea { resize: vertical; min-height: 72px; }
 .vocabulary-collection-source { margin-block: 10px 16px; }
 .vocabulary-collection summary { cursor: pointer; min-height: 44px; padding-block: 12px; font-size: 13px; }
-.vocabulary-collection-source blockquote { margin: 0; padding: 12px; background: var(--hover); border-left: 2px solid var(--rule); font-size: 13px; line-height: 1.7; max-height: 130px; overflow: auto; overflow-wrap: anywhere; }
+.vocabulary-collection-source blockquote { margin: 0; padding: 12px; background: var(--surface-soft); border-left: 2px solid var(--rule); font-size: 13px; line-height: 1.7; max-height: 130px; overflow: auto; overflow-wrap: anywhere; }
 .vocabulary-collection-matches legend { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
 .vocabulary-collection-match { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--rule); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
 .vocabulary-collection-match.is-selected { border-color: var(--blue); }

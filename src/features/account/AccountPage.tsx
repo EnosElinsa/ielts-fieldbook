@@ -11,6 +11,7 @@ import { getSupabase } from '../../lib/supabase';
 import { clearAccountLocalState } from '../../storage/accountCleanup';
 import { deleteAllUserAudio } from '../../storage/audio';
 import { AccountMark } from './AccountMark';
+import '../../styles/account.css';
 
 export function AccountPage() {
   const navigate = useNavigate();

@@ -83,6 +83,31 @@ See [manual-test release record](releases/2026-10-14-manual-test-fixes.md).
 
 A failed import RPC rolls back its entire batch. Retry the same batch ID after resolving the cause. Do not manually delete immutable history to retry.
 
+### Scheduled `workspace_commit_receipts` Pruning
+
+`public.workspace_commit_receipts` stores idempotency receipts with a 30-day retention window. Each `public.commit_workspace_changes(jsonb)` call invokes `private._prune_own_expired_workspace_receipts()` (guarded by `fieldbook.plan_revision_bumped = 'on'` and backed by `workspace_commit_receipts_user_committed_at_idx` on `(user_id, committed_at)`) to delete up to 100 of the signing-in user's own expired receipts per commit. For inactive accounts whose expired receipts are not touched by new commits, schedule `public.prune_workspace_commit_receipts(retention interval default interval '30 days', batch_limit integer default 1000)` using `service_role` / `pg_cron` (backed by `workspace_commit_receipts_committed_at_idx` on `(committed_at)`):
+
+```sql
+select cron.schedule(
+  'prune-workspace-commit-receipts',
+  '15 3 * * *',
+  $$
+  do $job$
+  declare
+    deleted_rows integer;
+  begin
+    loop
+      deleted_rows := public.prune_workspace_commit_receipts(interval '30 days', 1000);
+      exit when deleted_rows = 0;
+    end loop;
+  end;
+  $job$;
+  $$
+);
+```
+
+`public.prune_workspace_commit_receipts(interval, integer)` is executable only by `service_role` (`anon` and `authenticated` privileges are revoked).
+
 If frontend release verification fails, roll back to the previous Cloudflare Pages deployment. Keep the additive vocabulary schema and its backup; do not drop populated private tables as a frontend rollback. The legacy table and the pre-release snapshot permit recovery of old data.
 
 The October 12 release verified 602 passing tests, a passing production build, live account RLS isolation, 28 per-book catalog samples, database counts and all 248 private media sizes/checksum metadata with signed audio. The final v4 catalog seed completed. Commit `ff3462b` was merged into `master`, pushed and successfully deployed by Cloudflare Pages; GitHub Check and Supabase Preview also passed. Production smoke checks using a temporary account verified reading/listening submission and pause/resume, signed audio playback, wrong-answer navigation to the correct intensive sentence, dictation comparison, saved intensive progress and mobile listening statistics. The temporary accounts were deleted and cascading cleanup was verified. The sole flagged adjacent pair is an intentionally retained duplicate narrator substring.

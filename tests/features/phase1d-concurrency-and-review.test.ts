@@ -17,8 +17,74 @@ import { IntensiveWorkbenchPage } from '../../src/features/exam/IntensiveWorkben
 import { ReviewPage } from '../../src/features/review/ReviewPage';
 import { navigateWithPracticeGuard } from '../../src/lib/practiceNavigation';
 
+type Phase1dStory = { id: string; title: string; event: string; tags: string[]; topicIds: string[] };
+type Phase1dError = { id: string; code: string; text: string; sourceAssessmentId?: string; date?: string; reviewCount?: number; lastReviewedAt?: string };
+type Phase1dState = Record<string, unknown> & {
+  questions: { id: string; type: string; name: string; prompt: string; format: string; source: string }[];
+  speakingTopics: { id: string; part: number; title: string; questions?: string[]; cueCard?: string; bullets?: string[]; part3?: string[] }[];
+  stories: Phase1dStory[];
+  intensiveSessions: Record<string, unknown>[];
+  sessions: Record<string, unknown>[];
+  assessments: Record<string, unknown>[];
+  errors: Phase1dError[];
+  plans: Record<string, unknown>[];
+  settings: ReturnType<typeof emptyState>['settings'];
+};
+type Phase1dFbMock = {
+  modal: string | null;
+  pendingAttempt: Record<string, unknown> | null;
+  state: Phase1dState;
+  stateRef: { current: Phase1dState };
+  selectedQuestion: Phase1dState['questions'][number];
+  selectedTopic: Phase1dState['speakingTopics'][number];
+  deskPart: string;
+  questionIndex: number;
+  setQuestionIndex: ReturnType<typeof vi.fn>;
+  currentDeskMode: () => string;
+  writingDraft: () => string;
+  speakingDraft: () => { transcript: string; notes: string; parentSessionId: null; targetErrorIds: string[] };
+  draftSaveStatus: () => string;
+  wordCount: (t: string) => number;
+  setWritingDraft: ReturnType<typeof vi.fn>;
+  setSpeakingDraft: ReturnType<typeof vi.fn>;
+  scheduleDraftPersist: ReturnType<typeof vi.fn>;
+  flushDraftPersist: ReturnType<typeof vi.fn>;
+  chooseQuestion: ReturnType<typeof vi.fn>;
+  selectWritingQuestion: () => Phase1dState['questions'][number];
+  setSelectedTopicId: ReturnType<typeof vi.fn>;
+  setPendingAttempt: ReturnType<typeof vi.fn>;
+  setEditingStoryId: ReturnType<typeof vi.fn>;
+  setStoryPresetTopicIds: ReturnType<typeof vi.fn>;
+  openModal: ReturnType<typeof vi.fn>;
+  closeModal: ReturnType<typeof vi.fn>;
+  saveAttempt: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  setState: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  addStory: ReturnType<typeof vi.fn>;
+  updateStory: ReturnType<typeof vi.fn>;
+  removeStory: ReturnType<typeof vi.fn>;
+  completeStoriesPlan: ReturnType<typeof vi.fn>;
+  startSpeakingPractice: ReturnType<typeof vi.fn>;
+  ensureAccountModule: ReturnType<typeof vi.fn>;
+  ensureSpeakingSample: ReturnType<typeof vi.fn>;
+  ensurePlanningRows: ReturnType<typeof vi.fn>;
+  refreshPlanningState: ReturnType<typeof vi.fn>;
+  reviewError: ReturnType<typeof vi.fn>;
+  resolveError: ReturnType<typeof vi.fn>;
+  completeReview: ReturnType<typeof vi.fn>;
+  setViewedSession: ReturnType<typeof vi.fn>;
+  openFeedbackImport: ReturnType<typeof vi.fn>;
+  startTargetedPractice: ReturnType<typeof vi.fn>;
+  buildAssessmentRequest: ReturnType<typeof vi.fn>;
+  downloadFile: ReturnType<typeof vi.fn>;
+  setChecklistToastNeeded: ReturnType<typeof vi.fn>;
+  setSelectedQuestionId: ReturnType<typeof vi.fn>;
+  storyPresetTopicIds?: string[];
+};
+
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
+  fb: null as unknown as Phase1dFbMock,
   owner: 'owner-1' as string | null,
   catalog: {
     schemaVersion: 1,
@@ -53,21 +119,21 @@ const mocks = vi.hoisted(() => ({
     passages: [],
     questions: [],
     assets: [{ id: 'audio-1', paperId: 'paper', kind: 'audio', storagePath: 'a.mp3', sourceUrl: '/a.mp3', provenance: { sourceUrl: 'u', sourceVersion: '1', fetchedAt: '', contentHash: 'h', authorization: 'owned' } }],
-  } as any,
-  writePendingAudio: vi.fn(async () => true),
-  readPendingAudio: vi.fn(async () => null as Blob | null),
-  deletePendingAudio: vi.fn(async () => true),
-  putAudio: vi.fn(async () => undefined),
+  } as unknown as Awaited<ReturnType<typeof import('../../src/storage/examCatalog').loadExamCatalog>>,
+  writePendingAudio: vi.fn(async (..._args: unknown[]) => true),
+  readPendingAudio: vi.fn(async (..._args: unknown[]) => null as Blob | null),
+  deletePendingAudio: vi.fn(async (..._args: unknown[]) => true),
+  putAudio: vi.fn(async (..._args: unknown[]) => undefined),
 }));
 
 vi.mock('../../src/context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../src/storage/remote', () => ({ accountId: () => mocks.owner }));
 vi.mock('../../src/storage/pendingAudio', () => ({
-  writePendingAudio: (...args: any[]) => mocks.writePendingAudio(...args),
-  readPendingAudio: (...args: any[]) => mocks.readPendingAudio(...args),
-  deletePendingAudio: (...args: any[]) => mocks.deletePendingAudio(...args),
+  writePendingAudio: (...args: unknown[]) => mocks.writePendingAudio(...args),
+  readPendingAudio: (...args: unknown[]) => mocks.readPendingAudio(...args),
+  deletePendingAudio: (...args: unknown[]) => mocks.deletePendingAudio(...args),
 }));
-vi.mock('../../src/storage/audio', () => ({ putAudio: (...args: any[]) => mocks.putAudio(...args), getAudio: async () => null }));
+vi.mock('../../src/storage/audio', () => ({ putAudio: (...args: unknown[]) => mocks.putAudio(...args), getAudio: async () => null }));
 vi.mock('../../src/storage/examCatalog', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/storage/examCatalog')>(),
   loadExamCatalog: vi.fn(async () => mocks.catalog),
@@ -91,7 +157,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
 
-  const state: any = {
+  const state = {
     ...emptyState(),
     questions: [
       { id: 'q1', type: '2', name: 'Question 1', prompt: 'Prompt 1', format: 'Essay', source: '' },
@@ -109,7 +175,7 @@ beforeEach(() => {
     errors: [],
     plans: [],
     settings: { ...emptyState().settings, favoriteExamSectionIds: [] },
-  };
+  } as unknown as Phase1dState;
   mocks.fb = {
     modal: 'save',
     pendingAttempt: { skill: 'writing' },
@@ -138,22 +204,22 @@ beforeEach(() => {
     openModal: vi.fn(),
     closeModal: vi.fn(),
     saveAttempt: vi.fn(async () => true),
-    persistNow: vi.fn(async (draft: any) => {
+    persistNow: vi.fn(async (draft?: Phase1dState) => {
       if (draft) {
         mocks.fb.state = draft;
         mocks.fb.stateRef.current = draft;
       }
       return true;
     }),
-    setState: vi.fn((next: any) => {
+    setState: vi.fn((next: Phase1dState) => {
       mocks.fb.state = next;
       mocks.fb.stateRef.current = next;
     }),
     toast: vi.fn(),
     addStory: vi.fn(),
     updateStory: vi.fn(),
-    removeStory: vi.fn((draft: any, id: string) => {
-      draft.stories = (draft.stories || []).filter((s: any) => s.id !== id);
+    removeStory: vi.fn((draft: Phase1dState, id: string) => {
+      draft.stories = (draft.stories || []).filter((s) => s.id !== id);
     }),
     completeStoriesPlan: vi.fn(),
     startSpeakingPractice: vi.fn(),
@@ -161,8 +227,8 @@ beforeEach(() => {
     ensureSpeakingSample: vi.fn(async () => null),
     ensurePlanningRows: vi.fn(async () => undefined),
     refreshPlanningState: vi.fn(async () => state),
-    reviewError: vi.fn((draft: any, id: string) => {
-      const e = draft.errors.find((r: any) => r.id === id);
+    reviewError: vi.fn((draft: Phase1dState, id: string) => {
+      const e = draft.errors.find((r) => r.id === id);
       if (e) e.reviewCount = (e.reviewCount || 0) + 1;
       return e;
     }),
@@ -313,13 +379,13 @@ describe('Phase 1D concurrency, modals, speaking/stories consistency, recorders,
   });
 
   test('SpeakingDeskPage starts MediaRecorder with 1000ms timeslice, excludes current topic in randomTopic, and alerts on writePendingAudio failure', async () => {
-    const startSpy = vi.fn(function (this: any) { this.state = 'recording'; });
+    const startSpy = vi.fn(function (this: { state: string }) { this.state = 'recording'; });
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }) } });
     vi.stubGlobal('MediaRecorder', class {
       state = 'inactive';
       mimeType = 'audio/mp4';
-      ondataavailable: any;
-      onstop: any;
+      ondataavailable: ((event: { data: Blob }) => void) | undefined;
+      onstop: (() => void) | undefined;
       start = startSpy;
       stop() {
         this.state = 'inactive';
@@ -354,13 +420,13 @@ describe('Phase 1D concurrency, modals, speaking/stories consistency, recorders,
   });
 
   test('IntensiveWorkbenchPage ShadowingRecorder uses 1000ms timeslice, audioFileExtension, writePendingAudio error alert, and departure guard', async () => {
-    const startSpy = vi.fn(function (this: any) { this.state = 'recording'; });
+    const startSpy = vi.fn(function (this: { state: string }) { this.state = 'recording'; });
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }) } });
     vi.stubGlobal('MediaRecorder', class {
       state = 'inactive';
       mimeType = 'audio/mp4';
-      ondataavailable: any;
-      onstop: any;
+      ondataavailable: ((event: { data: Blob }) => void) | undefined;
+      onstop: (() => void) | undefined;
       start = startSpy;
       stop() {
         this.state = 'inactive';
@@ -403,6 +469,11 @@ describe('Phase 1D concurrency, modals, speaking/stories consistency, recorders,
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
     expect(navigateWithPracticeGuard('/today', vi.fn())).toBe(false);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    mocks.writePendingAudio.mockResolvedValue(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Save shadowing recording' }));
+    await waitFor(() => expect(mocks.putAudio).toHaveBeenCalledWith(expect.any(String), expect.any(Blob), 'owner-1'));
   });
 
   test('ReviewPage classifies unlinked speaking errors, deduplicates review toasts, and omits missing dates', async () => {
@@ -419,8 +490,8 @@ describe('Phase 1D concurrency, modals, speaking/stories consistency, recorders,
       startedAt: '2026-10-09T00:00:00Z',
       target: { type: 'error-review', errorIds: ['e-fc'] },
     }];
-    mocks.fb.reviewError.mockImplementation((draft: any, id: string) => {
-      const e = draft.errors.find((row: any) => row.id === id);
+    mocks.fb.reviewError.mockImplementation((draft: Phase1dState, id: string) => {
+      const e = draft.errors.find((row) => row.id === id);
       if (e) e.lastReviewedAt = new Date().toISOString();
       return e;
     });

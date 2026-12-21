@@ -134,7 +134,7 @@ export function rememberVocabularyPosition(origin: string, focus: string) {
   positions.set(positionKey(origin), value);
   try {
     sessionStorage.setItem(positionKey(origin), JSON.stringify(value));
-  } catch {}
+  } catch { /* Browser storage may be disabled. */ }
 }
 export function useVocabularyPosition(origin: string, ready: boolean) {
   const location = useLocation();
@@ -150,7 +150,7 @@ export function useVocabularyPosition(origin: string, ready: boolean) {
       value ||= JSON.parse(
         sessionStorage.getItem(positionKey(origin)) || "null",
       );
-    } catch {}
+    } catch { /* Browser storage may be disabled. */ }
     const frame = requestAnimationFrame(() => {
       const restoredByWorkspace = workspaceScroll?.current.key === location.key && workspaceScroll.current.restored;
       let layoutChanged = false;
@@ -169,7 +169,7 @@ export function useVocabularyPosition(origin: string, ready: boolean) {
         let parent = node?.parentElement;
         while (parent) { if (parent instanceof HTMLDetailsElement && !parent.open) { parent.open = true; layoutChanged = true; } parent = parent.parentElement; }
         if (!value && !restoredByWorkspace) node?.scrollIntoView?.();
-      } catch {}
+      } catch { /* Invalid hash target can be ignored. */ }
       if (restoredByWorkspace && layoutChanged) workspaceScroll.current.restoreAfterLayout?.();
       prior.current = origin;
     });
@@ -183,7 +183,7 @@ export function useVocabularyPosition(origin: string, ready: boolean) {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', rememberScroll);
       const latest = positions.get(key);
-      if (latest) try { sessionStorage.setItem(key, JSON.stringify(latest)); } catch {}
+      if (latest) try { sessionStorage.setItem(key, JSON.stringify(latest)); } catch { /* Browser storage may be disabled. */ }
     };
   }, [origin, ready, owner, navigationType, location.state, location.hash, location.key, workspaceScroll]);
 }

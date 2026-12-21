@@ -1,6 +1,6 @@
 import type { VocabularySense } from "../../domain/vocabulary/types";
-import type { MediaCredit } from "../../domain/vocabulary/media";
-import { sanitizeVocabularyMediaUrl } from "../../domain/vocabulary/media";
+import type { MediaCredit } from "../../domain/vocabulary/audioMedia";
+import { sanitizeVocabularyMediaUrl } from "../../domain/vocabulary/audioMedia";
 import { VOCABULARY_CONTEXT_VERSION } from "../../domain/vocabulary/context";
 export type VocabularyCredit = MediaCredit & {
   source: string;

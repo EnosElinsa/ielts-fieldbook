@@ -65,6 +65,26 @@
   flex-wrap: wrap;
   margin: 12px 0;
 }
+.vocabulary-mastery-status {
+  font-variant-numeric: tabular-nums;
+}
+.vocabulary-leech-callout {
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--rule));
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-soft);
+  padding: 12px 14px;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.vocabulary-leech-callout :is(p, small) {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
 .vocabulary-mastery-actions fieldset {
   border: 0;
   margin: 0;
@@ -86,8 +106,7 @@
   font-size: 13px;
   line-height: 1.65;
 }
-.vocabulary-context-notice,
-.vocabulary-context-label {
+.vocabulary-context-notice {
   font-size: 13px;
   color: var(--muted);
   margin-bottom: 8px;
@@ -142,6 +161,9 @@
   font-size: 12px;
   line-height: 1.6;
   margin-top: 6px;
+}
+.vocabulary-timeline time {
+  font-variant-numeric: tabular-nums;
 }
 .vocabulary-event-head {
   display: flex;
@@ -225,7 +247,12 @@
   .vocabulary-dictionary .vocabulary-sense-head .btn {
     min-height: 44px;
   }
-  .vocabulary-timeline time {
-    font-variant-numeric: tabular-nums;
+}
+@media (max-width: 740px), (pointer: coarse) {
+  .vocabulary-mastery-requirements summary,
+  .vocabulary-context-notice summary,
+  .vocabulary-mastery-adjustment summary {
+    min-height: 44px;
+    align-content: center;
   }
 }

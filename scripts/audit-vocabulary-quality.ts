@@ -15,7 +15,7 @@ import { buildQualityReport, exportQualityWork, validateQualityCandidates, type 
 const read = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const domain = 'src/domain/vocabulary/';
 const data = (name: string) => read(domain + name + '.json');
-const catalog = read('public/vocabulary-catalog.json');
+const catalog = read('scripts/data/vocabulary-catalog.json');
 Object.assign(VOCABULARY_CATALOG, catalog);
 registerVocabularyTeaching({
   senseBaselines: {},
@@ -66,7 +66,7 @@ for (const member of catalog.memberships) {
 }
 const report = buildQualityReport({ sources, lessons, exampleReviews: data('exampleReviewDecisions') });
 if (report.summary.dictionarySenses !== audit.summary.senses || report.summary.reviewed !== audit.summary.reviewed) throw new Error('Full dictionary coverage differs from the editorial audit.');
-const snapshotFiles = ['public/vocabulary-catalog.json', 'public/dictionary/index.json', 'scripts/vocabulary-quality.ts', 'scripts/audit-vocabulary-quality.ts', 'scripts/audit-vocabulary-dictionary.mjs', ...fs.readdirSync(domain).filter(name => name.endsWith('.json') || ['content.ts', 'context.ts', 'curriculum.ts', 'readiness.ts', 'dictionaryPresentation.ts'].includes(name)).sort().map(name => domain + name), ...Object.values(index).map(file => 'public/dictionary/' + file)];
+const snapshotFiles = ['scripts/data/vocabulary-catalog.json', 'public/dictionary/index.json', 'scripts/vocabulary-quality.ts', 'scripts/audit-vocabulary-quality.ts', 'scripts/audit-vocabulary-dictionary.mjs', ...fs.readdirSync(domain).filter(name => name.endsWith('.json') || ['content.ts', 'context.ts', 'curriculum.ts', 'readiness.ts', 'dictionaryPresentation.ts'].includes(name)).sort().map(name => domain + name), ...Object.values(index).map(file => 'public/dictionary/' + file)];
 const digest = createHash('sha256');
 for (const file of snapshotFiles) digest.update(file + '\0').update(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
 const fullReport = { ...report, sourceSnapshot: digest.digest('hex'), privateDataRead: false, externalRequests: 0 };

@@ -1,13 +1,12 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
 import sources from '../../src/domain/vocabulary/dictionarySenseSources.json';
 import diagrams from '../../src/domain/vocabulary/senseDiagrams.json';
 import defaults from '../../src/domain/vocabulary/readinessDefaults.json';
+import { getDictionaryEntryData } from '../helpers/vocabDataCache';
 const terms=['knowledge','skill','ability','capacity'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const raw=(term:string,n:number)=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[n];
+const raw=(term:string,n:number)=>getDictionaryEntryData(term).senses[n];
 const records=ledger.records.filter(r=>terms.includes(r.term));
 const rows=corrections.filter(r=>records.some(l=>l.entryId===r.entryId&&l.senseId===r.senseId));
 const at=(term:string,n:number)=>rows.find(r=>r.senseId===raw(term,n).id);
@@ -16,7 +15,7 @@ const child=(pattern:RegExp)=>rows.find(r=>children.some(c=>c.sense.id===r.sense
 
 test('all 42 preserved records and four capacity children have independent source-bound reviews',()=>{
  expect(records).toHaveLength(46);expect(rows).toHaveLength(46);expect(children).toHaveLength(4);
- for(const term of terms){const original=JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8'));for(const s of original.senses)expect(rows.some(r=>r.senseId===s.id)).toBe(true);}
+ for(const term of terms){const original=getDictionaryEntryData(term);for(const s of original.senses)expect(rows.some(r=>r.senseId===s.id)).toBe(true);}
  for(const s of children){expect(s.term).toBe('capacity');expect(rows.some(r=>r.senseId===s.sense.id)).toBe(true);expect(rows.find(r=>r.senseId===s.parentSenseId)).not.toHaveProperty('meaningGroup');}
 });
 test('knowledge is normally uncountable but its independently preserved countable use is not declared impossible or obsolete',()=>{

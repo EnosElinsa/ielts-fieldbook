@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { buildUnitPracticeQueue } from '../../src/domain/vocabulary/selection';
 import { buildVocabularySessionCommit, createVocabularySession, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import { readVocabularyDraft, writeVocabularyDraft } from '../../src/storage/vocabularyDrafts';
 import type { VocabularyEntry, VocabularyStore } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, ensureVocabularyTeachingRegistered, toVocabularyEntry } from '../helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 
-const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+const released = cloneVocabularyCatalogData();
 const original = structuredClone(VOCABULARY_CATALOG);
 const fresh = (): VocabularyStore => ({ vocabulary: [], vocabularyStates: [], vocabularyEvidence: [], vocabularyReviews: [], vocabularyActivities: [], wordbookProgress: [], wordbookEnrollments: [], vocabularyImportBatches: [] });
 beforeEach(() => { Object.assign(VOCABULARY_CATALOG, structuredClone(released)); localStorage.clear(); });
@@ -16,9 +17,9 @@ describe('reviewed priority senses in whole groups', () => {
  test('treat and recipe use reviewed medical and culinary senses', () => {
   const state = fresh();
   for (const term of ['treat','recipe']) {
-   const entry = (VOCABULARY_CATALOG.entries as any[]).find(item => item.term === term); expect(entry).toBeTruthy();
+   const entry = VOCABULARY_CATALOG.entries.find(item => item.term === term)!; expect(entry).toBeTruthy();
    const bookId = 'ielts-vocabulary'; const unitId = 'ielts-vocabulary-editorial-starter';
-   (VOCABULARY_CATALOG.memberships as any[]).push({id:`test:${term}`,entryId:entry.id,bookId,unitId,order:0});
+   VOCABULARY_CATALOG.memberships.push({id:`test:${term}`,entryId:entry.id,bookId,unitId,order:0} as unknown as (typeof VOCABULARY_CATALOG.memberships)[number]);
    const queue = buildUnitPracticeQueue(state,bookId,unitId,'definition');
    const card = queue.cards.find(item=>item.entry.term===term); expect(card?.senseId).toBe(card?.entry.senses[0].id); expect(card?.entry.senses[0].definition).toMatch(term==='treat'?/medical|care|condition/i:/dish|ingredient|prepar/i);
    const cloze = buildUnitPracticeQueue(state,bookId,unitId,'cloze').cards.find(item=>item.entryId===entry.id); expect(cloze?.task?.prompt).toContain('_____');
@@ -30,9 +31,9 @@ describe('reviewed priority senses in whole groups', () => {
 describe('whole source unit selection', () => {
   test('old sense-scoped source records cannot exclude a word after its group meaning changes', () => {
     const state = fresh();
-    const members = released.memberships.filter((member: any) => member.bookId === 'ielts-vocabulary' && member.unitId === 'ielts-vocabulary-chapter-12-group-02');
-    state.vocabulary = members.map((member: any) => {
-      const entry = structuredClone(released.entries.find((entry: any) => entry.id === member.entryId));
+    const members = released.memberships.filter((member) => member.bookId === 'ielts-vocabulary' && member.unitId === 'ielts-vocabulary-chapter-12-group-02');
+    state.vocabulary = members.map((member): VocabularyEntry => {
+      const entry = structuredClone(toVocabularyEntry(released.entries.find(entry => entry.id === member.entryId)!));
       entry.sources = [{type: 'wordbook', id: `old:${entry.id}`, bookId: member.bookId, unitId: member.unitId, senseId: entry.senses[0].id}];
       return entry;
     });

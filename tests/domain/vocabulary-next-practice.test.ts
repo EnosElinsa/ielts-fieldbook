@@ -30,9 +30,9 @@ test('unavailable specialist tasks do not replace foundation progress with produ
  const {store,entry,recommend}=fixture();delete entry.senses[0].distinctionTask;entry.senses[0].example='A contextual explanation without the headword.';
  for(const d of ['meaning','listening','spelling'] as const)evidence(store,d);
  expect(recommend()).toMatchObject({mode:'definition',reason:'spaced',dimensions:['meaning']});
- expect(recommend()?.alternatives).toContain('production');
- expect(recommend()?.alternatives).not.toContain('cloze');
- expect(recommend()?.alternatives).not.toContain('distinction');
+ expect((recommend() as { alternatives?: string[] } | undefined)?.alternatives).toContain('production');
+ expect((recommend() as { alternatives?: string[] } | undefined)?.alternatives).not.toContain('cloze');
+ expect((recommend() as { alternatives?: string[] } | undefined)?.alternatives).not.toContain('distinction');
 });
 test('a scheduled due foundation exercise takes priority over a never-practised skill',()=>{
  const {learning,recommend}=fixture();learning.cards.dictation={due:new Date(past)} as never;
@@ -122,7 +122,7 @@ test('remaining skills are ordered by their verified spaced progress',()=>{
  expect(recommend()).toMatchObject({mode:'dictation',reason:'spaced',dimensions:['listening','spelling'],target:'familiar'});
 });
 test('a future saved definition keeps its due date while dictation continues spaced learning',()=>{
- const {store,learning,recommend}=fixture();successes(store,1);learning.cards.definition={due:new Date(future)} as never;
+ const {store,learning,recommend}=fixture();successes(store,1);learning.cards.definition={due:new Date(future)} as unknown as typeof learning.cards.definition;
  expect(recommend()).toMatchObject({mode:'dictation',reason:'spaced',dimensions:['listening','spelling'],nextChangeAt:future});
  expect(recommend()?.alternatives).not.toContain('definition');expect(learning.cards.definition?.due).toEqual(new Date(future));
 });

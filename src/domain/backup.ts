@@ -15,7 +15,7 @@ const IMMUTABLE_VOCABULARY_COLLECTIONS = new Set<string>([
   'vocabularySessions',
 ]);
 
-export type BackupValidationResult =
+type BackupValidationResult =
   | { valid: true; counts: Record<string, number>; reason?: undefined }
   | { valid: false; reason: string; counts?: Record<string, number> };
 
@@ -43,7 +43,7 @@ export function validateBackup(payload: unknown): BackupValidationResult {
   return { valid: true, counts };
 }
 
-export function mergeById<T extends { id?: string }>(current: T[], incoming: T[]): T[] {
+function mergeById<T extends { id?: string }>(current: T[], incoming: T[]): T[] {
   const map = new Map<string, T>();
   incoming.concat(current).forEach((item, index) => map.set(item.id || `legacy-${index}`, item));
   return Array.from(map.values());

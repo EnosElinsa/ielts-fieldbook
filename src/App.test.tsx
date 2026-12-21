@@ -310,7 +310,7 @@ describe('Fieldbook UI', () => {
           words: 155,
         },
       ],
-    } as any);
+    } as unknown as Awaited<ReturnType<typeof hydrateState>>);
     renderAt('/reading');
     const rail = document.querySelector('.rail') as HTMLElement;
     expect(within(rail).getByRole('link', { name: 'Reading' }).getAttribute('aria-current')).toBe('page');
@@ -471,6 +471,8 @@ Write only the overview next time.
     ) as HTMLInputElement;
     expect(fileInput).toBeTruthy();
     await user.upload(fileInput, file);
+    await screen.findByRole('region', { name: 'Feedback preview' });
+    await user.click(screen.getByRole('button', { name: 'Import feedback' }));
 
     await screen.findByRole('link', { name: 'Back to review' });
     expect(document.querySelector('.feedback-band strong')?.textContent).toBe('5.5');

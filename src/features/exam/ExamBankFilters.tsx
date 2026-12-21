@@ -20,7 +20,7 @@ export function ExamBankFilters({ filters, onChange }: { filters: Filter[]; onCh
       <summary><SlidersHorizontal size={16} aria-hidden="true" />Filters{active.length > 0 && <span className="exam-filter-count">{active.length}</span>}</summary>
       <div className="exam-filter-fields">{filters.map(filter => <FilterMenu key={filter.key} label={filter.label} value={filter.value} options={filter.options} onChange={value => onChange(filter.key, value)} />)}</div>
     </details>
-    {active.length > 0 && <div className="exam-active-filters" aria-label="Active filters">{active.map(filter => <button type="button" className="btn line" key={filter.key} aria-label={`Remove ${filter.label} filter: ${filter.options.find(option => option.value === filter.value)?.label || filter.value}`} onClick={() => onChange(filter.key, 'all')}>
+    {active.length > 0 && <div className="exam-active-filters" role="group" aria-label="Active filters">{active.map(filter => <button type="button" className="btn line" key={filter.key} aria-label={`Remove ${filter.label} filter: ${filter.options.find(option => option.value === filter.value)?.label || filter.value}`} onClick={() => onChange(filter.key, 'all')}>
       <span>{filter.label}: {filter.options.find(option => option.value === filter.value)?.label || filter.value}</span><X size={14} aria-hidden="true" />
     </button>)}</div>}
   </>;

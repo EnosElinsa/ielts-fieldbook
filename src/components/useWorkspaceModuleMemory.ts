@@ -100,7 +100,7 @@ export function useWorkspaceModuleMemory({ owner, ready, activeSkill, setSkill }
       // Use the old route's tracked position; DOM changes may already have moved the new page.
       remember();
     };
-  }, [owner, ready, url, location.key, location.state, activeModule, navigationType]);
+  }, [owner, ready, url, location.key, location.pathname, location.hash, location.state, activeModule, navigationType]);
 
   const selectModule = (module: WorkspaceModule) => {
     if (module === activeModule && module !== 'planning' && module !== 'settings') return;

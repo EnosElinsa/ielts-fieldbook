@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, ClipboardPaste } from 'lucide-react';
+import { FileUp } from 'lucide-react';
 import { ModalFrame } from '../../components/ModalFrame';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
 import { accountId } from '../../storage/remote';
 import { isUnscoredPronunciation, parseAssessmentFile } from '../../domain/assessment';
+
 
 const isSupportedFeedbackFile = (file: File) => {
   const name = String(file.name || '').toLowerCase();
@@ -23,7 +26,9 @@ type ImportFeedbackResult = {
 };
 
 export function AssessmentImportModal() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { modal, closeModal } = useModal();
+  const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +38,7 @@ export function AssessmentImportModal() {
   const busyRef = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const open = fb.modal === 'assessment';
+  const open = modal === 'assessment';
   useEffect(() => {
     if (!open) setDragging(false);
   }, [open]);
@@ -78,9 +83,9 @@ export function AssessmentImportModal() {
     if (!result.saved) { setError(`${result.error || 'Could not save feedback to your account.'} Your text is still here. Retry importing.`); return; }
     setError('');
     setText('');
-    fb.closeModal();
+    closeModal();
     fb.navigate(result.assessment ? `/review/${result.assessment.id}` : '/review');
-    fb.toast(result.duplicate ? 'This feedback is already saved.' : result.updatedPlan ? 'Feedback imported. Your next practice is ready.' : 'Feedback imported.');
+    toast(result.duplicate ? 'This feedback is already saved.' : result.updatedPlan ? 'Feedback imported. Your next practice is ready.' : 'Feedback imported.');
   };
   const readFile = async (file: File) => {
     if (busyRef.current) return;
@@ -104,8 +109,7 @@ export function AssessmentImportModal() {
         if (alive.current) setBusy(false);
         return;
       }
-      setText(content); setFilename(file.name); setBusy(false);
-      void submit(content, file.name);
+      setText(content); setFilename(file.name); setError(''); setBusy(false);
     } catch {
       busyRef.current = false;
       if (alive.current && owner === accountId()) {
@@ -122,7 +126,18 @@ export function AssessmentImportModal() {
     if (file) void readFile(file);
   };
   return (
-    <ModalFrame open={open} busy={busy} onClose={() => fb.closeModal()} title="Import feedback">
+    <ModalFrame
+      open={open}
+      busy={busy}
+      onClose={() => closeModal()}
+      header="Feedback"
+      title="Import feedback"
+      description="Paste the completed Markdown feedback from your marker, or drop a .md or .txt file here."
+      footer={<>
+        <button className="btn line" type="button" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16} aria-hidden="true" />Choose file</button>
+        <button className="btn primary" type="button" disabled={busy} onClick={() => void submit(text)}>{busy ? 'Importing...' : error ? 'Retry import' : 'Import feedback'}</button>
+      </>}
+    >
       <div
         className={`modal feedback-import-modal${dragging ? ' is-dragging' : ''}`}
         onDragEnter={(event) => { event.preventDefault(); if (!busy) setDragging(true); }}
@@ -130,9 +145,8 @@ export function AssessmentImportModal() {
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
         onDrop={handleDrop}
       >
-        <div className="modal-heading"><div><span className="eyebrow">Feedback</span><h3>Import feedback</h3></div><span className="modal-icon"><ClipboardPaste size={19} /></span></div>
-        <p>Paste the completed Markdown feedback from your marker, or drop a .md or .txt file here.</p>
         <p className="feedback-drop-hint">{dragging ? 'Drop your feedback file to import it.' : 'Drag and drop a .md or .txt file anywhere in this dialog, or choose a file below.'}</p>
+        <input ref={input} type="file" accept=".md,.txt,text/markdown,text/plain" hidden disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void readFile(file); }} />
         <textarea aria-label="Feedback text" className="feedback-paste" disabled={busy} value={text} onChange={(e) => { setText(e.target.value); setError(''); }} placeholder="Paste the completed feedback here…" />
         {preview ? (
           <section className="assessment-preview" aria-label="Feedback preview">
@@ -171,11 +185,6 @@ export function AssessmentImportModal() {
           </section>
         ) : null}
         {error ? <p className="inline-error" role="alert">{error}</p> : null}
-        <div className="feedback-import-actions">
-          <button className="btn line" type="button" disabled={busy} onClick={() => input.current?.click()}><FileUp size={16} />Choose file</button>
-          <input ref={input} type="file" accept=".md,.txt,text/markdown,text/plain" hidden disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; if (file) void readFile(file); e.target.value = ''; }} />
-          <button className="btn primary" type="button" disabled={busy} onClick={() => void submit(text)}>{busy ? 'Importing...' : error ? 'Retry import' : 'Import feedback'}</button>
-        </div>
       </div>
     </ModalFrame>
   );

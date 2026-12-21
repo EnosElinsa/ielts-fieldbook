@@ -1,8 +1,8 @@
-// @ts-nocheck
 import { useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Star, List, LayoutGrid, PenLine } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import '../../styles/bank.css';
 import { clipAtWord } from '../../domain';
 import { chartLabels, displayName, formatLabel, safeImage, typeName } from '../../lib/format';
 import { Empty, FilterMenu } from '../../components/ui';
@@ -10,24 +10,30 @@ import { BANK_PAGE_SIZE, BankPagination, bankPage } from '../../components/BankP
 import { WritingChartPreview } from './WritingChartPreview';
 
 export function WritingBankPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [params, setParams] = useSearchParams();
-  const results = useRef<HTMLElement>(null);
+  const results = useRef<HTMLDivElement>(null);
   const search = params.get('q') || '';
   const task = params.get('task') || 'all';
   const format = params.get('format') || 'all';
   const progress = params.get('progress') || 'all';
   const sort = params.get('sort') || 'catalog';
   const view = params.get('view') === 'list' ? 'list' : 'grid';
-  const update = (key, value) => setParams((current) => {
+  const update = (key: string, value: string) => setParams((current) => {
     const next = new URLSearchParams(current);
     if (value && value !== 'all' && value !== 'catalog' && value !== 'grid') next.set(key, value);
     else next.delete(key);
     if (key !== 'view') next.delete('page');
     return next;
   }, { replace: true });
-  const practiced = new Set(fb.state.sessions.filter((session) => session.skill !== 'speaking').map((session) => String(session.questionId)));
-  const favorites = new Set(fb.state.settings.favoriteQuestions || []);
+  const practiced = useMemo(
+    () => new Set(fb.state.sessions.filter((session) => session.skill !== 'speaking').map((session) => String(session.questionId))),
+    [fb.state.sessions],
+  );
+  const favorites = useMemo(
+    () => new Set(fb.state.settings.favoriteQuestions || []),
+    [fb.state.settings.favoriteQuestions],
+  );
   const questions = useMemo(() => {
     const q = search.trim().toLowerCase();
     return fb.state.questions.filter(
@@ -37,10 +43,10 @@ export function WritingBankPage() {
         (progress === 'all' || (progress === 'practiced' && practiced.has(String(question.id))) || (progress === 'unpracticed' && !practiced.has(String(question.id))) || (progress === 'favorites' && favorites.has(`writing:${question.id}`))) &&
         (!q || `${question.name} ${question.prompt}`.toLowerCase().includes(q)),
     ).slice().sort((a, b) => sort === 'title' ? String(a.name).localeCompare(String(b.name), undefined, { numeric: true }) : 0);
-  }, [fb.state, search, task, format, progress, sort]);
+  }, [fb.state.questions, search, task, format, progress, practiced, favorites, sort]);
   const page = bankPage(params.get('page'), questions.length);
   const visible = questions.slice((page - 1) * BANK_PAGE_SIZE, page * BANK_PAGE_SIZE);
-  const changePage = value => {
+  const changePage = (value: number) => {
     setParams(current => {
       const next = new URLSearchParams(current);
       if (value === 1) next.delete('page'); else next.set('page', String(value));
@@ -89,8 +95,8 @@ export function WritingBankPage() {
           { value: 'catalog', label: 'Catalog order' }, { value: 'title', label: 'Title A-Z' },
         ]} />
         <div className="bank-view-toggle" role="group" aria-label="Question layout">
-          <button type="button" className="btn line icon-btn" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'} onClick={() => update('view', 'grid')}><LayoutGrid size={16} /></button>
-          <button type="button" className="btn line icon-btn" aria-label="List view" title="List view" aria-pressed={view === 'list'} onClick={() => update('view', 'list')}><List size={16} /></button>
+          <button type="button" className="btn line icon-btn" aria-label="Grid view" title="Grid view" aria-pressed={view === 'grid'} onClick={() => update('view', 'grid')}><LayoutGrid size={16} aria-hidden="true" /></button>
+          <button type="button" className="btn line icon-btn" aria-label="List view" title="List view" aria-pressed={view === 'list'} onClick={() => update('view', 'list')}><List size={16} aria-hidden="true" /></button>
         </div>
       </div>
       <BankPagination total={questions.length} page={page} onChange={changePage} label="Writing questions, top pagination" />
@@ -104,14 +110,14 @@ export function WritingBankPage() {
                 <div className="q-top">
                   <span className={`pill ${question.type === '1' ? 'blue' : 'red'}`}>{typeName(question)}</span>
                   <span className="date">{formatLabel(question.format)}</span>
-                  <button type="button" className="btn text icon-btn" aria-label={`${favorites.has(`writing:${question.id}`) ? 'Remove' : 'Add'} favourite: ${displayName(question.name)}`} title="Favourite question" aria-pressed={favorites.has(`writing:${question.id}`)} onClick={() => fb.toggleFavorite(question.id, 'writing')}><Star size={17} fill={favorites.has(`writing:${question.id}`) ? 'currentColor' : 'none'} /></button>
+                  <button type="button" className="btn text icon-btn" aria-label={`${favorites.has(`writing:${question.id}`) ? 'Remove' : 'Add'} favourite: ${displayName(question.name)}`} title="Favourite question" aria-pressed={favorites.has(`writing:${question.id}`)} onClick={() => fb.toggleFavorite(question.id, 'writing')}><Star size={17} aria-hidden="true" fill={favorites.has(`writing:${question.id}`) ? 'currentColor' : 'none'} /></button>
                 </div>
                 <h2>{displayName(question.name)}</h2>
                 {image ? <WritingChartPreview key={image} src={image} alt={`${displayName(question.name)} chart`} /> : null}
                 <p>{prompt}</p>
                 <div className="q-bottom">
                   <button className="btn primary" type="button" onClick={() => fb.chooseQuestion(question.id)}>
-                    <PenLine size={15} /> Write this
+                    <PenLine size={15} aria-hidden="true" /> Write this
                   </button>
                 </div>
               </article>

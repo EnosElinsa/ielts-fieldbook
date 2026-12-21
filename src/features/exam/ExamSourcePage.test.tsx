@@ -2,16 +2,40 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { ExamAnnotation } from '../../domain/exam/annotations';
+import type { ExamAsset, ExamAttempt, ExamCatalog, ExamPassage, ExamQuestion, ExamSection, ExamSentence, IntensiveSession } from '../../domain/exam/types';
 import { ExamSourcePage } from './ExamSourcePage';
 import { createIntensiveSession } from '../../domain/exam/intensive';
 import { writeExamRecovery } from '../../storage/examRecovery';
 import { useExamAttempt } from './useExamAttempt';
 
-const mocks = vi.hoisted(() => ({ fb: null as any, catalog: null as any, owner: 'owner' }));
+type MockSourceState = {
+  examAttempts: Array<Partial<ExamAttempt>>;
+  intensiveSessions: Array<Partial<IntensiveSession>>;
+  examAnnotations: Array<Partial<ExamAnnotation>>;
+};
+
+type MockSourceFieldbook = {
+  state: MockSourceState;
+  stateRef: { current: MockSourceState };
+  setEditingVocabularyId: ReturnType<typeof vi.fn>;
+  setVocabularySeed: ReturnType<typeof vi.fn>;
+  openModal: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+};
+
+type MockSourceCatalog = {
+  sections: Array<Omit<Partial<ExamSection>, 'sentences' | 'provenance'> & { sentences: Array<Partial<ExamSentence>>; provenance?: Record<string, unknown> }>;
+  passages: Array<Omit<Partial<ExamPassage>, 'provenance'> & { provenance?: Record<string, unknown> }>;
+  questions?: Array<Omit<Partial<ExamQuestion>, 'provenance'> & { provenance?: Record<string, unknown> }>;
+  assets?: Array<Omit<Partial<ExamAsset>, 'provenance'> & { provenance?: Record<string, unknown> }>;
+};
+
+const mocks = vi.hoisted(() => ({ fb: null as unknown as MockSourceFieldbook, catalog: null as unknown as MockSourceCatalog, owner: 'owner' }));
 vi.mock('../../storage/remote', () => ({ accountId: () => mocks.owner }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('./useExamCatalog', async importOriginal => ({ ...await importOriginal<typeof import('./useExamCatalog')>(), useExamCatalog: () => ({ loading: false, error: '', reload: vi.fn(), catalog: mocks.catalog }), useExamAsset: () => ({ url: '', error: '', reload: vi.fn() }) }));
-const catalog = {
+const catalog: MockSourceCatalog = {
   sections: [{ id: 'part', skill: 'listening', part: 1, title: 'Listening Part 1', provenance: { sourceVersion: '1' }, sentences: [{ id: 'one', text: 'The destination is Wellington.', start: 0, end: 2 }, { id: 'two', text: 'The date is November.', start: 2, end: 5 }] }], passages: []
 };
 beforeEach(() => {
@@ -120,7 +144,7 @@ test('sentence play popups fit the viewport on hover and keyboard focus without 
 });
 
 test('hiding an eligible sentence closes its stale vocabulary toolbar and note modal', () => {
-  const session = { ...createIntensiveSession('part', 'one'), stage: 2, revealed: true, dictationResult: 'correct' };
+  const session = { ...createIntensiveSession('part', 'one'), stage: 2, revealed: true, dictationResult: 'correct' as const };
   mocks.fb.state.intensiveSessions = [session];
   const rendered = view();
   fireEvent.keyDown(screen.getByText('The destination is Wellington.'), { key: 'Enter' });
@@ -176,11 +200,11 @@ test('a source backlink during an active mock keeps question material readable w
 });
 
 function LocalMockStart({ planId, retryId }: { planId?: string; retryId?: string }) {
-  const controller = useExamAttempt('listening', 'paper', 'mock', mocks.catalog, undefined, retryId, planId);
-  return <><button onClick={controller.start}>Start local mock</button><Link to='/listening/source/part'>Open original source</Link></>;
+  const controller = useExamAttempt('listening', 'paper', 'mock', mocks.catalog as unknown as ExamCatalog, undefined, retryId, planId);
+  return <>{controller.leaveDialog}<button type="button" onClick={controller.start}>Start local mock</button><Link to='/listening/source/part'>Open original source</Link></>;
 }
 
-test.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan' }])('local mock transition keeps source lookup gated before autosave for scope %j and isolates accounts', scope => {
+test.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan' }])('local mock transition keeps source lookup gated before autosave for scope %j and isolates accounts', async scope => {
   mocks.catalog.sections[0].paperId = 'paper';
   mocks.catalog.assets = [];
   mocks.catalog.questions = [{ id: 'q1', sectionId: 'part', skill: 'listening', number: 1, prompt: 'Choose the destination.', answer: 'Wellington', provenance: { sourceVersion: '1' } }];
@@ -190,7 +214,8 @@ test.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan
   expect(mocks.fb.state.examAttempts).toEqual([]);
   expect(mocks.fb.persistNow).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('link', { name: 'Open original source' }));
-  fireEvent.keyDown(screen.getByText('Choose the destination.'), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Leave practice' }));
+  fireEvent.keyDown(await screen.findByText('Choose the destination.'), { key: 'Enter' });
   expect(screen.getByRole('button', { name: 'Add note' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add selected text to vocabulary' })).not.toBeInTheDocument();
   mocks.owner = 'other-owner';
@@ -203,7 +228,7 @@ test.each([{}, { planId: 'planned' }, { retryId: 'previous', planId: 'retry-plan
 test('later submitted cloud mock supersedes stale local recovery while a newer scoped mock still gates lookup', () => {
   mocks.catalog.sections[0].paperId = 'paper';
   mocks.catalog.questions = [{ id: 'q1', sectionId: 'part', skill: 'listening', number: 1, prompt: 'Choose the destination.', provenance: { sourceVersion: '1' } }];
-  const stale = { id: 'attempt', skill: 'listening', mode: 'mock', status: 'active', sourceId: 'paper', sectionIds: ['part'], updatedAt: '2026-10-14T00:00:00Z' };
+  const stale = { id: 'attempt', skill: 'listening' as const, mode: 'mock' as const, status: 'active' as const, sourceId: 'paper', sectionIds: ['part'], updatedAt: '2026-10-14T00:00:00Z' };
   writeExamRecovery('owner', 'listening:mock:paper', stale);
   mocks.fb.state.examAttempts = [{ ...stale, status: 'completed', updatedAt: '2026-10-14T00:01:00Z' }];
   const rendered = view();
@@ -227,6 +252,8 @@ test('a real failed mock autosave still gates source lookup through its local re
   expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
   expect(mocks.fb.state.examAttempts).toEqual([]);
   fireEvent.click(screen.getByRole('link', { name: 'Open original source' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Leave practice' }));
+  await act(async () => { await Promise.resolve(); });
   fireEvent.keyDown(screen.getByText('Choose the destination.'), { key: 'Enter' });
   expect(screen.getByRole('button', { name: 'Add note' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add selected text to vocabulary' })).not.toBeInTheDocument();

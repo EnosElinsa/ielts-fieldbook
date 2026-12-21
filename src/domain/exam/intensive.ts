@@ -12,17 +12,35 @@ const intensiveScheduler = fsrs({
 
 export type DictationToken = { text: string; kind: 'same' | 'missing' | 'extra' };
 const normalized = (word: string) => word.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}]/gu, '');
+const MAX_LCS_DIFF_CACHE = 128;
+const lcsDiffCache = new Map<string, DictationToken[]>();
 
 /** A word-level LCS keeps omissions from shifting the rest of the transcript. */
 export function lcsDiff(actual: string, expected: string): DictationToken[] {
+  if (actual === expected) {
+    return splitLcsWords(actual).map(text => ({ text, kind: 'same' }));
+  }
+  const key = `${actual}\0${expected}`;
+  const cached = lcsDiffCache.get(key);
+  if (cached) {
+    lcsDiffCache.delete(key);
+    lcsDiffCache.set(key, cached);
+    return cached.slice();
+  }
   const steps = alignWordLcs(splitLcsWords(actual), splitLcsWords(expected), normalized, 'right');
-  return steps.map(step =>
+  const tokens: DictationToken[] = steps.map(step =>
     step.kind === 'match'
       ? { text: step.right, kind: 'same' }
       : step.kind === 'left'
         ? { text: step.left, kind: 'extra' }
         : { text: step.right, kind: 'missing' },
   );
+  if (lcsDiffCache.size >= MAX_LCS_DIFF_CACHE) {
+    const oldestKey = lcsDiffCache.keys().next().value;
+    if (oldestKey !== undefined) lcsDiffCache.delete(oldestKey);
+  }
+  lcsDiffCache.set(key, tokens);
+  return tokens.slice();
 }
 
 export function calculateDictationResult(actual: string, expected: string): IntensiveSession['dictationResult'] {
@@ -138,8 +156,7 @@ export function recordIntensiveListeningReview(session: IntensiveSession, review
     && scheduled.reps >= 4
     && scheduled.scheduled_days >= 21
     && review.selfRating >= 4
-    && session.stage >= 3
-    && session.dictationResult !== 'wrong',
+    && session.stage >= 3,
   );
   const nextReviewAt = enabled && !graduated ? scheduled.due.toISOString() : undefined;
   return {
@@ -149,7 +166,7 @@ export function recordIntensiveListeningReview(session: IntensiveSession, review
     ...(graduated ? { graduated: true, graduatedAt: review.reviewedAt } : session.graduated ? { graduated: false, graduatedAt: undefined } : {}),
     nextReviewAt,
     updatedAt: review.reviewedAt,
-    listeningReviews: [...history, { ...review, ...(!enabled ? { reviewEnabled: false } : {}), nextReviewAt }],
+    listeningReviews: [...history, { ...review, ...(!enabled ? { reviewEnabled: false } : {}), ...(graduated ? { graduated: true } : {}), nextReviewAt }],
   };
 }
 

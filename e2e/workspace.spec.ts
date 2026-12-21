@@ -236,6 +236,8 @@ test.describe('English date controls under a Chinese browser locale', () => {
   test('exam date can be picked with the keyboard, edited and cleared', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 740 });
     await page.goto('/settings/target');
+    await expect(page.locator('.view.active').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
     const date = page.getByRole('textbox', { name: 'Exam date', exact: true });
     const trigger = page.getByRole('button', { name: 'Open calendar for exam date' });
     await expect(date).toHaveAttribute('placeholder', 'YYYY-MM-DD');

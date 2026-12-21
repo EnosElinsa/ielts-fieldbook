@@ -9,7 +9,7 @@ export function VocabularyWordbookSources({ sources, context = {}, onNavigate }:
   const candidates = context.bookId && context.unitId ? [context] : sources.filter(source => source.bookId && source.unitId);
   const groups = [...new Map(candidates.map(source => [`${source.bookId}:${source.unitId}`, source])).values()];
   if (!groups.length) return null;
-  return <div className="practice-word-sources" aria-label="Wordbook sources">{groups.map(source => {
+  return <div className="practice-word-sources" role="group" aria-label="Wordbook sources">{groups.map(source => {
     const book = VOCABULARY_CATALOG.books.find(row => row.id === source.bookId);
     const unit = VOCABULARY_CATALOG.units.find(row => row.bookId === source.bookId && row.id === source.unitId);
     const chapter = unit?.parentId ? VOCABULARY_CATALOG.units.find(row => row.bookId === source.bookId && row.id === unit.parentId) : undefined;

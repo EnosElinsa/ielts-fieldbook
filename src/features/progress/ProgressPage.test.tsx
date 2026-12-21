@@ -1,28 +1,58 @@
+import type { ReactNode } from 'react';
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { ExamAttempt } from '../../domain/exam/types';
+import type { StudyPlan } from '../../domain/plans';
+import type { AssessmentCriterion, AssessmentRecord, Attempt, StudySettings } from '../../domain/state';
 import { ProgressPage } from './ProgressPage';
-const mock = vi.hoisted(() => ({ readPlans: vi.fn(), lineChartRender: vi.fn(), lineProps: [] as any[], owner: 'account-one', state: { sessions: [] as any[], assessments: [] as any[], plans: [] as any[], examAttempts: [] as any[], settings: {} as any } }));
+
+type MockAssessment = Omit<Partial<AssessmentRecord>, 'criteria'> & {
+  criteria?: Array<Partial<AssessmentCriterion>>;
+};
+
+type MockProgressState = {
+  sessions: Array<Omit<Partial<Attempt>, 'skill'> & { skill?: string }>;
+  assessments: MockAssessment[];
+  plans: Array<Partial<StudyPlan>>;
+  examAttempts: Array<Partial<ExamAttempt>>;
+  settings: Partial<StudySettings>;
+};
+
+const mock = vi.hoisted(() => ({ readPlans: vi.fn(), lineChartRender: vi.fn(), lineProps: [] as Array<Record<string, unknown>>, owner: 'account-one', state: { sessions: [], assessments: [], plans: [], examAttempts: [], settings: {} } as MockProgressState }));
 vi.mock('../../storage/progressPlans', () => ({ loadProgressPlans: (...args: unknown[]) => mock.readPlans(...args) }));
 vi.mock('../../storage/accountIdentity', () => ({ accountId: () => mock.owner, accountGeneration: () => 1 }));
 vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({activeSkill:'writing',state:mock.state})}));
-vi.mock('recharts', () => ({ ResponsiveContainer: ({ children }: any) => children, LineChart: ({ children, data }: any) => { mock.lineChartRender(data); return <div><output aria-label="Chart points">{(data || []).map((point: any) => point.label).join(' | ')}</output>{children}</div>; }, CartesianGrid: () => null, Line: (props: any) => { mock.lineProps.push(props); return null; }, ReferenceLine: () => null, Tooltip: ({ labelFormatter }: any) => <output aria-label="Tooltip label">{labelFormatter?.('ignored', [{ payload: { attempt: 1, label: '13 Oct, 11:00' } }])}</output>, XAxis: ({ dataKey, tickFormatter }: any) => <output aria-label="X axis">{dataKey}: {tickFormatter?.('13 Oct, 11:00')}</output>, YAxis: ({ ticks }: any) => <output aria-label="Y axis">{(ticks || []).join(',')}</output> }));
+vi.mock('recharts', () => ({
+  ResponsiveContainer: ({ children }: { children?: ReactNode }) => children,
+  LineChart: ({ children, data }: { children?: ReactNode; data?: Array<{ label?: string }> }) => {
+    mock.lineChartRender(data);
+    return <div><output aria-label="Chart points">{(data || []).map(point => point.label).join(' | ')}</output>{children}</div>;
+  },
+  CartesianGrid: () => null,
+  Line: (props: Record<string, unknown>) => { mock.lineProps.push(props); return null; },
+  ReferenceLine: () => null,
+  Tooltip: ({ labelFormatter }: { labelFormatter?: (label: string, payload: Array<{ payload: { attempt: number; label: string } }>) => ReactNode }) => <output aria-label="Tooltip label">{labelFormatter?.('ignored', [{ payload: { attempt: 1, label: '13 Oct, 11:00' } }])}</output>,
+  XAxis: ({ dataKey, tickFormatter }: { dataKey?: string; tickFormatter?: (value: string) => ReactNode }) => <output aria-label="X axis">{dataKey}: {tickFormatter?.('13 Oct, 11:00')}</output>,
+  YAxis: ({ ticks }: { ticks?: number[] }) => <output aria-label="Y axis">{(ticks || []).join(',')}</output>,
+}));
 vi.mock('../vocabulary/VocabularyPages',()=>({VocabularyProgressPage:({since}: {since?: number})=> <div>Vocabulary evidence panel<output aria-label="Vocabulary range">{since}</output></div>}));
 beforeEach(() => { mock.owner = 'account-one'; mock.state.sessions = []; mock.state.assessments = []; mock.state.plans = []; mock.state.examAttempts = []; mock.state.settings = {}; mock.lineChartRender.mockClear(); mock.lineProps = []; mock.readPlans.mockReset().mockImplementation(async () => ({ plans: mock.state.plans, total: mock.state.plans.length, offset: 0, limit: 20 })); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 function Location(){return <output>{useLocation().search}</output>}
-test('legacy vocabulary category opens vocabulary and selector persists category',()=>{
+test('legacy vocabulary category opens vocabulary and selector persists category',async ()=>{
 render(<MemoryRouter initialEntries={['/progress?category=vocabulary']}><ProgressPage/><Location/></MemoryRouter>);
-expect(screen.getByText('Vocabulary evidence panel')).toBeInTheDocument();
+expect(await screen.findByText('Vocabulary evidence panel')).toBeInTheDocument();
 fireEvent.click(screen.getByRole('combobox', { name: 'Progress skill'}));fireEvent.click(screen.getByRole('option',{name:'Speaking'}));
 expect(screen.getByText('?category=speaking')).toBeInTheDocument();
 });
 
-test('vocabulary category hides task filters and passes the selected range to activity', () => {
+test('vocabulary category hides task filters and passes the selected range to activity', async () => {
   render(<MemoryRouter initialEntries={['/progress?category=vocabulary']}><ProgressPage /></MemoryRouter>);
   expect(screen.queryByRole('combobox', { name: 'Task or part' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Review vocabulary' })).toHaveAttribute('href', '/vocabulary/review');
+  await screen.findByText('Vocabulary evidence panel');
   fireEvent.click(screen.getByRole('combobox', { name: 'Time range' }));
   fireEvent.click(screen.getByRole('option', { name: 'All time' }));
   expect(screen.getByLabelText('Vocabulary range')).toHaveTextContent('0');
@@ -321,6 +351,9 @@ test('renders unified IELTS Readiness card with 4 skill tiles, weighted Writing,
 
   render(<MemoryRouter initialEntries={['/progress']}><ProgressPage /></MemoryRouter>);
   const card = screen.getByRole('region', { name: /IELTS Readiness/i });
+  expect(card).toHaveClass('readiness-card');
+  expect(card.querySelector('.section-head .readiness-overall')).toBeInTheDocument();
+  expect(card.querySelector('.progress-metrics')).toBeInTheDocument();
   expect(card).toHaveTextContent('Listening');
   expect(card).toHaveTextContent('Reading');
   expect(card).toHaveTextContent('Writing');
@@ -329,6 +362,84 @@ test('renders unified IELTS Readiness card with 4 skill tiles, weighted Writing,
   expect(card).toHaveTextContent('6.5');
   expect(card).toHaveTextContent(/10\s*days?/i);
   expect(card).toHaveTextContent(/-0\.5|0\.5\s*below/i);
+});
+
+test('progress.css styles .readiness-card, .readiness-overall, and scoped --chart-* dark-mode tokens', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/progress.css'), 'utf8');
+  expect(css).toMatch(/\.readiness-card\b/);
+  expect(css).toMatch(/\.readiness-overall\s*\{[^}]*flex-direction:\s*column/);
+  expect(css).toMatch(/\.readiness-card\s*>\s*\.progress-metrics\s*\{[^}]*border-bottom:\s*0/);
+  expect(css).toMatch(/--chart-indigo\s*:/);
+  expect(css).toMatch(/--chart-plum\s*:/);
+  expect(css).toMatch(/--chart-cyan\s*:/);
+  expect(css).toMatch(/--chart-amber\s*:/);
+  expect(css).toMatch(/--chart-slate\s*:/);
+});
+
+test('writing and speaking charts have zero color collisions across groupColors and criterion lines and render hollow chart dots', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 9, 14, 12));
+
+  mock.state.sessions = [
+    { id: 'w-1', skill: 'writing', type: '1', date: '2026-10-11', practiceMode: 'timed' },
+    { id: 'w-2', skill: 'writing', type: '2', date: '2026-10-12', practiceMode: 'timed' },
+  ];
+  mock.state.assessments = [
+    {
+      id: 'aw-1',
+      sessionId: 'w-1',
+      date: '2026-10-11T10:00:00.000Z',
+      overall: '6.5',
+      criteria: [
+        { name: 'Task Achievement', score: '6.5' },
+        { name: 'Coherence and Cohesion', score: '7.0' },
+        { name: 'Lexical Resource', score: '6.5' },
+        { name: 'Grammatical Range and Accuracy', score: '6.0' },
+      ],
+    },
+    {
+      id: 'aw-2',
+      sessionId: 'w-2',
+      date: '2026-10-12T10:00:00.000Z',
+      overall: '7.0',
+      criteria: [
+        { name: 'Task Response', score: '7.0' },
+        { name: 'Coherence and Cohesion', score: '7.0' },
+        { name: 'Lexical Resource', score: '7.0' },
+        { name: 'Grammatical Range and Accuracy', score: '6.5' },
+      ],
+    },
+  ];
+  const writingView = render(<MemoryRouter initialEntries={['/progress?category=writing&range=30']}><ProgressPage /></MemoryRouter>);
+  const toggle = await screen.findByRole('button', { name: 'Show criterion bands' });
+  mock.lineProps = [];
+  fireEvent.click(toggle);
+  await waitFor(() => expect(mock.lineProps.some(p => String(p.dataKey) === 'TA')).toBe(true));
+
+  const groupLines = mock.lineProps.filter(p => String(p.dataKey).startsWith('group'));
+  const criterionLines = mock.lineProps.filter(p => ['TA', 'TR', 'CC', 'LR', 'GRA'].includes(String(p.dataKey)));
+  expect(groupLines.length).toBeGreaterThanOrEqual(2);
+  expect(criterionLines).toHaveLength(5);
+  expect(new Set(criterionLines.map(p => p.stroke)).size).toBe(5);
+  const groupStrokeSet = new Set(groupLines.map(p => p.stroke));
+  for (const cLine of criterionLines) {
+    expect(groupStrokeSet.has(cLine.stroke)).toBe(false);
+  }
+  for (const gLine of groupLines) {
+    expect(gLine.dot).toEqual({ r: 4, fill: 'var(--sheet)', strokeWidth: 2 });
+    expect(gLine.activeDot).toEqual({ r: 6, fill: 'var(--sheet)', strokeWidth: 2 });
+  }
+  writingView.unmount();
+
+  mock.lineProps = [];
+  const singleTaskView = render(<MemoryRouter initialEntries={['/progress?category=writing&range=30&task=2']}><ProgressPage /></MemoryRouter>);
+  await waitFor(() => expect(mock.lineProps.some(p => String(p.dataKey) === 'overall')).toBe(true));
+  const overallLine = mock.lineProps.find(p => String(p.dataKey) === 'overall')!;
+  expect(overallLine.dot).toEqual({ r: 4, fill: 'var(--sheet)', strokeWidth: 2 });
+  expect(overallLine.activeDot).toEqual({ r: 6, fill: 'var(--sheet)', strokeWidth: 2 });
+  singleTaskView.unmount();
 });
 
 test('speaking criterion chart renders PR line for speaking-3 audio_assessed=true and omits PR for speaking-2', async () => {

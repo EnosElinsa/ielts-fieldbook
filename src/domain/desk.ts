@@ -1,10 +1,10 @@
 import { wordCount } from './utils';
 
-export const SECTION_KEYS = ['intro', 'overview', 'position', 'pointA', 'pointB', 'paragraph'] as const;
+const SECTION_KEYS = ['intro', 'overview', 'position', 'pointA', 'pointB', 'paragraph'] as const;
 
-export type SectionKey = (typeof SECTION_KEYS)[number];
-export type DeskSections = Record<SectionKey, string>;
-export type DeskMode =
+type SectionKey = (typeof SECTION_KEYS)[number];
+type DeskSections = Record<SectionKey, string>;
+type DeskMode =
   | 'overview'
   | 'outline'
   | 'compare'
@@ -61,7 +61,7 @@ export function composeEssay(
   return String(freeText || '').trim();
 }
 
-export type WritingChecks = Record<string, boolean | undefined>;
+type WritingChecks = Record<string, boolean | undefined>;
 
 const TASK1_CHECKS = ['series', 'units', 'time', 'overview'] as const;
 const TASK2_CHECKS = ['prompt', 'position', 'body'] as const;

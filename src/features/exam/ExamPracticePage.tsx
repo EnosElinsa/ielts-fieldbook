@@ -1,36 +1,40 @@
-import { ExamBackLink, ExamStudyLink } from './ExamNavigation';
+import { ExamBackLink } from './ExamNavigation';
 import { SelectField } from '../../components/SelectField';
 import { SaveFailure } from '../../components/SaveFailure';
 import { ReadingPassage, readingQuestionPrompt, HeadingList, HeadingReference, QuestionReference } from './ReadingPassage';
 import { useWorkspacePageState } from '../../lib/workspacePageState';
-import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { InlineLoadingState, PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { useParams, useSearchParams } from 'react-router-dom';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Pause, Play, Compass, Send, Columns2, Rows3, NotebookPen, Map as MapIcon, MoreHorizontal, FilePlus2, Headphones, Keyboard, Trash2, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Play, Send, NotebookPen, Map as MapIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatDateTime, plural } from '../../lib/format';
 import type { ExamAsset, ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
 import { exceedsWordLimit, permitsAnswerNumber } from '../../domain/exam/scoring';
 import { isQuestionAnswered, questionAnsweredSlots, questionEndNumber, questionLabel, questionNumberLabel, questionSlotCount, selectedExamChoices } from '../../domain/exam/questionSlots';
 import { examVocabularySeed } from './vocabularyCapture';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
-import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { ExamSessionHistory } from './ExamSessionHistory';
 import { InlineQuestionNotes, QuestionNotes } from './QuestionNotes';
 import { recoveredExamSessions } from './sessionRecovery';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
 import { MethodGuide } from './MethodGuide';
 import { EMPTY_EXAM_CATALOG, examClock, genericSectionTitle, QUESTION_TYPE_NAMES, useExamAsset, useExamCatalog } from './useExamCatalog';
 import { mockTimeLimitSeconds, useExamAttempt } from './useExamAttempt';
 import { ExamMockAudio } from './ExamMockAudio';
 import { ModalFrame } from '../../components/ModalFrame';
 import { SourceAnnotations, AnnotatedText, type SourceSelection } from './SourceAnnotations';
+import { ExamImage, ExamStimulus } from './ExamStimulus';
 import { examGapMatches, examGapNumber, questionPresentation, questionNumberPrefixLength } from './questionPresentation';
-import { restoredStimulusImages, stimulusDocument } from './stimulusDocument';
-import { stimulusChoiceBank } from './stimulusChoiceBank';
+import { restoredStimulusImages } from './stimulusDocument';
+import { ExamPracticeToolbar, ExamTimer } from './ExamPracticeToolbar';
 import '../../styles/exam.css';
 import '../../styles/listening-practice.css';
+
+export { ExamImage, ExamStimulus, examStimulusBlockIds, type ExamCatalogStatus } from './ExamStimulus';
 
 type PracticePanel = 'source' | 'questions' | 'answers';
 const compactToolsQuery = '(max-width: 560px)';
@@ -90,74 +94,7 @@ function sameStringArray(left?: string[], right?: string[]): boolean {
   return true;
 }
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
-function cloneProfileScope<T extends Record<string, any>>(state: T): T {
-  let remoteClone: typeof remoteModule.cloneCollections | undefined;
-  try {
-    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
-  } catch {
-    remoteClone = undefined;
-  }
-  if (remoteClone) return remoteClone(state, ['settings']);
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  if (Object.prototype.hasOwnProperty.call(state, 'settings')) {
-    Object.defineProperty(next, 'settings', {
-      value: structuredClone(state.settings),
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
-  }
-  return next;
-}
-
-const GapRendererContext = createContext<((number: number) => ReactNode) | undefined>(undefined);
-
-function InlineGapSlot({ number, fallback }: { number: number; fallback: string }) {
-  const renderGap = useContext(GapRendererContext);
-  const rendered = renderGap?.(number);
-  return (
-    <span className="exam-inline-gap" data-exam-gap={number} tabIndex={renderGap ? undefined : -1}>
-      {renderGap && <wbr />}
-      {rendered || fallback}
-      {renderGap && <wbr />}
-    </span>
-  );
-}
-
-function ExamTimer({
-  subscribeClock,
-  getClockSeconds,
-  mode,
-  timeLimit,
-  hasAttempt,
-}: {
-  subscribeClock: (listener: () => void) => () => void;
-  getClockSeconds: () => number;
-  mode: 'practice' | 'mock';
-  timeLimit: number;
-  hasAttempt: boolean;
-}) {
-  const elapsed = useSyncExternalStore(subscribeClock, getClockSeconds, getClockSeconds);
-  return (
-    <div className="exam-timer">
-      <span>{mode === 'mock' ? 'Time remaining' : 'Practice time'}</span>
-      <strong role="timer">{mode === 'mock' ? timeLimit ? examClock(timeLimit - (hasAttempt ? elapsed : 0)) : '—' : examClock(elapsed)}</strong>
-    </div>
-  );
-}
 
 function ExamMockAudioTrack({
   subscribeClock,
@@ -166,6 +103,7 @@ function ExamMockAudioTrack({
   startPosition,
   completed,
   onPosition,
+  onCommitPosition,
 }: {
   subscribeClock: (listener: () => void) => () => void;
   getClockSeconds: () => number;
@@ -173,8 +111,12 @@ function ExamMockAudioTrack({
   startPosition: number;
   completed: boolean;
   onPosition: (position: number) => void;
+  onCommitPosition: (position?: number) => void;
 }) {
   const elapsed = useSyncExternalStore(subscribeClock, getClockSeconds, getClockSeconds);
+  const commitRef = useRef(onCommitPosition);
+  commitRef.current = onCommitPosition;
+  useEffect(() => () => { commitRef.current(); }, []);
   return (
     <ExamMockAudio
       assets={assets}
@@ -195,14 +137,6 @@ export function examWordLimitLabel(question: Pick<ExamQuestion, 'maxWords' | 'in
   if (!question.maxWords) return '';
   return `Maximum ${question.maxWords} ${question.maxWords === 1 ? 'word' : 'words'}${permitsAnswerNumber(question) ? ' and/or a number' : ''}`;
 }
-const WHITESPACE_ONLY = /^[\s\u00a0]*$/;
-const isBlankNode = (node: Node | null) => !!node && (node.nodeType === Node.TEXT_NODE ? WHITESPACE_ONLY.test(node.textContent || '') : node instanceof Element && ['span', 'strong', 'b', 'em', 'i', 'u'].includes(node.tagName.toLowerCase()) && WHITESPACE_ONLY.test(node.textContent || '') && !node.querySelector('img,br'));
-const isImageNode = (node: Node | null) => node instanceof Element && (node.tagName.toLowerCase() === 'img' || (['span', 'p', 'div'].includes(node.tagName.toLowerCase()) && node.childNodes.length === 1 && node.firstChild instanceof Element && node.firstChild.tagName.toLowerCase() === 'img'));
-const nearestContent = (start: Node, step: 'previousSibling' | 'nextSibling') => { let sibling = start[step]; while (isBlankNode(sibling)) sibling = sibling![step]; return sibling; };
-/** Spacer text (mostly &nbsp;) beside an image only pushes the picture around. Nothing is removed from the DOM, so source block IDs keep their indices. */
-function isImageSpacer(node: Node): boolean {
-  return isBlankNode(node) && (isImageNode(nearestContent(node, 'previousSibling')) || isImageNode(nearestContent(node, 'nextSibling')));
-}
 /** A wrong-answer retry lists only the parts that had mistakes (all parts when the old attempt has no question snapshot). */
 export function sectionsWithMistakes(attempt: Pick<ExamAttempt, 'sectionIds' | 'results' | 'questionSnapshot'>): string[] {
   const wrong = new Set(Object.entries(attempt.results || {}).filter(([, correct]) => !correct).map(([id]) => id));
@@ -210,162 +144,6 @@ export function sectionsWithMistakes(attempt: Pick<ExamAttempt, 'sectionIds' | '
   if (!rows) return attempt.sectionIds;
   const matched = attempt.sectionIds.filter(id => rows.some(question => question.sectionId === id && wrong.has(question.id)));
   return matched.length ? matched : attempt.sectionIds;
-}
-function repeatsPreviousImage(node: Element): boolean {
-  const source = node.getAttribute('src') || '';
-  const previous = nearestContent(node, 'previousSibling');
-  return !!source && previous instanceof Element && previous.tagName.toLowerCase() === 'img' && previous.getAttribute('src') === source;
-}
-
-/** Catalog load state, so an image that has not arrived yet explains itself and can be retried. */
-export type ExamCatalogStatus = { loading: boolean; error: string; onRetry: () => void };
-function MissingSourceImage({ status, inline }: { status?: ExamCatalogStatus; inline?: boolean }) {
-  if (status?.error) return <StateMessage inline={inline} kind="error" message={`The source image could not load. ${status.error}`} onRetry={status.onRetry} retryLabel="Retry source" />;
-  if (status?.loading) return <InlineLoadingState message="Loading source image…" onRetry={status.onRetry} retryLabel="Retry source" />;
-  return <span className="exam-missing-image">Source image unavailable.{status && <button type="button" className="btn line" onClick={status.onRetry}>Retry source</button>}</span>;
-}
-export function ExamImage({ asset, label, inline = false, status, expected = false }: { asset?: ExamAsset; label: string; inline?: boolean; status?: ExamCatalogStatus; expected?: boolean }) {
-  const { url, error, reload } = useExamAsset(asset);
-  const [failedImage, setFailedImage] = useState<string | null>(null);
-  const retry = () => { setFailedImage(null); reload(); };
-  const imageError = error || (failedImage === `${asset?.id}:${url}` ? 'The source image could not load. Check your connection and retry.' : '');
-  const image = <img src={url} alt={label} onError={() => setFailedImage(`${asset?.id}:${url}`)} />;
-  if (inline) return imageError ? <StateMessage inline kind="error" message={imageError} onRetry={retry} retryLabel="Retry image" /> : url ? <span className="exam-figure exam-inline-figure">{image}</span> : asset ? <InlineLoadingState message="Loading source image…" onRetry={retry} retryLabel="Retry image" /> : expected && status ? <MissingSourceImage status={status} inline /> : null;
-  return imageError ? <StateMessage kind="error" message={imageError} onRetry={retry} retryLabel="Retry image" /> : url ? <figure className="exam-figure">{image}</figure> : asset ? <InlineLoadingState message="Loading source image…" onRetry={retry} retryLabel="Retry image" /> : expected && status ? <MissingSourceImage status={status} /> : null;
-}
-// Source HTML is converted into React nodes through a restricted tag/attribute list.
-export function examStimulusBlockIds(html: string, blockPrefix: string): string[] {
-  const parsed = stimulusDocument(html);
-  const blocks: string[] = [];
-  const visit = (node: Node, key: string) => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const text = node.textContent || ''; let offset = 0;
-      for (const match of examGapMatches(text)) {
-        // Bracket blanks used to be one annotated text node. Keep its old ID
-        // eligible so a saved note remains in the list if its text is now an input.
-        if (match[2]) blocks.push(`${blockPrefix}:${key}:0`);
-        if (match.index! > offset) blocks.push(`${blockPrefix}:${key}:${offset}`);
-        offset = match.index! + match[0].length;
-      }
-      if (offset < text.length) blocks.push(`${blockPrefix}:${key}:${offset}`);
-    } else if (node instanceof Element && !['img', 'script', 'style', 'iframe', 'object', 'embed', 'svg', 'form', 'input'].includes(node.tagName.toLowerCase())) {
-      Array.from(node.childNodes).forEach((child, index) => visit(child, `${key}-${index}`));
-    }
-  };
-  Array.from(parsed.body.childNodes).forEach((node, index) => visit(node, String(index)));
-  return [...new Set(blocks)];
-}
-export function ExamStimulus({ html, assets = [], renderGap, blockPrefix = 'stimulus', version = '', status }: { html: string; assets?: ExamAsset[]; renderGap?: (number: number) => ReactNode; blockPrefix?: string; version?: string; status?: ExamCatalogStatus }) {
-  const retryRef = useRef(status?.onRetry); retryRef.current = status?.onRetry;
-  const hasStatus = Boolean(status); const statusLoading = Boolean(status?.loading); const statusError = status?.error || '';
-  const hasGapRenderer = Boolean(renderGap);
-  const nodes = useMemo(() => {
-    const document = stimulusDocument(html);
-    const noteParagraph = (node: Element) => node.tagName.toLowerCase() === 'p' && !node.closest('td,th') && /(?:^|[\n\r])\s*[·•●]/.test((node.innerHTML || '').replace(/<br\s*\/?\s*>/gi, '\n').replace(/<[^>]+>/g, ''));
-    const hasNotes = Array.from(document.body.children).some(noteParagraph);
-    const allowed = new Set(['p', 'div', 'span', 'strong', 'b', 'em', 'i', 'u', 'br', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'ul', 'ol', 'li', 'h3', 'h4', 'h5', 'blockquote', 'sup', 'sub']);
-    const convert = (node: Node, key: string, hiddenPrefixLength = 0): ReactNode => {
-      if (node.nodeType === Node.TEXT_NODE) {
-        // Returning null keeps every sibling's child index (and so its saved block ID).
-        if (isImageSpacer(node)) return null;
-        const text = node.textContent || ''; const result: ReactNode[] = []; let offset = 0;
-        for (const match of examGapMatches(text)) {
-          if (match.index! > offset) result.push(<AnnotatedText key={`${key}:${offset}`} blockId={`${blockPrefix}:${key}:${offset}`} text={text.slice(offset, match.index)} version={version} hiddenPrefixLength={Math.max(0,hiddenPrefixLength-offset)} />);
-          const gapNum = examGapNumber(match);
-          const fallback = match[2] ? match[0] : `[${gapNum}]`;
-          result.push(
-            hasGapRenderer
-              ? <InlineGapSlot key={`${key}:gap:${match.index}`} number={gapNum} fallback={fallback} />
-              : <span key={`${key}:gap:${match.index}`} className="exam-inline-gap" data-exam-gap={gapNum} tabIndex={-1}>{fallback}</span>,
-          );
-          offset = match.index! + match[0].length;
-        }
-        if (offset < text.length) result.push(<AnnotatedText key={`${key}:${offset}`} blockId={`${blockPrefix}:${key}:${offset}`} text={text.slice(offset)} version={version} hiddenPrefixLength={Math.max(0,hiddenPrefixLength-offset)} />);
-        return result;
-      }
-      if (!(node instanceof Element)) return null;
-      const tag = node.tagName.toLowerCase();
-      if (tag !== 'img' && isImageSpacer(node)) return null;
-      const tableLine = tag === 'p' && ['td', 'th'].includes(node.parentElement?.tagName.toLowerCase() || '');
-      if (['p', 'div'].includes(tag) && !node.textContent?.trim() && !node.querySelector('img')) return tableLine ? <span key={key} className="exam-table-break" aria-hidden="true"> </span> : null;
-      if (tag === 'img') {
-        if (repeatsPreviousImage(node)) return null;
-        const source = node.getAttribute('src') || '';
-        const asset = source.startsWith('exam-asset:') ? assets.find(row => row.id === source.slice('exam-asset:'.length) && row.kind === 'image') : undefined;
-        return asset
-          ? <ExamImage inline key={key} asset={asset} label={node.getAttribute('alt') || 'Source diagram'} />
-          : <MissingSourceImage key={key} inline status={hasStatus ? { loading: statusLoading, error: statusError, onRetry: () => retryRef.current?.() } : undefined} />;
-      }
-      if (['script', 'style', 'iframe', 'object', 'embed', 'svg', 'form', 'input'].includes(tag)) return null;
-      if (tag === 'table') {
-        const bank = stimulusChoiceBank(node, key);
-        if (bank) return <ul key={key} className="exam-choice-bank" aria-label="Answer choices">{bank.map(choice => <li key={choice.code.key}><span className="exam-choice-bank-code"><AnnotatedText blockId={`${blockPrefix}:${choice.code.key}:0`} text={choice.code.text} version={version} trimWhitespace /></span>{' '}<span>{choice.description.map((fragment, index) => <Fragment key={fragment.key}><AnnotatedText blockId={`${blockPrefix}:${fragment.key}:0`} text={fragment.text} version={version} trimWhitespace />{index < choice.description.length - 1 && (/\s$/.test(fragment.text) || /^\s/.test(choice.description[index + 1].text)) ? ' ' : null}</Fragment>)}</span></li>)}</ul>;
-      }
-      if (noteParagraph(node)) {
-        // Wrap printed note lines while keeping their original child-index keys:
-        // saved annotations still point to exactly the same source text blocks.
-        const lines: { nodes: {node:Node;key:string}[]; text: string }[] = [{nodes: [], text: ''}];
-        Array.from(node.childNodes).forEach((child, index) => {
-          if (child instanceof Element && child.tagName.toLowerCase() === 'br') lines.push({nodes: [], text: ''});
-          else { const line = lines[lines.length - 1]; line.nodes.push({node:child,key:`${key}-${index}`}); line.text += child.textContent || ''; }
-        });
-        const regions:ReactNode[]=[];
-        let items:{key:number;content:ReactNode[];nested:ReactNode[]}[]=[];
-        const flush=()=>{if(items.length)regions.push(<ul key={`list-${items[0].key}`} className="exam-note-list">{items.map(item=><li key={item.key} className="exam-note-item">{item.content}{item.nested.length>0&&<ul className="exam-note-sublist">{item.nested}</ul>}</li>)}</ul>);items=[];};
-        lines.forEach((line,index)=>{
-          if(!line.text.trim())return;
-          const marker=/^\s*([·•●]|-(?=\s|\p{L}))\s*/u.exec(line.text);
-          // Hide only the printed marker. Its original characters remain in the
-          // source block DOM/registry, preserving saved annotation range offsets.
-          let prefix=marker?.[0].length||0;
-          const content=line.nodes.map(child=>{const hidden=prefix;prefix=Math.max(0,prefix-(child.node.textContent?.length||0));return convert(child.node,child.key,hidden);});
-          if(marker?.[1]==='-'&&items.length)items[items.length-1].nested.push(<li key={index}>{content}</li>);
-          else if(marker)items.push({key:index,content,nested:[]});
-          else {flush();regions.push(<span key={`title-${index}`} className="exam-note-section-title">{content}</span>);}
-        });
-        flush();
-        return <div key={key} className="exam-note-lines">{regions}</div>;
-      }
-      let prefix=hiddenPrefixLength;
-      const children = Array.from(node.childNodes).map((child, index) => {const hidden=prefix;prefix=Math.max(0,prefix-(child.textContent?.length||0));return convert(child, `${key}-${index}`,hidden);});
-      if (!allowed.has(tag)) return children;
-      const props: Record<string, unknown> = {}; if (tag === 'td' || tag === 'th') { const span = Number(node.getAttribute('colspan')); if (span > 0 && span < 20) props.colSpan = span; const row = Number(node.getAttribute('rowspan')); if (row > 0 && row < 20) props.rowSpan = row; }
-      if (tag === 'span' && node.textContent?.trim() === 'NB' && node.parentElement?.tagName === 'P') props.className = 'exam-instruction-label';
-      if (hasNotes && node.parentElement === document.body && tag === 'div' && !node.querySelector('p,div,table,img,br') && node.textContent!.trim().length < 100) props.className = 'exam-note-title';
-      if (tag === 'table') {
-        const columns = Math.max(1, ...Array.from(node.querySelectorAll('tr')).map(row => Array.from(row.children).reduce((count, cell) => count + Math.max(1, Math.min(20, Number(cell.getAttribute('colspan')) || 1)), 0)));
-        props.style = { '--exam-table-columns': columns };
-      }
-      if (tableLine) { props.className = 'exam-table-line'; children.push(' '); }
-      return <SourceTag key={key} tag={tag} props={props}>{children}</SourceTag>;
-    };
-    return Array.from(document.body.childNodes).map((node, index) => convert(node, String(index)));
-  }, [html, assets, hasGapRenderer, blockPrefix, version, hasStatus, statusLoading, statusError]);
-  return (
-    <GapRendererContext.Provider value={renderGap}>
-      <div className="exam-stimulus">{nodes}</div>
-    </GapRendererContext.Provider>
-  );
-}
-function SourceTag({ tag, props, children }: { tag: string; props: Record<string, unknown>; children: ReactNode }) { if (tag === 'br') return <br />; if (tag === 'table') return <ExamTable props={props}>{children}</ExamTable>; const Tag = tag as 'div'; return <Tag {...props}>{children}</Tag>; }
-function ExamTable({ props, children }: { props: Record<string, unknown>; children: ReactNode }) {
-  const scroll = useRef<HTMLDivElement>(null);
-  const [overflow, setOverflow] = useState(false);
-  useLayoutEffect(() => {
-    const region = scroll.current;
-    if (!region) return;
-    const measure = () => setOverflow(region.scrollWidth > region.clientWidth + 1);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(region);
-    if (region.firstElementChild) observer.observe(region.firstElementChild);
-    return () => observer.disconnect();
-  }, [children]);
-  return <div className="exam-table-frame">
-    {overflow && <p className="exam-table-hint">Scroll horizontally to see all columns.</p>}
-    <div ref={scroll} className="exam-table-scroll" role={overflow ? 'region' : undefined} aria-label={overflow ? 'Question table' : undefined} tabIndex={overflow ? 0 : undefined}><table {...props}>{children}</table></div>
-  </div>;
 }
 function ExamOptionText({ option }: { option: string }) {
   const parts = option.match(/^([A-Z])([.)]\s*|\s+)(\S[\s\S]*)$/);
@@ -400,50 +178,113 @@ export function ExamAnswerInput({ question, value, onChange, disabled, described
   const exceeded = exceedsWordLimit(question, value);
   return <input className="exam-gap" aria-label={`Answer ${question.number}`} aria-describedby={describedBy} aria-invalid={exceeded || undefined} value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.target.value)} disabled={disabled} autoComplete="off" spellCheck={false} placeholder="Your answer" />;
 }
-function SourceAudio({ asset, mock, started, paused, startPosition, onPosition }: { asset: ExamAsset; mock: boolean; started: boolean; paused: boolean; startPosition: number; onPosition: (value: number) => void }) {
-  const { url, error, reload } = useExamAsset(asset); const [mediaError, setMediaError] = useState(false); const audio = useRef<HTMLAudioElement>(null); const [playing, setPlaying] = useState(false); const position = useRef(startPosition);
+const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
+function SourceAudio({ asset, attemptId, mock, started, paused, startPosition, onNotePosition, onCommitPosition }: { asset: ExamAsset; attemptId?: string; mock: boolean; started: boolean; paused: boolean; startPosition: number; onNotePosition: (value: number) => void; onCommitPosition: (value: number, expectedAttemptId?: string) => void }) {
+  const { url, error, reload } = useExamAsset(asset); const [mediaError, setMediaError] = useState(false); const audio = useRef<HTMLAudioElement>(null); const [playing, setPlaying] = useState(false); const [speed, setSpeed] = useState(1); const position = useRef(startPosition);
+  const noteRef = useRef(onNotePosition); noteRef.current = onNotePosition;
+  const commitRef = useRef(onCommitPosition); commitRef.current = onCommitPosition;
+  const attemptIdRef = useRef(attemptId); attemptIdRef.current = attemptId;
+  useEffect(() => () => { commitRef.current(position.current, attemptIdRef.current); }, []);
   useEffect(() => setMediaError(false), [url]);
   const wasPlaying = useRef(false); const resumeAfterPause = useRef(false);
-  useEffect(() => { if (!audio.current || !url) return; audio.current.currentTime = position.current; if (mock && started && !paused) void audio.current.play().catch(() => setPlaying(false)); }, [url, started, mock]);
+  const speedRef = useRef(speed); speedRef.current = speed;
+  const pausedRef = useRef(paused); pausedRef.current = paused;
+  useEffect(() => { if (!audio.current || !url) return; audio.current.currentTime = position.current; audio.current.playbackRate = mock ? 1 : speedRef.current; if (mock && started && !pausedRef.current) void audio.current.play().catch(() => setPlaying(false)); }, [url, started, mock]);
+  useEffect(() => { if (audio.current) audio.current.playbackRate = mock ? 1 : speed; }, [speed, url, mock]);
   useEffect(() => { if (paused) { resumeAfterPause.current = wasPlaying.current; audio.current?.pause(); } else if (resumeAfterPause.current && url) { resumeAfterPause.current = false; void audio.current?.play().catch(() => setPlaying(false)); } }, [paused, url]);
-  return <div className="exam-source-audio">{error || mediaError ? <StateMessage kind="error" message={error || 'The recording could not play. Check your connection and retry.'} onRetry={() => { setMediaError(false); reload(); }} retryLabel="Retry recording" /> : <>{!url && <InlineLoadingState message="Loading recording…" onRetry={reload} retryLabel="Retry recording" />}<audio ref={audio} src={url || undefined} controls={!mock} aria-label="Practice recording" onLoadedMetadata={() => { if (audio.current) audio.current.currentTime = position.current; }} onError={() => { if (url) setMediaError(true); }} onPlay={() => { if (paused) { audio.current?.pause(); return; } wasPlaying.current = true; setPlaying(true); }} onPause={() => { wasPlaying.current = false; setPlaying(false); }} onTimeUpdate={event => { position.current = event.currentTarget.currentTime; onPosition(position.current); }} onEnded={() => { wasPlaying.current = false; setPlaying(false); }} preload="metadata" />{mock && <><p>{playing ? 'Recording playing · continuous exam playback' : 'Recording ready'}</p>{!playing && started && <button type="button" className="btn line" onClick={() => void audio.current?.play()}>Continue recording</button>}</>}</>}</div>;
+  const skipBy = (delta: number) => {
+    if (!audio.current || !url || paused || mock) return;
+    const max = Number.isFinite(audio.current.duration) ? audio.current.duration : Infinity;
+    const nextTime = Math.max(0, Math.min(max, audio.current.currentTime + delta));
+    audio.current.currentTime = nextTime;
+    position.current = nextTime;
+    commitRef.current(nextTime);
+  };
+  return <div className="exam-source-audio">{error || mediaError ? <StateMessage kind="error" message={error || 'The recording could not play. Check your connection and retry.'} onRetry={() => { setMediaError(false); reload(); }} retryLabel="Retry recording" /> : <>{!url && <InlineLoadingState message="Loading recording…" onRetry={reload} retryLabel="Retry recording" />}<audio ref={audio} src={url || undefined} controls={!mock} aria-label="Practice recording" onLoadedMetadata={() => { if (audio.current) { audio.current.currentTime = position.current; audio.current.playbackRate = mock ? 1 : speed; } }} onError={() => { if (url) setMediaError(true); }} onPlay={() => { if (paused) { audio.current?.pause(); return; } wasPlaying.current = true; setPlaying(true); }} onPause={() => { wasPlaying.current = false; setPlaying(false); commitRef.current(position.current); }} onSeeked={event => { position.current = event.currentTarget.currentTime; commitRef.current(position.current); }} onTimeUpdate={event => { position.current = event.currentTarget.currentTime; noteRef.current(position.current); }} onEnded={() => { wasPlaying.current = false; setPlaying(false); commitRef.current(position.current); }} preload="metadata" />{!mock && <div className="exam-source-audio-controls" role="group" aria-label="Recording playback controls"><button type="button" className="btn line" aria-label="Skip back 5 seconds" disabled={!url || paused} onClick={() => skipBy(-5)}>−5s</button><button type="button" className="btn line" aria-label="Skip forward 5 seconds" disabled={!url || paused} onClick={() => skipBy(5)}>+5s</button><label className="exam-audio-speed"><span>Speed</span><SelectField aria-label="Playback speed" disabled={!url || paused} value={String(speed)} onValueChange={value => { const nextSpeed = Number(value); setSpeed(nextSpeed); if (audio.current) audio.current.playbackRate = nextSpeed; }}>{PLAYBACK_SPEEDS.map(rate => <option key={rate} value={String(rate)}>{rate}×</option>)}</SelectField></label></div>}{mock && <><p>{playing ? 'Recording playing · continuous exam playback' : 'Recording ready'}</p>{!playing && started && <button type="button" className="btn line" onClick={() => void audio.current?.play()}>Continue recording</button>}</>}</>}</div>;
 }
 
 export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
   const [mapPreview, setMapPreview] = useState<ExamQuestion | null>(null);
   const mapTrigger = useRef<HTMLButtonElement | null>(null);
-  const fb = useCoreFieldbook(); const { sectionId, paperId } = useParams(); const [params, setParams] = useSearchParams(); const mode = paperId ? 'mock' : 'practice'; const sourceId = paperId || sectionId || ''; const retryId = params.get('retry');
+  const fb = useCoreFieldbook();
+  const { toast } = useToast();
+  const { openModal, setEditingVocabularyId, setVocabularySeed } = useModal();
+  const { sectionId, paperId } = useParams(); const [params, setParams] = useSearchParams(); const mode = paperId ? 'mock' : 'practice'; const sourceId = paperId || sectionId || ''; const retryId = params.get('retry');
+  const attemptParam = params.get('attempt');
+  const newParam = params.get('new');
   const owner = accountId();
-  const sessionRows = useMemo(() => recoveredExamSessions(owner, skill, fb.state.examAttempts || []), [owner, skill, fb.state.examAttempts, params.get('attempt'), retryId, params.get('new')]);
+  const sessionRows = useMemo(() => {
+    void attemptParam;
+    void retryId;
+    void newParam;
+    return recoveredExamSessions(owner, skill, fb.state.examAttempts || []);
+  }, [owner, skill, fb.state.examAttempts, attemptParam, retryId, newParam]);
   const retryAttempt = sessionRows.find(attempt => attempt.id === retryId);
-  const retryQuestionIds = retryAttempt ? new Set(Object.entries(retryAttempt.results || {}).filter(([, correct]) => !correct).map(([id]) => id)) : null;
-  const requestedAttempt = sessionRows.find(row => row.id === params.get('attempt') && row.skill === skill && row.sourceId === sourceId);
+  const retryQuestionIdsKey = retryAttempt
+    ? JSON.stringify(Object.entries(retryAttempt.results || {}).filter(([, correct]) => !correct).map(([id]) => id))
+    : 'none';
+  const retryQuestionIds = useMemo(
+    () => (retryQuestionIdsKey === 'none' ? null : new Set(JSON.parse(retryQuestionIdsKey) as string[])),
+    [retryQuestionIdsKey],
+  );
+  const requestedAttempt = sessionRows.find(row => row.id === attemptParam && row.skill === skill && row.sourceId === sourceId);
   const boundPlanId = requestedAttempt?.planId || params.get('planId');
   const plan = ((fb.state.plans || []) as import('../../domain/plans').StudyPlan[]).find(row => row.id === boundPlanId && row.status === 'in_progress');
   const target = plan?.target;
-  const plannedQuestionIds = mode === 'practice' && target?.type === 'section' && target.skill === skill && target.sectionId === sectionId && target.questionIds?.length ? new Set(target.questionIds) : null;
-  const metadata = useExamCatalog(skill); const selectedIds = useMemo(() => retryAttempt ? sectionsWithMistakes(retryAttempt) : metadata.catalog.sections.filter(section => section.skill === skill && (paperId ? section.paperId === paperId : section.id === sectionId)).sort((a, b) => a.part - b.part).map(section => section.id), [metadata.catalog, paperId, sectionId, skill, retryAttempt]);
+  const plannedQuestionIdsKey = mode === 'practice' && target?.type === 'section' && target.skill === skill && target.sectionId === sectionId && target.questionIds?.length
+    ? JSON.stringify(target.questionIds)
+    : 'none';
+  const plannedQuestionIds = useMemo(
+    () => (plannedQuestionIdsKey === 'none' ? null : new Set(JSON.parse(plannedQuestionIdsKey) as string[])),
+    [plannedQuestionIdsKey],
+  );
+  const singleSectionId = mode === 'practice' && !retryAttempt && sectionId ? sectionId : '';
+  const metadata = useExamCatalog(skill, undefined, singleSectionId ? [singleSectionId] : undefined);
+  const rawSelectedIds = retryAttempt
+    ? sectionsWithMistakes(retryAttempt)
+    : singleSectionId
+      ? [singleSectionId]
+      : metadata.catalog.sections.filter(section => section.skill === skill && (paperId ? section.paperId === paperId : section.id === sectionId)).sort((a, b) => a.part - b.part).map(section => section.id);
+  const selectedIdsKey = rawSelectedIds.join('|');
+  const selectedIds = useMemo(() => (selectedIdsKey ? selectedIdsKey.split('|') : []), [selectedIdsKey]);
   const source = useExamCatalog(skill, undefined, selectedIds); const catalog = source.catalog;
-  const sections = catalog.sections.filter(section => selectedIds.includes(section.id) && section.skill === skill).sort((a, b) => a.part - b.part);
+  const sections = useMemo(
+    () => catalog.sections.filter(section => selectedIds.includes(section.id) && section.skill === skill).sort((a, b) => a.part - b.part),
+    [catalog.sections, selectedIds, skill],
+  );
   const questionRows = useMemo(() => requestedAttempt?.questionSnapshot
     ? requestedAttempt.questionSnapshot.map(question => {
       const stimulusHtml = restoredStimulusImages(question.stimulusHtml, catalog.questions.find(row => row.id === question.id)?.stimulusHtml);
       return stimulusHtml === (question.stimulusHtml || '') ? question : { ...question, stimulusHtml };
     })
     : catalog.questions, [requestedAttempt?.questionSnapshot, catalog.questions]);
-  const questions = questionRows.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill && (!retryQuestionIds || retryQuestionIds.has(question.id)) && (!plannedQuestionIds || plannedQuestionIds.has(question.id))).sort((a, b) => a.number - b.number);
+  const questions = useMemo(
+    () => questionRows.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill && (!retryQuestionIds || retryQuestionIds.has(question.id)) && (!plannedQuestionIds || plannedQuestionIds.has(question.id))).sort((a, b) => a.number - b.number),
+    [questionRows, selectedIds, skill, retryQuestionIds, plannedQuestionIds],
+  );
   const valid = sections.length > 0 && sections.every(section => section.status === 'ready' && catalog.questions.filter(question => question.sectionId === section.id).length > 0 && (skill === 'reading' ? catalog.passages.some(passage => passage.sectionId === section.id) : catalog.assets.some(asset => asset.kind === 'audio' && (asset.id === section.assetId || asset.sectionId === section.id || !asset.sectionId)))) && (mode !== 'mock' || (sections.length === (skill === 'reading' ? 3 : 4) && (skill !== 'listening' || catalog.assets.filter(asset => asset.kind === 'audio').every(asset => !!asset.duration))));
-  const scoped = useMemo(() => valid ? { ...catalog, sections, questions } : EMPTY_EXAM_CATALOG, [catalog, selectedIds.join('|'), questions.map(question => question.id).join('|'), valid]);
-  const controller = useExamAttempt(skill, sourceId, mode, scoped, params.get('attempt'), retryId, boundPlanId, params.get('new') === '1'); const { attempt, update } = controller;
-  const { confirm, dialog: sessionDialog } = useConfirmationDialog(`${accountId()}:${attempt?.id}`);
+  const questionsKey = questions.map(question => question.id).join('|');
+  const sectionsRef = useRef(sections);
+  sectionsRef.current = sections;
+  const questionsRef = useRef(questions);
+  questionsRef.current = questions;
+  const scoped = useMemo(() => {
+    void selectedIdsKey;
+    void questionsKey;
+    return valid ? { ...catalog, sections: sectionsRef.current, questions: questionsRef.current } : EMPTY_EXAM_CATALOG;
+  }, [catalog, selectedIdsKey, questionsKey, valid]);
+  const controller = useExamAttempt(skill, sourceId, mode, scoped, attemptParam, retryId, boundPlanId, newParam === '1'); const { attempt, update, noteAudioPosition, commitAudioPosition } = controller;
+  const attemptId = attempt?.id;
+  const { confirm, dialog: sessionDialog } = useConfirmationDialog(`${accountId()}:${attemptId}`);
   useEffect(() => {
     // A different requested session is still restoring; do not put the previous
     // attempt ID back into the URL while the controller swaps its state.
-    if (params.get('attempt') && params.get('attempt') !== attempt?.id) return;
-    if (!attempt || params.get('attempt') === attempt.id && !params.has('new')) return;
-    const next = new URLSearchParams(params); next.set('attempt', attempt.id); next.delete('new');
+    if (params.get('attempt') && params.get('attempt') !== attemptId) return;
+    if (!attemptId || params.get('attempt') === attemptId && !params.has('new')) return;
+    const next = new URLSearchParams(params); next.set('attempt', attemptId); next.delete('new');
     setParams(next, { replace: true });
-  }, [attempt?.id, params, setParams]);
+  }, [attemptId, params, setParams]);
   const discardSession = async () => {
     if (await confirm({ title: 'Discard this session?', description: 'This session will end without a score. Other sessions, completed results and passage annotations are kept.', confirmLabel: 'Discard session', destructive: true })) await controller.discard();
   };
@@ -472,10 +313,25 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     media.addEventListener('change', sync);
     return () => media.removeEventListener('change', sync);
   }, []);
-  useEffect(() => { setOpenNotes([]); setInlineNotesId(''); setFocusedQuestion(''); }, [attempt?.id]);
-  useEffect(() => { if (selectedIds.length && !selectedIds.includes(activeSectionId)) setActiveSectionId(selectedIds[0]); setFocusedQuestion(''); }, [sourceId, selectedIds.join('|')]);
-  const activeSection = sections.find(section => section.id === activeSectionId) || sections[0]; const currentQuestions = questions.filter(question => question.sectionId === activeSection?.id); const passages = catalog.passages.filter(passage => passage.sectionId === activeSection?.id);
-  const paper = metadata.catalog.papers.find(row => row.id === sections[0]?.paperId); const disabled = !attempt || attempt.status !== 'active' || controller.saving;
+  useEffect(() => { setOpenNotes([]); setInlineNotesId(''); setFocusedQuestion(''); }, [attemptId]);
+  const activeSectionIdRef = useRef(activeSectionId);
+  activeSectionIdRef.current = activeSectionId;
+  const setActiveSectionIdRef = useRef(setActiveSectionId);
+  setActiveSectionIdRef.current = setActiveSectionId;
+  useEffect(() => {
+    if (selectedIds.length && !selectedIds.includes(activeSectionIdRef.current)) {
+      setActiveSectionIdRef.current(selectedIds[0]);
+    }
+    setFocusedQuestion('');
+  }, [sourceId, selectedIds]);
+  const activeSection = sections.find(section => section.id === activeSectionId) || sections[0];
+  const activeSectionResolvedId = activeSection?.id;
+  const currentQuestions = useMemo(
+    () => questions.filter(question => question.sectionId === activeSectionResolvedId),
+    [questions, activeSectionResolvedId],
+  );
+  const passages = catalog.passages.filter(passage => passage.sectionId === activeSectionResolvedId);
+  const paper = (catalog.papers.length ? catalog.papers : metadata.catalog.papers).find(row => row.id === sections[0]?.paperId); const disabled = !attempt || attempt.status !== 'active' || controller.saving;
   const answerSlots = questions.reduce((sum, question) => sum + questionSlotCount(question), 0);
   const completeSectionQuestions = catalog.questions.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill);
   const completeSectionSlots = completeSectionQuestions.reduce((sum, question) => sum + questionSlotCount(question), 0);
@@ -491,9 +347,11 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     pendingScrollTop.current = null;
     setSourceScroll(next);
   };
+  const sourceScrollRef = useRef(sourceScroll);
+  sourceScrollRef.current = sourceScroll;
   useEffect(() => {
-    if (sourcePanel.current && !singlePanelMedia?.matches) sourcePanel.current.scrollTop = sourceScroll;
-  }, [activeSection?.id, mobileTab, source.loading, metadata.loading, attempt?.id, singlePanelMedia]);
+    if (sourcePanel.current && !singlePanelMedia?.matches) sourcePanel.current.scrollTop = sourceScrollRef.current;
+  }, [activeSectionResolvedId, mobileTab, source.loading, metadata.loading, attemptId, singlePanelMedia]);
   useEffect(() => {
     const element = sourcePanel.current;
     if (!element) return;
@@ -592,7 +450,18 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     if (altOnly && event.key.toLowerCase() === 'u') { event.preventDefault(); goToUnanswered(); return; }
     if (altOnly && event.key.toLowerCase() === 'p' && skill === 'listening' && mode === 'practice') {
       const audio = event.currentTarget.querySelector<HTMLAudioElement>('audio');
-      if (audio?.src) { event.preventDefault(); if (audio.paused) void audio.play().catch(() => fb.toast('Use the recording controls to start playback.')); else audio.pause(); }
+      if (audio?.src) { event.preventDefault(); if (audio.paused) void audio.play().catch(() => toast('Use the recording controls to start playback.')); else audio.pause(); }
+      return;
+    }
+    if (altOnly && (event.key === '[' || event.key === ']') && skill === 'listening' && mode === 'practice') {
+      const audio = event.currentTarget.querySelector<HTMLAudioElement>('audio');
+      if (audio?.src) {
+        event.preventDefault();
+        const max = Number.isFinite(audio.duration) ? audio.duration : Infinity;
+        const nextTime = Math.max(0, Math.min(max, audio.currentTime + (event.key === '[' ? -5 : 5)));
+        audio.currentTime = nextTime;
+        commitPracticeAudioPosition(nextTime);
+      }
       return;
     }
     const textEnter = event.key === 'Enter' && target instanceof HTMLInputElement && target.classList.contains('exam-gap') && !event.altKey && !event.ctrlKey && !event.metaKey;
@@ -607,16 +476,16 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     if (!selection.quote || mode === 'mock') return;
     const seed = examVocabularySeed(selection, { catalog, sectionId: activeSection!.id, skill, attemptId: attempt?.id });
     if (!seed) return;
-    fb.setEditingVocabularyId(null);
-    fb.setVocabularySeed(seed);
-    fb.openModal('vocabulary');
+    setEditingVocabularyId(null);
+    setVocabularySeed(seed);
+    openModal('vocabulary');
   };
   const chooseLayout = (next: 'integrated' | 'split') => {
     if (next === layout) return;
     setLayout(next); setLayoutError('');
     if (next === 'integrated' && mobileTab === 'answers') setMobileTab('questions');
     if (mode === 'practice') {
-      const draft = cloneProfileScope(fb.stateRef.current);
+      const draft = cloneCollections(fb.stateRef.current, ['settings']);
       const prior = draft.settings.examPractice || {};
       draft.settings.examPractice = { ...prior, layoutBySkill: { ...prior.layoutBySkill, [skill]: next } };
       let message = '';
@@ -625,9 +494,28 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
   };
   const response = (question: ExamQuestion, value: string | string[]) => { if (!attempt) return; update({ responses: { ...attempt.responses, [question.id]: value } }); };
   const audioAsset = catalog.assets.find(asset => asset.kind === 'audio' && (asset.id === activeSection?.assetId || asset.sectionId === activeSection?.id || !asset.sectionId));
-  const mockAssets = useMemo(() => { const ordered = sections.flatMap(section => { const asset = catalog.assets.find(row => row.kind === 'audio' && (row.id === section.assetId || row.sectionId === section.id || !row.sectionId)); return asset ? [asset] : []; }); return [...new Map(ordered.map(asset => [asset.id, asset])).values()]; }, [catalog.assets, selectedIds.join('|')]);
-  const materialGroups = currentQuestions.filter((question, index) => !question.groupId || currentQuestions[index - 1]?.groupId !== question.groupId);
-  const presentation = useMemo(() => questionPresentation(currentQuestions), [catalog.questions, requestedAttempt?.questionSnapshot, activeSection?.id, currentQuestions.map(question => question.id).join('|')]);
+  const audioAssetId = audioAsset?.id;
+  const partAudioPositionsRef = useRef(partAudioPositions);
+  partAudioPositionsRef.current = partAudioPositions;
+  const notePracticeAudioPosition = useCallback((value: number) => {
+    noteAudioPosition(value);
+  }, [noteAudioPosition]);
+  const commitPracticeAudioPosition = useCallback((value: number, expectedAttemptId?: string) => {
+    if (expectedAttemptId && attemptId && expectedAttemptId !== attemptId) {
+      commitAudioPosition(value, expectedAttemptId);
+      return;
+    }
+    if (audioAssetId && Math.abs(value - (partAudioPositionsRef.current[audioAssetId] ?? 0)) >= 1) {
+      setPartAudioPositions(positions => ({ ...positions, [audioAssetId]: value }));
+    }
+    commitAudioPosition(value, expectedAttemptId);
+  }, [attemptId, audioAssetId, setPartAudioPositions, commitAudioPosition]);
+  const mockAssets = useMemo(() => { const ordered = sections.flatMap(section => { const asset = catalog.assets.find(row => row.kind === 'audio' && (row.id === section.assetId || row.sectionId === section.id || !row.sectionId)); return asset ? [asset] : []; }); return [...new Map(ordered.map(asset => [asset.id, asset])).values()]; }, [catalog.assets, sections]);
+  const materialGroups = useMemo(
+    () => currentQuestions.filter((question, index) => !question.groupId || currentQuestions[index - 1]?.groupId !== question.groupId),
+    [currentQuestions],
+  );
+  const presentation = useMemo(() => questionPresentation(currentQuestions), [currentQuestions]);
   const gapCounts = useMemo(() => {
     const counts = new Map<number, number>();
     materialGroups.forEach(question => {
@@ -636,13 +524,13 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
       getHtmlGapCounts(html).forEach((count, number) => counts.set(number, (counts.get(number) || 0) + count));
     });
     return counts;
-  }, [presentation]);
+  }, [materialGroups]);
   const embeddedAssetIds = useMemo(() => new Set(materialGroups.flatMap(question => {
     const html = question.stimulusHtml || '';
     if (!html || !html.includes('exam-asset:')) return [];
     const parsed = parseHtmlDocument(html);
     return [...parsed.querySelectorAll('img')].map(image => image.getAttribute('src') || '').filter(src => src.startsWith('exam-asset:')).map(src => src.slice('exam-asset:'.length));
-  })), [presentation]);
+  })), [materialGroups]);
   const inlineQuestions = new Set(layout === 'integrated' ? currentQuestions.filter(question => gapCounts.get(question.number) === 1 && (!question.options?.length || question.type === 'summary') && ['gap', 'summary', 'map', 'flow'].includes(question.type)).map(question => question.id) : []);
   const limitId = (question: ExamQuestion) => { const info = presentation[currentQuestions.indexOf(question)]; return `exam-limit-${info.sharedLimit ? info.group[0].id : question.id}`; };
   const wordLimit = (question: ExamQuestion) => examWordLimitLabel(question);
@@ -667,7 +555,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     const info = presentation[currentQuestions.indexOf(question)];
     const exceeded = exceedsWordLimit(question, value);
     const errorId = `exam-inline-limit-error-${question.id}`;
-    return <span id={`exam-inline-${question.id}`} className="exam-inline-answer" onFocus={() => setFocusedQuestion(question.id)}><span className="exam-inline-number">{number}</span><span className="exam-inline-field"><ExamAnswerInput question={question} value={value} disabled={disabled} compactOptions={Boolean(question.options?.length)} describedBy={`${limitId(question)}${exceeded ? ` ${errorId}` : ''}`} onChange={value => response(question, value)} />{question.maxWords && !info.sharedLimit && <span id={limitId(question)} className="exam-word-limit">{wordLimit(question)}</span>}{exceeded && <span id={errorId} className="exam-word-limit exam-word-limit-error" role="alert">Question {number} · word limit exceeded</span>}</span>{mode === 'practice' && attempt && <button id={`exam-inline-notes-toggle-${question.id}`} type="button" className="exam-notes-toggle exam-inline-notes-button" aria-label={`Evidence & paraphrase for ${questionLabel(question).toLowerCase()}`} aria-expanded={inlineNotesId === question.id} aria-controls={`exam-notes-${question.id}`} title={`Notes for ${questionLabel(question).toLowerCase()}${noteAdded(question) ? ' · Notes added' : ''}`} onClick={() => inlineNotesId === question.id ? closeInlineNotes() : selectInlineNotes(question.id, true)}><NotebookPen size={16} aria-hidden="true" />{noteAdded(question) && <span className="exam-note-dot" aria-label="Notes added" />}</button>}</span>;
+    return <span id={`exam-inline-${question.id}`} className="exam-inline-answer" onFocus={() => setFocusedQuestion(question.id)}><span className="exam-inline-number">{number}</span><span className="exam-inline-field"><ExamAnswerInput question={question} value={value} disabled={disabled} compactOptions={Boolean(question.options?.length)} describedBy={`${limitId(question)}${exceeded ? ` ${errorId}` : ''}`} onChange={value => response(question, value)} />{question.maxWords && !info.sharedLimit && <span id={limitId(question)} className="exam-word-limit">{wordLimit(question)}</span>}{exceeded && <span id={errorId} className="exam-word-limit exam-word-limit-error" role="alert">Question {number} · word limit exceeded</span>}</span>{mode === 'practice' && attempt && <button id={`exam-inline-notes-toggle-${question.id}`} type="button" className="exam-notes-toggle exam-inline-notes-button" aria-label={`Evidence & paraphrase for ${questionLabel(question).toLowerCase()}`} aria-expanded={inlineNotesId === question.id} aria-controls={`exam-notes-${question.id}`} title={`Notes for ${questionLabel(question).toLowerCase()}${noteAdded(question) ? ' · Notes added' : ''}`} onClick={() => inlineNotesId === question.id ? closeInlineNotes() : selectInlineNotes(question.id, true)}><NotebookPen size={16} aria-hidden="true" />{noteAdded(question) && <span className="exam-note-dot" role="img" aria-label="Notes added" />}</button>}</span>;
   };
   const headingPrompt = (question: ExamQuestion) => readingQuestionPrompt(question, catalog.questions, passages.flatMap(passage => passage.paragraphs));
   const headingList = (question: ExamQuestion) => <HeadingList question={question} />;
@@ -696,7 +584,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     const hasNotes = Boolean(attempt?.evidence[question.id]?.trim() || attempt?.keywords[question.id]?.trim());
     return <div key={question.id}>{!grouped && <>{groupHeading(question, index)}{layout === 'integrated' && info.showInstructions && <p className="exam-instruction">{question.instructions}</p>}{showStimulus && (info.instructionOnly ? <ExamChoiceInstructions question={question} questions={info.group} /> : <ExamStimulus html={question.stimulusHtml!} assets={catalog.assets} renderGap={renderGap} blockPrefix={`stimulus:${question.groupId || question.id}`} version={question.provenance.contentHash || question.provenance.sourceVersion} />)}{layout === 'integrated' && info.groupStart && headingList(question)}</>}
       {showTools && <article id={`exam-question-${question.id}`} tabIndex={-1} aria-label={`${questionLabel(question)} details`} className={`exam-question${['true-false','yes-no'].includes(question.type) ? ' exam-statement-question' : ''}${compact ? ' exam-question-compact' : ''}${headingAnswer ? ' exam-heading-answer' : ''}${grouped && visual ? ` exam-map-answer${mode === 'mock' ? ' exam-map-no-notes' : ''}` : ''}`} onFocus={() => setFocusedQuestion(question.id)}>
-        <div className="exam-question-heading"><span className={`exam-number${questionSlotCount(question) > 1 ? " is-range" : ""}`}>{questionNumberLabel(question)}</span>{!info.sharedType && !headingAnswer && <span className="exam-eyebrow">{QUESTION_TYPE_NAMES[question.type]}</span>}{mode === 'practice' && attempt && !inlineQuestions.has(question.id) && <button type="button" className="exam-notes-toggle" aria-label={`Evidence & paraphrase for ${questionLabel(question).toLowerCase()}`} aria-expanded={notesOpen} aria-controls={`exam-notes-${question.id}`} title={hasNotes ? 'Evidence & paraphrase · Notes added' : 'Evidence & paraphrase'} onClick={() => setOpenNotes(ids => notesOpen ? ids.filter(id => id !== question.id) : [...ids, question.id])}><NotebookPen size={16} aria-hidden="true" />{hasNotes && <span className="exam-note-dot" aria-label="Notes added" />}</button>}</div>
+        <div className="exam-question-heading"><span className={`exam-number${questionSlotCount(question) > 1 ? " is-range" : ""}`}>{questionNumberLabel(question)}</span>{!info.sharedType && !headingAnswer && <span className="exam-eyebrow">{QUESTION_TYPE_NAMES[question.type]}</span>}{mode === 'practice' && attempt && !inlineQuestions.has(question.id) && <button type="button" className="exam-notes-toggle" aria-label={`Evidence & paraphrase for ${questionLabel(question).toLowerCase()}`} aria-expanded={notesOpen} aria-controls={`exam-notes-${question.id}`} title={hasNotes ? 'Evidence & paraphrase · Notes added' : 'Evidence & paraphrase'} onClick={() => setOpenNotes(ids => notesOpen ? ids.filter(id => id !== question.id) : [...ids, question.id])}><NotebookPen size={16} aria-hidden="true" />{hasNotes && <span className="exam-note-dot" role="img" aria-label="Notes added" />}</button>}</div>
         {layout === 'integrated' && <>{info.showPrompt && <p className="exam-prompt"><AnnotatedText blockId={`question:${question.id}`} text={headingPrompt(question)} hiddenPrefixLength={questionNumberPrefixLength(headingPrompt(question), question.number, questionEndNumber(question))} version={question.provenance.contentHash || question.provenance.sourceVersion} /></p>}<ExamImage asset={catalog.assets.find(asset => asset.id === question.assetId && asset.kind === 'image')} label={`${questionLabel(question)} diagram`} /></>}
         {!inlineQuestions.has(question.id) && <ExamAnswerInput question={question} value={value} disabled={disabled} compactOptions={grouped} describedBy={limitId(question)} onChange={value => response(question, value)} />}
         {grouped && visual && <button type="button" className="exam-notes-toggle exam-map-toggle" aria-label={`View ${visualName(question)} for ${questionLabel(question).toLowerCase()}`} title={`View ${visualName(question)}`} onClick={event => { mapTrigger.current = event.currentTarget; setMapPreview(question); }}><MapIcon size={16} aria-hidden="true" /></button>}
@@ -749,54 +637,41 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     setMapPreview(next); setFocusedQuestion(next.id);
   };
   const closeVisual = () => { setMapPreview(null); requestAnimationFrame(() => mapTrigger.current?.focus({ preventScroll: true })); };
-  const moveToolbarFocus = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-    const index = items.indexOf(document.activeElement as HTMLButtonElement);
-    if (index < 0) return;
-    event.preventDefault();
-    items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length].focus();
-  };
   return <section ref={workspaceRoot} className={`view active exam-workspace exam-workspace-${skill}`} onKeyDown={handleShortcut}><div className="exam-workspace-head"><ExamBackLink fallback={`/${skill}`} fallbackLabel="Bank" /><div className="exam-workspace-title"><span className="exam-eyebrow">{paper ? `Cambridge ${paper.book} · Test ${paper.test}` : skill} · {mode === 'mock' ? 'Full mock' : `${sectionLabel} practice`}</span><h2>{mode === 'mock' ? paper?.title || 'Full mock' : activeSection?.title}</h2>{sessionStatus && <p className="exam-session-status">{sessionStatus}</p>}</div><ExamTimer subscribeClock={controller.subscribeClock} getClockSeconds={controller.getClockSeconds} mode={mode} timeLimit={timeLimit} hasAttempt={Boolean(attempt)} /></div>
     <SaveFailure failed={Boolean(controller.error)} role="alert" message={controller.error} saving={controller.saving} onRetry={attempt?.status !== 'completed' ? () => void controller.retrySave() : () => void controller.submit()} />
     {mode === 'mock' && !attempt ? <div className="exam-start"><div className="exam-start-copy"><span className="exam-eyebrow">Exam conditions</span><h3>Settle in before you start.</h3><p>{skill === 'reading' ? 'You have 60 minutes for all three passages.' : 'The recording plays continuously, followed by two minutes to check your answers.'} The clock continues if you leave this page. Method notes and answer checks become available after submission.</p></div>
       <dl className="exam-start-summary"><div><dt>{sectionLabel}s</dt><dd>{sections.length}</dd></div><div><dt>Questions</dt><dd>{sections.reduce((sum, section) => sum + section.questionCount, 0)}</dd></div><div><dt>Time limit</dt><dd>{mockLimit ? examClock(mockLimit) : '—'}</dd></div></dl>
       <ol className="exam-start-parts" aria-label={`${sectionLabel}s in this test`}>{sections.map(section => { const recording = skill === 'listening' ? catalog.assets.find(asset => asset.kind === 'audio' && (asset.id === section.assetId || asset.sectionId === section.id)) : undefined; return <li key={section.id}><strong>{sectionLabel} {section.part}</strong><span>{[genericSectionTitle(section.title, sectionLabel, section.part) ? '' : section.title, plural(section.questionCount, 'question'), recording?.duration ? `${examClock(Math.ceil(recording.duration))} recording` : ''].filter(Boolean).join(' · ')}</span></li>; })}</ol>
       <button type="button" className="btn primary" onClick={controller.start}><Play size={16} aria-hidden="true" />Start mock</button></div> : <>
-      <div className="exam-practice-toolbar" role="toolbar" aria-label="Practice tools" onKeyDown={moveToolbarFocus}>
-        {sections.length > 1 && <div className="exam-part-tabs" role="group" aria-label="Test parts">{sections.map(section => <button type="button" aria-pressed={section.id === activeSection?.id} className={section.id === activeSection?.id ? 'active' : ''} key={section.id} onClick={() => setActiveSectionId(section.id)}>{sectionLabel} {section.part}</button>)}</div>}
-        {unanswered.length > 0 && <button type="button" className="btn text" onClick={goToUnanswered}>Next unanswered</button>}
-        {mode === 'practice' && <><button type="button" className="btn line" onClick={controller.pause} disabled={sessionLocked}>{attempt?.status === 'paused' ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}<span className="exam-tool-label">{attempt?.status === 'paused' ? 'Resume' : 'Pause'}</span></button><button type="button" className="btn line" aria-pressed={attempt?.hintsEnabled} onClick={() => update({ hintsEnabled: !attempt?.hintsEnabled })}><Compass size={15} aria-hidden="true" /><span className="exam-tool-label">Method notes</span></button></>}
-        <div className="exam-toolbar-end">
-          {!compactTools && <div className="exam-layout-controls" role="group" aria-label="Question layout"><button className="exam-layout-option" type="button" aria-label="Integrated view" title="Keep each answer with its question" aria-pressed={layout === 'integrated'} onClick={() => chooseLayout('integrated')}><Rows3 size={16} aria-hidden="true" /><span>Integrated</span></button><button className="exam-layout-option" type="button" aria-label="Split view" title="Show answers in a separate panel" aria-pressed={layout === 'split'} onClick={() => chooseLayout('split')}><Columns2 size={16} aria-hidden="true" /><span>Split</span></button></div>}
-          <button type="button" className="btn line" disabled={sessionLocked} onClick={() => void controller.saveAndExit()}>{controller.saving ? 'Saving…' : 'Save & exit'}</button>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild><button type="button" className="btn line exam-more-actions" aria-label="More session actions"><MoreHorizontal size={18} aria-hidden="true" /></button></DropdownMenu.Trigger>
-            <DropdownMenu.Portal><DropdownMenu.Content className="dropdown-content exam-session-actions" align="end" sideOffset={6} collisionPadding={12}>
-              {compactTools && <>
-                <DropdownMenu.Label className="dropdown-label">Question layout</DropdownMenu.Label>
-                <DropdownMenu.RadioGroup value={layout} onValueChange={value => chooseLayout(value === 'split' ? 'split' : 'integrated')}>
-                  <DropdownMenu.RadioItem className="dropdown-item" value="integrated"><Rows3 size={16} aria-hidden="true" />Integrated view<DropdownMenu.ItemIndicator className="item-check"><Check size={15} aria-hidden="true" /></DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>
-                  <DropdownMenu.RadioItem className="dropdown-item" value="split"><Columns2 size={16} aria-hidden="true" />Split view<DropdownMenu.ItemIndicator className="item-check"><Check size={15} aria-hidden="true" /></DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>
-                </DropdownMenu.RadioGroup>
-                <DropdownMenu.Separator className="dropdown-separator" />
-              </>}
-              <DropdownMenu.Label className="dropdown-label">Session</DropdownMenu.Label>
-              {mode === 'practice' && <DropdownMenu.Item className="dropdown-item" disabled={sessionLocked} onSelect={() => void startNewSession()}><FilePlus2 size={16} aria-hidden="true" />New session</DropdownMenu.Item>}
-              {mode === 'practice' && skill === 'listening' && activeSection && <DropdownMenu.Item className="dropdown-item" asChild><ExamStudyLink to={`/listening/intensive/${activeSection.id}`}><Headphones size={16} aria-hidden="true" />Open part intensive</ExamStudyLink></DropdownMenu.Item>}
-              <DropdownMenu.Item className="dropdown-item" onSelect={() => setShortcutsOpen(true)}><Keyboard size={16} aria-hidden="true" />Keyboard shortcuts</DropdownMenu.Item>
-              <DropdownMenu.Separator className="dropdown-separator" />
-              <DropdownMenu.Item className="dropdown-item exam-discard-action" disabled={sessionLocked} onSelect={() => void discardSession()}><Trash2 size={16} aria-hidden="true" />Discard session</DropdownMenu.Item>
-            </DropdownMenu.Content></DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        </div>
-      </div>
+      <ExamPracticeToolbar
+        skill={skill}
+        mode={mode}
+        sections={sections}
+        activeSection={activeSection}
+        sectionLabel={sectionLabel}
+        onSelectSection={setActiveSectionId}
+        hasUnanswered={unanswered.length > 0}
+        onGoToUnanswered={goToUnanswered}
+        sessionLocked={sessionLocked}
+        attemptStatus={attempt?.status}
+        hintsEnabled={attempt?.hintsEnabled}
+        onPause={controller.pause}
+        onToggleHints={() => update({ hintsEnabled: !attempt?.hintsEnabled })}
+        compactTools={compactTools}
+        layout={layout}
+        onChooseLayout={chooseLayout}
+        saving={controller.saving}
+        onSaveAndExit={() => void controller.saveAndExit()}
+        onStartNewSession={() => void startNewSession()}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onDiscardSession={() => void discardSession()}
+      />
       {layoutError && <p className="exam-layout-feedback" role="status">{layoutError}</p>}
       {truncatedPlan && <aside className="exam-completeness-notice" role="status" aria-label={skill === 'reading' ? 'Passage completeness' : 'Part completeness'}><div><strong>This saved task contains {answerSlots} of {completeSectionSlots} questions.</strong><p>Add the missing questions to continue the full {skill === 'reading' ? 'passage' : 'part'}. Your answers, notes and practice time are kept.</p></div><button type="button" className="btn primary" disabled={controller.saving} onClick={() => void controller.expandToFullSection(completeSectionQuestions)}>Continue full {skill === 'reading' ? 'passage' : 'part'}</button></aside>}
-      {mode === 'practice' && skill === 'listening' && audioAsset && <div className="exam-practice-recording"><span className="exam-eyebrow">Part {activeSection?.part} · recording</span><SourceAudio key={`${attempt?.id}:${audioAsset.id}`} asset={audioAsset} mock={false} started={!!attempt} paused={attempt?.status === 'paused'} startPosition={sections.length > 1 ? partAudioPositions[audioAsset.id] ?? 0 : attempt?.audioPosition || 0} onPosition={value => { if (Math.abs(value - (partAudioPositions[audioAsset.id] ?? 0)) >= 3) setPartAudioPositions(positions => ({ ...positions, [audioAsset.id]: value })); if (Math.abs(value - (attempt?.audioPosition || 0)) >= 3) update({ audioPosition: value }); }} /></div>}
+      {mode === 'practice' && skill === 'listening' && audioAsset && <div className="exam-practice-recording"><span className="exam-eyebrow">Part {activeSection?.part} · recording</span><SourceAudio key={`${attempt?.id}:${audioAsset.id}`} asset={audioAsset} attemptId={attempt?.id} mock={false} started={!!attempt} paused={attempt?.status === 'paused'} startPosition={sections.length > 1 ? partAudioPositions[audioAsset.id] ?? 0 : attempt?.audioPosition || 0} onNotePosition={notePracticeAudioPosition} onCommitPosition={commitPracticeAudioPosition} /></div>}
       {mode === 'practice' && attempt?.hintsEnabled && <MethodGuide skill={skill} types={activeSection?.questionTypes} onClose={() => update({ hintsEnabled: false })} />}
       {attempt?.status === 'paused' && <p className="exam-notice" role="status">Practice paused. Switching to the background pauses the timer and recording. Resume when you are ready.</p>}
-      {mode === 'mock' && skill === 'listening' && attempt && <ExamMockAudioTrack key={attempt.id} subscribeClock={controller.subscribeClock} getClockSeconds={controller.getClockSeconds} assets={mockAssets} startPosition={attempt.audioPosition || 0} completed={attempt.status === 'completed'} onPosition={value => { if (Math.abs(value - (attempt.audioPosition || 0)) >= 3) update({ audioPosition: value }); }} />}
+      {mode === 'mock' && skill === 'listening' && attempt && <ExamMockAudioTrack key={attempt.id} subscribeClock={controller.subscribeClock} getClockSeconds={controller.getClockSeconds} assets={mockAssets} startPosition={attempt.audioPosition || 0} completed={attempt.status === 'completed'} onPosition={controller.noteAudioPosition} onCommitPosition={controller.commitAudioPosition} />}
       <section className="exam-question-workspace" aria-label="Questions and answers" ref={questionWorkspace}>
       {panels.length > 1 && <div className="exam-mobile-tabs" role="group" aria-label="Practice panels">{panels.map(tab => <button key={tab} type="button" aria-pressed={activePanel === tab} aria-controls={`exam-panel-${tab}`} onClick={() => selectPanel(tab, true)}>{tab === 'source' ? 'Passage' : tab === 'answers' ? 'Answers' : layout === 'integrated' ? 'Questions & answers' : 'Questions'}</button>)}</div>}
       <SourceAnnotations key={`${skill}:${activeSection?.id}`} sourceId={activeSection?.id || ''} skill={skill} mock={mode === 'mock'} disabled={disabled} questions={currentQuestions} focusedQuestion={focusedQuestion} onQuestionChange={setFocusedQuestion} onVocabulary={captureVocabulary} onRevealBlock={blockId => selectPanel(blockId.startsWith('passage:') ? 'source' : 'questions')} onEvidence={(id, quote) => { if (attempt) update({ evidence: { ...attempt.evidence, [id]: quote } }); }}>
@@ -814,7 +689,8 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
       {sessionRows.some(row => row.mode === mode && row.sourceId === sourceId && row.id !== attempt?.id) && <section className="exam-previous-sessions" aria-labelledby="exam-previous-sessions-title"><h3 id="exam-previous-sessions-title">Previous sessions</h3><ExamSessionHistory sessions={sessionRows.filter(row => row.mode === mode && row.sourceId === sourceId)} currentId={attempt?.id} /></section>}
     </>}
     {sessionDialog}
-    <ModalFrame open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} title="Keyboard shortcuts" description="Tab moves between controls and arrow keys select choices. Shortcuts pause while a dialog is open."><ul className="exam-shortcut-list"><li><span><kbd>Enter</kbd> / <kbd>Shift + Enter</kbd></span>Next / previous text answer</li><li><span><kbd>Alt + →</kbd> / <kbd>Alt + ←</kbd></span>Next / previous question</li><li><span><kbd>Alt + U</kbd></span>First unanswered question</li><li><span><kbd>Ctrl / ⌘ + Enter</kbd></span>Submit answers</li>{skill === 'listening' && mode === 'practice' && <li><span><kbd>Alt + P</kbd></span>Play / pause recording</li>}</ul></ModalFrame>
+    {controller.leaveDialog}
+    <ModalFrame open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} title="Keyboard shortcuts" description="Tab moves between controls and arrow keys select choices. Shortcuts pause while a dialog is open."><ul className="exam-shortcut-list"><li><span><kbd>Enter</kbd> / <kbd>Shift + Enter</kbd></span>Next / previous text answer</li><li><span><kbd>Alt + →</kbd> / <kbd>Alt + ←</kbd></span>Next / previous question</li><li><span><kbd>Alt + U</kbd></span>First unanswered question</li><li><span><kbd>Ctrl / ⌘ + Enter</kbd></span>Submit answers</li>{skill === 'listening' && mode === 'practice' && <><li><span><kbd>Alt + P</kbd></span>Play / pause recording</li><li><span><kbd>Alt + [</kbd> / <kbd>Alt + ]</kbd></span>Skip back / forward 5 seconds</li></>}</ul></ModalFrame>
     <ModalFrame open={confirmSubmit} onClose={() => setConfirmSubmit(false)} title="Submit with unanswered questions?" header="Check before submitting" description={`${answerSlots - answered} answer${answerSlots - answered === 1 ? '' : 's'} still missing. Missing answers receive no marks; your current selections are kept.`} footer={<><button type="button" className="btn line" onClick={goToUnanswered}>Return to unanswered</button><button type="button" className="btn primary" disabled={controller.saving} onClick={() => { setConfirmSubmit(false); void controller.submit(); }}>Submit anyway</button></>}><p>Unanswered: {unanswered.map(question => `${questionNumberLabel(question)}${questionSlotCount(question) > 1 ? ` (${questionSlotCount(question) - questionAnsweredSlots(question, attempt?.responses[question.id])} more selection${questionSlotCount(question) - questionAnsweredSlots(question, attempt?.responses[question.id]) === 1 ? '' : 's'} needed)` : ''}`).join(', ')}</p></ModalFrame>
     <ModalFrame open={Boolean(mapPreview && mapPreview.sectionId === activeSection?.id)} onClose={closeVisual} title={mapPreview ? `${visualName(mapPreview) === 'map' ? 'Map' : 'Diagram'} reference` : 'Map reference'} size="lg"
       footer={mapPreview && <div className="exam-map-dialog-answer">

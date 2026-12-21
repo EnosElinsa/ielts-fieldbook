@@ -1,14 +1,12 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import {hasVocabularySenseEdits,learningTask,reviewedEntry} from '../../src/domain/vocabulary/content';
 import {isVocabularyReadingNote,supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const terms=['effective','efficient','sensible','sensitive'];
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const entry=(term:string)=>catalog.entries.find((e:VocabularyEntry)=>e.term===term) as VocabularyEntry;
-const raw=(term:string,at:number)=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[at] as VocabularySense;
+const entry=(term:string):VocabularyEntry=>toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw=(term:string,at:number)=>getDictionaryEntryData(term).senses[at] as VocabularySense;
 const teaching=(term:string,at:number)=>supplementVocabularySense(entry(term).id,raw(term,at),[raw(term,at)],hasVocabularySenseEdits);
 
 test.each(terms)('%s preserves an independently edited personal example',term=>{
@@ -114,10 +112,11 @@ test('sensitive paranormal senses record claims without validating paranormal ab
 });
 
 test('every new reading explanation stays out of sentence gaps while a personal replacement stays independent',()=>{
- const rows=corrections.filter(row=>terms.some(term=>entry(term).id===row.entryId)&&row.exampleKind==='reading-note');expect(rows).toHaveLength(17);
+ const byId=new Map(terms.map(term=>{const e=entry(term);return [e.id,e] as const;}));
+ const rows=corrections.filter(row=>byId.has(row.entryId)&&row.exampleKind==='reading-note');expect(rows).toHaveLength(17);
  for(const row of rows){
   const source=row.originalSense as VocabularySense,sense=supplementVocabularySense(row.entryId,source,[source],hasVocabularySenseEdits);
-  const base=entry(terms.find(term=>entry(term).id===row.entryId)!);
+  const base=byId.get(row.entryId)!;
   expect(learningTask(base,sense,'cloze')).toBeUndefined();
   expect(isVocabularyReadingNote(base.id,{...sense,example:'An independent classroom example.'})).toBe(false);
  }

@@ -37,5 +37,5 @@ export function IntensivePlayerPanel({ children }: { children: ReactNode }) {
       main.style.removeProperty('--intensive-player-offset');
     };
   }, []);
-  return <><div ref={origin} className="intensive-player-sentinel" aria-hidden="true"/><div ref={panel} id="intensive-player" className="panel intensive-player-panel" data-docked={docked} data-compact={docked&&!expanded}>{children}<button type="button" className="btn line intensive-player-expand" aria-label={expanded?'Collapse audio player':'Expand audio player'} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?<ChevronUp size={18}/>:<ChevronDown size={18}/>}</button></div></>;
+  return <><div ref={origin} className="intensive-player-sentinel" aria-hidden="true"/><div ref={panel} id="intensive-player" className="panel intensive-player-panel" data-docked={docked} data-compact={docked&&!expanded}>{children}<button type="button" className="btn line intensive-player-expand" aria-label={expanded?'Collapse audio player':'Expand audio player'} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?<ChevronUp size={18} aria-hidden="true" />:<ChevronDown size={18} aria-hidden="true" />}</button></div></>;
 }

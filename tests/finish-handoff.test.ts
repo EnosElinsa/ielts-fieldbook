@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 test('an export toast explains importing feedback, and a mock toast names only the next part', () => {
-  const source = readFileSync('src/context/FieldbookContext.tsx', 'utf8');
+  const source =
+    readFileSync('src/context/FieldbookContext.tsx', 'utf8')
+    + '\n'
+    + readFileSync('src/context/useFieldbookDraftsAndAttempts.ts', 'utf8');
   assert.match(
     source,
     /Writing practice saved\. Feedback request exported\. Import the marked file when it is ready\./,

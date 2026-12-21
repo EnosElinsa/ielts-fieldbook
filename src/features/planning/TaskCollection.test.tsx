@@ -1,13 +1,31 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { emptyState } from '../../domain';
 import { TaskCollection } from './TaskCollection';
 import type { StudyPlan } from '../../domain/plans';
 import '@testing-library/jest-dom/vitest';
 
-const mocks=vi.hoisted(()=>({fb:null as any}));
+type PlanningHistoryPageResult = {
+  plans: StudyPlan[];
+  total: number;
+  offset: number;
+  ids: string[] | null;
+  targetArchived?: boolean;
+};
+
+type MockTaskFieldbook = {
+  state: ReturnType<typeof emptyState> & { plans: StudyPlan[] };
+  saveStatus: string;
+  plansRevision?: number;
+  loadPlanningHistoryPage?: Mock<(options: { offset?: number; targetId?: string; allIds?: boolean; status?: string; origin?: string; from?: string; to?: string }) => Promise<PlanningHistoryPageResult>>;
+  ensurePlanningRows: ReturnType<typeof vi.fn>;
+  saveBacklogPreview: ReturnType<typeof vi.fn>;
+  refreshPlanningState: ReturnType<typeof vi.fn>;
+};
+
+const mocks=vi.hoisted(()=>({fb:null as unknown as MockTaskFieldbook}));
 vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>mocks.fb}));
 vi.mock('../vocabulary/vocabularyNavigation',()=>({useVocabularyPosition:()=>{}}));
 afterEach(()=>{cleanup();vi.useRealTimers();});
@@ -104,8 +122,8 @@ test('a historical deep link asks the server for its page and changing filters c
 
 test('filters stay fixed while all-result selection is loading',async()=>{
   const original=mocks.fb.loadPlanningHistoryPage;
-  let finish:(value:any)=>void=()=>{};
-  mocks.fb.loadPlanningHistoryPage=vi.fn(options=>options.allIds?new Promise(resolve=>{finish=resolve;}):original(options));
+  let finish:(value:PlanningHistoryPageResult)=>void=()=>{};
+  mocks.fb.loadPlanningHistoryPage=vi.fn(options=>options.allIds?new Promise(resolve=>{finish=resolve;}):original!(options));
   mount();await screen.findByText('Historical task 0');
   await userEvent.click(screen.getByRole('button',{name:'Select all filtered results'}));
   expect(screen.getByLabelText('Source')).toBeDisabled();
@@ -181,7 +199,7 @@ test('archived deep link switches status filter to archived when server reports 
 test('over-budget confirmation in backlog preview tracks per-date allowOverBudgetDates independently', async () => {
   const state = {
     ...emptyState(),
-    settings: { ...emptyState().settings, dailyMinutes: 30, days: [1, 2, 3, 4, 5, 6, 7], planning: { ...emptyState().settings.planning, vocabularyMode: 'fixed', vocabularyMinutes: 0 } },
+    settings: { ...emptyState().settings, dailyMinutes: 30, days: [1, 2, 3, 4, 5, 6, 7], planning: { ...emptyState().settings.planning, vocabularyMode: 'fixed' as const, vocabularyMinutes: 0 } },
     plans: [
       { id: 'hold-1', title: 'Task One', kind: 'writing', skill: 'writing', status: 'pending', onHold: true, origin: 'manual', dateKey: '2026-10-22', estimatedMinutes: 40, target: { type: 'question', skill: 'writing', questionId: 'q1', mode: 'timed' }, completion: { type: 'attempt', description: 'Save.' } },
       { id: 'hold-2', title: 'Task Two', kind: 'speaking', skill: 'speaking', status: 'pending', onHold: true, origin: 'manual', dateKey: '2026-10-23', estimatedMinutes: 40, target: { type: 'question', skill: 'speaking', questionId: 's1', mode: 'speaking', part: '2' }, completion: { type: 'attempt', description: 'Save.' } },
@@ -196,6 +214,11 @@ test('over-budget confirmation in backlog preview tracks per-date allowOverBudge
   await user.click(screen.getByRole('checkbox', { name: 'Select Task Two' }));
   await user.click(screen.getByRole('button', { name: 'Preview return to schedule' }));
   const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveClass('modal-workbench');
+  expect(dialog.querySelector('.modal-workbench-footer')).toContainElement(
+    within(dialog).getByRole('button', { name: 'Save task changes' }),
+  );
+  expect(within(dialog).getByRole('button', { name: 'Close dialog' })).toBeInTheDocument();
   const boxes = within(dialog).getAllByRole('checkbox');
   expect(boxes).toHaveLength(2);
   await user.click(boxes[0]);
@@ -224,6 +247,36 @@ test('returning plans from loadPlanningHistoryPage updates tasks without trigger
     </MemoryRouter>,
   );
   await act(async () => {
+    await Promise.resolve();
+  });
+  expect(mocks.fb.loadPlanningHistoryPage).toHaveBeenCalledTimes(1);
+});
+
+test('Phase 4 M4: saving a backlog preview deduplicates reload and plansRevision so history fetches only once', async () => {
+  const user = userEvent.setup();
+  const viewRef: { current: ReturnType<typeof render> | null } = { current: null };
+  const renderTree = () => (
+    <MemoryRouter initialEntries={['/planning']}>
+      <TaskCollection tasks={mocks.fb.state.plans} kind="history" renderTask={plan => <article>{plan.title}</article>} />
+    </MemoryRouter>
+  );
+  mocks.fb.plansRevision = 0;
+  mocks.fb.saveBacklogPreview = vi.fn(async () => {
+    mocks.fb.plansRevision = 1;
+    viewRef.current?.rerender(renderTree());
+    return true;
+  });
+  viewRef.current = render(renderTree());
+  await screen.findByText('Historical task 0');
+  mocks.fb.loadPlanningHistoryPage?.mockClear();
+
+  await user.click(screen.getByRole('button', { name: 'Select this page' }));
+  await user.click(screen.getByRole('button', { name: 'Preview archive' }));
+  await screen.findByRole('dialog');
+  await user.click(screen.getByRole('button', { name: 'Save task changes' }));
+  await waitFor(() => expect(mocks.fb.saveBacklogPreview).toHaveBeenCalledTimes(1));
+  await act(async () => {
+    await Promise.resolve();
     await Promise.resolve();
   });
   expect(mocks.fb.loadPlanningHistoryPage).toHaveBeenCalledTimes(1);

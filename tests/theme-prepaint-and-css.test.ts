@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+// @ts-expect-error jsdom does not ship bundled TypeScript declarations.
 import { JSDOM } from 'jsdom';
 import { describe, expect, test } from 'vitest';
 import { applyTheme, type Theme } from '../src/context/ThemeContext';
@@ -25,7 +26,7 @@ function runPrePaintScript(
   const dom = new JSDOM(html, {
     url: 'https://fieldbook.local/',
     runScripts: 'outside-only',
-    beforeParse(window) {
+    beforeParse(window: Window) {
       if (options.throwOnStorage) {
         Object.defineProperty(window, 'localStorage', {
           configurable: true,
@@ -103,6 +104,7 @@ describe('Phase 3A: pre-paint theme script, CSP hash, and CSS architecture', () 
       );
 
       expect(prePaint.dataTheme).toBe(expectedDataTheme);
+      expect(expectedDataTheme).toBe(expectedTheme);
       expect(prePaint.colorScheme).toBe(expectedColorScheme);
       expect(prePaint.themeColors).toEqual(expectedMetaContents);
     } finally {
@@ -247,7 +249,7 @@ describe('Phase 3A: pre-paint theme script, CSP hash, and CSS architecture', () 
           if (/\.command-input\s+input\b/i.test(sel)) return false;
           if (/:disabled\b|\[disabled\]/i.test(sel)) return false;
           const tail = sel.split(/[\s>+~]+/).pop() || sel;
-          return /^(?:input|textarea|select|\.filter-trigger)(?:$|[.#\[:])/i.test(tail);
+          return /^(?:input|textarea|select|\.filter-trigger)(?:$|[.#[:])/i.test(tail);
         });
         if (hasControlSubject) {
           offendingRules.push(`${relPath}: ${selectorList}`);

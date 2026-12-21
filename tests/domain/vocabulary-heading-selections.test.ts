@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {afterEach,beforeEach,expect,test} from 'vitest';
 import {VOCABULARY_CATALOG} from '../../src/domain/vocabulary/catalog';
 import {hasVocabularySenseEdits,learningTask,reviewedEntry} from '../../src/domain/vocabulary/content';
@@ -6,12 +5,12 @@ import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/cont
 import {isVocabularyMeaningGroup,supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
 import {vocabularyTeaching} from '../../src/domain/vocabulary/runtimeData';
 import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
 const original={...VOCABULARY_CATALOG};
-beforeEach(()=>Object.assign(VOCABULARY_CATALOG,catalog));
-afterEach(()=>Object.assign(VOCABULARY_CATALOG,original));
-const entry=(term:string):VocabularyEntry=>catalog.entries.find((row:VocabularyEntry)=>row.term===term);
+beforeEach(()=>Object.assign(VOCABULARY_CATALOG,cloneVocabularyCatalogData()));
+afterEach(()=>{Object.assign(VOCABULARY_CATALOG,original);delete (VOCABULARY_CATALOG as Record<string,unknown>).sourceVerifiedAt;});
+const entry=(term:string):VocabularyEntry=>toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
 
 test.each(['metal','feel','hit','sink','fall','mark','tag'])('%s opens on a specific lexical meaning and retains its source directory',term=>{
  const base=entry(term),selected=reviewedEntry(base).senses[0];

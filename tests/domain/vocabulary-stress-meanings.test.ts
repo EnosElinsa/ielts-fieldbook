@@ -1,15 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabulary/content';
 import { getVocabularyLearningPriority, isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { freezeVocabularyPronunciation, getVocabularyPronunciation } from '../../src/domain/vocabulary/sensePronunciation';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
 function selected(term: string, id: string) {
-  const entry: VocabularyEntry = catalog.entries.find((row: VocabularyEntry) => row.term === term);
-  const raw: VocabularySense = JSON.parse(readFileSync(`public/dictionary/${index[term]}`, 'utf8')).senses.find((row: VocabularySense) => row.id === id);
+  const entry: VocabularyEntry = toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+  const raw: VocabularySense = getDictionaryEntryData(term).senses.find((row: VocabularySense) => row.id === id)!;
   const sense = supplementVocabularySense(entry.id, raw, [], hasVocabularySenseEdits);
   return { entry: { ...entry, senses: [sense] }, sense, raw };
 }

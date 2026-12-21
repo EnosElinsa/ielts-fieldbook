@@ -1,24 +1,28 @@
 import { VOCABULARY_CONTENT_VERSION } from './content';
 import { hashText, makeId, nowIso } from '../utils';
 import { normalizeAnswer, recordAudioActivity, recordVocabularyReview } from './index';
-import { matchesDictationSpelling } from './spelling';
-import type { ReviewCard, ReviewQueueFilter, VocabularyResult, VocabularyStore } from './types';
+import {
+  evaluateVocabularySessionAnswer,
+  type VocabularySessionAnswer,
+  type VocabularySessionResult,
+} from './sessionEvaluation';
+export {
+  evaluateVocabularySessionAnswer,
+  type VocabularySessionAnswer,
+  type VocabularySessionResult,
+} from './sessionEvaluation';
+export type { VocabularySessionSelection } from './selection';
+import type { ReviewCard, ReviewQueueFilter, VocabularyStore } from './types';
 import type { VocabularyPracticeMode, VocabularyPreferences } from './preferences';
 import { normalizeVocabularyPreferences } from './preferences';
 import { isVocabularySessionSelection } from './selection';
 import type { VocabularySessionSelection } from './selection';
 import { VOCABULARY_CATALOG } from './catalog';
 import { isVocabularyLearningContext } from './context';
-import type { VocabularyLearningContext } from './context';
 import { matchesVocabularySource } from './sources';
 import { isRegisteredRestoredVocabularySense } from './readiness';
 import { freezeVocabularyPronunciation, isFrozenVocabularyPronunciation } from './sensePronunciation';
-export type { VocabularySessionSelection } from './selection';
 
-export type VocabularySessionAnswer = {
-  response: string; result?: VocabularyResult; verification?: 'self-reported' | 'pending';
-  answeredAt: string; durationMs: number; flagged?: boolean; revealed?: boolean; checked?: boolean;
-};
 export type VocabularyPracticeSession = {
   planId?: string;
   parentSessionId?: string;
@@ -32,11 +36,6 @@ export type VocabularyPracticeSession = {
   status: 'active' | 'paused' | 'submitted'; startedAt: string; submittedAt?: string;
 };
 export type VocabularySessionSnapshot = VocabularyPracticeSession;
-export type VocabularySessionResult = {
-  cardId: string; entryId: string; senseId: string; term: string; expectedAnswer: string;
-  prompt?: string; explanation?: string; contentVersion?: string; response: string; result: VocabularyResult; definition: string; example: string; errorType?: string; flagged?: boolean;
-  context?: VocabularyLearningContext;
-};
 export type VocabularySessionSummary = { total: number; correct: number; incorrect: number; pending: number; unanswered?: number; listened?: number };
 export type VocabularySessionRecord = {
   planId?: string;
@@ -94,49 +93,19 @@ export function createVocabularySession(cards: ReviewCard[], mode: VocabularyPra
     ...(selected.every(card => card.entry?.id === card.entryId && Array.isArray(card.entry.senses)) ? {contentVersion: selected[0]?.contentVersion || VOCABULARY_CONTENT_VERSION, cardSnapshots: structuredClone(selected)} : {}), answers: {}, index: 0, status: 'active', startedAt, ...(selection ? { selection: structuredClone(selection) } : {}),
   };
 }
-export function updateVocabularySessionAnswer(session: VocabularyPracticeSession, cardId: string, response: string, options: Partial<Pick<VocabularySessionAnswer, 'durationMs' | 'result' | 'verification'>> = {}): VocabularyPracticeSession {
+export function updateVocabularySessionAnswer(session: VocabularyPracticeSession, cardId: string, response: string, options: Partial<Pick<VocabularySessionAnswer, 'durationMs' | 'result' | 'verification' | 'usedHint'>> = {}): VocabularyPracticeSession {
   if (session.status === 'submitted') throw new Error('Submitted vocabulary sessions cannot be edited.');
   if (!session.cardIds.some(card => card.id === cardId)) throw new Error('Vocabulary card is not in this session.');
   const previous = session.answers[cardId];
+  const usedHint = options.usedHint ?? previous?.usedHint;
   const answer: VocabularySessionAnswer = {
     response: typeof response === 'string' ? response.slice(0, 10000) : String(response || '').slice(0, 10000),
     answeredAt: nowIso(), durationMs: typeof options.durationMs === 'number' && Number.isFinite(options.durationMs) ? Math.max(0, Math.min(120_000, options.durationMs)) : 0,
     ...(options.result ? { result: options.result } : {}), ...(options.verification ? { verification: options.verification } : {}),
     ...(typeof previous?.flagged === 'boolean' ? { flagged: previous.flagged } : {}),
+    ...(typeof usedHint === 'boolean' ? { usedHint } : {}),
   };
   return { ...session, answers: { ...session.answers, [cardId]: answer } };
-}
-export function evaluateVocabularySessionAnswer(card: ReviewCard, response: string, options: Partial<Pick<VocabularySessionAnswer, 'result' | 'verification'>> = {}): VocabularySessionResult {
-  const text = typeof response === 'string' ? response : String(response || '');
-  const entry = card.entry;
-  const sense = entry.senses.find(item => item.id === card.senseId) || entry.senses[0];
-  const expectedAnswer = card.task ? card.task.acceptedAnswers.join(' / ') : card.mode === 'distinction' ? sense?.distinctionTask?.answer || (sense?.synonyms || []).join(' / ') : entry.term;
-  let result: VocabularyResult;
-  let errorType: string | undefined;
-  const normalizedText = normalizeAnswer(text);
-  if (card.mode === 'production') {
-    if (!normalizedText) { result = 'failure'; errorType = 'unanswered'; }
-    else result = options.verification === 'self-reported' && (options.result === 'success' || options.result === 'partial' || options.result === 'failure') ? options.result : 'pending';
-  } else if (card.task) {
-    const acceptedSet = new Set(card.task.acceptedAnswers.map(normalizeAnswer).filter(Boolean));
-    const isDistractorOption = Boolean(card.task.options?.some(option => normalizeAnswer(option) === normalizedText) && !acceptedSet.has(normalizedText));
-    result = Boolean(normalizedText) && !isDistractorOption && card.task.acceptedAnswers.some(answer => matchesDictationSpelling(answer, text)) ? 'success' : 'failure';
-    if (!normalizedText) errorType = 'unanswered';
-  } else if (card.mode === 'distinction') {
-    const accepted = (sense?.distinctionTask?.answer ? [sense.distinctionTask.answer] : sense?.synonyms || []).filter(Boolean);
-    const acceptedSet = new Set(accepted.map(normalizeAnswer).filter(Boolean));
-    const isDistractorOption = Boolean(sense?.distinctionTask?.options?.some(option => normalizeAnswer(option) === normalizedText) && !acceptedSet.has(normalizedText));
-    result = Boolean(normalizedText) && !isDistractorOption && accepted.some(answer => matchesDictationSpelling(answer, text)) ? 'success' : 'failure';
-    if (!normalizedText) errorType = 'unanswered';
-  } else {
-    result = (['dictation', 'definition', 'cloze', 'synonym', 'distinction'].includes(card.mode) ? matchesDictationSpelling(expectedAnswer, text) : normalizedText === normalizeAnswer(expectedAnswer) && Boolean(normalizedText)) ? 'success' : 'failure';
-    if (!normalizedText) errorType = 'unanswered';
-    else if (result === 'failure' && card.mode === 'dictation') {
-      const expected = normalizeAnswer(expectedAnswer);
-      errorType = normalizedText.length < expected.length ? 'missing letters' : normalizedText.length > expected.length ? 'extra letters' : 'wrong letters or word form';
-    }
-  }
-  return { cardId: card.id, entryId: card.entryId, senseId: card.senseId, term: entry.term, expectedAnswer, response: text, result, ...(card.task ? {prompt:card.task.prompt,explanation:card.task.explanation} : {}), ...(card.contentVersion ? {contentVersion:card.contentVersion} : {}), ...(card.context ? {context:structuredClone(card.context)} : {}), definition: sense?.definition || entry.meaning || '', example: sense?.example || entry.example || '', ...(errorType ? { errorType } : {}) };
 }
 export function buildVocabularySessionCommit<S extends VocabularyStore>(state: S, session: VocabularyPracticeSession, cards: ReviewCard[]): { state: S; sessionRecord: VocabularySessionRecord; results: VocabularySessionResult[]; summary: VocabularySessionSummary } {
   const targetState = structuredClone(state);
@@ -196,7 +165,7 @@ export function buildVocabularySessionCommit<S extends VocabularyStore>(state: S
       const source = (selection ? card.sources?.find(source => source.bookId === selection.bookId && source.unitId === selection.unitId) : undefined) || card.sources?.find(source => matchesVocabularySource(source, session.filter, ref.senseId));
       const reviewId = `${session.id}:${ref.id}`;
       const requestRetention = (targetState as VocabularyStore & { settings?: { vocabulary?: { targetRetention?: number } } }).settings?.vocabulary?.targetRetention ?? session.preferences.targetRetention;
-      recordVocabularyReview(targetState, { id: reviewId, entryId: ref.entryId, senseId: ref.senseId, mode: card.mode, result: result.result, response: result.response, occurredAt: submittedAt, durationMs: answer?.durationMs, usedHint: Boolean(answer?.revealed), requestRetention, verification: result.result === 'pending' ? 'pending' : card.mode === 'production' ? 'self-reported' : 'objective',
+      recordVocabularyReview(targetState, { id: reviewId, entryId: ref.entryId, senseId: ref.senseId, mode: card.mode, result: result.result, response: result.response, occurredAt: submittedAt, durationMs: answer?.durationMs, usedHint: Boolean(answer?.usedHint), requestRetention, verification: result.result === 'pending' ? 'pending' : card.mode === 'production' ? 'self-reported' : 'objective',
         sourceType: source?.type, sourceId: source?.id, bookId: selection?.bookId || session.filter.bookId || source?.bookId, unitId: selection?.unitId || session.filter.unitId || source?.unitId, skill: session.filter.skill || source?.skill,
       });
       const review = targetState.vocabularyReviews.find(item => item.id === `${session.id}:${ref.id}`) as unknown as Record<string, unknown> | undefined;

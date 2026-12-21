@@ -3,21 +3,25 @@ import { normalizeVocabularyScope } from '../../domain/vocabulary/identities';
 import { PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { VocabularyLink as Link, VocabularyBackLink } from './VocabularyRouteLink';
 import {
+  useCallback,
+  useEffect,
   useMemo,
+  useRef,
+  useState,
 } from "react";
 import {
   useLocation,
   useParams,
 } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { useFieldbook } from "../../context/FieldbookContext";
+import { useCoreFieldbook } from "../../context/useCoreFieldbook";
 import { VOCABULARY_CATALOG } from "../../domain/vocabulary/catalog";
 import { resolveVocabularyLearningContext } from "../../domain/vocabulary/context";
 import { getLearnedVocabularyIds } from "../../domain/vocabulary/progress";
 import { createVocabularyMasteryIndex } from "../../domain/vocabulary/mastery";
 import type { VocabularyStore } from "../../domain/vocabulary/types";
 import { normalizeVocabularyPreferences } from "../../domain/vocabulary/preferences";
-import { VocabularyNavigation } from "./VocabularyPages";
+import { VocabularyNavigation } from "./VocabularyNav";
 import { vocabularyPartOfSpeech } from "../../domain/vocabulary/dictionaryPresentation";
 import { Pronunciation, pronunciationIpa } from "./Pronunciation";
 
@@ -32,7 +36,7 @@ import {
 } from "./vocabularyNavigation";
 import "../../styles/vocabulary-workbench.css";
 export function VocabularyGroupWordsPage() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const state = fb.state as unknown as VocabularyStore & {
     settings?: {
       vocabulary?: unknown;
@@ -58,10 +62,20 @@ export function VocabularyGroupWordsPage() {
     !VOCABULARY_CATALOG.units.some(
       (row) => row.bookId === bookId && row.parentId === unitId,
     );
-  const rows = useMemo(
-    () => groupWords(state, bookId, unitId),
-    [state.vocabulary, bookId, unitId, status, fb.vocabularyCatalogRevision],
-  );
+  const { vocabularyCatalogRevision } = fb;
+  const {
+    vocabulary: rawVocabulary,
+    vocabularyStates: rawStates,
+    vocabularyEvidence: rawEvidence,
+    vocabularyReviews: rawReviews,
+    vocabularySessions: rawSessions,
+    wordbookProgress: rawWordbookProgress,
+  } = state;
+  const rows = useMemo(() => {
+    void status;
+    void vocabularyCatalogRevision;
+    return groupWords({ vocabulary: rawVocabulary }, bookId, unitId);
+  }, [rawVocabulary, bookId, unitId, status, vocabularyCatalogRevision]);
   const words = useMemo(
     () => rows.flatMap((row) =>
       row.entry
@@ -79,10 +93,52 @@ export function VocabularyGroupWordsPage() {
     ),
     [rows, bookId, unitId],
   );
-  const search = params.get("search") || "";
+  const urlSearch = params.get("search") || "";
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const pendingSearch = useRef<string | null>(null);
+  const searchTimer = useRef<number | null>(null);
+  const setParamsRef = useRef(setParams);
+  setParamsRef.current = setParams;
+  const locationStateRef = useRef(location.state);
+  locationStateRef.current = location.state;
+  const flushSearch = useCallback(() => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    const nextValue = pendingSearch.current;
+    if (nextValue === null) return;
+    pendingSearch.current = null;
+    setParamsRef.current((current) => {
+      const next = new URLSearchParams(current);
+      if (nextValue) next.set("search", nextValue);
+      else next.delete("search");
+      next.delete("page");
+      return next;
+    }, { replace: true, state: locationStateRef.current });
+  }, []);
+  useEffect(() => {
+    if (pendingSearch.current === null) setSearchInput(urlSearch);
+  }, [urlSearch]);
+  useEffect(() => () => {
+    if (searchTimer.current !== null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    pendingSearch.current = null;
+  }, []);
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    pendingSearch.current = value;
+    if (searchTimer.current !== null) window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => {
+      searchTimer.current = null;
+      flushSearch();
+    }, 250);
+  };
   const filtered = useMemo(
     () => {
-      const q = search.trim().toLowerCase();
+      const q = searchInput.trim().toLowerCase();
       return q
         ? words.filter((row) =>
             `${row.entry.term} ${row.resolved.sense?.definition || ""}`
@@ -91,28 +147,42 @@ export function VocabularyGroupWordsPage() {
           )
         : words;
     },
-    [words, search],
+    [words, searchInput],
   );
   const maxPage = Math.max(0, Math.ceil(filtered.length / 50) - 1);
-  const page = Math.min(
-    maxPage,
-    Math.max(0, Math.floor(Number(params.get("page")) || 0)),
-  );
+  const rawPage = searchInput !== urlSearch ? 0 : Math.max(0, Math.floor(Number(params.get("page")) || 0));
+  const page = Math.min(maxPage, rawPage);
   const shown = filtered.slice(page * 50, page * 50 + 50);
-  const learned = useMemo(
-    () => getLearnedVocabularyIds(state, { ignoreVocabularyStates: true }),
-    [state.vocabulary, state.vocabularyEvidence, state.vocabularyReviews, state.vocabularySessions, state.wordbookProgress, fb.vocabularyCatalogRevision],
-  );
+  const learned = useMemo(() => {
+    void vocabularyCatalogRevision;
+    return getLearnedVocabularyIds(
+      {
+        vocabulary: rawVocabulary,
+        vocabularyEvidence: rawEvidence,
+        vocabularyReviews: rawReviews,
+        vocabularySessions: rawSessions,
+        wordbookProgress: rawWordbookProgress,
+      },
+      { ignoreVocabularyStates: true },
+    );
+  }, [rawVocabulary, rawEvidence, rawReviews, rawSessions, rawWordbookProgress, vocabularyCatalogRevision]);
   const masteryIndex = useMemo(
-    () => createVocabularyMasteryIndex(state),
-    [state.vocabulary, state.vocabularyStates, state.vocabularyEvidence, state.vocabularyReviews],
+    () =>
+      createVocabularyMasteryIndex({
+        vocabulary: rawVocabulary,
+        vocabularyStates: rawStates,
+        vocabularyEvidence: rawEvidence,
+        vocabularyReviews: rawReviews,
+      }),
+    [rawVocabulary, rawStates, rawEvidence, rawReviews],
   );
   const preferences = normalizeVocabularyPreferences(
     state.settings?.vocabulary,
   );
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
-    value ? next.set(key, value) : next.delete(key);
+    if (value) next.set(key, value);
+    else next.delete(key);
     if (key === "search") next.delete("page");
     setParams(next, { replace: true, state: location.state });
   };
@@ -139,8 +209,8 @@ export function VocabularyGroupWordsPage() {
               </p>
             </div>
             {words.some((row) => !row.entry.tags.includes("archived")) ? <div className="actions">
-              <Link className="btn primary" to={`/vocabulary/wordbooks/${encodeURIComponent(bookId)}/groups/${encodeURIComponent(unitId)}/learn`}>Learn words <ArrowRight size={16} /></Link>
-              <Link className="btn line" to={`/vocabulary/study?bookId=${encodeURIComponent(bookId)}&unitId=${encodeURIComponent(unitId)}&dueOnly=false`}>Start assessment <ArrowRight size={16} /></Link>
+              <Link className="btn primary" to={`/vocabulary/wordbooks/${encodeURIComponent(bookId)}/groups/${encodeURIComponent(unitId)}/learn`}>Learn words <ArrowRight size={16} aria-hidden="true" /></Link>
+              <Link className="btn line" to={`/vocabulary/study?bookId=${encodeURIComponent(bookId)}&unitId=${encodeURIComponent(unitId)}&dueOnly=false`}>Start assessment <ArrowRight size={16} aria-hidden="true" /></Link>
             </div> : null}
           </div>
           {rows.length > words.length ? (
@@ -153,8 +223,12 @@ export function VocabularyGroupWordsPage() {
               className="search"
               aria-label="Search group words"
               placeholder="Search words or meanings"
-              value={search}
-              onChange={(event) => setParam("search", event.target.value)}
+              value={searchInput}
+              onChange={(event) => handleSearchChange(event.target.value)}
+              onBlur={flushSearch}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") flushSearch();
+              }}
             />
             <span className="vocabulary-muted">
               {filtered.length} matching words
@@ -238,11 +312,12 @@ export function VocabularyGroupWordsPage() {
           {!shown.length ? <StateMessage message="No words match your search." /> : null}
           <div className="vocabulary-pagination">
             <button
+              type="button"
               className="btn line"
               disabled={page === 0}
               onClick={() => setParam("page", String(page - 1))}
             >
-              <ArrowLeft size={15} />
+              <ArrowLeft size={15} aria-hidden="true" />
               Previous
             </button>
             <span>
@@ -252,12 +327,13 @@ export function VocabularyGroupWordsPage() {
               · 50 per page
             </span>
             <button
+              type="button"
               className="btn line"
               disabled={page === maxPage}
               onClick={() => setParam("page", String(page + 1))}
             >
               Next
-              <ArrowRight size={15} />
+              <ArrowRight size={15} aria-hidden="true" />
             </button>
           </div>
         </>

@@ -64,4 +64,44 @@ describe('row diff', () => {
     expect(rowsToList([{ payload: { id: 's1' } }, { payload: null }])).toEqual([{ id: 's1' }]);
     expect(rowsToDrafts([{ id: 'q1', payload: { text: 'hi' } }])).toEqual({ q1: { text: 'hi' } });
   });
+
+  test('diffList skips serialization for unchanged object references and caches stable serializations', () => {
+    let unchangedReads = 0;
+    const unchanged: Record<string, unknown> = { id: 'row-unchanged' };
+    Object.defineProperty(unchanged, 'nested', {
+      enumerable: true,
+      get() {
+        unchangedReads += 1;
+        return { value: 'untouched' };
+      },
+    });
+    const filler = Array.from({ length: 200 }, (_, i) => ({ id: `filler-${i}`, index: i }));
+    const editedBefore = { id: 'row-edited', b: 1, a: 2 };
+    const editedAfterSameValue = { a: 2, id: 'row-edited', b: 1 };
+
+    const previous = [unchanged, editedBefore, ...filler];
+    const next = [unchanged, editedAfterSameValue, ...filler, { id: 'row-new', fresh: true }];
+
+    const diff1 = diffList(previous, next);
+    expect(unchangedReads).toBe(0);
+    expect(diff1.deletes).toEqual([]);
+    expect(diff1.upserts).toEqual([{ id: 'row-new', payload: { id: 'row-new', fresh: true } }]);
+
+    // Subsequent diff with a new object reference for row-edited reuses cached serialization on previous
+    let prevEditedReads = 0;
+    const reorderedBefore: Record<string, unknown> = { id: 'reordered', x: 1 };
+    Object.defineProperty(reorderedBefore, 'y', {
+      enumerable: true,
+      get() {
+        prevEditedReads += 1;
+        return 2;
+      },
+    });
+    const reorderedAfter1 = { y: 2, id: 'reordered', x: 1 };
+    const reorderedAfter2 = { x: 1, y: 2, id: 'reordered' };
+    expect(diffList([reorderedBefore], [reorderedAfter1])).toEqual({ upserts: [], deletes: [] });
+    expect(prevEditedReads).toBe(1);
+    expect(diffList([reorderedBefore], [reorderedAfter2])).toEqual({ upserts: [], deletes: [] });
+    expect(prevEditedReads).toBe(1);
+  });
 });

@@ -4,7 +4,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Headphones } from 'lucide-react';
 import { PageLoadingState, StateMessage } from '../../components/AsyncState';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { useModal } from '../../context/ModalContext';
 import type { ExamAttempt, ExamSentence, ExamSkill, IntensiveSession } from '../../domain/exam/types';
 import { hasActiveSourceMock, listeningTranscriptAccess } from '../../domain/exam/sourceAccess';
 import { readExamRecoveries, readExamRecovery } from '../../storage/examRecovery';
@@ -12,7 +13,7 @@ import { accountId } from '../../storage/remote';
 import { genericSectionTitle, useExamCatalog } from './useExamCatalog';
 import { AnnotatedText, SourceAnnotations } from './SourceAnnotations';
 import { ReadingPassage, readingQuestionPrompt, HeadingList } from './ReadingPassage';
-import { ExamImage, ExamStimulus, examStimulusBlockIds } from './ExamPracticePage';
+import { ExamImage, ExamStimulus, examStimulusBlockIds } from './ExamStimulus';
 import { examVocabularySeed } from './vocabularyCapture';
 import { findSourceBlock, revealSourceBlock } from './sourceLocation';
 import { questionPresentation, questionNumberPrefixLength } from './questionPresentation';
@@ -41,28 +42,37 @@ function positionSentencePlay(sentence: HTMLElement, pointerY?: number) {
   link.style.top = `${Math.max(12, Math.min(anchor.top - height, window.innerHeight - height - 12))}px`;
 }
 
+
 export function ExamSourcePage({ skill }: { skill: ExamSkill }) {
   const { sectionId = '' } = useParams();
   const [params] = useSearchParams();
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const { openModal, setEditingVocabularyId, setVocabularySeed } = useModal();
   const { catalog, loading, error, reload } = useExamCatalog(skill, undefined, [sectionId]);
   const container = useRef<HTMLDivElement>(null);
   const section = catalog.sections.find(row => row.id === sectionId && row.skill === skill);
-  const passages = catalog.passages.filter(row => row.sectionId === sectionId);
-  const questions = (catalog.questions || []).filter(row => row.sectionId === sectionId && row.skill === skill).slice().sort((a, b) => a.number - b.number);
+  const passages = useMemo(() => catalog.passages.filter(row => row.sectionId === sectionId), [catalog.passages, sectionId]);
+  const questions = useMemo(
+    () => (catalog.questions || []).filter(row => row.sectionId === sectionId && row.skill === skill).slice().sort((a, b) => a.number - b.number),
+    [catalog.questions, sectionId, skill],
+  );
   const presentation = questionPresentation(questions);
   const requestedBlock = params.get('block') || '';
   const paragraphId = params.get('paragraph');
   const sentenceId = params.get('sentence');
   const quote = params.get('quote') || '';
-  const contextQuestion = questions.find(question => question.id === params.get('question'));
+  const requestedQuestionId = params.get('question');
+  const contextQuestion = useMemo(
+    () => questions.find(question => question.id === requestedQuestionId),
+    [questions, requestedQuestionId],
+  );
   const [locationMissing, setLocationMissing] = useState(false);
   const recovery = skill === 'listening' ? readExamRecovery<Record<string, IntensiveSession>>(accountId(), `intensive:${sectionId}`) : null;
   const access = listeningTranscriptAccess(sectionId, fb.state.examAttempts || [], [...(fb.state.intensiveSessions || []), ...Object.values(recovery || {})]);
   const visibleSentences = section?.sentences.filter(sentence => access.fullTranscript || access.sentenceIds.has(sentence.id)) || [];
   const localMocks = section?.paperId ? readExamRecoveries<ExamAttempt>(accountId(), `${skill}:mock:${section.paperId}`).filter(attempt => attempt.sourceId === section.paperId) : [];
   const activeMock = hasActiveSourceMock(sectionId, skill, [...localMocks, ...(fb.state.examAttempts || [])]);
-  const materialBlockIds = useMemo(() => questions.flatMap((question, index) => [`question:${question.id}`, ...(question.stimulusHtml && (!question.groupId || questions[index - 1]?.groupId !== question.groupId) ? examStimulusBlockIds(question.stimulusHtml, `stimulus:${question.groupId || question.id}`) : [])]), [catalog, sectionId, skill]);
+  const materialBlockIds = useMemo(() => questions.flatMap((question, index) => [`question:${question.id}`, ...(question.stimulusHtml && (!question.groupId || questions[index - 1]?.groupId !== question.groupId) ? examStimulusBlockIds(question.stimulusHtml, `stimulus:${question.groupId || question.id}`) : [])]), [questions]);
   useEffect(() => {
     let rafId: number | null = null;
     const reposition = () => container.current?.querySelectorAll<HTMLElement>('.exam-source-sentence:hover, .exam-source-sentence:focus-within').forEach(sentence => positionSentencePlay(sentence));
@@ -91,22 +101,22 @@ export function ExamSourcePage({ skill }: { skill: ExamSkill }) {
       const question = findSourceBlock(container.current, { block: `question:${contextQuestion.id}` }, passages, questions);
       if (question) revealSourceBlock(question);
     }
-  }, [section, requestedBlock, paragraphId, sentenceId, quote, contextQuestion?.id]);
+  }, [section, requestedBlock, paragraphId, sentenceId, quote, contextQuestion, passages, questions]);
   if (loading) return <section className="view active"><PageLoadingState variant="document" message="Loading source material…" onRetry={reload} /></section>;
   if (error) return <section className="view active"><StateMessage kind="error" message={error} onRetry={reload} /></section>;
   if (!section) return <section className="view active"><StateMessage title="Source unavailable." message="This material could not be found." /></section>;
   const version = section.provenance.contentHash || section.provenance.sourceVersion;
   return <section className="view active exam-source-view">
     <ExamBackLink fallback={`/${skill}`} fallbackLabel="Bank" />
-    <div className="exam-workspace-head"><div><span className="exam-eyebrow">{genericSectionTitle(section.title, skill === 'reading' ? 'Passage' : 'Part', section.part) ? `${skill === 'reading' ? 'Reading' : 'Listening'} source` : `${skill === 'reading' ? 'Passage' : 'Part'} ${section.part}`}</span><h2>{section.title}</h2></div>{skill === 'listening' && <ExamStudyLink className="btn line" to={`/listening/intensive/${encodeURIComponent(sectionId)}${sentenceId ? `?sentence=${encodeURIComponent(sentenceId)}` : ''}`}><Headphones size={16} />Play source sentence</ExamStudyLink>}</div>
+    <div className="exam-workspace-head"><div><span className="exam-eyebrow">{genericSectionTitle(section.title, skill === 'reading' ? 'Passage' : 'Part', section.part) ? `${skill === 'reading' ? 'Reading' : 'Listening'} source` : `${skill === 'reading' ? 'Passage' : 'Part'} ${section.part}`}</span><h2>{section.title}</h2></div>{skill === 'listening' && <ExamStudyLink className="btn line" to={`/listening/intensive/${encodeURIComponent(sectionId)}${sentenceId ? `?sentence=${encodeURIComponent(sentenceId)}` : ''}`}><Headphones size={16} aria-hidden="true" />Play source sentence</ExamStudyLink>}</div>
     {contextQuestion && <div className="exam-evidence-context"><div><strong>{questionLabel(contextQuestion)} · {quote ? 'Source evidence' : 'Original question'}</strong><p>{contextQuestion.prompt.slice(questionNumberPrefixLength(contextQuestion.prompt, contextQuestion.number, questionEndNumber(contextQuestion)))}</p></div>{locationMissing && <p role="status">The exact evidence position is unavailable. The original question is shown below for reference.</p>}</div>}
     <SourceAnnotations key={`${skill}:${sectionId}`} skill={skill} sourceId={sectionId} mock={activeMock} allowedBlockIds={skill === 'listening' && !access.fullTranscript ? [...visibleSentences.map(sentence => `sentence:${sentence.id}`), ...materialBlockIds] : undefined} onVocabulary={selection => {
       if (activeMock) return;
       const seed = examVocabularySeed(selection, { catalog, sectionId, skill }, container.current || document);
       if (!seed) return;
-      fb.setEditingVocabularyId(null);
-      fb.setVocabularySeed(seed);
-      fb.openModal('vocabulary');
+      setEditingVocabularyId(null);
+      setVocabularySeed(seed);
+      openModal('vocabulary');
     }}>
       <div ref={container} className="exam-source-document">
         {questions.length > 0 && <details className="exam-source-questions" aria-label="Original questions" open={Boolean(requestedBlock.startsWith('question:') || !quote && !paragraphId && !sentenceId)}><summary>Original questions</summary>{questions.map((question, index) => {

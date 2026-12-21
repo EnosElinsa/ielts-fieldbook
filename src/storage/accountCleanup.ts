@@ -10,7 +10,7 @@ function removePrefixed(storage: () => Storage, prefixes: string[], exact: strin
 }
 
 /** Remove browser-tab session navigation, scroll and position keys scoped to one account. */
-export function clearAccountSessionStorage(owner: string | null) {
+function clearAccountSessionStorage(owner: string | null) {
   if (!owner) return;
   const quoted = JSON.stringify(owner);
   removePrefixed(

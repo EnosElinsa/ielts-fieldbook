@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import { concealWordInflections, learningTask, vocabularyInflectedPattern } from '../../src/domain/vocabulary/content';
@@ -8,14 +7,15 @@ import { currentGroupLearningRef, previewLearningPlanMeaningUpdate, updateLearni
 import revisions from '../../src/domain/vocabulary/resourceDictionaryRevisions.json';
 import baseline from '../../src/domain/vocabulary/resourceWordbookContextFollowupBaseline.json';
 import reviewBaseline from '../../src/domain/vocabulary/resourceWordbookContextReviewBaseline.json';
-import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
+import type { StudyPlan } from '../../src/domain/plans';
+import type { VocabularyEntry, VocabularyStore } from '../../src/domain/vocabulary/types';
+import { cloneVocabularyCatalogData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const initial = structuredClone(VOCABULARY_CATALOG);
-const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const entry = (term: string): VocabularyEntry => structuredClone(released.entries.find((row: VocabularyEntry) => row.term === term));
+const initial = { entries: VOCABULARY_CATALOG.entries, books: VOCABULARY_CATALOG.books, units: VOCABULARY_CATALOG.units, memberships: VOCABULARY_CATALOG.memberships };
+const entry = (term: string): VocabularyEntry => structuredClone(toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!));
 
-beforeEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(released)));
-afterEach(() => Object.assign(VOCABULARY_CATALOG, structuredClone(initial)));
+beforeEach(() => Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData()));
+afterEach(() => { Object.assign(VOCABULARY_CATALOG, initial); delete (VOCABULARY_CATALOG as Record<string, unknown>).sourceVerifiedAt; });
 
 test('follow-up and review context revisions are registered in order with exact rollback coverage', () => {
   expect(revisions[0]).toBe('resourceWordbookContextReviewBaseline');
@@ -72,7 +72,7 @@ test.each([
       cards: [{ entryId: raw.id, senseId: oldSenseId }],
     },
   };
-  const state = { vocabulary: [raw], plans: [structuredClone(plan)] };
+  const state: Partial<VocabularyStore> & { vocabulary: VocabularyEntry[]; plans: (StudyPlan & { target: typeof plan.target })[] } = { vocabulary: [raw], plans: [structuredClone(plan) as unknown as StudyPlan & { target: typeof plan.target }] };
   expect(currentGroupLearningRef(state, scope, { entryId: raw.id, senseId: oldSenseId }).senseId).toBe(newSenseId);
   const preview = previewLearningPlanMeaningUpdate(state, state.plans[0]);
   expect(preview?.changes).toHaveLength(1);

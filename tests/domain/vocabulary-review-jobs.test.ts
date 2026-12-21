@@ -97,7 +97,7 @@ test('CLI creates only local packages, preserves author files and serializes cla
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vocabulary-review-jobs-'));
   const write = (file: string, value: string) => { const target = path.join(root, file); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, value); };
   try {
-    for (const file of ['public/vocabulary-catalog.json', 'scripts/vocabulary-quality.ts', 'scripts/audit-vocabulary-quality.ts', 'scripts/audit-vocabulary-dictionary.mjs', 'src/domain/vocabulary/content.ts']) write(file, '{}');
+    for (const file of ['scripts/data/vocabulary-catalog.json', 'scripts/vocabulary-quality.ts', 'scripts/audit-vocabulary-quality.ts', 'scripts/audit-vocabulary-dictionary.mjs', 'src/domain/vocabulary/content.ts']) write(file, '{}');
     write('public/dictionary/index.json', '{}');
     const report = { ...fixture(), sourceSnapshot: currentQualitySourceSnapshot(root) };
     write('local/report.json', JSON.stringify(report));

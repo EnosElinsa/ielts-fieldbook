@@ -1,6 +1,6 @@
 import type { VocabularyEntry, VocabularySense } from '../../domain/vocabulary/types';
 import { getVocabularyPronunciation, type FrozenVocabularyPronunciation } from '../../domain/vocabulary/sensePronunciation';
-import { getVocabularyMedia, type VocabularyAccent, type VocabularyRecording } from '../../domain/vocabulary/media';
+import { getVocabularyMedia, type VocabularyAccent, type VocabularyRecording } from '../../domain/vocabulary/audioMedia';
 import { preferredDeviceVoice, subscribeDeviceVoices } from './deviceVoices';
 let activeOwner: { stop(): void } | undefined;
 

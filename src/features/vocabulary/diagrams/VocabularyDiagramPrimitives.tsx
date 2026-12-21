@@ -8,7 +8,40 @@ export function Label({ x, y, children, small = false }: { x: number; y: number;
   return <text x={x} y={y} textAnchor="middle" className={small ? 'meaning-diagram-small' : 'meaning-diagram-label'}>{children}</text>;
 }
 
-export function Arrow({ x1, y1, x2, y2 }: { x1: number; y1: number; x2: number; y2: number }) {
+export function Arrow({
+  x1 = 238,
+  y1 = 179,
+  x2 = 284,
+  y2 = 179,
+  variant = 'diagram',
+  stroke = '#5e7180',
+}: {
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+  variant?: 'diagram' | 'concept';
+  stroke?: string;
+}) {
+  if (variant === 'concept') {
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const wing = Math.SQRT2 * 14;
+    const spread = Math.PI / 4;
+    const xA = +(x2 - wing * Math.cos(angle - spread)).toFixed(2);
+    const yA = +(y2 - wing * Math.sin(angle - spread)).toFixed(2);
+    const xB = +(x2 - wing * Math.cos(angle + spread)).toFixed(2);
+    const yB = +(y2 - wing * Math.sin(angle + spread)).toFixed(2);
+    return (
+      <path
+        d={`M${x1} ${y1}L${x2} ${y2}M${xA} ${yA}L${x2} ${y2}L${xB} ${yB}`}
+        fill="none"
+        stroke={stroke}
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    );
+  }
   const angle = Math.atan2(y2-y1, x2-x1), length = 12;
   return <g className="meaning-diagram-line"><path d={`M${x1} ${y1}L${x2} ${y2}`} /><path d={`M${x2-length*Math.cos(angle-.5)} ${y2-length*Math.sin(angle-.5)}L${x2} ${y2}L${x2-length*Math.cos(angle+.5)} ${y2-length*Math.sin(angle+.5)}`} /></g>;
 }

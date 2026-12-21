@@ -1,11 +1,38 @@
 import { learningTask } from './content';
 import { isVocabularyPracticeReference } from './readiness';
 import { resolveVocabularyLearningContext } from './context';
-import { createVocabularyMasteryIndex, getVocabularySliceVersion, touchVocabularySlice, vocabularyStatusSource } from './mastery';
-import { matchesVocabularySource, vocabularySourceKey, normalizeVocabularySource, normalizeVocabularySources } from './sources';
-import { matchesDictationSpelling } from './spelling';
-import { regularWordForms } from './wordForms';
+import { createVocabularyMasteryIndex, getVocabularyFailureCounts, getVocabularySliceVersion, touchVocabularySlice } from './mastery';
+import { matchesVocabularySource, normalizeVocabularySource, normalizeVocabularySources } from './sources';
 import { applyWrongEvidence } from './wrongRecovery';
+import {
+  vocabularyLists,
+  VOCABULARY_MODES,
+  VOCABULARY_DIMENSIONS,
+  english,
+  englishList,
+  normalizeAnswer,
+  vocabularyKey,
+  validTime,
+  ensureStore,
+  ensureLearning,
+  addVocabularyItemRuntime,
+  normalizeVocabularyCollectionsRuntime,
+  migrateLegacyVocabulary as migrateLegacyVocabularyRuntime,
+  recordVocabularyEvidence,
+  termOccurs,
+  collectVocabularyProduction,
+  type AddVocabularyInput,
+} from './stateRuntime';
+export {
+  vocabularyLists,
+  VOCABULARY_MODES,
+  VOCABULARY_DIMENSIONS,
+  normalizeAnswer,
+  vocabularyKey,
+  recordVocabularyEvidence,
+  termOccurs,
+  collectVocabularyProduction,
+};
 export { createVocabularyMasteryIndex, deriveAutomaticStatusFromState, deriveProductiveUseStatus, getVocabularyMastery, vocabularyStatusSource } from './mastery';
 export type { ProductiveUseStatus, VocabularyMastery, VocabularyMasteryIndex } from './mastery';
 export { recommendedTargetRetention } from './preferences';
@@ -15,14 +42,11 @@ export type { VocabularyLearningContext, VocabularyContextRequest, ResolvedVocab
 import { createEmptyCard, fsrs, Rating, State, type Card } from 'ts-fsrs';
 import { hashText, makeId, nowIso } from '../utils';
 import { VOCABULARY_CATALOG } from './catalog';
-import type { DimensionState, ReviewCard, ReviewQueueFilter, VocabularyDimension, VocabularyEntry, VocabularyEvidence, VocabularyMode, VocabularyResult, VocabularySense, VocabularySource, VocabularyState, VocabularyStatus, VocabularyStore } from './types';
+import type { ReviewCard, ReviewQueueFilter, VocabularyDimension, VocabularyEntry, VocabularyEvidence, VocabularyMode, VocabularyResult, VocabularySense, VocabularySource, VocabularyState, VocabularyStatus, VocabularyStore } from './types';
 export type * from './types';
 
-export const vocabularyLists = ['vocabulary', 'vocabularyStates', 'vocabularyEvidence', 'vocabularyReviews', 'vocabularyActivities', 'wordbookProgress', 'wordbookEnrollments', 'vocabularyImportBatches'] as const;
-export const VOCABULARY_MODES: VocabularyMode[] = ['dictation', 'definition', 'cloze', 'synonym', 'distinction', 'production'];
-export const VOCABULARY_DIMENSIONS: VocabularyDimension[] = ['meaning', 'listening', 'spelling', 'usage'];
-export const VOCABULARY_STATUSES: VocabularyStatus[] = ['new', 'unfamiliar', 'unstable', 'active', 'familiar', 'mastered'];
-export const LEECH_LAPSE_THRESHOLD = 5;
+const VOCABULARY_STATUSES: VocabularyStatus[] = ['new', 'unfamiliar', 'unstable', 'active', 'familiar', 'mastered'];
+const LEECH_LAPSE_THRESHOLD = 5;
 const modeDimensions: Record<VocabularyMode, VocabularyDimension[]> = {
   dictation: ['listening', 'spelling'], definition: ['meaning'], cloze: ['meaning', 'usage'], synonym: ['meaning'], distinction: ['meaning', 'usage'], production: ['usage'],
 };
@@ -39,7 +63,7 @@ function clampTargetRetention(value?: number): number {
     : DEFAULT_TARGET_RETENTION;
 }
 
-export function createVocabularyScheduler(requestRetention?: number) {
+function createVocabularyScheduler(requestRetention?: number) {
   return fsrs({ request_retention: clampTargetRetention(requestRetention), maximum_interval: MAX_INTERVAL_DAYS, enable_fuzz: false });
 }
 
@@ -85,128 +109,32 @@ export function isVocabularyLeech(state?: Partial<VocabularyState>, snapshot?: P
     return maxCardLapses >= (state.leech.lapses || 0) + 2;
   }
   if (maxCardLapses >= LEECH_LAPSE_THRESHOLD) return true;
+  if (!state.wrong?.active) return false;
   const dimFailures = Object.values(state.dimensions || {}).reduce(
-    (sum, dim) => sum + Number(dim?.failures || 0),
+    (max, dim) => Math.max(max, Number(dim?.failures || 0)),
     0,
   );
-  const evidenceFailures = snapshot?.vocabularyEvidence && state.entryId
-    ? snapshot.vocabularyEvidence.filter(
-        event =>
-          event.entryId === state.entryId
-          && (!event.senseId || !state.senseId || event.senseId === state.senseId)
-          && event.result === 'failure',
-      ).length
-    : 0;
-  const reviewFailures = snapshot?.vocabularyReviews && state.entryId
-    ? snapshot.vocabularyReviews.filter(
-        review =>
-          review.entryId === state.entryId
-          && (!state.senseId || review.senseId === state.senseId)
-          && review.result === 'failure',
-      ).length
-    : 0;
+  if (dimFailures >= LEECH_LAPSE_THRESHOLD) return true;
+  if (!state.entryId || (!snapshot?.vocabularyEvidence && !snapshot?.vocabularyReviews)) return false;
+  const { evidenceFailures, reviewFailures } = getVocabularyFailureCounts(
+    snapshot.vocabularyEvidence,
+    snapshot.vocabularyReviews,
+    state.entryId,
+    state.senseId,
+  );
   const totalFailures = Math.max(dimFailures, evidenceFailures, reviewFailures);
-  return Boolean(state.wrong?.active && totalFailures >= LEECH_LAPSE_THRESHOLD);
-}
-const han = /[\u3400-\u9fff\uf900-\ufaff]/u;
-const english = (value: unknown) => typeof value === 'string' && !han.test(value) ? value.trim() : '';
-const englishList = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.map(english).filter(Boolean))] : typeof value === 'string' ? value.split(/[;,]/).map(english).filter(Boolean) : [];
-export function normalizeAnswer(value: unknown) { return String(value || '').normalize('NFKC').trim().toLocaleLowerCase('en').replace(/[\u2018\u2019]/g, "'").replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, ' '); }
-export function vocabularyKey(term: unknown) { return normalizeAnswer(term); }
-function validTime(value: unknown, fallback = nowIso()) { const date = new Date(String(value || '')); return Number.isNaN(date.getTime()) ? fallback : date.toISOString(); }
-
-function ensureStore(state: Partial<VocabularyStore>): asserts state is VocabularyStore {
-  vocabularyLists.forEach(key => { if (!Array.isArray(state[key])) Object.assign(state, { [key]: [] }); });
-}
-function freshDimension(): DimensionState { return { successes: 0, failures: 0, partials: 0 }; }
-function ensureLearning(state: VocabularyStore, entry: VocabularyEntry, senseId?: string): VocabularyState {
-  const sense = entry.senses.find(item => item.id === senseId) || entry.senses[0];
-  const existing = state.vocabularyStates.find(item => item.entryId === entry.id && item.senseId === sense.id);
-  if (existing) return existing;
-  const learning: VocabularyState = {
-    id: `vs-${hashText(`${entry.id}:${sense.id}`)}`, entryId: entry.id, senseId: sense.id, manualStatus: 'new', statusSource: 'automatic',
-    dimensions: { meaning: freshDimension(), listening: freshDimension(), spelling: freshDimension(), usage: freshDimension() },
-    cards: {}, wrong: { active: false, successesSinceFailure: 0, modes: {} }, reviewCount: 0, updatedAt: nowIso(),
-  };
-  state.vocabularyStates.push(learning);
-  touchVocabularySlice(state.vocabularyStates);
-  return learning;
+  return totalFailures >= LEECH_LAPSE_THRESHOLD;
 }
 
-export function addVocabularyItem(state: Partial<VocabularyStore>, input: Partial<VocabularyEntry> & { skill?: VocabularySource['skill']; source?: string; meaning?: string; sourceId?: string; sourceType?: VocabularySource['type']; senseId?: string }, deps?: { now?: () => string; id?: () => string }) {
-  ensureStore(state);
-  const term = english(input.term);
-  if (!term) return { item: null, duplicate: false, invalid: true, reason: 'Enter an English word, expression, or pattern.' };
-  const key = vocabularyKey(term);
-  const catalog = VOCABULARY_CATALOG.entries.find(item => vocabularyKey(item.term) === key) as unknown as VocabularyEntry | undefined;
-  const timestamp = (deps?.now || nowIso)();
-  let item = state.vocabulary.find(entry => vocabularyKey(entry.term) === key);
-  const duplicate = Boolean(item);
-  if (!item) {
-    const preferredId = input.id || catalog?.id || `ve-${hashText(key)}`;
-    let entryId = preferredId; let suffix = 1;
-    while (state.vocabulary.some(entry => entry.id === entryId)) entryId = `${preferredId}-${suffix++}`;
-    item = {
-      id: entryId, term: catalog?.term || term,
-      category: input.category || catalog?.category || (term.includes(' ') ? 'phrase' : 'word'),
-      meaning: '', example: '', tags: [], sources: [], senses: [], createdAt: timestamp, updatedAt: timestamp,
-      ...(catalog?.pronunciation ? { pronunciation: structuredClone(catalog.pronunciation) } : {}),
-    };
-    state.vocabulary.push(item);
-  }
-  const definition = english(input.meaning);
-  let senses: Partial<VocabularySense>[] = input.senses?.length ? input.senses : definition ? [{ id: input.senseId, definition, example: english(input.example), pos: 'expression', source: 'Personal note' }] : catalog?.senses || [];
-  if (!senses.length && !item.senses.length) senses = [{ definition: '', example: english(input.example), pos: 'expression' }];
-  const addedSenseIds: string[] = [];
-  const senseAliases = new Map<string, string>();
-  senses.forEach(raw => {
-    const cleaned = english(raw.definition);
-    let sense = item!.senses.find(current => normalizeAnswer(current.definition) === normalizeAnswer(cleaned));
-    if (!sense && item!.senses.length === 1 && !item!.senses[0].definition && cleaned) {
-      sense = item!.senses[0];
-      Object.assign(sense, { definition: cleaned, example: english(raw.example), pos: english(raw.pos) || 'expression', collocations: raw.collocations===undefined?undefined:englishList(raw.collocations), usage: raw.usage===undefined?undefined:english(raw.usage), synonyms: raw.synonyms===undefined?undefined:englishList(raw.synonyms), antonyms: raw.antonyms===undefined?undefined:englishList(raw.antonyms), distinctions: raw.distinctions===undefined?undefined:englishList(raw.distinctions), source: english(raw.source) || 'Personal note', license: english(raw.license), attribution: english(raw.attribution), sourceUrl: english(raw.sourceUrl) });
-    }
-    if (!sense) {
-      const requestedId = english(raw.id);
-      let senseId = requestedId || `sense-${hashText(`${key}:${normalizeAnswer(cleaned)}`)}`;
-      if (item!.senses.some(current => current.id === senseId && normalizeAnswer(current.definition) !== normalizeAnswer(cleaned))) senseId = `${senseId}-${hashText(normalizeAnswer(cleaned)).slice(0, 8)}`;
-      sense = {
-        id: senseId, definition: cleaned,
-        example: english(raw.example), pos: english(raw.pos) || 'expression',
-        collocations: raw.collocations===undefined?undefined:englishList(raw.collocations), synonyms: raw.synonyms===undefined?undefined:englishList(raw.synonyms), antonyms: raw.antonyms===undefined?undefined:englishList(raw.antonyms), distinctions: raw.distinctions===undefined?undefined:englishList(raw.distinctions),
-        usage: raw.usage===undefined?undefined:english(raw.usage), source: english(raw.source) || 'Personal note', license: english(raw.license), attribution: english(raw.attribution), sourceUrl: english(raw.sourceUrl),
-      };
-      item!.senses.push(sense);
-    } else if (!sense.example && english(raw.example)) sense.example = english(raw.example);
-    if (cleaned && !sense.definition) sense.definition = cleaned;
-    addedSenseIds.push(sense.id);
-    if (raw.id) senseAliases.set(raw.id, sense.id);
-    ensureLearning(state, item!, sense.id);
-  });
-  item.meaning = item.senses[0]?.definition || '';
-  item.example = item.senses[0]?.example || english(input.example) || item.example;
-  item.enrichmentPending = item.senses.every(sense => !sense.definition);
-  item.tags = [...new Set(item.tags.concat(englishList(input.tags)))];
-  const sources: VocabularySource[] = input.sources?.length ? input.sources : [{ type: input.sourceType || input.skill || 'personal', id: english(input.sourceId || input.source) || 'personal', ...(input.skill ? { skill: input.skill } : {}) }];
-  sources.forEach(raw => {
-    const sourceSenseId = (raw.senseId ? senseAliases.get(raw.senseId) || raw.senseId : undefined) || (addedSenseIds.length === 1 ? addedSenseIds[0] : input.senseId);
-    const source = normalizeVocabularySource({ ...raw, context: english(raw.context), id: english(raw.id) || raw.type, ...(sourceSenseId ? { senseId: sourceSenseId } : {}) });
-    if (!item!.sources.some(current => vocabularySourceKey(current) === vocabularySourceKey(source))) item!.sources.push(source);
-  });
-  item.updatedAt = timestamp;
-  senses.forEach(raw => {
-    const sense = item!.senses.find(s => s.id === raw.id || normalizeAnswer(s.definition) === normalizeAnswer(raw.definition));
-    if (!sense) return;
-    if (raw.distinctionTask && english(raw.distinctionTask.prompt) && english(raw.distinctionTask.answer)) sense.distinctionTask = { prompt: english(raw.distinctionTask.prompt), answer: english(raw.distinctionTask.answer), options: englishList(raw.distinctionTask.options), explanation: english(raw.distinctionTask.explanation) };
-    if (raw.wordFamily) sense.wordFamily = englishList(raw.wordFamily);
-    if (raw.register) sense.register = english(raw.register);
-    if (raw.editorial) sense.editorial = { source: english(raw.editorial.source), license: english(raw.editorial.license), attribution: english(raw.editorial.attribution),
-      ...(raw.editorial.sourceUrl && raw.editorial.example ? {sourceUrl: english(raw.editorial.sourceUrl), example: english(raw.editorial.example)} : {}) };
-  });
-  if (input.pronunciation && !Array.isArray(input.pronunciation)) item.pronunciation = { ipa: english(input.pronunciation.ipa), uk: english(input.pronunciation.uk), us: english(input.pronunciation.us) };
-  touchVocabularySlice(state.vocabulary);
-  touchVocabularySlice(state.vocabularyStates);
-  return { item, duplicate, invalid: false };
+const findCatalogEntry = (key: string): VocabularyEntry | undefined =>
+  VOCABULARY_CATALOG.entries.find(item => vocabularyKey(item.term) === key) as unknown as VocabularyEntry | undefined;
+
+export function addVocabularyItem(
+  state: Partial<VocabularyStore>,
+  input: AddVocabularyInput,
+  deps?: { now?: () => string; id?: () => string },
+) {
+  return addVocabularyItemRuntime(state, input, deps, findCatalogEntry);
 }
 
 const VALID_VOCABULARY_SKILLS = new Set<VocabularySource['skill']>(['writing', 'speaking', 'listening', 'reading']);
@@ -265,6 +193,15 @@ export function removeVocabularyItem(state: VocabularyStore, entryId: string) {
   return true;
 }
 
+export function restoreVocabularyItem(state: VocabularyStore, entryId: string): boolean {
+  const entry = state.vocabulary.find(item => item.id === entryId);
+  if (!entry) return false;
+  entry.tags = (entry.tags || []).filter(tag => tag !== 'archived');
+  entry.updatedAt = nowIso();
+  touchVocabularySlice(state.vocabulary);
+  return true;
+}
+
 export function setVocabularyManualStatus(state: VocabularyStore, entryId: string, status: VocabularyStatus | 'automatic', senseId?: string) {
   const entry = state.vocabulary.find(item => item.id === entryId); if (!entry || (status !== 'automatic' && !VOCABULARY_STATUSES.includes(status))) return null;
   const learning = ensureLearning(state, entry, senseId);
@@ -275,33 +212,7 @@ export function setVocabularyManualStatus(state: VocabularyStore, entryId: strin
   return learning;
 }
 
-export function recordVocabularyEvidence(state: Partial<VocabularyStore>, input: VocabularyEvidence) {
-  ensureStore(state);
-  if (!VOCABULARY_MODES.includes(input.mode) || !VOCABULARY_DIMENSIONS.includes(input.dimension) || !['success', 'partial', 'failure', 'pending'].includes(input.result)) throw new Error('Invalid vocabulary evidence.');
-  const entry = state.vocabulary.find(item => item.id === input.entryId); if (!entry) throw new Error('Vocabulary entry not found.');
-  if (Number.isNaN(new Date(input.occurredAt).getTime())) throw new Error('Evidence needs a valid date.');
-  if (input.senseId && !entry.senses.some(sense => sense.id === input.senseId)) throw new Error('Vocabulary sense not found.');
-  const learning = ensureLearning(state, entry, input.senseId);
-  if (input.id && state.vocabularyEvidence.some(item => item.id === input.id)) return learning;
-  const event: VocabularyEvidence = { ...input, id: input.id || makeId('evidence'), senseId: learning.senseId, occurredAt: new Date(input.occurredAt).toISOString(), response: english(input.response), context: english(input.context) };
-  state.vocabularyEvidence.push(event);
-  if (event.result !== 'pending') {
-    const dim = learning.dimensions[input.dimension];
-    if (event.result === 'success') { dim.successes += 1; dim.firstSuccessAt = dim.firstSuccessAt || event.occurredAt; dim.lastSuccessAt = event.occurredAt; }
-    if (event.result === 'failure') dim.failures += 1;
-    if (event.result === 'partial') dim.partials += 1;
-    if (input.scheduling !== false) applyWrongEvidence(learning, input.mode, input.result, event.occurredAt);
-  }
-  const source: VocabularySource = { type: input.sourceType, id: input.sourceId, skill: input.skill, bookId: input.bookId, unitId: input.unitId, senseId: learning.senseId, context: english(input.context) };
-  if (!entry.sources.some(s => s.type === source.type && s.id === source.id && s.senseId === source.senseId)) entry.sources.push(source);
-  learning.updatedAt = event.occurredAt;
-  touchVocabularySlice(state.vocabularyEvidence);
-  touchVocabularySlice(state.vocabularyStates);
-  touchVocabularySlice(state.vocabulary);
-  return learning;
-}
-
-export type RecordVocabularyReviewOptions = {
+type RecordVocabularyReviewOptions = {
   requestRetention?: number;
   rating?: 'again' | 'hard' | 'good' | 'easy';
   usedHint?: boolean;
@@ -366,7 +277,7 @@ export function recordVocabularyReview(
       0,
     );
     const dimFailures = Object.values(learning.dimensions || {}).reduce(
-      (sum, dim) => sum + Number(dim?.failures || 0),
+      (max, dim) => Math.max(max, Number(dim?.failures || 0)),
       0,
     );
     const reviewFailures = state.vocabularyReviews.filter(
@@ -432,6 +343,7 @@ export function supportsMode(entry: VocabularyEntry, sense: VocabularySense, mod
   if (mode === 'distinction') return Boolean(learningTask(entry, sense, mode) || (sense.source === 'Personal note' && sense.synonyms?.length && sense.distinctions?.length));
   return true;
 }
+
 export function getVocabularyReviewQueue(state: Partial<VocabularyStore>, filter: ReviewQueueFilter = {}): ReviewCard[] {
   const at = new Date(filter.now || new Date()).getTime(); const cards: ReviewCard[] = [];
   const index = createVocabularyMasteryIndex(state);
@@ -441,35 +353,37 @@ export function getVocabularyReviewQueue(state: Partial<VocabularyStore>, filter
     const selectedOnly = Boolean(filter.senseId || filter.bookId && filter.unitId);
     const senses = selectedOnly ? (resolved.sense ? [resolved.sense] : []) : entry.senses;
     senses.forEach(sense => {
-    if (filter.senseId && sense.id !== filter.senseId) return;
-    if (filter.scheduledOnly && (!raw.senses.some(saved=>saved.id===sense.id) || !sense.definition.trim())) return;
-    const sources = entry.sources.filter(s => matchesVocabularySource(s, filter, sense.id));
-    if ((filter.bookId || filter.unitId || filter.skill || filter.sourceType || filter.sourceId) && !sources.length) return;
-    const learning = index.statesByKey.get(`${entry.id}\0${sense.id}`);
-    const modes = filter.mode ? [filter.mode] : filter.modes || VOCABULARY_MODES;
-    modes.forEach(mode => {
-      if (!supportsMode(entry, sense, mode) || (filter.dimension && !modeDimensions[mode].includes(filter.dimension))) return;
-      if (filter.scheduledOnly || filter.dueOnly === true) {
-        // Legacy progress has no mode identity. Preserve it as history, but do
-        // not invent schedules for every practice mode from that one date.
-        const due = learning?.cards[mode]?.due;
-        if (!due || !Number.isFinite(due instanceof Date ? due.getTime() : Date.parse(String(due)))) return;
-      }
-      const dueAt = validTime(learning?.cards[mode]?.due || learning?.legacyProgress?.nextReviewAt || entry.createdAt);
-      if (filter.dueOnly !== false && new Date(dueAt).getTime() > at) return;
-      const cardContext = sense.id === resolved.sense?.id ? resolved.context : resolveVocabularyLearningContext(raw, { ...filter, senseId: sense.id }).context;
-      const rawSchedule=learning?.cards[mode]?.due;
-      const schedule=rawSchedule instanceof Date?rawSchedule.toISOString():typeof rawSchedule==='string'?rawSchedule:null;
-      cards.push({ id: `${entry.id}:${sense.id}:${mode}`, entryId: entry.id, senseId: sense.id, entry, mode, dimension: modeDimensions[mode][0], dueAt, scheduledDueAt:schedule&&Number.isFinite(Date.parse(schedule))?schedule:null, sources, task: learningTask(entry, sense, mode), contentVersion: resolved.contentVersion, context: cardContext });
-    });
+      if (filter.senseId && sense.id !== filter.senseId) return;
+      if (filter.scheduledOnly && (!raw.senses.some(saved => saved.id === sense.id) || !sense.definition.trim())) return;
+      const sources = entry.sources.filter(s => matchesVocabularySource(s, filter, sense.id));
+      if ((filter.bookId || filter.unitId || filter.skill || filter.sourceType || filter.sourceId) && !sources.length) return;
+      const learning = index.statesByKey.get(`${entry.id}\0${sense.id}`);
+      const modes = filter.mode ? [filter.mode] : filter.modes || VOCABULARY_MODES;
+      modes.forEach(mode => {
+        if (!supportsMode(entry, sense, mode) || (filter.dimension && !modeDimensions[mode].includes(filter.dimension))) return;
+        if (filter.scheduledOnly || filter.dueOnly === true) {
+          // Legacy progress has no mode identity. Preserve it as history, but do
+          // not invent schedules for every practice mode from that one date.
+          const due = learning?.cards[mode]?.due;
+          if (!due || !Number.isFinite(due instanceof Date ? due.getTime() : Date.parse(String(due)))) return;
+        }
+        const dueAt = validTime(learning?.cards[mode]?.due || learning?.legacyProgress?.nextReviewAt || entry.createdAt);
+        if (filter.dueOnly !== false && new Date(dueAt).getTime() > at) return;
+        const cardContext = sense.id === resolved.sense?.id ? resolved.context : resolveVocabularyLearningContext(raw, { ...filter, senseId: sense.id }).context;
+        const rawSchedule = learning?.cards[mode]?.due;
+        const schedule = rawSchedule instanceof Date ? rawSchedule.toISOString() : typeof rawSchedule === 'string' ? rawSchedule : null;
+        cards.push({ id: `${entry.id}:${sense.id}:${mode}`, entryId: entry.id, senseId: sense.id, entry, mode, dimension: modeDimensions[mode][0], dueAt, scheduledDueAt: schedule && Number.isFinite(Date.parse(schedule)) ? schedule : null, sources, task: learningTask(entry, sense, mode), contentVersion: resolved.contentVersion, context: cardContext });
+      });
     });
   });
   return cards.sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.id.localeCompare(b.id));
 }
+
 export function dueVocabulary(state: VocabularyStore, now?: string | Date, skill?: VocabularySource['skill']) {
   const ids = new Set(getVocabularyReviewQueue(state, { now, skill, dueOnly: true }).map(card => card.entryId));
   return state.vocabulary.filter(entry => ids.has(entry.id));
 }
+
 const EMPTY_WRONG_VOCABULARY: VocabularyEntry[] = [];
 const EMPTY_WRONG_STATES: VocabularyState[] = [];
 const EMPTY_WRONG_EVIDENCE: VocabularyEvidence[] = [];
@@ -539,18 +453,12 @@ export function getActiveWrongWords(state: Partial<VocabularyStore>, filter: Rev
     return true;
   });
 }
-export function resolveWrongWord(state: VocabularyStore, entryId: string, reason: string, senseId?: string) {
-  const entry = state.vocabulary.find(e => e.id === entryId); if (!entry) return null;
-  const learning = ensureLearning(state, entry, senseId); const at = nowIso();
-  Object.values(learning.wrong.modes).forEach(wrong => { if (wrong) { wrong.active = false; wrong.resolvedAt = at; } });
-  Object.assign(learning.wrong, { active: false, resolvedAt: at, reason: english(reason) || 'Manually resolved' }); learning.updatedAt = at;
-  touchVocabularySlice(state.vocabularyStates);
-  return learning;
-}
+
 export function recordAudioActivity(state: VocabularyStore, entryId: string, occurredAt?: string) {
   if (!state.vocabulary.some(e => e.id === entryId)) return null;
   const at = validTime(occurredAt); const item = { id: makeId('audio-activity'), entryId, mode: 'audio' as const, occurredAt: at, updatedAt: at }; state.vocabularyActivities.push(item); return item;
 }
+
 export function enrollWordbook(state: VocabularyStore, bookId: string) {
   ensureStore(state);
   const book = VOCABULARY_CATALOG.books.find(b => b.id === bookId); if (!book) return null;
@@ -561,126 +469,13 @@ export function enrollWordbook(state: VocabularyStore, bookId: string) {
   });
   return book;
 }
-export function markWordbookUnitComplete(state: VocabularyStore, bookId: string, unitId: string) {
-  const unit = VOCABULARY_CATALOG.units.find(u => u.id === unitId && u.bookId === bookId);
-  if (!unit) return null;
-  const entryIds: string[] = [...new Set([
-    ...(unit.entryIds || []),
-    ...VOCABULARY_CATALOG.memberships.filter(m => m.bookId === bookId && m.unitId === unitId).map(m => m.entryId),
-    ...state.vocabulary.filter(e => e.sources.some(s => s.bookId === bookId && s.unitId === unitId)).map(e => e.id),
-  ])];
-  const progress = state.wordbookProgress.find(p => p.bookId === bookId && p.unitId === unitId);
-  if (!entryIds.length || !progress || entryIds.some(id => !progress.completedEntryIds.includes(id))) return null;
-  progress.status = 'completed'; progress.updatedAt = nowIso();
-  touchVocabularySlice(state.wordbookProgress);
-  return progress;
-}
 
 export function normalizeVocabularyCollections(source: Partial<VocabularyStore>): VocabularyStore {
-  const data = {} as VocabularyStore;
-  vocabularyLists.forEach(key => Object.assign(data, { [key]: Array.isArray(source[key]) ? structuredClone(source[key]) : [] }));
-  const raw = data.vocabulary; data.vocabulary = []; const states = data.vocabularyStates; data.vocabularyStates = [];
-  const ids=new Set();const terms=new Set();
-  const canonical=raw.every(entry=>{
-    const key=vocabularyKey(entry.term);
-    if(!entry.id||!english(entry.term)||ids.has(entry.id)||terms.has(key)||!entry.senses?.length||new Set(entry.senses.map(s=>s.id)).size!==entry.senses.length)return false;
-    ids.add(entry.id);terms.add(key);return true;
-  });
-  if(canonical){
-    data.vocabulary=raw.map(entry=>({...entry,term:english(entry.term),tags:englishList(entry.tags),sources:normalizeVocabularySources((entry.sources||[]).map(source=>({...source,context:english(source.context)}))),senses:entry.senses.map(sense=>({...sense,definition:english(sense.definition),example:english(sense.example),pos:english(sense.pos)||'expression',collocations:sense.collocations===undefined?undefined:englishList(sense.collocations),usage:sense.usage===undefined?undefined:english(sense.usage),synonyms:sense.synonyms===undefined?undefined:englishList(sense.synonyms),antonyms:sense.antonyms===undefined?undefined:englishList(sense.antonyms),distinctions:sense.distinctions===undefined?undefined:englishList(sense.distinctions),wordFamily:sense.wordFamily === undefined ? undefined : englishList(sense.wordFamily),register:sense.register === undefined ? undefined : english(sense.register),source:english(sense.source),license:english(sense.license)})),meaning:english(entry.senses[0].definition),example:english(entry.senses[0].example)}));
-    const prior=new Map(states.map(learning=>[`${learning.entryId}:${learning.senseId}`,learning]));
-    data.vocabulary.forEach(entry=>entry.senses.forEach(sense=>{
-      const existing=prior.get(`${entry.id}:${sense.id}`);
-      data.vocabularyStates.push({id:existing?.id||`vs-${hashText(`${entry.id}:${sense.id}`)}`,entryId:entry.id,senseId:sense.id,manualStatus:existing?.manualStatus||'new',dimensions:Object.fromEntries(VOCABULARY_DIMENSIONS.map(d=>[d,{...freshDimension(),...existing?.dimensions?.[d]}])) as VocabularyState['dimensions'],cards:existing?.cards||{},wrong:Object.assign({active:false,successesSinceFailure:0,modes:{}},existing?.wrong),reviewCount:existing?.reviewCount||0,updatedAt:existing?.updatedAt||entry.updatedAt||nowIso(),...existing});
-      data.vocabularyStates[data.vocabularyStates.length - 1].statusSource = vocabularyStatusSource(existing);
-    }));
-    data.vocabularyEvidence=data.vocabularyEvidence.map(event=>({...event,response:english(event.response),context:english(event.context)}));
-    data.vocabularyReviews=data.vocabularyReviews.map(review=>({...review,response:english(review.response)}));
-    return data;
-  }
-  raw.forEach(entry => {
-    const result = addVocabularyItem(data, entry);
-    if (!result.item) return;
-    result.item.createdAt = entry.createdAt || result.item.createdAt;
-    result.item.updatedAt = entry.updatedAt || result.item.updatedAt;
-    entry.senses?.forEach(sense => {
-      const existing = states.find(s => s.entryId === entry.id && s.senseId === sense.id); if (!existing) return;
-      const current = ensureLearning(data, result.item!, sense.id);
-      Object.assign(current, existing, { entryId: result.item!.id });
-      current.statusSource = vocabularyStatusSource(existing);
-      current.dimensions = Object.fromEntries(VOCABULARY_DIMENSIONS.map(dimension => [dimension, { ...freshDimension(), ...existing.dimensions?.[dimension] }])) as VocabularyState['dimensions'];
-      current.cards = existing.cards || {}; current.wrong = Object.assign({ active: false, successesSinceFailure: 0, modes: {} }, existing.wrong);
-    });
-  });
-  data.vocabularyEvidence = data.vocabularyEvidence.map(event => ({ ...event, response: english(event.response), context: english(event.context) }));
-  data.vocabularyReviews = data.vocabularyReviews.map(review => ({ ...review, response: english(review.response) }));
-  return data;
+  return normalizeVocabularyCollectionsRuntime(source, findCatalogEntry);
 }
+
 export function migrateLegacyVocabulary(source: Partial<VocabularyStore> & { lexicon?: Record<string, unknown>[] }): VocabularyStore {
-  const data = normalizeVocabularyCollections(source);
-  (source.lexicon || []).forEach(old => {
-    const result = addVocabularyItem(data, { term: english(old.term), category: old.category as VocabularyEntry['category'], meaning: english(old.meaning), example: english(old.example), tags: englishList(old.tags), skill: old.skill === 'speaking' ? 'speaking' : 'writing', source: english(old.source) || 'Legacy collection' });
-    if (!result.item) return;
-    const learning = ensureLearning(data, result.item);
-    if (learning.legacyProgress) return;
-    learning.reviewCount = Math.max(learning.reviewCount, Number(old.reviewCount || 0));
-    learning.manualStatus = old.status === 'mastered' ? 'familiar' : old.status === 'learning' ? 'unstable' : 'new';
-    learning.statusSource = learning.manualStatus === 'new' ? 'automatic' : 'manual';
-    learning.nextReviewAt = old.nextReviewAt ? validTime(old.nextReviewAt) : undefined;
-    learning.lastReviewedAt = old.lastReviewedAt ? validTime(old.lastReviewedAt) : undefined;
-    learning.legacyProgress = { reviewCount: Number(old.reviewCount || 0), status: english(old.status), nextReviewAt: learning.nextReviewAt, lastReviewedAt: learning.lastReviewedAt };
-  });
-  return data;
-}
-
-const PRODUCTION_STOPWORDS = new Set([
-  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'was', 'were', 'are', 'have', 'has', 'had', 'been',
-  'will', 'would', 'can', 'could', 'may', 'might', 'into', 'onto', 'upon', 'about', 'over', 'under',
-  'between', 'through', 'after', 'before', 'during', 'not', 'but', 'our', 'their', 'his', 'her', 'its',
-  'you', 'they', 'she', 'some', 'such', 'more', 'most', 'very', 'than', 'then', 'when', 'where', 'which',
-  'who', 'what', 'how', 'all', 'any', 'each', 'other', 'one', 'two', 'also', 'only',
-]);
-
-function contentTokens(text: string, exclude: Set<string>): string[] {
-  return [...new Set((normalizeAnswer(text).match(/[a-z]{3,}/g) || []).filter(token => !PRODUCTION_STOPWORDS.has(token) && !exclude.has(token)))];
-}
-
-function selectProductionSense(entry: VocabularyEntry, attempt: { skill?: VocabularySource['skill']; essay: string }): VocabularySense | undefined {
-  if (entry.senses.length <= 1) return entry.senses[0];
-  const termTokens = new Set(normalizeAnswer(entry.term).match(/[a-z]+/g) || []);
-  const essayTokens = new Set(contentTokens(attempt.essay, termTokens));
-  let best = entry.senses[0];
-  let bestScore = -1;
-  for (const sense of entry.senses) {
-    let score = 0;
-    for (const collocation of sense.collocations || []) {
-      if (collocation.trim() && termOccurs(attempt.essay, collocation, sense.pos)) score += 10 + collocation.trim().split(/\s+/).length;
-    }
-    for (const source of entry.sources || []) {
-      if (source.senseId === sense.id) {
-        if (attempt.skill && source.skill === attempt.skill) score += 5;
-        if (source.context) {
-          for (const token of contentTokens(source.context, termTokens)) {
-            if (essayTokens.has(token)) score += 2;
-          }
-        }
-      }
-    }
-    for (const token of contentTokens(sense.example || '', termTokens)) {
-      if (essayTokens.has(token)) score += 3;
-    }
-    for (const token of contentTokens(sense.definition || '', termTokens)) {
-      if (essayTokens.has(token)) score += 2;
-    }
-    for (const item of [...(sense.synonyms || []), ...(sense.wordFamily || [])]) {
-      if (item.trim() && termOccurs(attempt.essay, item)) score += 2;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = sense;
-    }
-  }
-  return best;
+  return migrateLegacyVocabularyRuntime(source, findCatalogEntry);
 }
 
 function normalizeQuoteText(value: unknown): string {
@@ -693,41 +488,6 @@ function normalizeQuoteText(value: unknown): string {
     .trim();
 }
 
-export function termOccurs(text: string, term: string, pos?: string) {
-  const normalizedText = normalizeAnswer(text);
-  const normalizedTerm = normalizeAnswer(term);
-  if (!normalizedText || !normalizedTerm) return false;
-  const forms = [normalizedTerm, ...regularWordForms(normalizedTerm, pos)];
-  const escaped = forms.map(form => form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  if (new RegExp(`(^|[^a-z])(?:${escaped})(?=$|[^a-z])`, 'i').test(normalizedText)) return true;
-  const termParts = normalizedTerm.split(' ').filter(Boolean);
-  if (!termParts.length) return false;
-  const textTokens = normalizedText.match(/[a-z0-9]+(?:['-][a-z0-9]+)*/g) || [];
-  if (textTokens.length < termParts.length) return false;
-  if (termParts.length === 1) {
-    const uniqueTokens = new Set(textTokens);
-    for (const token of uniqueTokens) {
-      if (forms.some(form => matchesDictationSpelling(form, token))) return true;
-    }
-    return false;
-  }
-  for (let i = 0; i <= textTokens.length - termParts.length; i += 1) {
-    const phrase = textTokens.slice(i, i + termParts.length).join(' ');
-    if (forms.some(form => matchesDictationSpelling(form, phrase))) return true;
-  }
-  return false;
-}
-export function collectVocabularyProduction(state: VocabularyStore, attempt: { id: string; skill?: VocabularySource['skill']; essay: string; date: string; vocabularyTargets?: unknown[] }) {
-  ensureStore(state);
-  const matches = state.vocabulary.filter(entry => !entry.tags.includes('archived') && termOccurs(attempt.essay, entry.term));
-  const targets = matches.flatMap(entry => {
-    const sense = selectProductionSense(entry, attempt);
-    return sense ? [{ entryId: entry.id, senseId: sense.id, term: entry.term, definition: sense.definition }] : [];
-  });
-  attempt.vocabularyTargets = targets;
-  targets.forEach(target => recordVocabularyEvidence(state, { id: `production:${attempt.id}:${target.entryId}`, entryId: target.entryId, senseId: target.senseId, skill: attempt.skill || 'writing', sourceType: attempt.skill || 'writing', sourceId: attempt.id, dimension: 'usage', mode: 'production', result: 'pending', response: attempt.essay, occurredAt: attempt.date, verification: 'pending' }));
-  return targets;
-}
 export function syncProductionVocabularyEvidence(state: VocabularyStore, assessment: { id: string; date: string; vocabularyEvidenceRows?: { term: string; result: string; evidence: string }[] }, attempt: { id: string; essay: string; skill?: VocabularySource['skill']; vocabularyTargets?: { entryId: string; senseId: string; term: string }[] }) {
   const normalizedEssay = normalizeQuoteText(attempt.essay).toLocaleLowerCase('en');
   (assessment.vocabularyEvidenceRows || []).forEach(row => {

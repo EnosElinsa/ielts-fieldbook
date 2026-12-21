@@ -2,10 +2,10 @@ import { questionLabel } from '../../domain/exam/questionSlots';
 import { SelectField } from '../../components/SelectField';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BookmarkPlus, BookOpen, Eraser, MessageSquarePlus, Pencil, Trash2, LocateFixed, X } from 'lucide-react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { ModalFrame } from '../../components/ModalFrame';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
-import * as remoteModule from '../../storage/remote';
 import { accountId } from '../../storage/remote';
 import { readExamRecovery, writeExamRecovery, clearExamRecovery } from '../../storage/examRecovery';
 import { annotationSegments, HIGHLIGHT_COLORS, makeTextAnchor, normalizeExamAnnotations, resolveTextAnchor, type ExamAnnotation, type HighlightColor, type TextAnchor } from '../../domain/exam/annotations';
@@ -20,38 +20,13 @@ type Block = { text: string; version: string };
 type Recovery = { upserts: ExamAnnotation[]; deletes: { id: string; updatedAt: string }[] };
 const emptyRecovery = (): Recovery => ({ upserts: [], deletes: [] });
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
+function loadSourceAnnotationRecovery(owner: string | null, recoveryKey: string): Recovery {
+  const saved = readExamRecovery<Recovery>(owner, recoveryKey);
+  return saved && Array.isArray(saved.upserts) && Array.isArray(saved.deletes)
+    ? { upserts: normalizeExamAnnotations(saved.upserts), deletes: saved.deletes.filter(row => typeof row.id === 'string' && typeof row.updatedAt === 'string') }
+    : emptyRecovery();
 }
 
-function cloneAnnotationsScope<T extends Record<string, any>>(state: T): T {
-  let remoteClone: typeof remoteModule.cloneCollections | undefined;
-  try {
-    remoteClone = 'cloneCollections' in remoteModule ? remoteModule.cloneCollections : undefined;
-  } catch {
-    remoteClone = undefined;
-  }
-  if (remoteClone) return remoteClone(state, ['examAnnotations']);
-  const next = Object.defineProperties(
-    Object.create(Object.getPrototypeOf(state)),
-    Object.getOwnPropertyDescriptors(state),
-  ) as T;
-  if (Object.prototype.hasOwnProperty.call(state, 'examAnnotations')) {
-    Object.defineProperty(next, 'examAnnotations', {
-      value: structuredClone(state.examAnnotations),
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
-  }
-  return next;
-}
 const SourceContext = createContext<{
   rows: ExamAnnotation[]; selectBlock: (blockId: string, text: string, version: string) => void;
   open: (id: string, trigger: HTMLElement, keyboard?: boolean, annotationIds?: string[]) => void; register: (id: string, block: Block) => () => void;
@@ -82,7 +57,10 @@ function textPosition(block: Node, offset: number): [Node, number] {
   return [block, block.childNodes.length];
 }
 
-export function AnnotatedText({ blockId, text, version, hiddenPrefixLength = 0, trimWhitespace = false, evidenceRanges = [] }: { blockId: string; text: string; version: string; hiddenPrefixLength?: number; trimWhitespace?: boolean; evidenceRanges?: EvidenceRange[] }) {
+const EMPTY_RANGES: EvidenceRange[] = [];
+const EMPTY_QUESTIONS: (Pick<ExamQuestion, 'id' | 'number'> & Partial<Pick<ExamQuestion, 'type' | 'points'>>)[] = [];
+
+export function AnnotatedText({ blockId, text, version, hiddenPrefixLength = 0, trimWhitespace = false, evidenceRanges = EMPTY_RANGES }: { blockId: string; text: string; version: string; hiddenPrefixLength?: number; trimWhitespace?: boolean; evidenceRanges?: EvidenceRange[] }) {
   const context = useContext(SourceContext);
   const register = context?.register;
   useEffect(() => register?.(blockId, { text, version }), [register, blockId, text, version]);
@@ -123,7 +101,7 @@ function applyRecovery(rows: ExamAnnotation[], pending: Recovery): ExamAnnotatio
   return [...result.values()];
 }
 
-export function SourceAnnotations({ sourceId, skill, mock = false, disabled = false, allowedBlockIds, questions = [], focusedQuestion = '', onQuestionChange, onEvidence, onVocabulary, onRevealBlock, children }: {
+export function SourceAnnotations({ sourceId, skill, mock = false, disabled = false, allowedBlockIds, questions = EMPTY_QUESTIONS, focusedQuestion = '', onQuestionChange, onEvidence, onVocabulary, onRevealBlock, children }: {
   sourceId: string; skill: ExamSkill; mock?: boolean; disabled?: boolean;
   questions?: (Pick<ExamQuestion, 'id' | 'number'> & Partial<Pick<ExamQuestion, 'type' | 'points'>>)[]; focusedQuestion?: string;
   onQuestionChange?: (id: string) => void; onEvidence?: (id: string, quote: string) => void;
@@ -137,12 +115,8 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   const mounted = useRef(true); const lock = useRef(false);
   const container = useRef<HTMLDivElement>(null);
   const selectionTrigger = useRef<HTMLElement | null>(null);
-  const load = () => {
-    const saved = readExamRecovery<Recovery>(owner, recoveryKey);
-    return saved && Array.isArray(saved.upserts) && Array.isArray(saved.deletes) ? { upserts: normalizeExamAnnotations(saved.upserts), deletes: saved.deletes.filter(row => typeof row.id === 'string' && typeof row.updatedAt === 'string') } : emptyRecovery();
-  };
-  const [local, setLocal] = useState(() => ({ scope, pending: load() }));
-  const pending = local.scope === scope ? local.pending : load();
+  const [local, setLocal] = useState(() => ({ scope, pending: loadSourceAnnotationRecovery(owner, recoveryKey) }));
+  const pending = local.scope === scope ? local.pending : loadSourceAnnotationRecovery(owner, recoveryKey);
   const pendingRef = useRef(pending); pendingRef.current = pending;
   const [selection, setSelection] = useState<SelectionData | null>(null);
   const [editing, setEditing] = useState<ExamAnnotation | null>(null);
@@ -154,8 +128,12 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   const blocksRef = useRef<Record<string, Block>>({});
   const [, setBlockSyncTick] = useState(0);
   const allowedBlockKey = allowedBlockIds ? JSON.stringify([...new Set(allowedBlockIds)].sort()) : '*';
+  const allowedBlockSet = useMemo(
+    () => (allowedBlockKey === '*' ? null : new Set(JSON.parse(allowedBlockKey) as string[])),
+    [allowedBlockKey],
+  );
   const allowedBlocks = useRef<Set<string> | null>(null);
-  allowedBlocks.current = allowedBlockIds ? new Set(allowedBlockIds) : null;
+  allowedBlocks.current = allowedBlockSet;
   const accessible = (anchors: TextAnchor[]) => !allowedBlocks.current || anchors.every(anchor => allowedBlocks.current!.has(anchor.blockId));
   const { confirm, dialog } = useConfirmationDialog(`${scope}:${allowedBlockKey}`);
   const register = useCallback((id: string, block: Block) => {
@@ -165,11 +143,12 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
     };
   }, []);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { setLocal({ scope, pending: load() }); setSelection(null); setEditing(null); setNoteOpen(false); setError(''); setStatus(''); setSaving(false); lock.current = false; }, [scope]);
+  useEffect(() => { setLocal({ scope, pending: loadSourceAnnotationRecovery(owner, recoveryKey) }); setSelection(null); setEditing(null); setNoteOpen(false); setError(''); setStatus(''); setSaving(false); lock.current = false; }, [scope, owner, recoveryKey]);
   useEffect(() => setQuestionId(focusedQuestion), [focusedQuestion]);
   useEffect(() => { setSelection(null); setEditing(null); setNoteOpen(false); }, [allowedBlockKey]);
+  const hasSelection = Boolean(selection);
   useEffect(() => {
-    if (!selection) return;
+    if (!hasSelection) return;
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Element && !event.target.closest('.source-selection-tools,.source-annotation-anchor,[role="dialog"],[role="listbox"],[data-radix-popper-content-wrapper]')) setSelection(null);
     };
@@ -199,7 +178,7 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
       document.removeEventListener('keydown', escape);
       window.removeEventListener('scroll', scroll, true);
     };
-  }, [Boolean(selection), noteOpen]);
+  }, [hasSelection, noteOpen]);
   useEffect(() => {
     if (!selection?.x) return;
     const dismiss = () => setSelection(null);
@@ -213,8 +192,8 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
     [rawAnnotations, sourceId, skill],
   );
   const rows = useMemo(
-    () => applyRecovery(scopedSavedRows, pending).filter(row => accessible(row.anchors)),
-    [scopedSavedRows, pending, allowedBlockKey],
+    () => applyRecovery(scopedSavedRows, pending).filter(row => !allowedBlockSet || row.anchors.every(anchor => allowedBlockSet.has(anchor.blockId))),
+    [scopedSavedRows, pending, allowedBlockSet],
   );
   useEffect(() => {
     if (rows.length > 0) setBlockSyncTick(tick => tick + 1);
@@ -233,12 +212,12 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   const persist = async (snapshot: Recovery) => {
     if (!current() || lock.current) return false;
     lock.current = true; setSaving(true); setError('');
-    let saved = false;
+    let saved: boolean;
     let feedback = '';
     try {
       await fb.ensureAccountModule?.('receptive');
       if (!current()) return false;
-      const draft = cloneAnnotationsScope(fb.stateRef.current);
+      const draft = cloneCollections(fb.stateRef.current, ['examAnnotations']);
       const all = normalizeExamAnnotations(draft.examAnnotations);
       draft.examAnnotations = [...all.filter(row => row.sourceId !== sourceId || row.skill !== skill), ...applyRecovery(all.filter(row => row.sourceId === sourceId && row.skill === skill), snapshot)];
       saved = await fb.persistNow(draft, { collections: ['examAnnotations'], onError: (message: string) => { feedback = message; } });
@@ -340,24 +319,24 @@ export function SourceAnnotations({ sourceId, skill, mock = false, disabled = fa
   return <SourceContext.Provider value={contextValue}><div className="source-annotations-workspace" ref={container} onMouseUp={capture} onTouchEnd={capture} onKeyUp={event => { if (event.shiftKey) capture(); }}>
     {children}
     {selection && !noteOpen && accessible(selection.anchors) && <div className={`source-selection-tools${selection.x !== undefined ? ' is-floating' : ''}`} role="toolbar" aria-label="Selected text tools" style={selection.x !== undefined ? { left: selection.x, top: selection.y, maxHeight: Math.max(80, toolViewport().bottom - (selection.y || 0) - 12) } : undefined}>
-      <div className="source-selection-header"><div className="source-selection-preview">{selection.quote}</div><button className="icon-button" type="button" title="Close selection tools" aria-label="Close selection tools" onClick={closeSelection}><X size={16} /></button></div><div className="source-tool-row">
+      <div className="source-selection-header"><div className="source-selection-preview">{selection.quote}</div><button className="icon-button" type="button" title="Close selection tools" aria-label="Close selection tools" onClick={closeSelection}><X size={16} aria-hidden="true" /></button></div><div className="source-tool-row">
         {HIGHLIGHT_COLORS.map(value => <button key={value} className={`source-color-swatch source-highlight-${value}`} type="button" title={`Highlight ${value}`} aria-label={`Highlight ${value}`} aria-pressed={selectedRow?.highlighted !== false && selectedRow?.color === value} disabled={disabled || saving} onMouseDown={event => event.preventDefault()} onClick={async () => { const row = create(value); if (row && await saveRow(row)) closeSelection(); }} />)}
-        <button className="icon-button" type="button" title={selectedRow?.note ? 'Edit note' : 'Add note'} aria-label={selectedRow?.note ? 'Edit note' : 'Add note'} disabled={disabled || saving} onClick={() => { if (selectedRow) edit(selectedRow.id); else { setEditing(null); setNote(''); setColor('yellow'); setNoteHighlighted(true); setNoteOpen(true); } }}><MessageSquarePlus size={17} /></button>
-        {!mock && onVocabulary && <button className="icon-button" type="button" title="Add selected text to vocabulary" aria-label="Add selected text to vocabulary" disabled={disabled || saving || !vocabularySelectionText(selection.quote)} onClick={() => { if (current() && accessible(selection.anchors)) { onVocabulary(selection); closeSelection(); } }}><BookOpen size={17} /></button>}
+        <button className="icon-button" type="button" title={selectedRow?.note ? 'Edit note' : 'Add note'} aria-label={selectedRow?.note ? 'Edit note' : 'Add note'} disabled={disabled || saving} onClick={() => { if (selectedRow) edit(selectedRow.id); else { setEditing(null); setNote(''); setColor('yellow'); setNoteHighlighted(true); setNoteOpen(true); } }}><MessageSquarePlus size={17} aria-hidden="true" /></button>
+        {!mock && onVocabulary && <button className="icon-button" type="button" title="Add selected text to vocabulary" aria-label="Add selected text to vocabulary" disabled={disabled || saving || !vocabularySelectionText(selection.quote)} onClick={() => { if (current() && accessible(selection.anchors)) { onVocabulary(selection); closeSelection(); } }}><BookOpen size={17} aria-hidden="true" /></button>}
       </div>
       {selection.annotationIds && selection.annotationIds.length > 1 && <label className="source-overlap-picker">Overlapping annotations<SelectField aria-label="Overlapping annotation" value={selectedRow?.id || ''} disabled={saving || disabled} onChange={event => { if (selectionTrigger.current) open(event.target.value, selectionTrigger.current, false, selection.annotationIds); }}>{selection.annotationIds.map((id, index) => { const row = rows.find(item => item.id === id); return row && <option key={id} value={id}>{index + 1}. {row.highlighted === false ? 'Note' : row.color} · {row.note || row.quote}</option>; })}</SelectField></label>}
-      {selectedRow && selectedRow.highlighted !== false && <button className="source-remove-highlight" aria-label="Remove highlight" type="button" disabled={disabled || saving} onClick={() => void removeHighlight(selectedRow)}><Eraser size={15} />Remove highlight{selectedRow.note.trim() ? ' · keep note' : ''}</button>}
+      {selectedRow && selectedRow.highlighted !== false && <button className="source-remove-highlight" aria-label="Remove highlight" type="button" disabled={disabled || saving} onClick={() => void removeHighlight(selectedRow)}><Eraser size={15} aria-hidden="true" />Remove highlight{selectedRow.note.trim() ? ' · keep note' : ''}</button>}
       <p className="source-selection-hint">{selectedRow ? 'Change color, edit a note, or remove the highlight.' : 'Whole words selected.'}{!mock && onVocabulary ? ' Collect a word or phrase with the book icon.' : ''}</p>
-      {!mock && onEvidence && <div className="source-evidence-tools"><SelectField aria-label="Question for selected evidence" disabled={disabled} value={questionId} onChange={event => { setQuestionId(event.target.value); onQuestionChange?.(event.target.value); }}><option value="">Choose a question</option>{questions.map(question => <option key={question.id} value={question.id}>{questionLabel(question)}</option>)}</SelectField><button className="icon-button" type="button" title="Attach selected evidence" aria-label="Attach selected evidence" disabled={disabled || !questionId} onClick={() => { onEvidence(questionId, selection.quote); closeSelection(); const target = questions.find(question => question.id === questionId); setStatus(target ? `Evidence attached to ${questionLabel(target).toLowerCase()}.` : 'Evidence attached.'); }}><BookmarkPlus size={17} /></button></div>}
+      {!mock && onEvidence && <div className="source-evidence-tools"><SelectField aria-label="Question for selected evidence" disabled={disabled} value={questionId} onChange={event => { setQuestionId(event.target.value); onQuestionChange?.(event.target.value); }}><option value="">Choose a question</option>{questions.map(question => <option key={question.id} value={question.id}>{questionLabel(question)}</option>)}</SelectField><button className="icon-button" type="button" title="Attach selected evidence" aria-label="Attach selected evidence" disabled={disabled || !questionId} onClick={() => { onEvidence(questionId, selection.quote); closeSelection(); const target = questions.find(question => question.id === questionId); setStatus(target ? `Evidence attached to ${questionLabel(target).toLowerCase()}.` : 'Evidence attached.'); }}><BookmarkPlus size={17} aria-hidden="true" /></button></div>}
     </div>}
-    {error && !noteOpen && <div className="source-annotation-error" role="alert">{error}<button className="btn line" disabled={saving} onClick={() => void persist(pendingRef.current)} aria-label="Retry annotation save">Retry save</button></div>}
+    {error && !noteOpen && <div className="source-annotation-error" role="alert">{error}<button type="button" className="btn line" disabled={saving} onClick={() => void persist(pendingRef.current)} aria-label="Retry annotation save">Retry save</button></div>}
     {status && <p className="source-annotation-status" role="status">{status}</p>}
-    {(rows.length > 0 || hasPending) && <details className="source-annotation-list" open><summary>Highlights & notes ({rows.length}){saving ? ' · Saving…' : hasPending ? ' · Unsaved' : ''}</summary>{hasPending && !error && <button className="btn line" aria-label="Retry annotation save" disabled={saving} onClick={() => void persist(pendingRef.current)}>Save pending annotations</button>}
-      {rows.map(row => { const located = row.anchors.every(anchor => { const block = blocksRef.current[anchor.blockId]; return block && resolveTextAnchor(anchor, block.text, block.version); }); return <div className="source-annotation-row" key={row.id}><span className={`source-note-color ${row.highlighted === false ? 'source-note-only' : `source-highlight-${row.color}`}`} /><div><blockquote>{row.quote}</blockquote>{row.note && <p>{row.note}</p>}{!located && <small>Original position unavailable</small>}</div><div className="source-note-actions"><button className="icon-button" title="Go to annotation" aria-label="Go to annotation" onClick={() => jump(row)}><LocateFixed size={16} /></button><button className="icon-button" title="Edit annotation" aria-label="Edit annotation" disabled={disabled || saving} onClick={() => edit(row.id)}><Pencil size={16} /></button><button className="icon-button" title="Delete annotation" aria-label="Delete annotation" disabled={disabled || saving} onClick={async () => { if (await confirm({ title: 'Delete this annotation?', description: row.note ? `${row.quote}\n\nThis also deletes its note.` : row.quote, confirmLabel: 'Delete annotation', destructive: true })) await deleteRow(row); }}><Trash2 size={16} /></button></div></div>; })}
+    {(rows.length > 0 || hasPending) && <details className="source-annotation-list" open><summary>Highlights & notes ({rows.length}){saving ? ' · Saving…' : hasPending ? ' · Unsaved' : ''}</summary>{hasPending && !error && <button type="button" className="btn line" aria-label="Retry annotation save" disabled={saving} onClick={() => void persist(pendingRef.current)}>Save pending annotations</button>}
+      {rows.map(row => { const located = row.anchors.every(anchor => { const block = blocksRef.current[anchor.blockId]; return block && resolveTextAnchor(anchor, block.text, block.version); }); return <div className="source-annotation-row" key={row.id}><span className={`source-note-color ${row.highlighted === false ? 'source-note-only' : `source-highlight-${row.color}`}`} /><div><blockquote>{row.quote}</blockquote>{row.note && <p>{row.note}</p>}{!located && <small>Original position unavailable</small>}</div><div className="source-note-actions"><button type="button" className="icon-button" title="Go to annotation" aria-label="Go to annotation" onClick={() => jump(row)}><LocateFixed size={16} aria-hidden="true" /></button><button type="button" className="icon-button" title="Edit annotation" aria-label="Edit annotation" disabled={disabled || saving} onClick={() => edit(row.id)}><Pencil size={16} aria-hidden="true" /></button><button type="button" className="icon-button" title="Delete annotation" aria-label="Delete annotation" disabled={disabled || saving} onClick={async () => { if (await confirm({ title: 'Delete this annotation?', description: row.note ? `${row.quote}\n\nThis also deletes its note.` : row.quote, confirmLabel: 'Delete annotation', destructive: true })) await deleteRow(row); }}><Trash2 size={16} aria-hidden="true" /></button></div></div>; })}
     </details>}
     <ModalFrame open={noteOpen && Boolean(editing ? accessible(editing.anchors) : selection && accessible(selection.anchors))} title={editing ? 'Edit annotation' : 'Add note'} onClose={() => { if (!saving) setNoteOpen(false); }} busy={saving} description={editing?.quote || selection?.quote} footer={<>
-      {editing && editing.highlighted !== false && <button className="btn line" disabled={saving || disabled} onClick={() => void removeHighlight({ ...editing, note })}><Eraser size={15} />Remove highlight</button>}
-      <button className="btn line" disabled={saving} onClick={() => setNoteOpen(false)}>Cancel</button><button className="btn primary" disabled={saving || disabled || !noteHighlighted && !note.trim() && !editing} onClick={async () => {
+      {editing && editing.highlighted !== false && <button type="button" className="btn line" disabled={saving || disabled} onClick={() => void removeHighlight({ ...editing, note })}><Eraser size={15} aria-hidden="true" />Remove highlight</button>}
+      <button type="button" className="btn line" disabled={saving} onClick={() => setNoteOpen(false)}>Cancel</button><button type="button" className="btn primary" disabled={saving || disabled || !noteHighlighted && !note.trim() && !editing} onClick={async () => {
         const row = editing ? { ...editing, note, color, highlighted: noteHighlighted, updatedAt: new Date().toISOString() } : create(color, note);
         if (row && await (!noteHighlighted && !note.trim() && editing ? deleteRow(editing) : saveRow({ ...row, highlighted: noteHighlighted }))) { setNoteOpen(false); closeSelection(); }
       }}>{saving ? 'Saving…' : 'Save note'}</button></>}>

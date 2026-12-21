@@ -1,7 +1,9 @@
-// @ts-nocheck
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Download, Eye, Upload } from "lucide-react";
-import { useFieldbook } from "../../context/FieldbookContext";
+import { useCoreFieldbook } from "../../context/useCoreFieldbook";
+import { useModal } from "../../context/ModalContext";
+import { useToast } from "../../context/ToastContext";
+import type { StudyState } from "../../domain/state";
 import { accountId } from "../../storage/remote";
 import { ModalFrame } from "../../components/ModalFrame";
 import {
@@ -11,6 +13,36 @@ import {
 } from "../../domain/vocabulary/import";
 import "../../styles/vocabulary.css";
 
+type ParsedBatch = ReturnType<typeof parseVocabularyImport>;
+type ImportReport = ReturnType<typeof previewVocabularyImport>;
+type ImportCountKey = 'matched' | 'imported' | 'duplicated' | 'missingEnrichment' | 'manualReviewRequired' | 'invalid';
+type ImportPreviewItem = {
+  id?: string;
+  term?: string;
+  word?: string;
+  status?: string;
+  manualStatus?: string;
+};
+type ImportPreviewReport = Omit<Partial<ImportReport>, 'warnings'> & {
+  counts?: Partial<Record<ImportCountKey, number>>;
+  warnings?: Array<string | { reason?: string; message?: string }>;
+};
+type MergeVocabularyResult = Omit<ImportPreviewReport, 'invalid'> & {
+  invalid?: boolean | number;
+  reason?: string;
+  batchId?: string;
+  batch?: { id?: string };
+};
+type ImportPreviewBatch = ParsedBatch & {
+  id?: string;
+  entries?: ImportPreviewItem[];
+  records?: Array<ImportPreviewItem & { [key: string]: unknown }>;
+};
+type ImportPreviewState = {
+  batch: ImportPreviewBatch;
+  report: ImportPreviewReport;
+};
+
 const SAMPLE_VOCABULARY_CSV = [
   "term,meaning,example,pos,tags,definition,collocations",
   'resilient,able to recover quickly from difficulties,"Coastal cities need resilient infrastructure to handle extreme weather.",adjective,"ielts;environment","Able to withstand or recover quickly from difficult conditions.","resilient economy;resilient infrastructure"',
@@ -18,15 +50,17 @@ const SAMPLE_VOCABULARY_CSV = [
 ].join("\n");
 
 export function VocabularyImportModal() {
-  const fb = useFieldbook();
-  const open = fb.modal === "vocabularyImport";
+  const fb = useCoreFieldbook();
+  const { modal, closeModal } = useModal();
+  const { toast } = useToast();
+  const open = modal === "vocabularyImport";
   const [text, setText] = useState("");
   const [filename, setFilename] = useState("vocabulary.csv");
-  const [preview, setPreview] = useState(null);
+  const [preview, setPreview] = useState<ImportPreviewState | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const pending = useRef(null);
-  const fileInput = useRef(null);
+  const pending = useRef<{ draft: StudyState; batchId: string; owner: string | null } | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const lock = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -51,10 +85,10 @@ export function VocabularyImportModal() {
     setError("");
     pending.current = null;
   };
-  const readFile = async (event) => {
-    if (lock.current || saving) return;
+  const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file) return;
+    event.target.value = '';
+    if (lock.current || saving || !file) return;
     resetPreview();
     if (!file.name.toLowerCase().endsWith('.csv')) {
       setError('Choose a CSV vocabulary file.');
@@ -79,13 +113,17 @@ export function VocabularyImportModal() {
   const inspect = () => {
     setError("");
     pending.current = null;
-    if (/^\s*[\[{]/.test(text)) {
+    if (/^\s*[[{]/.test(text)) {
       setPreview(null);
       setError('Paste CSV vocabulary data.');
       return;
     }
     try {
-      const parsed = parseVocabularyImport(text, "csv");
+      const parsed = parseVocabularyImport(text, "csv") as ImportPreviewBatch & {
+        valid?: boolean;
+        reason?: string;
+        batch?: ImportPreviewBatch;
+      };
       if (parsed.valid === false) {
         setPreview(null);
         setError(
@@ -94,7 +132,7 @@ export function VocabularyImportModal() {
         return;
       }
       const batch = parsed.batch || parsed;
-      const report = previewVocabularyImport(fb.stateRef.current, batch);
+      const report = previewVocabularyImport(fb.stateRef.current, batch) as ImportPreviewReport;
       setPreview({ batch, report });
     } catch (failure) {
       setPreview(null);
@@ -120,8 +158,8 @@ export function VocabularyImportModal() {
         const previousIds = new Set(
           (draft.vocabularyImportBatches || []).map((batch) => batch.id),
         );
-        const result = mergeVocabularyImport(draft, preview.batch);
-        if (result?.invalid) {
+        const result = mergeVocabularyImport(draft, preview.batch) as unknown as MergeVocabularyResult;
+        if (result?.invalid === true) {
           setError(result.reason || "Import validation failed.");
           return;
         }
@@ -147,8 +185,8 @@ export function VocabularyImportModal() {
       );
       if (!mounted.current || accountId() !== saveOwner) return;
       if (ok) {
-        fb.closeModal();
-        fb.toast("Vocabulary import saved.");
+        closeModal();
+        toast("Vocabulary import saved.");
         pending.current = null;
       } else {
         setError(`${feedback || 'Import could not be saved.'} Retry to save this same batch.`);
@@ -180,8 +218,8 @@ export function VocabularyImportModal() {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 500);
   };
-  const counts = preview?.report?.counts || preview?.report || {};
-  const reportFields = [
+  const counts: Partial<Record<ImportCountKey, number>> = preview?.report?.counts || preview?.report || {};
+  const reportFields: ReadonlyArray<readonly [ImportCountKey, string]> = [
     ["matched", "Matched entries"],
     ["imported", "New entries"],
     ["duplicated", "Duplicates"],
@@ -196,14 +234,14 @@ export function VocabularyImportModal() {
       description="Choose a CSV file or paste its contents, then preview before importing."
       busy={saving}
       onClose={() => {
-        if (!saving) fb.closeModal();
+        if (!saving) closeModal();
       }}
       footer={<>
         <button
           className="btn line"
           type="button"
           disabled={saving}
-          onClick={() => fb.closeModal()}
+          onClick={() => closeModal()}
         >
           Cancel
         </button>
@@ -213,7 +251,7 @@ export function VocabularyImportModal() {
           disabled={!preview || saving}
           onClick={commit}
         >
-          <Upload size={16} />
+          <Upload size={16} aria-hidden="true" />
           {saving
             ? "Saving import..."
             : error && pending.current
@@ -251,7 +289,7 @@ export function VocabularyImportModal() {
             disabled={saving}
             onChange={readFile}
           />
-          <div className="vocabulary-file-picker"><button type="button" className="btn line" disabled={saving} onClick={()=>fileInput.current?.click()}><Upload size={15}/>{text ? 'Change file' : 'Choose file'}</button><span aria-live="polite">{text ? filename : 'No file selected'}</span></div>
+          <div className="vocabulary-file-picker"><button type="button" className="btn line" disabled={saving} onClick={()=>fileInput.current?.click()}><Upload size={15} aria-hidden="true" />{text ? 'Change file' : 'Choose file'}</button><span aria-live="polite">{text ? filename : 'No file selected'}</span></div>
         </div>
         <label htmlFor="vocabulary-import-text" className="vocabulary-import-label">CSV contents</label>
         <textarea
@@ -272,7 +310,7 @@ export function VocabularyImportModal() {
             disabled={!text.trim() || saving}
             onClick={inspect}
           >
-            <Eye size={16} />
+            <Eye size={16} aria-hidden="true" />
             Preview import
           </button>
         </div>

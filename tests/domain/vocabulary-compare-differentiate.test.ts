@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
@@ -7,18 +6,17 @@ import diagrams from '../../src/domain/vocabulary/senseDiagrams.json';
 import defaults from '../../src/domain/vocabulary/readinessDefaults.json';
 import {hasVocabularySenseEdits,learningTask} from '../../src/domain/vocabulary/content';
 import {isVocabularyReadingNote,supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
-import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import type {VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const terms=['compare','contrast','distinguish','differentiate'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
-const raw=(term:string,n:number):VocabularySense=>JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses[n];
+const raw=(term:string,n:number):VocabularySense=>getDictionaryEntryData(term).senses[n];
 const records=ledger.records.filter(r=>terms.includes(r.term));
 const rows=corrections.filter(r=>records.some(l=>l.entryId===r.entryId&&l.senseId===r.senseId));
 const at=(term:string,n:number)=>rows.find(r=>r.senseId===raw(term,n).id);
 const restored=sources.filter(s=>terms.includes(s.term));
 test('all twenty-nine preserved meanings and only two omitted contrast children are independently reviewed',()=>{
  expect(records).toHaveLength(31);expect(rows).toHaveLength(31);expect(restored).toHaveLength(2);
- for(const term of terms)for(const sense of JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses){
+ for(const term of terms)for(const sense of getDictionaryEntryData(term).senses){
   const row=rows.find(r=>r.senseId===sense.id);expect(row?.originalSense).toEqual(sense);expect(row?.referenceUrl).toMatch(/oldid=\d+$/);
  }
  expect(restored.every(s=>s.term==='contrast'&&s.parentSenseId===raw('contrast',0).id)).toBe(true);
@@ -80,7 +78,7 @@ test('educational adaptation and biological development do not become automatic 
 test('three obsolete meanings remain historical reading guidance and the geological noun is specialist',()=>{
  for(const [term,n]of [['compare',4],['compare',7],['distinguish',4]] as const){
   const row=at(term,n);expect(row?.learningPriority).toBe('historical');expect(row?.usage).toContain('Obsolete');
-  const entry=catalog.entries.find((e:VocabularyEntry)=>e.term===term) as VocabularyEntry;
+  const entry=toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
   const selected=supplementVocabularySense(entry.id,raw(term,n),[],hasVocabularySenseEdits);
   expect(isVocabularyReadingNote(entry.id,selected)).toBe(true);expect(learningTask({...entry,senses:[selected]},selected,'cloze')).toBeUndefined();
  }

@@ -3,7 +3,8 @@ import { BookOpen } from "lucide-react";
 import { InlineLoadingState, StateMessage } from '../../components/AsyncState';
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { vocabularyForwardState } from './VocabularyRouteLink';
-import { useFieldbook } from "../../context/FieldbookContext";
+import { useCoreFieldbook } from "../../context/useCoreFieldbook";
+import { cloneCollections } from "../../lib/cloneCollections";
 import { addVocabularyItem, normalizeAnswer } from "../../domain/vocabulary";
 import type { VocabularyEntry, VocabularySense } from "../../domain/vocabulary";
 import { accountId } from "../../storage/remote";
@@ -11,7 +12,7 @@ import { VocabularySenseContent } from "./VocabularySenseContent";
 import { SelectField } from '../../components/SelectField';
 import { vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
 import { getVocabularyLearningPriority, isVocabularyMeaningGroup, isVocabularySpellingReference, isVocabularyUsageReference } from '../../domain/vocabulary/readiness';
-import { getVocabularySenseDiagram } from '../../domain/vocabulary/media';
+import { getLoadedVocabularySenseDiagram, useVocabularySenseDiagramsLoaded } from '../../domain/vocabulary/senseDiagrams';
 import { VocabularyDiagramDisclosure } from './VocabularyDiagramDisclosure';
 import { practiceUrl } from "./vocabularyNavigation";
 import { loadTermDictionary, resetDictionaryCache } from './dictionary';
@@ -22,6 +23,7 @@ const partOfSpeech = (sense: VocabularySense) => vocabularyPartOfSpeech(sense.po
 const key = (sense: VocabularySense) =>
   `${normalizeAnswer(partOfSpeech(sense))}:${normalizeAnswer(sense.definition)}`;
 const label = (value: string) => value.replace(/^./, char => char.toUpperCase());
+
 export function DictionarySenses({
   entry,
   excludeSenses = entry.senses,
@@ -31,7 +33,8 @@ export function DictionarySenses({
   excludeSenses?: VocabularySense[];
   onSources?: (senses: VocabularySense[]) => void;
 }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
+  const diagramsLoaded = useVocabularySenseDiagramsLoaded();
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -47,6 +50,8 @@ export function DictionarySenses({
   const [query, setQuery] = useState('');
   const [posFilter, setPosFilter] = useState('');
   const searchId = useId();
+  const onSourcesRef = useRef(onSources);
+  onSourcesRef.current = onSources;
   useEffect(() => {
     setShowAll(requestedAll);
     setExpanded(requestedAll);
@@ -58,7 +63,7 @@ export function DictionarySenses({
     setLoaded([]);
     setError("");
     setLoading(true);
-    onSources?.([]);
+    onSourcesRef.current?.([]);
     loadTermDictionary(entry.term, entry.id)
       .then((data) => {
         if (active) {
@@ -80,8 +85,9 @@ export function DictionarySenses({
     excludeSenses.map((sense) => [sense.id, key(sense)]).sort(),
   );
   const senses = useMemo(() => {
-    const seen = new Set(excludeSenses.map(key));
-    const seenIds = new Set(excludeSenses.map((sense) => sense.id));
+    const excluded = JSON.parse(excludeKey) as [string, string][];
+    const seenIds = new Set(excluded.map(([id]) => id));
+    const seen = new Set(excluded.map(([, senseKey]) => senseKey));
     return loaded.filter((sense) => {
       if (
         !sense ||
@@ -150,41 +156,34 @@ export function DictionarySenses({
     setSaving(sense.id);
     setError("");
     try {
-      const draft = structuredClone(fb.stateRef.current);
-      const result = addVocabularyItem(draft, {
+      const input = {
         ...entry,
         senses: [sense],
         sources: [
           ...(entry.sources || []),
-          { type: "personal", id: `dictionary:${sense.id}`, senseId: sense.id },
+          { type: "personal" as const, id: `dictionary:${sense.id}`, senseId: sense.id },
         ],
-      });
+      };
       let feedback = '';
       const options = { onError: (message: string) => { feedback = message; } };
-      const saved =
-        result.item &&
-        (fb.saveVocabularyEntry
-          ? await fb.saveVocabularyEntry({
-              ...entry,
-              senses: [sense],
-              sources: [
-                ...entry.sources,
-                {
-                  type: "personal",
-                  id: `dictionary:${sense.id}`,
-                  senseId: sense.id,
-                },
-              ],
-            }, options)
-          : await fb.persistNow(draft, { ...options, collections: ['vocabulary', 'vocabularyStates'] }));
+      let savedItem: VocabularyEntry | undefined;
+      const saved = fb.saveVocabularyEntry
+        ? await fb.saveVocabularyEntry(input, options)
+        : await (async () => {
+            const draft = cloneCollections(fb.stateRef.current, ['vocabulary', 'vocabularyStates']);
+            const result = addVocabularyItem(draft, input);
+            savedItem = result.item ?? undefined;
+            return Boolean(result.item) && await fb.persistNow(draft, { ...options, collections: ['vocabulary', 'vocabularyStates'] });
+          })();
       if (!active()) return;
-      if (result.item && saved) {
-        const savedSense = result.item.senses.find(
-          (item) => key(item) === key(sense),
+      if (saved) {
+        const resultItem = savedItem || (fb.stateRef.current.vocabulary || []).find((item: VocabularyEntry) => item.term.toLowerCase() === entry.term.toLowerCase());
+        const savedSense = resultItem?.senses.find(
+          (item: VocabularySense) => key(item) === key(sense),
         );
         navigate(
           practiceUrl(
-            result.item.id,
+            resultItem?.id || entry.id,
             savedSense?.id || sense.id,
             {
               bookId: params.get("bookId") || undefined,
@@ -250,7 +249,7 @@ export function DictionarySenses({
               (sense) => partOfSpeech(sense) === pos,
             )
             .map((sense) => {
-              const diagram = getVocabularySenseDiagram({ entry, sense });
+              const diagram = diagramsLoaded ? getLoadedVocabularySenseDiagram({ entry, sense }) : undefined;
               const priority = getVocabularyLearningPriority(entry.id, sense);
               const priorityLabel = priority && priority !== 'general' ? { specialist: 'Specialist', historical: 'Historical', 'proper-name': 'Proper name' }[priority] : undefined;
               return (
@@ -264,7 +263,7 @@ export function DictionarySenses({
                     disabled={saving !== null}
                     onClick={() => void studySense(sense)}
                   >
-                    <BookOpen size={15} />
+                    <BookOpen size={15} aria-hidden="true" />
                     {saving === sense.id ? "Saving…" : "Practise this sense"}
                   </button>}
                 </div>

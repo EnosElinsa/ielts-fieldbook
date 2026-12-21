@@ -3,9 +3,28 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import type { ExamAttempt, ExamCatalog, ExamPaper, ExamSection, ExamSentence, IntensiveSession } from '../../domain/exam/types';
+import type { StudyPlan } from '../../domain/plans';
+import type { StudySettings } from '../../domain/state';
 import { ExamProgressPanel } from './ExamProgressPanel';
 import { progressRangeStart } from '../progress/practiceActivity';
-const mock = vi.hoisted(() => ({ state: { examAttempts: [] as any[], intensiveSessions: [] as any[], plans: [] as any[], settings: undefined as any } as { examAttempts: any[]; intensiveSessions: any[]; plans: any[]; settings?: any }, catalog: null as any, error: '', reload: vi.fn() }));
+
+type MockProgressCatalog = Omit<Partial<ExamCatalog>, 'papers' | 'sections'> & {
+  papers: Array<Partial<ExamPaper>>;
+  sections: Array<Omit<Partial<ExamSection>, 'sentences'> & { sentences?: Array<Partial<ExamSentence>> }>;
+};
+
+const mock = vi.hoisted(() => ({
+  state: { examAttempts: [], intensiveSessions: [], plans: [], settings: undefined } as {
+    examAttempts: Array<Partial<ExamAttempt>>;
+    intensiveSessions: Array<Partial<IntensiveSession>>;
+    plans: Array<Partial<StudyPlan>>;
+    settings?: Partial<StudySettings>;
+  },
+  catalog: null as MockProgressCatalog | null,
+  error: '',
+  reload: vi.fn(),
+}));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => ({ state: mock.state }) }));
 vi.mock('./useExamCatalog', async importOriginal => ({ ...await importOriginal<typeof import('./useExamCatalog')>(), useExamCatalog: () => ({ catalog: mock.catalog, loading: false, error: mock.error, reload: mock.reload }) }));
 beforeEach(() => {
@@ -23,7 +42,7 @@ test('reading accuracy covers the complete selected range and excludes future at
   expect(Array.from(document.querySelectorAll('.week-bar strong')).filter(row => row.textContent === '6/10')).toHaveLength(2);
 });
 test('attempt history shows study time in minutes and the panel adds no second bank link', () => {
-  mock.state.examAttempts = [[480, 'a'], [20, 'b'], [0, 'c']].map(([seconds, id]) => ({ id, skill: 'listening', mode: 'practice', status: 'completed', startedAt: '2026-10-13', completedAt: '2026-10-13', total: 10, score: 6, elapsedSeconds: seconds }));
+  mock.state.examAttempts = ([[480, 'a'], [20, 'b'], [0, 'c']] as const).map(([seconds, id]) => ({ id, skill: 'listening', mode: 'practice', status: 'completed', startedAt: '2026-10-13', completedAt: '2026-10-13', total: 10, score: 6, elapsedSeconds: seconds }));
   render(<MemoryRouter><ExamProgressPanel skill="listening" /></MemoryRouter>);
   const times = Array.from(document.querySelectorAll('.progress-section table tbody tr')).map(row => row.children[3].textContent);
   expect(times.sort()).toEqual(['1 min', '8 min', '—']);

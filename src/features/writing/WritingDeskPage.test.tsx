@@ -1,9 +1,16 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { emptyState } from '../../domain';
 import { WritingDeskPage } from './WritingDeskPage';
+
+import type { Attempt, ErrorItem } from '../../domain/state';
+
+type WritingDeskExtraState = {
+  sessions?: Partial<Attempt>[];
+  errors?: Partial<ErrorItem>[];
+};
 
 const { persistNow, flushDraftPersist, toast, navigate, chooseQuestion, startTargetedPractice, saveState } = vi.hoisted(() => ({
   persistNow: vi.fn(),
@@ -12,7 +19,7 @@ const { persistNow, flushDraftPersist, toast, navigate, chooseQuestion, startTar
   navigate: vi.fn(),
   chooseQuestion: vi.fn(),
   startTargetedPractice: vi.fn(),
-  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', image: '', extra: null as any },
+  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', image: '', extra: null as WritingDeskExtraState | null },
 }));
 vi.mock('../../storage/remote', () => ({accountId: () => saveState.owner}));
 
@@ -103,7 +110,7 @@ test('a legacy chart outline asks for trends and comparisons', () => {
 });
 
 const task2Correction = {
-  sessions: [{ id: 's-task2', questionId: 'q-housing', skill: 'writing', type: '2', essay: 'Housing essay.', words: 2, date: '2026-10-03T09:00:00.000Z' }],
+  sessions: [{ id: 's-task2', questionId: 'q-housing', skill: 'writing' as const, type: '2', essay: 'Housing essay.', words: 2, date: '2026-10-03T09:00:00.000Z' }],
   errors: [{ id: 'e1', code: 'TR-DEVELOP', text: 'Develop each reason with a clearer cause and result.', sourceSessionId: 's-task2', nextReviewAt: '2020-01-01T00:00:00.000Z' }],
 };
 
@@ -122,8 +129,8 @@ test('a Task 2 desk shows the due Task 2 correction', () => {
 
 test('earlier attempts label their attempt number', () => {
   saveState.extra = { sessions: [
-    { id: 'a1', questionId: '1', skill: 'writing', type: '2', essay: 'First.', words: 146, date: '2026-10-01T09:00:00.000Z' },
-    { id: 'a2', questionId: '1', skill: 'writing', type: '2', essay: 'Second.', words: 1, date: '2026-10-02T09:00:00.000Z', attemptKind: 'rewrite' },
+    { id: 'a1', questionId: '1', skill: 'writing' as const, type: '2', essay: 'First.', words: 146, date: '2026-10-01T09:00:00.000Z' },
+    { id: 'a2', questionId: '1', skill: 'writing' as const, type: '2', essay: 'Second.', words: 1, date: '2026-10-02T09:00:00.000Z', attemptKind: 'rewrite' },
   ] };
   render(<WritingDeskPage />);
   expect(screen.getByText('Attempt 2 · 1 word · Rewrite')).toBeInTheDocument();
@@ -519,4 +526,58 @@ test('Task 1 chart renders explicit Download chart button without any auto-downl
     await userEvent.setup().click(downloadControl);
     expect(clickSpy).toHaveBeenCalledOnce();
   }
+});
+
+test('missing checklist items highlight and focus the first unchecked box on Finish practice, and clear when ticked or mode changes', async () => {
+  saveState.type = '2';
+  saveState.mode = 'full';
+  const view = render(<WritingDeskPage />);
+  const fieldset = view.container.querySelector('fieldset.desk-check');
+  expect(fieldset).not.toBeNull();
+  expect(within(fieldset as HTMLElement).getByText('Pre-finish self-check (required)')).toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole('textbox', { name: 'Writing answer' }), { target: { value: 'A complete essay body.' } });
+  await userEvent.click(screen.getByTestId('writing-finished'));
+
+  expect(fieldset).toHaveClass('has-missing');
+  expect(toast).toHaveBeenCalledWith('Tick the question, position, and two-paragraph checks before saving.');
+  const questionCheck = screen.getByRole('checkbox', { name: 'Question' });
+  expect(questionCheck).toHaveFocus();
+  expect(questionCheck.closest('label')).toHaveClass('is-missing');
+
+  await userEvent.click(questionCheck);
+  expect(questionCheck.closest('label')).not.toHaveClass('is-missing');
+  expect(fieldset).toHaveClass('has-missing');
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Position' }));
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Two paragraphs' }));
+  expect(fieldset).not.toHaveClass('has-missing');
+
+  saveState.mode = 'outline';
+  view.rerender(<WritingDeskPage />);
+  saveState.mode = 'full';
+  view.rerender(<WritingDeskPage />);
+  expect(view.container.querySelector('fieldset.desk-check')).not.toHaveClass('has-missing');
+});
+
+test('Reset writing timer skips confirmation at default and confirms when running or elapsed', async () => {
+  vi.useFakeTimers();
+  const view = render(<WritingDeskPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Reset timer' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Start timer' }));
+  act(() => vi.advanceTimersByTime(3000));
+  expect(view.container.querySelector('.timer')).toHaveTextContent('39:57');
+  vi.useRealTimers();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reset timer' }));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Reset writing timer?');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(view.container.querySelector('.timer')).toHaveTextContent('39:57');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reset timer' }));
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reset timer' }));
+  expect(view.container.querySelector('.timer')).toHaveTextContent('40:00');
+  expect(screen.getByRole('button', { name: 'Start timer' })).toBeInTheDocument();
 });

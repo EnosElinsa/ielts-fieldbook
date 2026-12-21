@@ -1,13 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { reviewedEntry, hasVocabularySenseEdits } from '../../src/domain/vocabulary/content';
 import { supplementVocabularySense, isVocabularyMeaningGroup, isVocabularyReadingNote } from '../../src/domain/vocabulary/readiness';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
-import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const entry = (term: string) => catalog.entries.find((row: VocabularyEntry) => row.term === term) as VocabularyEntry;
-const raw = (term: string, at: number) => JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses[at] as VocabularySense;
+import type { VocabularySense } from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
+const entry = (term: string) => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const raw = (term: string, at: number) => getDictionaryEntryData(term).senses[at] as VocabularySense;
 const teaching = (term: string, at: number) => supplementVocabularySense(entry(term).id, raw(term, at), [raw(term, at)], hasVocabularySenseEdits);
 
 test.each(['check','point','draw','sound'])('%s has learning notes while preserving personal examples', term => {

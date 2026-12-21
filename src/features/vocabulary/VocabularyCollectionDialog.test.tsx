@@ -2,9 +2,24 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { VocabularyModal } from './VocabularyModal';
-import { emptyState } from '../../domain/state';
+import { emptyState, type StudyState } from '../../domain/state';
 import { collectVocabularyChoice } from '../../domain/vocabulary/collection';
-const mocks = vi.hoisted(() => ({ fb: null as any, owner: 'one', lookup: vi.fn() }));
+
+type TestCollectionFb = {
+  modal: string;
+  vocabularySeed: Record<string, unknown>;
+  state: StudyState;
+  stateRef: { current: StudyState };
+  ensureAccountModule: ReturnType<typeof vi.fn>;
+  closeModal: ReturnType<typeof vi.fn>;
+  setVocabularySeed: ReturnType<typeof vi.fn>;
+  setEditingVocabularyId: ReturnType<typeof vi.fn>;
+  toast: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+  collectVocabularyEntry: ReturnType<typeof vi.fn>;
+};
+
+const mocks = vi.hoisted(() => ({ fb: null as unknown as TestCollectionFb, owner: 'one', lookup: vi.fn() }));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../storage/remote', () => ({ accountId: () => mocks.owner }));
 vi.mock('./vocabularyCaptureLookup', () => ({ lookupVocabularyCapture: mocks.lookup }));
@@ -17,7 +32,7 @@ beforeEach(() => {
   mocks.lookup.mockResolvedValue({ matches: [{ key: 'choice', entry, sense, saved: false }], entries: [entry], suggestions: [], unavailable: false });
   const state = emptyState();
   mocks.fb = { modal: 'vocabulary', vocabularySeed: structuredClone(seed), state, stateRef: { current: state }, ensureAccountModule: vi.fn(async () => {}), closeModal: vi.fn(), setVocabularySeed: vi.fn(), setEditingVocabularyId: vi.fn(), toast: vi.fn(), persistNow: vi.fn(async () => true),
-    collectVocabularyEntry: vi.fn(async (choice: any) => { const draft = structuredClone(mocks.fb.stateRef.current); collectVocabularyChoice(draft, choice); mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return true; }) };
+    collectVocabularyEntry: vi.fn(async (choice: Parameters<typeof collectVocabularyChoice>[1]) => { const draft = structuredClone(mocks.fb.stateRef.current); collectVocabularyChoice(draft, choice); mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return true; }) };
 });
 afterEach(cleanup);
 
@@ -87,7 +102,7 @@ test('an unavailable dictionary still allows a pending personal word to be colle
 });
 
 test('late lookup results cannot replace a personal definition or allow saving in another account', async () => {
-  let resolve: (value: any) => void = () => {};
+  let resolve: (value: { matches: unknown[]; entries: unknown[]; suggestions: string[]; unavailable: boolean }) => void = () => {};
   mocks.lookup.mockImplementationOnce(() => new Promise(value => { resolve = value; }));
   const view = render(<VocabularyModal />);
   await waitFor(() => expect(mocks.lookup).toHaveBeenCalled());
@@ -100,4 +115,64 @@ test('late lookup results cannot replace a personal definition or allow saving i
   fireEvent.click(screen.getByRole('button', { name: 'Save to My words' }));
   expect(mocks.fb.collectVocabularyEntry).not.toHaveBeenCalled();
   view.unmount();
+});
+
+test('personal meaning Type and Source skill controls use SelectField instead of raw select elements', async () => {
+  mocks.fb.vocabularySeed = { term: 'rucksack' };
+  mocks.lookup.mockResolvedValue({ matches: [], entries: [], suggestions: [], unavailable: false });
+  render(<VocabularyModal />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a personal meaning' }));
+  fireEvent.click(screen.getByText('More information'));
+
+  const typeSelect = screen.getByRole('combobox', { name: 'Type' });
+  const skillSelect = screen.getByRole('combobox', { name: 'Source skill' });
+  expect(typeSelect).toHaveClass('select-field');
+  expect(skillSelect).toHaveClass('select-field');
+  expect(typeSelect).toHaveAttribute('type', 'button');
+  expect(skillSelect).toHaveAttribute('type', 'button');
+  expect(document.querySelectorAll('.vocabulary-collection-advanced select:not([aria-hidden="true"])')).toHaveLength(0);
+
+  fireEvent.click(typeSelect);
+  fireEvent.click(await screen.findByRole('option', { name: 'Phrase' }));
+  fireEvent.click(skillSelect);
+  fireEvent.click(await screen.findByRole('option', { name: 'Speaking' }));
+
+  const saveButton = screen.getByRole('button', { name: 'Save to My words' });
+  expect(saveButton.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  await waitFor(() => expect(saveButton).toBeEnabled());
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(mocks.fb.closeModal).toHaveBeenCalled());
+  expect(mocks.fb.collectVocabularyEntry).toHaveBeenCalledWith(
+    expect.objectContaining({
+      category: 'phrase',
+      sources: expect.arrayContaining([expect.objectContaining({ skill: 'speaking' })]),
+    }),
+    expect.any(Object),
+  );
+});
+
+test('collection dialog provides semicolon placeholders and guards unsaved edits while ignoring personal toggle', async () => {
+  mocks.fb.vocabularySeed = { term: 'rucksack' };
+  mocks.lookup.mockResolvedValue({ matches: [], entries: [], suggestions: [], unavailable: false });
+  render(<VocabularyModal />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a personal meaning' }));
+  fireEvent.click(screen.getByText('More information'));
+  expect(screen.getByLabelText('Tags')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+  expect(screen.getByLabelText('Collocations')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+  expect(screen.getByLabelText('Synonyms')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+  expect(screen.getByLabelText('Antonyms')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+
+  // Toggling "Add a personal meaning" alone is NOT dirty and closes without confirmation
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).not.toBeInTheDocument();
+  expect(mocks.fb.closeModal).toHaveBeenCalledTimes(1);
+
+  mocks.fb.closeModal.mockClear();
+  fireEvent.change(screen.getByRole('textbox', { name: 'English definition' }), { target: { value: 'A backpack.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+  await waitFor(() => expect(mocks.fb.closeModal).toHaveBeenCalledTimes(1));
 });

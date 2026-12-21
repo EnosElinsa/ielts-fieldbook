@@ -3,11 +3,10 @@ import { expect, test } from 'vitest';
 import { hasVocabularySenseEdits, learningTask, reviewedEntry } from '../../src/domain/vocabulary/content';
 import { getVocabularyLearningPriority, isVocabularyMeaningGroup, restoredDictionarySenses, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
-const catalogue = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
+import { getDictionaryEntryData, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 const ledger = JSON.parse(readFileSync('src/domain/vocabulary/dictionaryReviewLedger.json', 'utf8'));
-const entries = (term: string): VocabularyEntry => catalogue.entries.find((entry: VocabularyEntry) => entry.term === term);
-const original = (term: string, id: string): VocabularySense => JSON.parse(readFileSync('public/dictionary/' + index[term.toLowerCase()], 'utf8')).senses.find((sense: VocabularySense) => sense.id === id);
+const entries = (term: string): VocabularyEntry => toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
+const original = (term: string, id: string): VocabularySense => getDictionaryEntryData(term.toLowerCase()).senses.find((sense: VocabularySense) => sense.id === id)!;
 const cases: [string, string][] = [
   [
     "physician",
@@ -438,7 +437,7 @@ test.each(['attend', 'mercury', 'thesis'])('%s learns an actual meaning and reta
  expect(isVocabularyMeaningGroup(entry.id, current.senses[0])).toBe(false);
  expect(current.senses[0].definition).not.toMatch(/^Senses relating/);
  expect(current.senses[0].definition).toMatch(({ attend: /present at/, mercury: /atomic number 80/, thesis: /submitted for a degree/ } as Record<string, RegExp>)[term]);
- const source = JSON.parse(readFileSync('public/dictionary/' + index[term], 'utf8')).senses;
+ const source = getDictionaryEntryData(term).senses;
  expect(restoredDictionarySenses(entry.id, new Set(source.map((sense: VocabularySense) => sense.id))).filter(sense => sense.sourceUrl?.includes('title=' + term)).length).toBeGreaterThan(0);
 });
 test.each([

@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { hasVocabularySenseEdits, learningTask, publicVocabularyExample, reviewedEntry } from '../../src/domain/vocabulary/content';
 import { isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
-import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
+import type { VocabularySense } from '../../src/domain/vocabulary/types';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
@@ -13,10 +12,9 @@ import { addVocabularyItem, normalizeVocabularyCollections } from '../../src/dom
 import { evaluateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import type { ReviewCard } from '../../src/domain/vocabulary/types';
 import { emptyState } from '../../src/domain';
-const index = JSON.parse(readFileSync('public/dictionary/index.json', 'utf8'));
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const entry = catalog.entries.find((e: VocabularyEntry) => e.term === 'bank') as VocabularyEntry;
-const raw = JSON.parse(readFileSync(`public/dictionary/${index.bank}`, 'utf8')).senses.find((s: VocabularySense) => s.id === 'kaikki:c130710755a265600e') as VocabularySense;
+import { getDictionaryEntryData, getVocabularyCatalogEntryById, getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
+const entry = toVocabularyEntry(getVocabularyCatalogEntryByTerm('bank')!);
+const raw = getDictionaryEntryData('bank').senses.find((s: VocabularySense) => s.id === 'kaikki:c130710755a265600e') as VocabularySense;
 
 test('the dictionary example pilot supplements only the reviewed source identities', () => {
   const rows = corrections.filter(row => 'variantId' in row && row.variantId?.startsWith('dictionary-example:'));
@@ -51,7 +49,7 @@ test('a cleared additional dictionary example can display a separate exact publi
 });
 
 test.each(corrections.filter(row => 'exampleKind' in row && row.exampleKind === 'reading-note'))('a reading explanation for $entryId/$senseId is not a sentence-gap exercise', row => {
-  const base = catalog.entries.find((e: VocabularyEntry) => e.id === row.entryId) as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const selected = supplementVocabularySense(row.entryId, row.originalSense as VocabularySense, [row.originalSense as VocabularySense], hasVocabularySenseEdits);
   expect(isVocabularyReadingNote(base.id, selected)).toBe(true);
   expect(learningTask({ ...base, senses: [selected] }, selected, 'cloze')).toBeUndefined();
@@ -63,7 +61,7 @@ test.each(corrections.filter(row => 'exampleKind' in row && row.exampleKind === 
 
 test('a learner’s replacement sentence can be used for a sentence gap after a historical reading explanation', () => {
   const row = corrections.find(row => row.entryId === 've-649a8d90' && row.senseId === 'kaikki:a0e69a49931b08846d')!;
-  const base = catalog.entries.find((e: VocabularyEntry) => e.id === row.entryId) as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const selected = supplementVocabularySense(row.entryId, row.originalSense as VocabularySense, [], hasVocabularySenseEdits);
   const personal = { ...selected, example: 'In the historical passage, object refers to an outward appearance.' };
   expect(isVocabularyReadingNote(base.id, personal)).toBe(false);
@@ -105,13 +103,13 @@ test('saving a dictionary choice retains the exercise and both source and editor
 });
 
 test.each(ledger.records)('$term/$senseId survives selection, reopening and targeted practice', row => {
-  const base = catalog.entries.find((e: VocabularyEntry) => e.id === row.entryId) as VocabularyEntry;
-  const original = (JSON.parse(readFileSync(`public/dictionary/${index[row.term]}`, 'utf8')).senses.find((s: VocabularySense) => s.id === row.senseId) || restoredSources.find(s => s.term === row.term && s.sense.id === row.senseId)?.sense) as VocabularySense;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+  const original = (getDictionaryEntryData(row.term).senses.find((s: VocabularySense) => s.id === row.senseId) || restoredSources.find(s => s.term === row.term && s.sense.id === row.senseId)?.sense) as VocabularySense;
   expect(original, `missing independent source for ${row.term}/${row.senseId}`).toBeDefined();
   const sourceVariant = corrections.find(s => s.entryId === row.entryId && s.senseId === row.senseId && 'contentVariant' in s && s.contentVariant?.sourceView);
   const correction = sourceVariant || corrections.find(s => s.entryId === row.entryId && s.senseId === row.senseId)!;
   const fields = ['definition','example','pos','collocations','usage','synonyms','antonyms','distinctions','distinctionTask','wordFamily','register'];
-  const expected = 'contentVariant' in correction && correction.contentVariant ? correction.contentVariant.afterContent : {...original,...Object.fromEntries(fields.filter(field=>(correction as any)[field]!==undefined).map(field=>[field,(correction as any)[field]]))};
+  const expected = 'contentVariant' in correction && correction.contentVariant ? correction.contentVariant.afterContent : {...original,...Object.fromEntries(fields.filter(field=>(correction as Record<string, unknown>)[field]!==undefined).map(field=>[field,(correction as Record<string, unknown>)[field]]))};
   const selected = supplementVocabularySense(row.entryId, original, [original], hasVocabularySenseEdits);
   expect(selected.definition).toBe(expected.definition);
   expect(selected.example).toBe(expected.example);
@@ -140,7 +138,7 @@ test('serializing the same distinction task in a different key order is not a le
 });
 
 test('reviewed examples do not expose dictionary extraction tags as usage advice', () => {
-  const source = JSON.parse(readFileSync(`public/dictionary/${index.current}`, 'utf8')).senses.find((s: VocabularySense) => s.id === 'kaikki:37eef87266f9b4a5fe');
+  const source = getDictionaryEntryData('current').senses.find((s: VocabularySense) => s.id === 'kaikki:37eef87266f9b4a5fe')!;
   const selected = supplementVocabularySense('ve-eab4f1ac', source, [source], hasVocabularySenseEdits);
   expect(selected.usage).toBe('');
 });
@@ -149,7 +147,7 @@ test('a previously published example upgrades while edited personal notes stay u
   const previous = previousRelease.restoreCorrections.find(row => row.entryId === 've-574b25de')!;
   const original = previous.originalSense;
   const saved = { ...original, example: previous.example } as VocabularySense;
-  const base = catalog.entries.find((row: VocabularyEntry) => row.id === previous.entryId) as VocabularyEntry;
+  const base = toVocabularyEntry(getVocabularyCatalogEntryById(previous.entryId)!);
   const current = corrections.find(row => row.entryId === previous.entryId && row.senseId === previous.senseId)!;
   expect(supplementVocabularySense(base.id, saved, [original], hasVocabularySenseEdits).example).toBe(current.example);
   expect(resolveVocabularyLearningContext({ ...base, senses: [saved] }, { senseId: saved.id }).sense?.example).toBe(current.example);

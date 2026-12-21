@@ -13,9 +13,39 @@ import { VocabularyPracticeSession } from '../../src/features/vocabulary/Vocabul
 import { VocabularyModal } from '../../src/features/vocabulary/VocabularyModal';
 import { VocabularyImportModal } from '../../src/features/vocabulary/VocabularyImportModal';
 import { preloadRoute } from '../../src/routePreload';
+import type { VocabularyPracticeSession as VocabularyPracticeSessionRecord } from '../../src/domain/vocabulary/session';
+import type { ReviewCard, VocabularyEntry } from '../../src/domain/vocabulary/types';
+
+type PracticeController = Parameters<typeof VocabularyPracticeSession>[0]['controller'];
+type PracticeTestState = {
+  vocabulary: VocabularyEntry[];
+  vocabularyStates: Record<string, unknown>[];
+  vocabularyReviews: Record<string, unknown>[];
+  vocabularyEvidence: Record<string, unknown>[];
+  vocabularySessions: Record<string, unknown>[];
+  vocabularyActivities: Record<string, unknown>[];
+  wordbookProgress: Record<string, unknown>[];
+  wordbookEnrollments: Record<string, unknown>[];
+  vocabularyImportBatches: Record<string, unknown>[];
+  settings: { vocabulary?: Record<string, unknown> };
+};
 
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
+  fb: null as unknown as {
+    modal: string | null;
+    editingVocabularyId: string | null;
+    vocabularySeed: unknown;
+    state: PracticeTestState;
+    stateRef: { current: PracticeTestState };
+    toast: ReturnType<typeof vi.fn>;
+    closeModal: ReturnType<typeof vi.fn>;
+    setEditingVocabularyId: ReturnType<typeof vi.fn>;
+    setVocabularySeed: ReturnType<typeof vi.fn>;
+    persistNow: ReturnType<typeof vi.fn>;
+    saveVocabularyPreferences: ReturnType<typeof vi.fn>;
+    persistVocabularySession: ReturnType<typeof vi.fn>;
+    persistVocabularyImport: ReturnType<typeof vi.fn>;
+  },
   owner: 'owner-1' as string | null,
   player: { play: vi.fn(), stop: vi.fn() },
   importMerge: vi.fn(),
@@ -24,8 +54,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../src/context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../src/storage/remote', () => ({ accountId: () => mocks.owner }));
 vi.mock('../../src/features/vocabulary/playback', () => ({ createVocabularyPlayback: () => mocks.player }));
-vi.mock('../../src/features/vocabulary/VocabularyPages', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/features/vocabulary/VocabularyPages')>()),
+vi.mock('../../src/features/vocabulary/VocabularyNav', () => ({
   VocabularyNavigation: () => h('nav', { 'aria-label': 'Vocabulary views' }),
 }));
 vi.mock('../../src/domain/vocabulary/import', () => ({
@@ -97,11 +126,11 @@ beforeEach(() => {
   mocks.owner = 'owner-1';
   mocks.player.play.mockReset().mockResolvedValue({ ok: true, source: 'speech', accent: 'uk', voice: 'Test UK' });
   mocks.player.stop.mockReset();
-  mocks.importMerge.mockReset().mockImplementation((draft: any) => {
+  mocks.importMerge.mockReset().mockImplementation((draft: { vocabularyImportBatches: unknown[] }) => {
     draft.vocabularyImportBatches.push({ id: 'batch-1' });
     return { imported: 1 };
   });
-  const state = makeVocabularyState();
+  const state = makeVocabularyState() as unknown as PracticeTestState;
   mocks.fb = {
     modal: 'vocabulary',
     editingVocabularyId: 'entry-0',
@@ -149,16 +178,16 @@ describe('VocabularyPracticeSession & controller interactions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Submit session' }));
     await waitFor(() => expect(mocks.fb.persistVocabularySession).toHaveBeenCalled());
-    const preparedState = mocks.fb.persistVocabularySession.mock.calls[0][0];
-    const secondReview = preparedState.vocabularyReviews.find((r: any) => r.entryId === 'entry-1');
+    const preparedState = mocks.fb.persistVocabularySession.mock.calls[0][0] as { vocabularyReviews: { entryId: string; durationMs: number }[] };
+    const secondReview = preparedState.vocabularyReviews.find((r) => r.entryId === 'entry-1')!;
     expect(secondReview.durationMs).toBeLessThan(3000);
   });
 
   test('does not finalize partial typed answers on blur and renders safely when currentCard is missing', () => {
     const finalizeAnswer = vi.fn();
     const state = makeVocabularyState();
-    const entry = state.vocabulary[0];
-    const card: any = {
+    const entry = state.vocabulary[0] as unknown as VocabularyEntry;
+    const card = {
       id: 'card-1',
       entryId: entry.id,
       senseId: entry.senses[0].id,
@@ -169,8 +198,8 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       scheduledDueAt: '2020-01-01',
       wrong: false,
       overdue: false,
-    };
-    const baseSession: any = {
+    } as unknown as ReviewCard;
+    const baseSession = {
       id: 's1',
       mode: 'definition',
       preferences: { layout: 'cards', feedback: 'immediate', autoAdvance: false, accent: 'uk', speechRate: 1 },
@@ -180,8 +209,8 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       index: 0,
       status: 'active',
       startedAt: '2026-10-10',
-    };
-    const makeController = (override: Record<string, unknown> = {}): any => ({
+    } as unknown as VocabularyPracticeSessionRecord;
+    const makeController = (override: Record<string, unknown> = {}): PracticeController => ({
       preferences: baseSession.preferences,
       mode: 'definition',
       cards: [card],
@@ -216,7 +245,7 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       onDismissModeRecovery: vi.fn(),
       abandon: vi.fn(),
       ...override,
-    });
+    }) as unknown as PracticeController;
 
     const view = render(h(VocabularyPracticeSession, { controller: makeController(), session: baseSession }));
     const input = screen.getByLabelText('Answer 1');
@@ -237,8 +266,8 @@ describe('VocabularyPracticeSession & controller interactions', () => {
     const updateAnswer = vi.fn();
     const registerAnswerField = vi.fn();
     const state = makeVocabularyState();
-    const entry = state.vocabulary[0];
-    const card: any = {
+    const entry = state.vocabulary[0] as unknown as VocabularyEntry;
+    const card = {
       id: 'card-dist',
       entryId: entry.id,
       senseId: entry.senses[0].id,
@@ -249,8 +278,8 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       scheduledDueAt: '2020-01-01',
       wrong: false,
       overdue: false,
-    };
-    const session: any = {
+    } as unknown as ReviewCard;
+    const session = {
       id: 's-dist',
       mode: 'distinction',
       preferences: { layout: 'cards', feedback: 'immediate', autoAdvance: false, accent: 'uk', speechRate: 1 },
@@ -260,8 +289,8 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       index: 0,
       status: 'active',
       startedAt: '2026-10-10',
-    };
-    const controller: any = {
+    } as unknown as VocabularyPracticeSessionRecord;
+    const controller = {
       preferences: session.preferences,
       mode: 'distinction',
       cards: [card],
@@ -295,7 +324,7 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       modeRecoveryMessage: '',
       onDismissModeRecovery: vi.fn(),
       abandon: vi.fn(),
-    };
+    } as unknown as PracticeController;
 
     render(h(VocabularyPracticeSession, { controller, session }));
 
@@ -344,7 +373,7 @@ describe('VocabularyPracticeSession & controller interactions', () => {
               nativeEvent: { isComposing: false, keyCode: 0 },
               preventDefault,
               stopPropagation,
-            } as any,
+            } as unknown as Parameters<typeof practiceKeyboard>[0],
             actions,
           );
           expect(preventDefault).not.toHaveBeenCalled();
@@ -367,7 +396,7 @@ describe('VocabularyPracticeSession & controller interactions', () => {
           nativeEvent: { isComposing: false, keyCode: 0 },
           preventDefault: bgPrevent,
           stopPropagation: vi.fn(),
-        } as any,
+        } as unknown as Parameters<typeof practiceKeyboard>[0],
         actions,
       );
       expect(bgPrevent).toHaveBeenCalledOnce();
@@ -379,8 +408,8 @@ describe('VocabularyPracticeSession & controller interactions', () => {
 
   test('VocabularyPracticeSession exposes feedback live region, progressbar ARIA, and typed buttons', () => {
     const state = makeVocabularyState();
-    const entry = state.vocabulary[0];
-    const card: any = {
+    const entry = state.vocabulary[0] as unknown as VocabularyEntry;
+    const card = {
       id: 'card-1',
       entryId: entry.id,
       senseId: entry.senses[0].id,
@@ -391,8 +420,8 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       scheduledDueAt: '2020-01-01',
       wrong: false,
       overdue: false,
-    };
-    const session: any = {
+    } as unknown as ReviewCard;
+    const session = {
       id: 's-aria',
       mode: 'definition',
       preferences: { layout: 'cards', feedback: 'immediate', autoAdvance: false, accent: 'uk', speechRate: 1 },
@@ -402,8 +431,8 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       index: 0,
       status: 'active',
       startedAt: '2026-10-10',
-    };
-    const controller: any = {
+    } as unknown as VocabularyPracticeSessionRecord;
+    const controller = {
       preferences: session.preferences,
       mode: 'definition',
       cards: Array.from({ length: 55 }, (_, i) => ({ ...card, id: `card-${i + 1}` })),
@@ -437,7 +466,7 @@ describe('VocabularyPracticeSession & controller interactions', () => {
       modeRecoveryMessage: '',
       onDismissModeRecovery: vi.fn(),
       abandon: vi.fn(),
-    };
+    } as unknown as PracticeController;
 
     const { container } = render(h(MemoryRouter, {}, h(VocabularyPracticeSession, { controller, session })));
     const feedback = container.querySelector('.practice-feedback');
@@ -457,8 +486,8 @@ describe('VocabularyPracticeSession & controller interactions', () => {
   test('IconButton automatically sets aria-hidden="true" on decorative SVG children', () => {
     render(
       h('div', {},
-        h(IconButton, { label: 'Play audio' }, h('svg', { 'data-testid': 'decorative-svg' })),
-        h(IconButton, { label: 'Meaningful icon' }, h('svg', { 'data-testid': 'labelled-svg', role: 'img', 'aria-label': 'Info' })),
+        h(IconButton, { label: 'Play audio', children: h('svg', { 'data-testid': 'decorative-svg' }) }),
+        h(IconButton, { label: 'Meaningful icon', children: h('svg', { 'data-testid': 'labelled-svg', role: 'img', 'aria-label': 'Info' }) }),
       ),
     );
     expect(screen.getByTestId('decorative-svg')).toHaveAttribute('aria-hidden', 'true');
@@ -500,6 +529,28 @@ describe('VocabularyModal and VocabularyImportModal concurrency + skill persiste
     await act(async () => { finishPersist(true); });
     expect(mocks.fb.closeModal).not.toHaveBeenCalled();
     expect(mocks.fb.toast).not.toHaveBeenCalled();
+  });
+
+  test('VocabularyModal shows semicolon placeholders and prompts confirmation on dirty close only', async () => {
+    const user = userEvent.setup();
+    render(h(VocabularyModal));
+
+    expect(screen.getByLabelText('Tags')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+    expect(screen.getByLabelText('Collocations')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+    expect(screen.getByLabelText('Synonyms')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+    expect(screen.getByLabelText('Antonyms')).toHaveAttribute('placeholder', expect.stringContaining(';'));
+
+    // Clean close proceeds without confirmation
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).not.toBeInTheDocument();
+    expect(mocks.fb.closeModal).toHaveBeenCalledTimes(1);
+
+    mocks.fb.closeModal.mockClear();
+    fireEvent.change(screen.getByLabelText('English definition'), { target: { value: 'Updated definition' } });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(mocks.fb.closeModal).toHaveBeenCalledTimes(1));
   });
 
   test('VocabularyImportModal guards async file read and commit against account switching', async () => {

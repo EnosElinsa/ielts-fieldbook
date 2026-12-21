@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, type ChangeEvent, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, type ChangeEvent, type KeyboardEvent } from "react";
 import { useInRouterContext } from 'react-router-dom';
 import { SelectField } from '../../components/SelectField';
 import { ArrowLeft, ArrowRight, Check, Flag, Pause, Play, Volume2 } from "lucide-react";
@@ -16,6 +16,9 @@ import { dictionaryDisplayText, vocabularySensePresentation } from '../../domain
 import { reviewedExampleForm } from '../../domain/vocabulary/content';
 import { isVocabularyReadingNote } from '../../domain/vocabulary/readiness';
 import { VocabularyExampleText } from './VocabularyExampleText';
+import { closestAcceptedAnswer } from './answerDiff';
+import { VocabularyAnswerDiff } from './VocabularyAnswerDiff';
+import { isRegionalSpellingDifference } from '../../domain/vocabulary/spelling';
 
 const sameText = (left: string, right: string) => {
   const normal = (value: string) => value.normalize('NFKC').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '').toLocaleLowerCase();
@@ -48,14 +51,20 @@ function confusionNotesForCard(card: ReviewCard): string[] {
 
 function LeechPracticeCallout({
   card,
+  index,
+  answer,
   isLeech,
   productive,
   sessionMode,
+  onRevealHint,
 }: {
   card: ReviewCard;
+  index: number;
+  answer: VocabularySessionAnswer | undefined;
   isLeech: boolean;
   productive: ProductiveUseStatus;
   sessionMode: VocabularyPracticeMode;
+  onRevealHint?: (index: number) => void;
 }) {
   const inRouter = useInRouterContext();
   if (!isLeech && productive === 'none') return null;
@@ -69,26 +78,37 @@ function LeechPracticeCallout({
           : null)
     : null;
   const actionLabel = leechMode === 'distinction' ? 'Practice distinction' : 'Practice cloze';
+  const showDetails = sessionMode === 'audio' || Boolean(answer?.revealed || answer?.usedHint);
+  const hasRemediation = Boolean(inRouter && leechMode && sessionMode !== 'distinction' && sessionMode !== 'cloze');
+  const canShowHint = !showDetails && (notes.length > 0 || hasRemediation);
   return (
     <div className="practice-card-badges">
       {productive !== 'none' ? (
-        <span className={`badge ${productive === 'verified' ? 'green' : ''}`}>
+        <span className={productive === 'verified' ? 'pill green' : 'pill'}>
           {productive === 'verified' ? 'Productive: Verified' : 'Productive: Building'}
         </span>
       ) : null}
       {isLeech ? (
         <aside className="practice-leech-callout" role="note" aria-label="Leech confusion check">
-          <span className="badge">Leech · Confusion check</span>
-          {notes.length ? notes.map((note, idx) => <p key={idx}>{note}</p>) : (
-            <p>Repeated lapses on this meaning. Review confusion notes or practise distinction/cloze to clear it.</p>
-          )}
-          {inRouter && leechMode && sessionMode !== 'distinction' && sessionMode !== 'cloze' ? (
-            <VocabularyLink
-              className="btn line"
-              to={practiceUrl(card.entryId, card.senseId, {}, '/vocabulary', leechMode)}
-            >
-              {actionLabel}
-            </VocabularyLink>
+          <span className="pill red">Leech · Confusion check</span>
+          {showDetails ? (
+            <>
+              {notes.length ? notes.map((note, idx) => <p key={idx}>{note}</p>) : (
+                <p>Repeated lapses on this meaning. Review confusion notes or practise distinction/cloze to clear it.</p>
+              )}
+              {hasRemediation ? (
+                <VocabularyLink
+                  className="btn line"
+                  to={practiceUrl(card.entryId, card.senseId, {}, '/vocabulary', leechMode!)}
+                >
+                  {actionLabel}
+                </VocabularyLink>
+              ) : null}
+            </>
+          ) : canShowHint ? (
+            <button type="button" className="btn text" onClick={() => onRevealHint?.(index)}>
+              Show hint
+            </button>
           ) : null}
         </aside>
       ) : null}
@@ -144,12 +164,30 @@ function renderFeedback(
     result: answer.result,
     verification: answer.verification as "pending" | "self-reported",
   });
+  const expected = closestAcceptedAnswer(answer.response, evaluation.expectedAnswer, card.task?.acceptedAnswers);
+  const diff = !["production", "audio"].includes(sessionMode)
+    && evaluation.result === "failure"
+    && Boolean(answer.response.trim())
+    && !isRegionalSpellingDifference(expected, answer.response)
+    && answer.response.normalize("NFKC").toLocaleLowerCase() !== expected.normalize("NFKC").toLocaleLowerCase();
+  const regionalSpelling = sessionMode === "dictation"
+    && evaluation.result === "success"
+    && isRegionalSpellingDifference(evaluation.expectedAnswer || card.entry.term, answer.response);
   return (
     <div className={`practice-feedback is-${evaluation.result}`} role="status" aria-live="polite">
       <span>{resultName(evaluation.result)}</span>
+      {regionalSpelling ? (
+        <small className="practice-result-explanation">UK/US spelling accepted</small>
+      ) : null}
       {card.task?.explanation ? <p>{card.task.explanation}</p> : null}
       {sessionMode !== "production" ? (
         <strong>{evaluation.expectedAnswer}</strong>
+      ) : null}
+      {diff ? (
+        <div className="practice-feedback-diff">
+          <VocabularyAnswerDiff response={answer.response} expected={expected} side="actual" />
+          <VocabularyAnswerDiff response={answer.response} expected={expected} side="expected" />
+        </div>
       ) : null}
       {distinctionExplanation(card, sessionMode) ? (
         <p>{distinctionExplanation(card, sessionMode)}</p>
@@ -452,6 +490,7 @@ const PracticeAnswerRow = memo(function PracticeAnswerRow({
   onUpdateAnswer,
   onFinalizeAnswer,
   onToggleFlag,
+  onRevealHint,
   onReportProduction,
   onRegisterField,
 }: {
@@ -469,6 +508,7 @@ const PracticeAnswerRow = memo(function PracticeAnswerRow({
   onUpdateAnswer: (index: number, response: string) => void;
   onFinalizeAnswer: (index: number) => void;
   onToggleFlag: (index: number) => void;
+  onRevealHint?: (index: number) => void;
   onReportProduction: (index: number, result: VocabularyResult) => void;
   onRegisterField: (index: number, element: HTMLInputElement | HTMLTextAreaElement | null) => void;
 }) {
@@ -486,7 +526,15 @@ const PracticeAnswerRow = memo(function PracticeAnswerRow({
       </span>
       <RowPlayButton index={index} locked={locked} onFocusCard={onFocusCard} />
       <div className="practice-row-main">
-        <LeechPracticeCallout card={card} isLeech={isLeech} productive={productive} sessionMode={sessionMode} />
+        <LeechPracticeCallout
+          card={card}
+          index={index}
+          answer={answer}
+          isLeech={isLeech}
+          productive={productive}
+          sessionMode={sessionMode}
+          onRevealHint={onRevealHint}
+        />
         {sessionMode !== "dictation" ? renderPrompt(card, sessionMode, true) : null}
         {renderAnswerControl({
           card,
@@ -524,7 +572,8 @@ export function VocabularyPracticeSession({ controller, session }: {
   controller: VocabularyPracticeController;
   session: VocabularyPracticeSession;
 }) {
-  const { preferences, mode, cards, saving, audioStatus, audioBusy, audioNeedsChoice, looping, answered, flagged, count, locked, currentIndex, pageStart, visibleCards, playCard, updateAnswer, finalizeAnswer, focusCard, advance, toggleFlag, reportProduction, submit, registerAnswerField, pauseSession, replayCard, toggleCurrentAudio, toggleAudioLoop, handleWorkbenchKeyDown } = controller;
+  const { preferences, mode, cards, saving, audioStatus, audioBusy, audioNeedsChoice, looping, answered, flagged, count, locked, currentIndex, pageStart, visibleCards, playCard, updateAnswer, finalizeAnswer, focusCard, advance, toggleFlag, revealHint, reportProduction, submit, registerAnswerField, pauseSession, replayCard, toggleCurrentAudio, toggleAudioLoop, handleWorkbenchKeyDown } = controller;
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const sessionMode = session.mode || mode;
   const feedbackMode = session.preferences.feedback;
   const isAudioMode = session.mode === "audio";
@@ -553,6 +602,31 @@ export function VocabularyPracticeSession({ controller, session }: {
   );
   const currentCard = cards[currentIndex];
   const currentAnswer = currentCard ? session.answers[currentCard.id] : undefined;
+  const currentCardId = currentCard?.id;
+  const currentRevealed = Boolean(currentAnswer?.revealed);
+  const prevRevealedRef = useRef<{ cardId: string | undefined; revealed: boolean }>({
+    cardId: currentCardId,
+    revealed: currentRevealed,
+  });
+  useEffect(() => {
+    const prev = prevRevealedRef.current;
+    prevRevealedRef.current = { cardId: currentCardId, revealed: currentRevealed };
+    if (
+      prev.cardId === currentCardId
+      && !prev.revealed
+      && currentRevealed
+      && session.preferences.layout === 'cards'
+      && feedbackMode === 'immediate'
+      && sessionMode !== 'audio'
+    ) {
+      const active = document.activeElement as HTMLElement | null;
+      const isTextInput = (active instanceof HTMLInputElement && active.type === 'text') || active instanceof HTMLTextAreaElement;
+      const isDisabledControl = Boolean(active && (('disabled' in active && (active as HTMLButtonElement | HTMLInputElement).disabled) || active.closest('fieldset:disabled')));
+      if (!active || active === document.body || !workspaceRef.current?.contains(active) || (!isTextInput && isDisabledControl)) {
+        workspaceRef.current?.focus({ preventScroll: true });
+      }
+    }
+  }, [currentCardId, currentRevealed, session.preferences.layout, feedbackMode, sessionMode]);
   const storeSnapshot = controller.state as Partial<VocabularyStore> | undefined;
   const masteryIndex = useMemo(
     () => (storeSnapshot ? createVocabularyMasteryIndex(storeSnapshot) : null),
@@ -578,7 +652,7 @@ export function VocabularyPracticeSession({ controller, session }: {
 
   return (
     <TooltipProvider delayDuration={350}>
-    <div className="practice-workspace" role="region" tabIndex={-1} aria-label="Practice workbench"
+    <div ref={workspaceRef} className="practice-workspace" role="region" tabIndex={-1} aria-label="Practice workbench"
       onKeyDownCapture={handleWorkbenchKeyDown}>
       <div className="practice-session-toolbar">
         <div>
@@ -669,11 +743,11 @@ export function VocabularyPracticeSession({ controller, session }: {
         })}
       </nav>
       <div className="practice-navigation-tools">
-        {count > 50 ? <div className="practice-pagination" aria-label="Session pages">
+        {count > 50 ? <nav className="practice-pagination" aria-label="Session pages">
           <button type="button" className="btn line" disabled={locked || pageStart === 0} onClick={() => focusCard(Math.max(0, pageStart - 50))}>Previous page</button>
           <span>{pageStart + 1}–{Math.min(pageStart + 50, count)} of {count}</span>
           <button type="button" className="btn line" disabled={locked || pageStart + 50 >= count} onClick={() => focusCard(pageStart + 50)}>Next page</button>
-        </div> : null}
+        </nav> : null}
         <div className="actions">
           <button type="button" className="btn text" disabled={locked || answered >= cards.length} onClick={() => {
             const index = cards.findIndex((card, index) => index > currentIndex && !session.answers[card.id]?.response.trim());
@@ -749,6 +823,7 @@ export function VocabularyPracticeSession({ controller, session }: {
                 onUpdateAnswer={updateAnswer}
                 onFinalizeAnswer={finalizeAnswer}
                 onToggleFlag={toggleFlag}
+                onRevealHint={revealHint}
                 onReportProduction={reportProduction}
                 onRegisterField={registerAnswerField}
               />
@@ -787,9 +862,12 @@ export function VocabularyPracticeSession({ controller, session }: {
               {renderPrompt(currentCard, sessionMode)}
               <LeechPracticeCallout
                 card={currentCard}
+                index={currentIndex}
+                answer={currentAnswer}
                 isLeech={currentBadges.isLeech}
                 productive={currentBadges.productive}
                 sessionMode={sessionMode}
+                onRevealHint={revealHint}
               />
               {renderAnswerControl({
                 card: currentCard,

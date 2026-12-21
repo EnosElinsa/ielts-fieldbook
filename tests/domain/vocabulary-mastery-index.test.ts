@@ -129,7 +129,7 @@ test('createVocabularyMasteryIndex computes mastery in O(V+S+E+R) (<50ms for 3k/
 });
 
 test('slice invalidation honors vocabularyStates=[], ignoreVocabularyStates, vocabularySessions, wordbookProgress, catalogRevision, due time buckets, and drafts preservation', () => {
-  const base: any = {
+  const base = {
     vocabulary: [
       {
         id: 'w-1',
@@ -165,7 +165,7 @@ test('slice invalidation honors vocabularyStates=[], ignoreVocabularyStates, voc
     vocabularySessions: [],
     wordbookProgress: [],
     drafts: { q1: { text: 'initial' } },
-  };
+  } as unknown as Partial<VocabularyStore> & { drafts?: Record<string, unknown>; catalogRevision?: number };
 
   // Unrelated drafts-only mutation preserves cached Set / queue reference identity.
   const learned1 = getLearnedVocabularyIds(base);
@@ -182,7 +182,7 @@ test('slice invalidation honors vocabularyStates=[], ignoreVocabularyStates, voc
   // ignoreVocabularyStates option invalidates cached queue without reusing vocabularyStates.
   const withDueNow = getDueVocabularyReviewQueue(base, { now: '2026-10-14T00:00:00Z' });
   expect(withDueNow.length).toBeGreaterThan(0);
-  const ignoredStates = getDueVocabularyReviewQueue(base, { now: '2026-10-14T00:00:00Z', ignoreVocabularyStates: true } as any);
+  const ignoredStates = getDueVocabularyReviewQueue(base, { now: '2026-10-14T00:00:00Z', ignoreVocabularyStates: true } as unknown as Parameters<typeof getDueVocabularyReviewQueue>[1]);
   expect(ignoredStates).toHaveLength(0);
 
   // vocabularySessions invalidates learned IDs & group progress.
@@ -197,7 +197,7 @@ test('slice invalidation honors vocabularyStates=[], ignoreVocabularyStates, voc
       selection: { kind: 'unit', bookId: 'book', unitId: 'group' },
       results: [{ entryId: 'w-1', response: 'Make less severe' }, { entryId: 'w-2', response: 'Ease pain' }],
     }],
-  };
+  } as unknown as Partial<VocabularyStore>;
   expect(getLearnedVocabularyIds(withSession).has('w-2')).toBe(true);
   expect(vocabularyGroupProgress(withSession, group)).toBe('Studied');
 
@@ -205,18 +205,19 @@ test('slice invalidation honors vocabularyStates=[], ignoreVocabularyStates, voc
   const withProgress = {
     ...base,
     wordbookProgress: [{ bookId: 'book', unitId: 'group', completedEntryIds: ['w-1', 'w-2'] }],
-  };
+  } as unknown as Partial<VocabularyStore>;
   expect(getLearnedVocabularyIds(withProgress).has('w-2')).toBe(true);
 
   // catalogRevision / VOCABULARY_CATALOG membership addition invalidates historical attempt lookup.
   const withHistorical = {
     ...base,
     wordbookProgress: [{ bookId: 'book-cat', unitId: 'group-cat', sourceRecord: { id: 'hist-1', book_hierarchy_id: 'group-cat', correct_rate: '80' } }],
-  };
+  } as unknown as Partial<VocabularyStore> & { catalogRevision?: number };
   expect(getLearnedVocabularyIds(withHistorical).has('w-catalog-new')).toBe(false);
-  VOCABULARY_CATALOG.memberships.push({ id: 'book-cat:group-cat:w-catalog-new', bookId: 'book-cat', unitId: 'group-cat', entryId: 'w-catalog-new', order: 0 } as any);
+  VOCABULARY_CATALOG.memberships.push({ id: 'book-cat:group-cat:w-catalog-new', bookId: 'book-cat', unitId: 'group-cat', entryId: 'w-catalog-new', order: 0 } as unknown as (typeof VOCABULARY_CATALOG.memberships)[number]);
   try {
-    expect(getLearnedVocabularyIds({ ...withHistorical, catalogRevision: 2 }).has('w-catalog-new')).toBe(true);
+    const bumped = { ...withHistorical, catalogRevision: 2 } as unknown as Partial<VocabularyStore>;
+    expect(getLearnedVocabularyIds(bumped).has('w-catalog-new')).toBe(true);
   } finally {
     VOCABULARY_CATALOG.memberships.pop();
   }

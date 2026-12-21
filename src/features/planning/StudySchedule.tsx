@@ -1,29 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, RotateCcw, ArrowRight } from 'lucide-react';
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { describeScheduleChanges, planningSettingsKey, upcomingReviewTime } from '../../lib/planTemplates';
-import { dateKey } from '../../domain';
+import { dateKey } from '../../domain/utils';
 import type { StudyPlan } from '../../domain/plans';
 import { planningEvidenceView } from '../../domain/planningEvidence';
 import { intensiveReviewEnabled } from '../../domain/exam/intensive';
 
 type ScheduleChangesList = ReturnType<typeof describeScheduleChanges>;
 
+const FOREGROUND_COOLDOWN_MS = 30_000;
+const minuteBucket = (date: Date) => `${dateKey(date)}:${date.getHours()}:${date.getMinutes()}`;
+
+
 export function useStudySchedule() {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [saving, setSaving] = useState(true);
   const [error, setError] = useState('');
   const [clock, setClock] = useState(() => new Date());
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
   const [changes, setChanges] = useState<ScheduleChangesList>([]);
   const now = new Date(Math.max(clock.getTime(), Date.now()));
-  const settingsKey = planningSettingsKey(fb.state.settings);
+  const settingsKey = useMemo(() => planningSettingsKey(fb.state.settings), [fb.state.settings]);
   const today = dateKey(now);
-  const nextReviewAt = Math.min(
-    Infinity,
-    ...((fb.state.plans || []) as StudyPlan[])
-      .filter(plan => !plan.onHold && !plan.archivedAt && plan.dateKey <= today)
-      .map(plan => upcomingReviewTime(plan, now)?.getTime() ?? Infinity),
-  );
+  const nextReviewAt = useMemo(() => {
+    const current = new Date(Math.max(clock.getTime(), Date.now()));
+    return Math.min(
+      Infinity,
+      ...((fb.state.plans || []) as StudyPlan[])
+        .filter(plan => !plan.onHold && !plan.archivedAt && plan.dateKey <= today)
+        .map(plan => upcomingReviewTime(plan, current)?.getTime() ?? Infinity),
+    );
+  }, [fb.state.plans, today, clock]);
   const nextEvidenceReviewAt = useMemo(() => {
     const evidence = planningEvidenceView(fb.state);
     let next = Infinity;
@@ -54,12 +63,13 @@ export function useStudySchedule() {
       .filter(row => row.origin === 'manual' || row.manuallyEditedAt || row.onHold || row.archivedAt || ['completed', 'skipped'].includes(row.status))
       .map(row => [row.id, row.status, row.dateKey, row.manuallyEditedAt, row.estimatedMinutes, Boolean(row.onHold), Boolean(row.archivedAt)]),
   ]), [fb.state.vocabularySessions, fb.state.sessions, fb.state.examAttempts, fb.state.intensiveSessions, fb.state.assessments, fb.state.errors, fb.state.plans]);
+  const { ensureUnifiedPlans } = fb;
   const refresh = useCallback((reconcile = false) => {
     if (inFlight.current) { if (reconcile) rerun.current = true; return inFlight.current; }
     const operation = Promise.resolve().then(async () => {
       setSaving(true); setError(''); let feedback = '';
       try {
-        if (!await fb.ensureUnifiedPlans({ onError: (message: string) => { feedback = message; }, onChanges: setChanges })) {
+        if (!await ensureUnifiedPlans({ onError: (message: string) => { feedback = message; }, onChanges: setChanges })) {
           setError(feedback || 'Your plan could not be saved. Retry to keep these tasks.');
         }
       } catch (cause) {
@@ -72,7 +82,7 @@ export function useStudySchedule() {
     });
     inFlight.current = operation;
     return operation;
-  }, [fb.ensureUnifiedPlans]);
+  }, [ensureUnifiedPlans]);
   useEffect(() => { void refresh(true); }, [refresh, settingsKey, today, activityKey, revision]);
   useEffect(() => {
     const at = new Date(), midnight = new Date(at); midnight.setHours(24, 0, 0, 0);
@@ -85,11 +95,17 @@ export function useStudySchedule() {
     const foreground = () => {
       if (document.visibilityState === 'hidden') return;
       const nowMs = Date.now();
-      if (nowMs - lastForegroundAt.current < 500) return;
-      lastForegroundAt.current = nowMs;
       const current = new Date(nowMs);
-      setClock(current);
-      if (dateKey(current) === today) void refresh(nextEvidenceReviewAt <= current.getTime());
+      const dayChanged = dateKey(current) !== today;
+      const reviewBoundaryCrossed =
+        (nextReviewAt <= nowMs && nextReviewAt > lastForegroundAt.current) ||
+        (nextEvidenceReviewAt <= nowMs && nextEvidenceReviewAt > lastForegroundAt.current);
+      if (!dayChanged && !reviewBoundaryCrossed && nowMs - lastForegroundAt.current < FOREGROUND_COOLDOWN_MS) return;
+      lastForegroundAt.current = nowMs;
+      if (dayChanged || reviewBoundaryCrossed || minuteBucket(current) !== minuteBucket(clockRef.current)) {
+        setClock(current);
+      }
+      if (!dayChanged) void refresh(nextEvidenceReviewAt <= nowMs);
     };
     window.addEventListener('focus', foreground); document.addEventListener('visibilitychange', foreground);
     return () => { clearTimeout(timer); window.removeEventListener('focus', foreground); document.removeEventListener('visibilitychange', foreground); };
@@ -108,7 +124,7 @@ export function TaskStartButton({
   taskLabel?: string;
   now?: Date;
 }) {
-  const fb = useFieldbook();
+  const fb = useCoreFieldbook();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { setError(''); }, [plan.id]);
@@ -138,7 +154,7 @@ export function TaskStartButton({
     <div className="study-start-action">
       {error && <p className="study-alert" role="alert">{error}</p>}
       <button type="button" aria-label={accessibleLabel} className={`btn ${plan.status === 'completed' || !emphasis ? 'line' : 'primary'}`} disabled={starting || plan.status === 'skipped'} onClick={() => void start()}>
-        {error ? <RotateCcw size={16} /> : plan.status === 'completed' ? <ArrowRight size={16} /> : <Play size={16} />} {label}
+        {error ? <RotateCcw size={16} aria-hidden="true" /> : plan.status === 'completed' ? <ArrowRight size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />} {label}
       </button>
     </div>
   );

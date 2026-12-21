@@ -10,6 +10,7 @@ import { readVocabularyDraft } from '../../src/storage/vocabularyDrafts';
 import { createVocabularySession } from '../../src/domain/vocabulary/session';
 import { buildLearningBatch } from '../../src/domain/vocabulary/learningBatch';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
+import { cloneVocabularyCatalogData } from '../helpers/vocabDataCache';
 
 test('runtime identities reproduce every authoring row and normalize all legacy memberships', async () => {
   const authoring = JSON.parse(readFileSync('src/domain/vocabulary/identityMapping.json', 'utf8'));
@@ -31,26 +32,34 @@ test('runtime identities reproduce every authoring row and normalize all legacy 
 
 const bookId = 'ielts-vocabulary';
 const unitId = 'ielts-vocabulary-chapter-01-group-01';
+function readPriorCatalog() {
+  try {
+    return execFileSync('git', ['show', 'HEAD:scripts/data/vocabulary-catalog.json'], { encoding: 'utf8', maxBuffer: 30 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch {
+    return execFileSync('git', ['show', 'HEAD:public/vocabulary-catalog.json'], { encoding: 'utf8', maxBuffer: 30 * 1024 * 1024 });
+  }
+}
+
 test('fixed mapping covers released identities and preserves every entry and sense byte for byte', async () => {
-  const original = JSON.parse(execFileSync('git',['show','HEAD:public/vocabulary-catalog.json'],{encoding:'utf8',maxBuffer:30*1024*1024}));
-  const current = JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const original = JSON.parse(readPriorCatalog()) as ReturnType<typeof cloneVocabularyCatalogData>;
+  const current = cloneVocabularyCatalogData();
   expect(VOCABULARY_IDENTITIES.books).toHaveLength(6);
   expect(VOCABULARY_IDENTITIES.units).toHaveLength(206);
   await ensureLegacyVocabularyIdentities('guixue:10174');
   expect(VOCABULARY_IDENTITIES.memberships).toHaveLength(9205);
   expect(new Set(VOCABULARY_IDENTITIES.memberships.map(row=>row.id)).size).toBe(9205);
   expect(current.entries).toEqual(original.entries);
-  expect(current.memberships.map((row:any)=>row.entryId)).toEqual(original.memberships.map((row:any)=>row.entryId));
-  expect(current.units.map((row:any)=>row.sourceUnitId)).toEqual(original.units.map((row:any)=>row.sourceUnitId));
+  expect(current.memberships.map(row => row.entryId)).toEqual(original.memberships.map(row => row.entryId));
+  expect(current.units.map(row => row.sourceUnitId)).toEqual(original.units.map(row => row.sourceUnitId));
   expect(normalizeVocabularyIdentities(original)).toEqual(current);
 });
 test('v11 import and twice-run v12 migration preserve content, evidence, dates and record counts', () => {
   const sourceRecord={id:'21795',book_id:'10174',book_hierarchy_id:'21795',correct_rate:'80',text:'guixue:10174'};
-  const legacy={...emptyState(),schemaVersion:11,wordbookEnrollments:[{id:'import-enrollment:guixue:10174',bookId:'guixue:10174'}],wordbookProgress:[{id:'guixue-progress:owner:10174:21795',bookId:'guixue:10174',unitId:'21795',sourceRecord,completedEntryIds:['ve-x']}],vocabularyEvidence:[{id:'e',entryId:'ve-x',senseId:'sense',bookId:'guixue:10174',unitId:'21795',response:'guixue:10174 21795',quote:'21795',score:7,occurredAt:'2020-01-01',sourceRecord}],plans:[{id:'p',kind:'vocabulary',target:{bookId:'guixue:10174',unitId:'21795',cards:[{entryId:'ve-x',senseId:'sense'}]},description:'guixue:10174'}]};
+  const legacy={...emptyState(),schemaVersion:11,wordbookEnrollments:[{id:'import-enrollment:guixue:10174',bookId:'guixue:10174'}],wordbookProgress:[{id:'guixue-progress:owner:10174:21795',bookId:'guixue:10174',unitId:'21795',sourceRecord,completedEntryIds:['ve-x']}],vocabularyEvidence:[{id:'e',entryId:'ve-x',senseId:'sense',bookId:'guixue:10174',unitId:'21795',response:'guixue:10174 21795',quote:'21795',score:7,occurredAt:'2020-01-01',sourceRecord}],plans:[{id:'p',kind:'vocabulary',target:{bookId:'guixue:10174',unitId:'21795',cards:[{entryId:'ve-x',senseId:'sense'}]},description:'guixue:10174'}]} as unknown as ReturnType<typeof emptyState> & Record<string, unknown>;
   const migrated=migrateState(legacy);
   expect(STATE_VERSION).toBe(13);
   expect(migrateState(migrated)).toEqual(migrated);
-  expect(persistShape(legacy).wordbookProgress[0]).toMatchObject({id:'imported-progress:owner:'+unitId,bookId,unitId,sourceRecord});
+  expect((persistShape(legacy).wordbookProgress as Record<string, unknown>[])[0]).toMatchObject({id:'imported-progress:owner:'+unitId,bookId,unitId,sourceRecord});
   expect(migrated.vocabularyEvidence[0]).toMatchObject({...legacy.vocabularyEvidence[0],bookId,unitId});
   expect(migrated.plans[0].description).toBe('guixue:10174');
   expect(mergeBackup(emptyState(),legacy).vocabularyEvidence).toEqual(migrated.vocabularyEvidence);
@@ -66,7 +75,7 @@ test('only structural fields migrate, including numeric-looking content and answ
   expect(normalizeVocabularyRoute('/vocabulary/wordbooks/guixue%3A10174/groups/21795/learn?bookId=guixue%3A10174&unitId=21795')).toBe(`/vocabulary/wordbooks/${bookId}/groups/${unitId}/learn?bookId=${bookId}&unitId=${unitId}`);
 });
 test('legacy frozen draft and device recovery migrate only the selected account', () => {
-  Object.assign(VOCABULARY_CATALOG,JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8')));
+  Object.assign(VOCABULARY_CATALOG,cloneVocabularyCatalogData());
   const batch=buildLearningBatch(emptyState(),bookId,unitId,0,1);
   const session=createVocabularySession(batch.cards,batch.mode,{}, {bookId,unitId},batch.selection);
   session.selection={...batch.selection,bookId:'guixue:10174',unitId:'21795'};

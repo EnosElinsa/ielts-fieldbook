@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { emptyState } from '../../src/domain';
 import { getVocabularyReviewQueue } from '../../src/domain/vocabulary';
@@ -9,12 +8,12 @@ import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
 import { isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { learningTask } from '../../src/domain/vocabulary/content';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
+import { getVocabularyCatalogEntryByTerm, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const catalog = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
-const fine = catalog.entries.find((entry: VocabularyEntry) => entry.term === 'fine') as VocabularyEntry;
+const fine = toVocabularyEntry(getVocabularyCatalogEntryByTerm('fine')!);
 
 test.each(['dictation', 'definition'] as const)('an independently restored top-level meaning can complete its first %s session', mode => {
-  const entry = catalog.entries.find((entry: VocabularyEntry) => entry.term === 'know') as VocabularyEntry;
+  const entry = toVocabularyEntry(getVocabularyCatalogEntryByTerm('know')!);
   const row = corrections.find(row => 'dictionarySourceAnchorSenseId' in row && row.entryId === entry.id)!;
   const sense = supplementVocabularySense(entry.id, row.originalSense!, [], () => false);
   const entries = VOCABULARY_CATALOG.entries as unknown as VocabularyEntry[];

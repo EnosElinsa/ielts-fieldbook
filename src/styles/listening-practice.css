@@ -34,7 +34,7 @@
 }
 .exam-workspace-listening .exam-stimulus .exam-inline-answer .exam-gap { inline-size: 160px; }
 .exam-workspace-listening .exam-stimulus table .exam-inline-answer .exam-gap { inline-size: 100%; }
-.exam-workspace-listening .exam-inline-answer:focus-within .exam-inline-number { background: var(--blue-dark); color: white; }
+.exam-workspace-listening .exam-inline-answer:focus-within .exam-inline-number { background: var(--blue-fill); color: white; }
 .exam-workspace-listening .exam-answer-panel .exam-gap { background: var(--surface-soft); }
 .exam-workspace-listening .exam-answer-panel .exam-question-compact { padding-block: 10px; }
 .exam-workspace-listening .exam-answer-panel .exam-number { background: var(--soft-blue); color: var(--blue); border-radius: 6px; }

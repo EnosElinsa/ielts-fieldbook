@@ -6,8 +6,18 @@ import '@testing-library/jest-dom/vitest';
 import { IntensiveSentenceReview } from './IntensiveSentenceReview';
 import type { IntensiveSession } from '../../domain/exam/types';
 
-const mocks = vi.hoisted(() => ({ props: null as any, recovery: new Map<string, any>() }));
-vi.mock('./IntensiveAudio', () => ({ IntensiveAudio: (props: any) => { mocks.props = props; return <><button onClick={props.onReplay}>Play test audio</button><button onClick={props.onSentenceEnd}>Finish test audio</button></>; } }));
+type MockIntensiveAudioProps = {
+  onReplay?: () => void;
+  onSentenceEnd?: () => void;
+  onPlaybackInvalidated: () => void;
+  onRetrySource: () => void;
+};
+
+const mocks = vi.hoisted(() => ({
+  props: null as unknown as MockIntensiveAudioProps,
+  recovery: new Map<string, unknown>(),
+}));
+vi.mock('./IntensiveAudio', () => ({ IntensiveAudio: (props: MockIntensiveAudioProps) => { mocks.props = props; return <><button onClick={props.onReplay}>Play test audio</button><button onClick={props.onSentenceEnd}>Finish test audio</button></>; } }));
 vi.mock('../../components/SessionAudioPlayer', () => ({ SessionAudioPlayer: () => <p>Saved shadowing</p> }));
 vi.mock('../../storage/examRecovery', () => ({ readExamRecovery: (owner: string, key: string) => mocks.recovery.get(owner + key), writeExamRecovery: (owner: string, key: string, value: unknown) => mocks.recovery.set(owner + key, structuredClone(value)), clearExamRecovery: (owner: string, key: string) => mocks.recovery.delete(owner + key) }));
 const session = { id: 'old', sectionId: 'part', sentenceId: 's1', completedAt: '2020-01-01', nextReviewAt: '2020-01-02', selfRating: 4, transcriptInput: 'My previous dictation', shadowingAudioId: 'old-audio' } as IntensiveSession;
@@ -81,7 +91,7 @@ test('due review is opt-in, hides prior answers and requires a complete blind pl
 
 test('a failed save survives reopening and retries the same review instead of creating another cycle', async () => {
   const onSave = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
-  const user = userEvent.setup(); let view = open({ onSave });
+  const user = userEvent.setup(); const view = open({ onSave });
   await user.click(screen.getByRole('button', { name: 'Start listening review' }));
   await user.click(screen.getByRole('button', { name: 'Play test audio' }));
   await user.click(screen.getByRole('button', { name: 'Finish test audio' }));
@@ -91,7 +101,7 @@ test('a failed save survives reopening and retries the same review instead of cr
   await user.click(screen.getByRole('button', { name: 'Save review and schedule next' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('kept on this device');
   const candidate = structuredClone(onSave.mock.calls[0][0]);
-  view.unmount(); view = open({ onSave });
+  view.unmount(); open({ onSave });
   await user.click(screen.getByRole('button', { name: 'Retry saving review' }));
   await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
   expect(onSave.mock.calls[1][0]).toEqual(candidate);

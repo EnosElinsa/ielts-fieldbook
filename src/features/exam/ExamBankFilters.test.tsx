@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -15,6 +15,8 @@ test('mobile filters retain URL values while collapsed, remove individually and 
   const panel=view.container.querySelector('details')!;
   expect(panel.open).toBe(false);
   expect(screen.getByRole('combobox',{name:'Book'})).not.toBeVisible();
+  const activeGroup = screen.getByRole('group', { name: 'Active filters' });
+  expect(within(activeGroup).getByRole('button', { name: 'Remove Book filter: Cambridge 8' })).toHaveAttribute('type', 'button');
   await userEvent.click(screen.getByRole('button',{name:'Remove Book filter: Cambridge 8'}));
   expect(change).toHaveBeenCalledWith('book','all');
   fireEvent.click(panel.querySelector('summary')!);

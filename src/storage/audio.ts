@@ -30,25 +30,33 @@ export async function putAudio(audioId: string, blob: Blob, expectedOwner?: stri
   if (expectedOwner !== undefined && (expectedOwner !== accountId() || generation !== accountGeneration())) throw new Error('Account changed while uploading recording');
 }
 
-export async function getAudio(audioId: string): Promise<Blob | null> {
+export async function getAudio(audioId: string, expectedOwner?: string | null): Promise<Blob | null> {
   if (!audioId || !supabaseConfigured()) return null;
+  const generation = accountGeneration();
   const supabase = getSupabase();
-  const path = await objectPath(audioId);
+  const path = await objectPath(audioId, expectedOwner);
   const { data, error } = await requestTimeout(supabase.storage.from(BUCKET).download(path), 30_000);
+  if (expectedOwner !== undefined && (expectedOwner !== accountId() || generation !== accountGeneration())) {
+    throw new Error('Account changed while accessing recording');
+  }
   if (error || !data) return null;
   return data;
 }
 
-export async function deleteAudio(audioId: string): Promise<void> {
+export async function deleteAudio(audioId: string, expectedOwner?: string | null): Promise<void> {
   if (!audioId || !supabaseConfigured()) return;
+  const generation = accountGeneration();
   const supabase = getSupabase();
-  const path = await objectPath(audioId);
+  const path = await objectPath(audioId, expectedOwner);
   const { error } = await requestTimeout(supabase.storage.from(BUCKET).remove([path]), 15_000);
+  if (expectedOwner !== undefined && (expectedOwner !== accountId() || generation !== accountGeneration())) {
+    throw new Error('Account changed while deleting recording');
+  }
   if (error) throw error;
 }
 
-export async function hasAudio(audioId: string): Promise<boolean> {
-  const blob = await getAudio(audioId);
+export async function hasAudio(audioId: string, expectedOwner?: string | null): Promise<boolean> {
+  const blob = await getAudio(audioId, expectedOwner);
   return Boolean(blob && blob.size);
 }
 

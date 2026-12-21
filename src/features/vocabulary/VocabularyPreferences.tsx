@@ -18,7 +18,7 @@ type FieldsProps = {
   configurationLocked?: boolean;
 };
 
-export function VocabularyPreferencesFields({
+function VocabularyPreferencesFields({
   value,
   onChange,
   disabled = false,
@@ -113,7 +113,7 @@ export function VocabularyPreferencesFields({
                 aria-pressed={value.layout === "list"}
                 onClick={() => update({ layout: "list" })}
               >
-                <List size={17} />
+                <List size={17} aria-hidden="true" />
                 List
               </button>
               <button
@@ -123,7 +123,7 @@ export function VocabularyPreferencesFields({
                 aria-pressed={value.layout === "cards"}
                 onClick={() => update({ layout: "cards" })}
               >
-                <Square size={16} />
+                <Square size={16} aria-hidden="true" />
                 Focus
               </button>
             </div>
@@ -132,7 +132,7 @@ export function VocabularyPreferencesFields({
       </fieldset>
       <fieldset disabled={disabled}>
         <legend>
-          <Volume2 size={16} />
+          <Volume2 size={16} aria-hidden="true" />
           Audio
         </legend>
         <div className="practice-preference-grid">
@@ -287,11 +287,13 @@ export function VocabularyPreferencesDialog({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const baseline = useRef(normalizeVocabularyPreferences(preferences));
+  const preferencesRef = useRef(preferences);
+  preferencesRef.current = preferences;
   const [error, setError] = useState("");
   const { confirm, dialog } = useConfirmationDialog(`preferences:${open}`);
   useEffect(() => {
     if (open) {
-      const next = normalizeVocabularyPreferences(preferences);
+      const next = normalizeVocabularyPreferences(preferencesRef.current);
       baseline.current = next;
       setDraft(next);
       setError("");

@@ -5,21 +5,14 @@ import { dueVocabulary } from './vocabulary';
 import type { VocabularySessionRecord } from './vocabulary/session';
 import { speakingPrompts, type SpeakingPrompt } from './speaking';
 
-export type SpeakingPlanGroup = {
+type SpeakingPlanGroup = {
   questionId: string;
   part: string;
   prompts: SpeakingPrompt[];
 };
 
 export type StudySkill = 'writing' | 'speaking' | 'reading' | 'listening' | 'vocabulary';
-export type StudyPlanAction =
-  | { type: 'add' | 'replace'; skill: StudySkill; practice?: string; kind?: string; estimatedMinutes?: number; dateKey?: string; questionId?: string; sectionId?: string; sentenceId?: string; bookId?: string; unitId?: string; batchIndex?: number; allowOverBudget?: boolean }
-  | { type: 'resize'; estimatedMinutes: number; allowOverBudget?: boolean }
-  | { type: 'reschedule' | 'duplicate'; dateKey: string; allowOverBudget?: boolean }
-  | { type: 'restore'; allowOverBudget?: boolean }
-  | { type: 'skip' | 'hold' | 'resume' | 'archive' | 'unarchive' }
-  | { type: 'reorder'; direction: 'up' | 'down' };
-export type PlanTarget =
+type PlanTarget =
   | { type: 'question'; skill: 'writing' | 'speaking'; questionId: string | null; part?: string; mode: string; prompts?: { promptKey: string; promptText: string; promptIndex: number; part: string }[] }
   | { type: 'section'; skill: 'reading' | 'listening'; sectionId: string | null; mode: 'practice' | 'mock'; questionIds?: string[]; questionScope?: 'full-section' }
   | { type: 'exam-review'; skill: 'reading' | 'listening'; attemptId: string }
@@ -54,13 +47,13 @@ export type StudyPlan = {
   [key: string]: unknown;
 };
 
-export type PlanRecord = Partial<StudyPlan> & {
+type PlanRecord = Partial<StudyPlan> & {
   id: string;
   status: string;
   [key: string]: unknown;
 };
 
-export type PracticeRecommendation = {
+type PracticeRecommendation = {
   skill: 'writing' | 'speaking';
   kind: string;
   title: string;
@@ -462,12 +455,18 @@ export function reviewError(
   state: { errors: ErrorItem[] },
   errorId: string,
   reviewedAt?: string | Date | number,
+  options?: { matched?: boolean },
 ): ErrorItem | null {
   const error = state.errors.find(item => item.id === errorId);
   if (!error) return null;
   const at = new Date(reviewedAt || nowIso());
-  error.reviewCount = Number(error.reviewCount || 0) + 1;
   error.lastReviewedAt = at.toISOString();
+  if (options?.matched === false) {
+    error.reviewCount = 0;
+    error.nextReviewAt = addLocalDays(at, 1).toISOString();
+    return error;
+  }
+  error.reviewCount = Number(error.reviewCount || 0) + 1;
   const intervals = [1, 3, 7, 14, 30];
   const interval = intervals[Math.min(Math.max(error.reviewCount - 1, 0), intervals.length - 1)];
   error.nextReviewAt = addLocalDays(at, interval).toISOString();
@@ -508,7 +507,7 @@ export function examPressure(
   return days != null && days >= 0 && days <= 14;
 }
 
-export function recentQuestionIds(
+function recentQuestionIds(
   sessions?: readonly { skill?: string; questionId?: unknown }[] | null,
   skill?: string,
   limit?: number,
@@ -517,12 +516,12 @@ export function recentQuestionIds(
     .slice(-(limit || 3)).map(item => String(item.questionId));
 }
 
-export function pickFrom<T>(list?: readonly T[] | null): T | null {
+function pickFrom<T>(list?: readonly T[] | null): T | null {
   if (!list || !list.length) return null;
   return list[Math.floor(Math.random() * list.length)];
 }
 
-export function writingTypeForError(
+function writingTypeForError(
   error?: { code?: string } | null,
   planKind?: string,
   source?: { type?: string | number } | null,
@@ -652,22 +651,79 @@ export function ensureMockPlan(
   return plan;
 }
 
+const streakDateKeyCache = new Map<string, string | null>();
+const MAX_STREAK_DATE_KEY_CACHE = 4096;
+const streakSliceDateCache = new WeakMap<readonly unknown[], { length: number; version: number; keys: Set<string> }>();
+
+function addStreakActivityDate(activity: Set<string>, value: unknown): void {
+  if (typeof value !== 'string' || !value) return;
+  let key = streakDateKeyCache.get(value);
+  if (key === undefined) {
+    key = Number.isFinite(Date.parse(value)) ? dateKey(value) : null;
+    if (streakDateKeyCache.size >= MAX_STREAK_DATE_KEY_CACHE) streakDateKeyCache.clear();
+    streakDateKeyCache.set(value, key);
+  }
+  if (key !== null) activity.add(key);
+}
+
+function addCachedVocabularyDates<T extends { occurredAt?: unknown }>(
+  activity: Set<string>,
+  items: readonly T[] | undefined,
+): void {
+  if (!items || !items.length) return;
+  const cached = streakSliceDateCache.get(items);
+  if (cached && cached.length === items.length) {
+    for (const key of cached.keys) activity.add(key);
+    return;
+  }
+  const keys = new Set<string>();
+  for (let i = 0; i < items.length; i += 1) {
+    addStreakActivityDate(keys, items[i]?.occurredAt);
+  }
+  streakSliceDateCache.set(items, { length: items.length, version: 0, keys });
+  for (const key of keys) activity.add(key);
+}
+
 export function studyStreak(state: PlansStateLike, now?: Date | string | number): number {
   const scheduled = new Set(((state.settings && state.settings.days) || []).map(Number));
   if (!scheduled.size) return 0;
-  const listeningReviewDates = (state.intensiveSessions || []).flatMap(item =>
-    Array.isArray(item?.listeningReviews) ? item.listeningReviews.map(review => review?.reviewedAt) : [],
-  );
-  const activity = new Set([
-    ...(Array.isArray(state.studyActivityDates) ? state.studyActivityDates : []),
-    ...(state.sessions || []).map(item => item.date),
-    ...(state.examAttempts || []).filter(item => item.status === 'completed').map(item => item.completedAt),
-    ...(state.intensiveSessions || []).filter(item => item.stage === 6).map(item => item.completedAt),
-    ...listeningReviewDates,
-    ...(state.vocabularySessions || []).filter(item => item.status === 'submitted').map(item => item.submittedAt),
-    ...(state.vocabularyReviews || []).map(item => item.occurredAt),
-    ...(state.vocabularyActivities || []).map(item => item.occurredAt),
-  ].filter((value): value is string => typeof value === 'string' && Boolean(value) && Number.isFinite(Date.parse(value))).map(value => dateKey(value)));
+  const activity = new Set<string>();
+  if (Array.isArray(state.studyActivityDates)) {
+    for (let i = 0; i < state.studyActivityDates.length; i += 1) {
+      addStreakActivityDate(activity, state.studyActivityDates[i]);
+    }
+  }
+  const sessions = state.sessions;
+  if (sessions) {
+    for (let i = 0; i < sessions.length; i += 1) addStreakActivityDate(activity, sessions[i]?.date);
+  }
+  const examAttempts = state.examAttempts;
+  if (examAttempts) {
+    for (let i = 0; i < examAttempts.length; i += 1) {
+      const item = examAttempts[i];
+      if (item?.status === 'completed') addStreakActivityDate(activity, item.completedAt);
+    }
+  }
+  const intensiveSessions = state.intensiveSessions;
+  if (intensiveSessions) {
+    for (let i = 0; i < intensiveSessions.length; i += 1) {
+      const item = intensiveSessions[i];
+      if (item?.stage === 6) addStreakActivityDate(activity, item.completedAt);
+      const reviews = item?.listeningReviews;
+      if (Array.isArray(reviews)) {
+        for (let j = 0; j < reviews.length; j += 1) addStreakActivityDate(activity, reviews[j]?.reviewedAt);
+      }
+    }
+  }
+  const vocabularySessions = state.vocabularySessions;
+  if (vocabularySessions) {
+    for (let i = 0; i < vocabularySessions.length; i += 1) {
+      const item = vocabularySessions[i];
+      if (item?.status === 'submitted') addStreakActivityDate(activity, item.submittedAt);
+    }
+  }
+  addCachedVocabularyDates(activity, state.vocabularyReviews);
+  addCachedVocabularyDates(activity, state.vocabularyActivities);
   const cursor = now ? new Date(now) : new Date();
   cursor.setHours(0, 0, 0, 0);
   const todayDow = cursor.getDay() || 7;
@@ -738,7 +794,7 @@ function practiceForCriterion(
   };
 }
 
-export function errorsForSkill(
+function errorsForSkill(
   state: { errors?: ErrorItem[]; sessions?: Partial<Attempt>[] },
   skill?: string,
   now?: Date | string | number,

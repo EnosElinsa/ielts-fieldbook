@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ResolvedVocabularyLearningContext } from '../../domain/vocabulary/context';
-import { getVocabularyIllustration, getVocabularyVisualConcept, getVocabularySenseDiagram, type VocabularyVisualConcept } from '../../domain/vocabulary/media';
+import { getVocabularyIllustration, getVocabularyVisualConcept, type VocabularyVisualConcept } from '../../domain/vocabulary/audioMedia';
+import { useVocabularySenseDiagram } from '../../domain/vocabulary/senseDiagrams';
 import '../../styles/vocabulary-visual.css';
 import { VocabularyConceptScene, vocabularyConceptDescription } from './VocabularyConceptScene';
 import { AsyncMeaningDiagram } from './AsyncMeaningDiagram';
@@ -14,7 +15,7 @@ export function VocabularyLearningVisual({ resolved, creditHref }: { resolved: R
 }
 function LearningVisual({ resolved, creditHref }: { resolved: ResolvedVocabularyLearningContext; creditHref?: string }) {
   const image = getVocabularyIllustration(resolved);
-  const diagram = getVocabularySenseDiagram(resolved);
+  const diagram = useVocabularySenseDiagram(resolved);
   const concept = getVocabularyVisualConcept(resolved);
   const description = concept ? vocabularyConceptDescription(concept) : undefined;
   const [failed, setFailed] = useState(false);
@@ -23,7 +24,7 @@ function LearningVisual({ resolved, creditHref }: { resolved: ResolvedVocabulary
     <figcaption>{image.caption}</figcaption>
     {creditHref ? <a className="vocabulary-visual-credits" href={creditHref}>Image credits</a> : <details className="vocabulary-visual-credits"><summary>Image credits</summary><p>{image.author} · {image.license}</p><p>{image.changes}</p><div><a href={image.sourceUrl} target="_blank" rel="noreferrer">Source</a><a href={image.licenseUrl} target="_blank" rel="noreferrer">License</a></div></details>}
   </figure>;
-  if (diagram) return getVocabularyVisualPresentation(resolved) === 'inline'
+  if (diagram) return getVocabularyVisualPresentation(resolved, diagram) === 'inline'
     ? <AsyncMeaningDiagram diagram={diagram} /> : <VocabularyDiagramDisclosure diagram={diagram} />;
   if (!concept && !image) return null;
   return <figure className="vocabulary-learning-visual is-illustration">

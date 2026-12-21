@@ -26,7 +26,7 @@ test('planning a foundation review agrees with the full practice resolver across
    const card=getVocabularyReviewQueue(store,{entryId:entry.id,senseId:'one',mode:foundationMode as 'definition'|'dictation',now,dueOnly:false})[0];
    return result?.status==='ready' && card ? [{card,reason:result.reason}] : [];
   });
-  const key=row=>JSON.stringify([row.card.entryId,row.card.senseId,row.card.mode,row.reason]);
+  const key=(row:{card:{entryId:string;senseId:string;mode:string};reason:string})=>JSON.stringify([row.card.entryId,row.card.senseId,row.card.mode,row.reason]);
   expect(getVocabularyPlanningCandidates(store,now).sort((a,b)=>key(a).localeCompare(key(b)))).toEqual(expected.sort((a,b)=>key(a).localeCompare(key(b))));
  }
 });
@@ -35,7 +35,7 @@ test('foundation planning still verifies the frozen distinction task before prio
  const {store,entry}=fixture();
  entry.senses[0].distinctionTask={prompt:'Choose the classroom term.',answer:'word-a',options:['word-a','other'],explanation:'This is the classroom term.'};
  const card=getVocabularyReviewQueue(store,{entryId:'a',senseId:'one',mode:'distinction',dueOnly:false,now})[0];
- let session=updateVocabularySessionAnswer(createVocabularySession([card],'distinction',{}),card.id,'other');session.submittedAt=past;
+ const session=updateVocabularySessionAnswer(createVocabularySession([card],'distinction',{}),card.id,'other');session.submittedAt=past;
  Object.assign(store,buildVocabularySessionCommit(store,session,[card]).state);
  expect(getVocabularyNextPractice(store,store.vocabulary[0],{senseId:'one',now,foundationMode:'definition'})).toMatchObject({reason:'error'});
  expect(getVocabularyPlanningCandidates(store,now)[0]).toMatchObject({reason:'error',card:{mode:'definition'}});
@@ -99,7 +99,7 @@ test('confirmed eligible errors lead recovery, due, missing and spaced work with
  state('b').wrong.active=true;state('b').wrong.modes.dictation={active:true,successesSinceFailure:0};
  state('c').cards.definition={due:new Date(past)} as never;
  const card=getVocabularyReviewQueue(store,{entryId:'a',senseId:'one',mode:'dictation',dueOnly:false,now})[0];
- let session=updateVocabularySessionAnswer(createVocabularySession([card],'dictation',{}),card.id,'wrong');session.submittedAt=past;
+ const session=updateVocabularySessionAnswer(createVocabularySession([card],'dictation',{}),card.id,'wrong');session.submittedAt=past;
  Object.assign(store,buildVocabularySessionCommit(store,session,[card]).state);
  const before=structuredClone(store),actual=getVocabularyPlanningCandidates(store,now);
  expect(actual.slice(0,3).map(({card,reason})=>[card.entryId,card.mode,reason])).toEqual([['a','dictation','error'],['b','dictation','recovery'],['c','definition','due']]);
@@ -139,7 +139,7 @@ test('legacy states missing a manual label do not make untouched meanings learne
 test('a submitted but unassessed production attempt opens foundation gaps without counting as success',()=>{
  const {store,entry}=fixture();
  const card=getVocabularyReviewQueue(store,{entryId:entry.id,senseId:'one',mode:'production',dueOnly:false,now})[0];
- let session=updateVocabularySessionAnswer(createVocabularySession([card],'production',{}),card.id,'I used this term in class.');session.submittedAt=past;
+ const session=updateVocabularySessionAnswer(createVocabularySession([card],'production',{}),card.id,'I used this term in class.');session.submittedAt=past;
  Object.assign(store,buildVocabularySessionCommit(store,session,[card]).state);
  expect(rows(store)).toEqual([['a','one','definition','missing'],['a','one','dictation','missing']]);
 });

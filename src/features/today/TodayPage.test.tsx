@@ -1,20 +1,23 @@
-// @ts-nocheck
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { emptyState, dateKey } from '../../domain';
+import type { StudyPlan, StudySkill } from '../../domain/plans';
+import type { StudyState } from '../../domain/state';
+import type { ExamAttempt } from '../../domain/exam/types';
 import { TodayPage } from './TodayPage';
 import { ExamBackLink } from '../exam/ExamNavigation';
 import { rememberVocabularyPosition } from '../vocabulary/vocabularyNavigation';
 
-const mocks=vi.hoisted(()=>({state:null,start:vi.fn(),generate:vi.fn(),skill:'writing'}));
+const mocks=vi.hoisted(()=>({state:{} as StudyState,start:vi.fn(),generate:vi.fn(),skill:'writing'}));
 vi.mock('../../context/FieldbookContext',()=>({useFieldbook:()=>({state:mocks.state,activeSkill:mocks.skill,ensureUnifiedPlans:mocks.generate,startPlan:mocks.start})}));
 vi.mock('../exam/useExamCatalog',()=>({useExamCatalog:()=>({catalog:{papers:[{id:'paper',book:12,test:2}],sections:[{id:'section',paperId:'paper',part:3,skill:'listening'}]},loading:false,error:'',reload:vi.fn()})}));
 beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(2026,9,17,12));mocks.state=emptyState();mocks.start.mockReset().mockResolvedValue(true);mocks.generate.mockReset().mockResolvedValue(true);mocks.skill='writing';});
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.useRealTimers();});
-const plan=(id,skill,status='pending',day=dateKey(new Date()))=>({id,skill,kind:`${skill}-practice`,status,dateKey:day,title:`${skill} task`,description:'Selected practice',estimatedMinutes:20,completion:{description:'Submit the selected section.'}});
+const plan=(id: string,skill: StudySkill,status: StudyPlan['status']='pending',day=dateKey(new Date())): StudyPlan=>({id,skill,kind:`${skill}-practice`,status,dateKey:day,title:`${skill} task`,description:'Selected practice',estimatedMinutes:20,origin:'automatic',schemaVersion:2,generationKey:'',startedAt:null,completedAt:null,target:{type:'question',skill:skill==='writing'||skill==='speaking'?skill:'writing',questionId:'q1',mode:'full'},completion:{type:'attempt',description:'Submit the selected section.'}});
+const makeAttempt=(patch: Partial<ExamAttempt> & {id: string; skill: ExamAttempt['skill']; sourceId: string; sectionIds: string[]; mode: ExamAttempt['mode']; status: ExamAttempt['status']}): ExamAttempt=>({responses:{},evidence:{},keywords:{},errorReasons:{},startedAt:'2020-01-01T00:00:00Z',updatedAt:'2020-01-01T00:00:00Z',hintsEnabled:true,elapsedSeconds:0,...patch});
 const renderPage=()=>render(<MemoryRouter><TodayPage/></MemoryRouter>);
 
 test('only the next task has a primary action and other eligible rows open their exact plan', async () => {
@@ -27,7 +30,7 @@ test('only the next task has a primary action and other eligible rows open their
     plan('skipped', 'listening', 'skipped'),
   ];
   mocks.state.activePlanId = 'first'; const { container } = renderPage();
-  expect(screen.getByRole('button', { name: 'Resume', exact: true })).toHaveClass('primary');
+  expect(screen.getByRole('button', { name: /^Resume$/ })).toHaveClass('primary');
   expect(screen.queryByRole('button', { name: 'Resume reading task' })).not.toBeInTheDocument();
   expect(container.querySelectorAll('.btn.primary')).toHaveLength(1);
   for (const [id, name] of [['chosen', 'Start speaking task'], ['saved', 'Resume listening task'], ['result', 'View vocabulary task']]) {
@@ -108,7 +111,7 @@ test('plan persistence failure exposes a retry and never displays unsaved genera
   await userEvent.click(screen.getByRole('button',{name:'Retry plan'}));expect(mocks.generate).toHaveBeenCalledTimes(2);
 });
 test('an empty day waits for planning and never claims unearned completion',async()=>{
-  let finish; mocks.generate.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+  let finish!: (value: boolean) => void; mocks.generate.mockImplementation(()=>new Promise<boolean>(resolve=>{finish=resolve;}));
   renderPage();
   expect(screen.getByText('Preparing your plan…')).toBeVisible();
   expect(screen.queryByRole('heading',{name:'Today is complete'})).not.toBeInTheDocument();
@@ -127,7 +130,7 @@ test('a Sunday rest day is distinct from completing a study day',async()=>{
 test('today progress takes priority over old work and previous tasks keep their own dates and actions',async()=>{
   mocks.state.plans=[plan('old','reading','in_progress','2020-01-01'),plan('current','speaking','in_progress')];
   const {container}=renderPage();
-  const next=container.querySelector('.study-next');
+  const next=container.querySelector<HTMLElement>('.study-next')!;
   expect(within(next).getByRole('heading',{name:'speaking task'})).toBeInTheDocument();
   expect(next).toHaveAttribute('data-plan-id','current');
   await userEvent.click(within(next).getByRole('button',{name:'Resume'}));
@@ -140,7 +143,7 @@ test('today progress takes priority over old work and previous tasks keep their 
 });
 test('the active eligible task takes priority and its overdue detail resumes that exact plan',async()=>{
   mocks.state.activePlanId='chosen';mocks.state.plans=[plan('old','reading','in_progress','2020-01-01'),plan('today','speaking','in_progress'),plan('chosen','listening','in_progress','2020-01-02')];
-  const {container}=renderPage();const next=container.querySelector('.study-next');
+  const {container}=renderPage();const next=container.querySelector<HTMLElement>('.study-next')!;
   expect(next).toHaveAttribute('data-plan-id','chosen');expect(next).toHaveTextContent('Due Thu 2 Jan 2020');
   await userEvent.click(within(next).getByRole('button',{name:'Resume'}));
   expect(mocks.start).toHaveBeenLastCalledWith('chosen',{force:false,onError:expect.any(Function)});
@@ -148,20 +151,20 @@ test('the active eligible task takes priority and its overdue detail resumes tha
 });
 test('future and completed active plans cannot displace today or an unfinished exam hijack its detail',async()=>{
   mocks.state.activePlanId='future';mocks.state.plans=[plan('future','reading','in_progress','2099-01-01'),plan('today','speaking')];
-  mocks.state.examAttempts=[{id:'attempt-old',status:'paused',skill:'listening',mode:'practice',sourceId:'paper',sectionIds:['section'],remainingSeconds:1200,updatedAt:'2020-01-01'}];
-  const {container,rerender}=renderPage();expect(within(container.querySelector('.study-next')).getByRole('heading',{name:'speaking task'})).toBeInTheDocument();
+  mocks.state.examAttempts=[makeAttempt({id:'attempt-old',status:'paused',skill:'listening',mode:'practice',sourceId:'paper',sectionIds:['section'],timeLimitSeconds:1200,updatedAt:'2020-01-01'})];
+  const {container,rerender}=renderPage();expect(within(container.querySelector<HTMLElement>('.study-next')!).getByRole('heading',{name:'speaking task'})).toBeInTheDocument();
   const previous=screen.getByRole('region',{name:'Continue previous tasks'});
   expect(within(previous).getByRole('link',{name:'Resume'})).toHaveAttribute('href','/listening/section?attempt=attempt-old&returnTo=%2F%23exam-attempt-attempt-old');
   expect(within(previous).getByRole('heading',{name:'Resume Cambridge 12 · Test 2 · Part 3'})).toBeInTheDocument();
   expect(previous).toHaveTextContent(/Saved \w{3} \d{1,2} \w{3} 20\d\d · 0 answers/);
   expect(previous).not.toHaveTextContent(/min remaining|min left/);
   mocks.state.plans[0].status='completed';rerender(<MemoryRouter><TodayPage/></MemoryRouter>);
-  expect(within(container.querySelector('.study-next')).getByRole('heading',{name:'speaking task'})).toBeInTheDocument();
+  expect(within(container.querySelector<HTMLElement>('.study-next')!).getByRole('heading',{name:'speaking task'})).toBeInTheDocument();
 });
 
 test('a paused mock shows the time left on its clock and names its test',()=>{
   mocks.state.plans=[plan('today','speaking')];
-  mocks.state.examAttempts=[{id:'mock-1',status:'paused',skill:'listening',mode:'mock',sourceId:'paper',sectionIds:['section'],timeLimitSeconds:1800,elapsedSeconds:600,responses:{q1:'river'},updatedAt:'2026-10-16T10:00:00Z'}];
+  mocks.state.examAttempts=[makeAttempt({id:'mock-1',status:'paused',skill:'listening',mode:'mock',sourceId:'paper',sectionIds:['section'],timeLimitSeconds:1800,elapsedSeconds:600,responses:{q1:'river'},updatedAt:'2026-10-16T10:00:00Z'})];
   renderPage();
   const previous=screen.getByRole('region',{name:'Continue previous tasks'});
   expect(within(previous).getByRole('heading',{name:'Resume Cambridge 12 · Test 2 mock'})).toBeInTheDocument();
@@ -177,16 +180,16 @@ function ResumeRoutes() {
 }
 
 test('standalone resume uses the practice guard and returns to the owned Today entry', async()=>{
-  mocks.state.examAttempts=[{id:'saved:reading',status:'paused',skill:'listening',mode:'practice',sourceId:'paper',sectionIds:['section'],retryOfAttemptId:'original',updatedAt:'2026-10-16T10:00:00Z'}];
+  mocks.state.examAttempts=[makeAttempt({id:'saved:reading',status:'paused',skill:'listening',mode:'practice',sourceId:'paper',sectionIds:['section'],retryOfAttemptId:'original',updatedAt:'2026-10-16T10:00:00Z'})];
   const before = {url:window.location.href, state:window.history.state};
   window.history.replaceState(null, '', '/today?entry=menu');
   const source = '/today?entry=menu#exam-attempt-saved%3Areading';
-  const guard = vi.fn(event=>event.preventDefault());
+  const guard = vi.fn((event: Event) => event.preventDefault());
   document.addEventListener('fieldbook:before-navigate', guard, {once:true});
   vi.spyOn(window,'scrollTo').mockImplementation(()=>{});
   try {
     render(<BrowserRouter><ResumeRoutes/></BrowserRouter>);
-    const link = screen.getByRole('link',{name:'Resume'});
+    const link = screen.getByRole<HTMLAnchorElement>('link',{name:'Resume'});
     const destination = new URL(link.href);
     expect(destination.searchParams.get('returnTo')).toBe(source);
     expect(destination.searchParams.get('retry')).toBe('original');
@@ -194,7 +197,7 @@ test('standalone resume uses the practice guard and returns to the owned Today e
     expect(guard).toHaveBeenCalledTimes(1);
     expect(window.location.pathname).toBe('/today');
     const sourceIndex = window.history.state.idx;
-    act(()=>guard.mock.calls[0][0].detail.proceed());
+    act(()=>(guard.mock.calls[0][0] as CustomEvent<{proceed: () => void}>).detail.proceed());
     expect(window.history.state.idx).toBe(sourceIndex + 1);
     expect(window.history.state.usr.examReturn.sourceUrl).toBe(source);
     await userEvent.click(screen.getByRole('link',{name:'Back to Today'}));
@@ -211,7 +214,7 @@ test('standalone resume uses the practice guard and returns to the owned Today e
 });
 
 test('a direct return URL focuses the original attempt even after another session supersedes it', async()=>{
-  const attempt = {id:'original-attempt',status:'completed',skill:'listening',mode:'practice',sourceId:'paper',sectionIds:['section'],updatedAt:'2026-10-16T10:00:00Z'};
+  const attempt = makeAttempt({id:'original-attempt',status:'completed',skill:'listening',mode:'practice',sourceId:'paper',sectionIds:['section'],updatedAt:'2026-10-16T10:00:00Z'});
   mocks.state.examAttempts=[attempt,{...attempt,id:'newer-attempt',status:'active',updatedAt:'2026-10-17T10:00:00Z'}];
   const source = '/today?entry=reload#exam-attempt-original-attempt';
   const practice = `/listening/section?${new URLSearchParams({returnTo:source})}`;
@@ -253,14 +256,17 @@ test('Today renders exam countdown, study streak, due vocabulary count, and Revi
   mocks.state.settings.examDate = '2026-10-27';
   mocks.state.studyActivityDates = ['2026-10-17T08:00:00Z', '2026-10-16T08:00:00Z'];
   mocks.state.vocabulary = [
-    { id: 'v1', term: 'resilient', meaning: 'Quick to recover.', tags: [], sources: [], senses: [{ id: 's1', definition: 'Quick to recover.', example: '', pos: 'adj' }] },
+    { id: 'v1', term: 'resilient', category: 'word', meaning: 'Quick to recover.', example: '', tags: [], sources: [], senses: [{ id: 's1', definition: 'Quick to recover.', example: '', pos: 'adj' }], createdAt: '', updatedAt: '' },
   ];
   mocks.state.vocabularyStates = [
     {
       id: 'vs1',
       entryId: 'v1',
       senseId: 's1',
-      cards: { definition: { due: new Date('2099-01-01T00:00:00Z'), reps: 1, lapses: 0 } },
+      manualStatus: 'new',
+      reviewCount: 0,
+      updatedAt: '',
+      cards: { definition: { due: new Date('2099-01-01T00:00:00Z'), reps: 1, lapses: 0, state: 0, learning_steps: 0, stability: 0, difficulty: 0, elapsed_days: 0, scheduled_days: 0 } },
       dimensions: { meaning: { successes: 1, failures: 0, partials: 0 }, listening: { successes: 0, failures: 0, partials: 0 }, spelling: { successes: 0, failures: 0, partials: 0 }, usage: { successes: 0, failures: 0, partials: 0 } },
       wrong: { active: false, successesSinceFailure: 0, modes: {} },
     },
@@ -271,6 +277,30 @@ test('Today renders exam countdown, study streak, due vocabulary count, and Revi
   expect(screen.getByText(/10\s*days?/i)).toBeInTheDocument();
   expect(screen.getByText(/2\s*days?/i)).toBeInTheDocument();
   expect(screen.getByText(/0\s*due/i)).toBeInTheDocument();
+  const overview = screen.getByRole('region', { name: 'Study overview' });
+  expect(overview).toHaveClass('study-overview-strip');
   const earlyLink = screen.getByRole('link', { name: /Review early/i });
   expect(earlyLink).toHaveAttribute('href', '/vocabulary/review?early=1');
+});
+
+test('planning.css styles .study-overview-strip and WCAG-compliant .study-status-dot without !important', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/planning.css'), 'utf8');
+  expect(css).toMatch(/\.study-overview-strip\s*\{[^}]*flex-wrap:\s*wrap/);
+  expect(css).toMatch(/\.study-status-dot\s*\{[^}]*background:\s*var\(--muted\)/);
+  expect(css).toMatch(/\.study-status-dot\.skipped\s*\{[^}]*border:\s*2px solid var\(--input-border\)/);
+  expect(css).not.toMatch(/!important/);
+});
+
+test('Today overview links due vocabulary to /vocabulary/review and past exam date to /settings/target', () => {
+  mocks.state.settings.examDate = '2026-10-10';
+  mocks.state.plans = [plan('today-task', 'reading')];
+  renderPage();
+
+  const dueLink = screen.getByRole('link', { name: /0\s+due vocabulary/i });
+  expect(dueLink).toHaveAttribute('href', '/vocabulary/review');
+
+  const pastExamLink = screen.getByRole('link', { name: 'Exam date passed · Update in Settings' });
+  expect(pastExamLink).toHaveAttribute('href', '/settings/target');
 });

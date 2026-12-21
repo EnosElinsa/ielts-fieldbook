@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import * as FieldbookModule from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { accountGeneration, accountId } from '../../storage/accountIdentity';
 import { loadProgressPlans, type ProgressPlan } from '../../storage/progressPlans';
 import type { StudyPlan, StudySkill } from '../../domain/plans';
@@ -12,15 +12,6 @@ const statusNames = { pending: 'Not started', in_progress: 'In progress', comple
 const PAGE_SIZE = 20;
 const LEGACY_STATUS_REVISIONS = new Set(['idle', 'saving', 'saved', 'failed']);
 
-function useCoreFieldbook() {
-  let hook: typeof FieldbookModule.useFieldbookCore | undefined;
-  try {
-    hook = 'useFieldbookCore' in FieldbookModule ? FieldbookModule.useFieldbookCore : undefined;
-  } catch {
-    hook = undefined;
-  }
-  return (hook ?? FieldbookModule.useFieldbook)();
-}
 
 export function ProgressPlansPanel({ skill, since, revision, headingLevel = 2 }: { skill: StudySkill; since: number; revision?: number | string; headingLevel?: 2 | 3 }) {
   const fb = useCoreFieldbook();

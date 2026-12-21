@@ -258,7 +258,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
   const index = read('public/dictionary/index.json');
   const dictionaries = Object.fromEntries(Object.entries(index).map(([term, file]) => [term, read(`public/dictionary/${file}`)]));
-  const result = inspectDictionaryReview({ entries: read('public/vocabulary-catalog.json').entries, dictionaries, corrections: read('src/domain/vocabulary/readinessCorrections.json'), records: read('src/domain/vocabulary/dictionaryReviewLedger.json').records, diagrams: read('src/domain/vocabulary/senseDiagrams.json'), restoredSources: read('src/domain/vocabulary/dictionarySenseSources.json') });
+  const result = inspectDictionaryReview({ entries: read('scripts/data/vocabulary-catalog.json').entries, dictionaries, corrections: read('src/domain/vocabulary/readinessCorrections.json'), records: read('src/domain/vocabulary/dictionaryReviewLedger.json').records, diagrams: read('src/domain/vocabulary/senseDiagrams.json'), restoredSources: read('src/domain/vocabulary/dictionarySenseSources.json') });
   console.log(JSON.stringify({ ...result.summary, errors: result.errors }, null, 2));
   if (result.errors.length) process.exitCode = 1;
   else if (!process.argv.includes('--check')) {

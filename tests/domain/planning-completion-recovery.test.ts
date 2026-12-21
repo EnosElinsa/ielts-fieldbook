@@ -1,13 +1,26 @@
 import { expect, test } from 'vitest';
 import { emptyState } from '../../src/domain';
+import type { StudyState } from '../../src/domain/state';
 import { PLANNING_FIELDS } from '../../src/domain/planningEvidence';
 import { ensureUnifiedPlans } from '../../src/lib/planTemplates';
+
+type MutableTestState = Record<string, unknown> & {
+  settings: StudyState['settings'];
+  plans: Record<string, unknown>[];
+  activePlanId: string | null;
+  intensiveSessions: (Record<string, unknown> & { listeningReviews: Record<string, unknown>[] })[];
+  examAttempts: Record<string, unknown>[];
+  sessions: Record<string, unknown>[];
+  vocabularySessions: Record<string, unknown>[];
+  errors: Record<string, unknown>[];
+  planningEvidence?: { id: string; rows: Record<string, unknown>[] }[];
+};
 
 const startedAt = '2026-11-16T10:00:00Z';
 const completedAt = '2026-11-16T10:15:00Z';
 const today = new Date('2026-11-17T12:00:00');
-function fixture(summary = false) {
-  const state: any = emptyState();
+function fixture(summary = false): MutableTestState {
+  const state = emptyState() as unknown as MutableTestState;
   Object.assign(state.settings, { dailyMinutes: 60, days: [1,2,3,4,5,6,7], skills: ['listening'], planning: { vocabularyMode: 'fixed', vocabularyMinutes: 0 } });
   state.plans = [{ id: 'yesterday', kind: 'listening-intensive', skill: 'listening', origin: 'automatic', schemaVersion: 2,
     status: 'in_progress', startedAt, dateKey: '2026-11-16', estimatedMinutes: 10, sectionId: 'section', sentenceId: 'sentence',
@@ -17,7 +30,7 @@ function fixture(summary = false) {
     completedAt: '2026-11-01T10:00:00Z', nextReviewAt: '2026-11-20', reviewEnabled: true,
     listeningReviews: [{ reviewedAt: completedAt, planId: 'yesterday', selfRating: 4 }] }];
   if (summary) {
-    state.planningEvidence = [{ id: 'intensiveSessions', rows: state.intensiveSessions.map(row => Object.fromEntries(
+    state.planningEvidence = [{ id: 'intensiveSessions', rows: state.intensiveSessions.map((row: Record<string, unknown>) => Object.fromEntries(
       ['id', ...PLANNING_FIELDS.intensiveSessions].filter(field => row[field] !== undefined).map(field => [field, row[field]]))) }];
     state.intensiveSessions = [];
   }
@@ -26,13 +39,13 @@ function fixture(summary = false) {
 
 test.each([false, true])('saved listening review completes yesterday before carryover (cold summary: %s)', summary => {
   const state = fixture(summary);
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(plan => plan.id === 'yesterday')).toMatchObject({ status: 'completed', dateKey: '2026-11-16', completedAt, linkedSessionId: 'intensive' });
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'completed', dateKey: '2026-11-16', completedAt, linkedSessionId: 'intensive' });
   expect(state.activePlanId).toBeNull();
 });
 
-function projectEvidence(state: any) {
-  state.planningEvidence = Object.entries(PLANNING_FIELDS).map(([id, fields]) => ({ id, rows: state[id].map(row => Object.fromEntries(
+function projectEvidence(state: MutableTestState) {
+  state.planningEvidence = Object.entries(PLANNING_FIELDS).map(([id, fields]) => ({ id, rows: (state[id] as Record<string, unknown>[]).map((row) => Object.fromEntries(
     ['id', ...fields].filter(field => row[field] !== undefined).map(field => [field, row[field]]))) }));
   for (const id of Object.keys(PLANNING_FIELDS)) state[id] = [];
 }
@@ -43,8 +56,8 @@ test.each([false, true])('saved reading diagnosis recovers without a previous in
   state.examAttempts = [{ id: 'exam', planId: 'yesterday', skill: 'reading', status: 'completed', completedAt: '2026-11-15', updatedAt: completedAt,
     results: { q1: false, q2: false }, errorReasons: { q1: 'Paraphrase', q2: 'Wrong detail' }, evidence: { q1: 'Paragraph A', q2: 'Paragraph B' } }];
   if (summary) projectEvidence(state);
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(plan => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, dateKey: '2026-11-16', linkedSessionId: 'exam' });
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, dateKey: '2026-11-16', linkedSessionId: 'exam' });
 });
 
 test.each([false, true])('saved exact reading answers recover without loading frozen question content (%s)', summary => {
@@ -53,8 +66,8 @@ test.each([false, true])('saved exact reading answers recover without loading fr
   state.examAttempts = [{ id: 'exam', planId: 'yesterday', skill: 'reading', status: 'completed', mode: 'practice', sectionIds: ['section'], completedAt,
     questionSnapshot: [{ id: 'q1' }, { id: 'q2' }], results: { q1: false, q2: true }, responses: { q1: 'wrong', q2: 'answer' } }];
   if (summary) projectEvidence(state);
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(plan => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, dateKey: '2026-11-16' });
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, dateKey: '2026-11-16' });
   if (summary) expect(state.examAttempts).toEqual([]);
 });
 
@@ -63,25 +76,25 @@ test.each([false, true])('saved prompt groups recover only after every bound pro
   Object.assign(state.plans[0], { kind: 'speaking-p1', skill: 'speaking', target: { type: 'question', skill: 'speaking', questionId: 'topic', part: '1', mode: 'timed', prompts: [{ promptKey: 'one' }, { promptKey: 'two' }] } });
   state.sessions = ['one', 'two'].map((promptKey, i) => ({ id: `response-${i}`, planId: 'yesterday', promptKey, skill: 'speaking', questionId: 'topic', part: '1', practiceMode: 'timed', date: completedAt }));
   if (summary) projectEvidence(state);
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(plan => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, completedPromptKeys: ['one', 'two'] });
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, completedPromptKeys: ['one', 'two'] });
 });
 
 test('a partial saved prompt counter retains the actual last response time during recovery', () => {
   const state = fixture();
   Object.assign(state.plans[0], { kind: 'speaking-p1', skill: 'speaking', completedPromptKeys: ['two'], target: { type: 'question', skill: 'speaking', questionId: 'topic', part: '1', mode: 'timed', prompts: [{ promptKey: 'one' }, { promptKey: 'two' }] } });
   state.sessions = ['one', 'two'].map((promptKey, i) => ({ id: `response-${i}`, planId: 'yesterday', promptKey, skill: 'speaking', questionId: 'topic', part: '1', practiceMode: 'timed', date: i ? completedAt : '2026-11-16T10:10:00Z' }));
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(plan => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, linkedSessionId: 'response-1' });
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, linkedSessionId: 'response-1' });
 });
 
 test('already-carried completed work returns to its actual completion day and refresh is idempotent', () => {
   const state = fixture();
   Object.assign(state.plans[0], { dateKey: '2026-11-17', originalDateKey: '2026-11-01', rescheduledAt: '2026-11-17T08:00:00Z' });
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(plan => plan.id === 'yesterday')).toMatchObject({ status: 'completed', dateKey: '2026-11-16', originalDateKey: '2026-11-01' });
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'completed', dateKey: '2026-11-16', originalDateKey: '2026-11-01' });
   const before = structuredClone(state.plans);
-  ensureUnifiedPlans(state, undefined, today);
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
   expect(state.plans).toEqual(before);
 });
 
@@ -93,8 +106,8 @@ test.each(['other-plan', 'other-sentence', 'before-start', 'pending', 'skipped',
   if (variant === 'before-start') row.listeningReviews[0].reviewedAt = '2026-11-15T10:00:00Z';
   if (variant === 'pending' || variant === 'skipped') plan.status = variant;
   if (variant === 'restored') plan.restoredAt = '2026-11-17T08:00:00Z';
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(task => task.id === 'yesterday')?.status).not.toBe('completed');
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((task) => task.id === 'yesterday')?.status).not.toBe('completed');
 });
 
 test('incomplete reading diagnosis and unanswered questions remain unfinished', () => {
@@ -106,8 +119,8 @@ test('incomplete reading diagnosis and unanswered questions remain unfinished', 
     state.examAttempts = [{ id: 'exam', planId: 'yesterday', skill: 'reading', status: 'completed', mode: 'practice', sectionIds: ['section'], completedAt, updatedAt: completedAt,
       questionSnapshot: [{ id: 'q1' }, { id: 'q2' }], results: { q1: false, q2: false }, responses: { q1: 'answer', q2: '' }, errorReasons: { q1: 'Reason' }, evidence: { q1: 'Paragraph A' } }];
     projectEvidence(state);
-    ensureUnifiedPlans(state, undefined, today);
-    expect(state.plans.find(plan => plan.id === 'yesterday').status).toBe('in_progress');
+    ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+    expect(state.plans.find((plan) => plan.id === 'yesterday')!.status).toBe('in_progress');
   }
 });
 
@@ -116,8 +129,8 @@ test('one saved prompt never completes a two-prompt speaking task', () => {
   Object.assign(state.plans[0], { kind: 'speaking-p1', skill: 'speaking', target: { type: 'question', skill: 'speaking', questionId: 'topic', part: '1', mode: 'timed', prompts: [{ promptKey: 'one' }, { promptKey: 'two' }] } });
   state.sessions = [{ id: 'response', planId: 'yesterday', promptKey: 'one', skill: 'speaking', questionId: 'topic', part: '1', practiceMode: 'timed', date: completedAt }];
   projectEvidence(state);
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(plan => plan.id === 'yesterday')).toMatchObject({ status: 'in_progress', completedPromptKeys: ['one'] });
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'in_progress', completedPromptKeys: ['one'] });
 });
 
 test('saved vocabulary assessment is reconciled before its frozen batch can carry forward', () => {
@@ -126,8 +139,8 @@ test('saved vocabulary assessment is reconciled before its frozen batch can carr
   state.vocabularySessions = [{ id: 'assessment', planId: 'yesterday', status: 'submitted', mode: 'dictation', startedAt, submittedAt: completedAt, results: [{ ...cards[0], response: 'wrong answer', result: 'failure' }] }];
   projectEvidence(state);
   state.vocabularySessions = [];
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(plan => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, dateKey: '2026-11-16', linkedSessionId: 'assessment' });
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, dateKey: '2026-11-16', linkedSessionId: 'assessment' });
   expect(state.vocabularySessions).toEqual([]);
 });
 
@@ -137,13 +150,13 @@ test('recovery never advances a saved mock stage or mutates shared evidence', ()
   state.sessions = [{ id: 'response', planId: 'yesterday', skill: 'speaking', questionId: 'topic', part: '1', practiceMode: 'timed', date: completedAt }];
   const before = structuredClone(state.sessions);
   Object.freeze(state.sessions[0]); Object.freeze(state.sessions);
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find(plan => plan.id === 'yesterday')).toMatchObject({ status: 'in_progress', stage: 'p2' });
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'in_progress', stage: 'p2' });
   expect(state.sessions).toEqual(before);
 });
 
 test.each([false, true])('reconciles bound error-review tasks strictly once every target error is reviewed or resolved (cold summary: %s)', summary => {
-  const state = emptyState() as any;
+  const state = emptyState() as unknown as MutableTestState;
   Object.assign(state.settings, { dailyMinutes: 60, days: [1, 2, 3, 4, 5, 6, 7], skills: ['writing'], planning: { vocabularyMode: 'fixed', vocabularyMinutes: 0 } });
   const reviewStartedAt = '2026-11-16T09:00:00.000Z';
   const resolvedAt = '2026-11-16T09:30:00.000Z';
@@ -165,14 +178,14 @@ test.each([false, true])('reconciles bound error-review tasks strictly once ever
   ];
   const unready = structuredClone(state);
   if (summary) projectEvidence(unready);
-  ensureUnifiedPlans(unready, undefined, today);
-  expect(unready.plans.find((plan: any) => plan.id === 'err-rev').status).toBe('in_progress');
+  ensureUnifiedPlans(unready as unknown as StudyState, undefined, today);
+  expect(unready.plans.find((plan) => plan.id === 'err-rev')!.status).toBe('in_progress');
   expect(unready.activePlanId).toBe('err-rev');
 
   state.errors[1].resolved = true;
   if (summary) projectEvidence(state);
-  ensureUnifiedPlans(state, undefined, today);
-  expect(state.plans.find((plan: any) => plan.id === 'err-rev')).toMatchObject({
+  ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+  expect(state.plans.find((plan) => plan.id === 'err-rev')).toMatchObject({
     status: 'completed',
     dateKey: '2026-11-16',
     completedAt: resolvedAt,

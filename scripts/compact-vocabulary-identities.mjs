@@ -62,8 +62,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const legacyTarget = path.join(root, 'src/domain/vocabulary/identityLegacyRuntime.json');
   const obsoleteTarget = path.join(root, 'src/domain/vocabulary/identityRuntime.json');
   if (process.argv.includes('--check')) {
-    assert.equal(await readFile(scopeTarget, 'utf8'), scopeOutput, 'Run node scripts/compact-vocabulary-identities.mjs to refresh identityScopeRuntime.json');
-    assert.equal(await readFile(legacyTarget, 'utf8'), legacyOutput, 'Run node scripts/compact-vocabulary-identities.mjs to refresh identityLegacyRuntime.json');
+    assert.equal((await readFile(scopeTarget, 'utf8')).replace(/\r\n/g, '\n'), scopeOutput, 'Run node scripts/compact-vocabulary-identities.mjs to refresh identityScopeRuntime.json');
+    assert.equal((await readFile(legacyTarget, 'utf8')).replace(/\r\n/g, '\n'), legacyOutput, 'Run node scripts/compact-vocabulary-identities.mjs to refresh identityLegacyRuntime.json');
   } else {
     await writeFile(scopeTarget, scopeOutput);
     await writeFile(legacyTarget, legacyOutput);

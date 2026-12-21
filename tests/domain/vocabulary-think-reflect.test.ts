@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {expect,test} from 'vitest';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import ledger from '../../src/domain/vocabulary/dictionaryReviewLedger.json';
@@ -7,11 +6,11 @@ import {hasVocabularySenseEdits,learningTask} from '../../src/domain/vocabulary/
 import {getVocabularyLearningPriority,isVocabularyReadingNote,supplementVocabularySense} from '../../src/domain/vocabulary/readiness';
 import {resolveVocabularyLearningContext} from '../../src/domain/vocabulary/context';
 import type {VocabularyEntry,VocabularySense} from '../../src/domain/vocabulary/types';
+import { getDictionaryEntryData, getVocabularyCatalogData, toVocabularyEntry } from '../helpers/vocabDataCache';
 const terms=['think','regard','view','reflect'];
-const index=JSON.parse(readFileSync('public/dictionary/index.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
-const originals=Object.fromEntries(terms.map(term=>[term,JSON.parse(readFileSync('public/dictionary/'+index[term],'utf8')).senses as VocabularySense[]]));
-const entryByTerm=new Map<string,VocabularyEntry>(catalog.entries.map((item:VocabularyEntry)=>[item.term,item]));
+const catalog=getVocabularyCatalogData();
+const originals=Object.fromEntries(terms.map(term=>[term,getDictionaryEntryData(term).senses as VocabularySense[]]));
+const entryByTerm=new Map<string,VocabularyEntry>(catalog.entries.map(item=>[item.term,toVocabularyEntry(item)]));
 const correctionById=new Map(corrections.map(item=>[`${item.entryId}\u0000${item.senseId}`,item]));
 const entry=(term:string)=>entryByTerm.get(term)!;
 const raw=(term:string,at:number)=>originals[term][at];

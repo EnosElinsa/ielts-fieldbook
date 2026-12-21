@@ -1,12 +1,17 @@
-import { useFieldbook } from '../../context/FieldbookContext';
+import { useCoreFieldbook } from '../../context/useCoreFieldbook';
+import { useModal } from '../../context/ModalContext';
+import { useToast } from '../../context/ToastContext';
 import { attemptLabel, displayName, formatDate, sessionSkill } from '../../lib/format';
 import { ModalFrame } from '../../components/ModalFrame';
 import { SessionAudioPlayer } from '../../components/SessionAudioPlayer';
 
+
 export function HistoryModal() {
-  const fb = useFieldbook();
-  const open = fb.modal === 'history';
-  const session = fb.viewedSession;
+  const fb = useCoreFieldbook();
+  const { modal, viewedSession, closeModal } = useModal();
+  const { toast } = useToast();
+  const open = modal === 'history';
+  const session = viewedSession;
   if (!session) return null;
 
   return (
@@ -15,15 +20,15 @@ export function HistoryModal() {
       size="lg"
       title={`${displayName(session.name)} · ${attemptLabel(session)}`}
       description={`${formatDate(session.date, true)} · ${session.words} words`}
-      onClose={() => fb.closeModal()}
+      onClose={() => closeModal()}
       footer={<>
-        <button className="btn line" type="button" onClick={() => fb.closeModal()}>Close</button>
+        <button className="btn line" type="button" onClick={() => closeModal()}>Close</button>
         <button
           className="btn primary"
           type="button"
           onClick={async () => {
             try { await fb.startTargetedPractice(session); }
-            catch { fb.toast('Could not open this attempt. Try again.'); }
+            catch { toast('Could not open this attempt. Try again.'); }
           }}
         >
           Continue in a new draft

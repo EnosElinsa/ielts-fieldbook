@@ -1,20 +1,34 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { IntensiveWorkbenchPage } from './IntensiveWorkbenchPage';
 import { createIntensiveSession } from '../../domain/exam/intensive';
-import type { ExamCatalog } from '../../domain/exam/types';
+import type { ExamCatalog, IntensiveSession } from '../../domain/exam/types';
 
-const mocks = vi.hoisted(() => ({ fb: null as any, recovery: new Map<string, any>() }));
+type MockDiagnosisState = {
+  intensiveSessions: IntensiveSession[];
+};
+
+type MockDiagnosisFieldbook = {
+  state: MockDiagnosisState;
+  stateRef: { current: MockDiagnosisState };
+  setState: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+};
+
+const mocks = vi.hoisted(() => ({
+  fb: null as unknown as MockDiagnosisFieldbook,
+  recovery: new Map<string, Record<string, IntensiveSession>>(),
+}));
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../storage/remote', () => ({ accountId: () => 'diagnosis-owner' }));
 vi.mock('../../storage/examCatalog', async importOriginal => ({ ...await importOriginal<typeof import('../../storage/examCatalog')>(), loadExamSections: async () => catalog, resolveExamAsset: async () => '/audio.mp3' }));
 vi.mock('../../storage/examRecovery', () => ({
   readExamRecovery: (owner: string, key: string) => mocks.recovery.get(`${owner}:${key}`),
   readExamRecoveries: () => [],
-  writeExamRecovery: (owner: string, key: string, value: unknown) => mocks.recovery.set(`${owner}:${key}`, structuredClone(value)),
+  writeExamRecovery: (owner: string, key: string, value: unknown) => mocks.recovery.set(`${owner}:${key}`, structuredClone(value) as Record<string, IntensiveSession>),
   clearExamRecovery: (owner: string, key: string) => mocks.recovery.delete(`${owner}:${key}`),
 }));
 vi.mock('../../storage/pendingAudio', () => ({ readPendingAudio: async () => null }));
@@ -28,12 +42,12 @@ const catalog: ExamCatalog = {
 };
 const compared = () => ({ ...createIntensiveSession('part', 's1', '2026-11-01T00:00:00Z'), stage: 2, listened: true, revealed: true, transcriptInput: 'The train nine.', dictationResult: 'partial' as const });
 const open = () => render(<MemoryRouter><IntensiveWorkbenchPage sectionId="part" /></MemoryRouter>);
-const saved = () => mocks.recovery.get('diagnosis-owner:intensive:part').s1;
+const saved = () => mocks.recovery.get('diagnosis-owner:intensive:part')!.s1;
 
 beforeEach(() => {
   mocks.recovery.clear();
   const state = { intensiveSessions: [compared()] };
-  mocks.fb = { state, stateRef: { current: state }, setState: vi.fn(), persistNow: vi.fn(async (draft: any) => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return true; }) };
+  mocks.fb = { state, stateRef: { current: state }, setState: vi.fn(), persistNow: vi.fn(async (draft: MockDiagnosisState) => { mocks.fb.state = draft; mocks.fb.stateRef.current = draft; return true; }) };
 });
 afterEach(cleanup);
 
@@ -49,7 +63,7 @@ test('selects causes across groups and restores Other notes without changing the
   await user.click(within(language).getByRole('checkbox', { name: 'Grammar or word endings' }));
   await user.click(screen.getByRole('checkbox', { name: 'Other' }));
   await user.type(screen.getByRole('textbox', { name: 'Diagnosis note (optional)' }), 'I lost the word boundary.');
-  expect(saved()).toMatchObject({ errorReasons: ['Known word not recognized', 'Word boundaries', 'Grammar or word endings', 'Other'], errorNote: 'I lost the word boundary.', stage: 2, dictationResult: 'partial' });
+  await waitFor(() => expect(saved()).toMatchObject({ errorReasons: ['Known word not recognized', 'Word boundaries', 'Grammar or word endings', 'Other'], errorNote: 'I lost the word boundary.', stage: 2, dictationResult: 'partial' }));
   await user.click(screen.getByRole('button', { name: 'Save progress' }));
   view.unmount(); open();
   expect(await screen.findByRole('checkbox', { name: 'Word boundaries' })).toBeChecked();
@@ -58,7 +72,7 @@ test('selects causes across groups and restores Other notes without changing the
   expect(screen.getByRole('textbox', { name: 'Diagnosis note (optional)' })).toHaveValue('I lost the word boundary.');
   await user.click(screen.getByRole('checkbox', { name: 'Other' }));
   expect(screen.getByRole('textbox', { name: 'Diagnosis note (optional)' })).toHaveValue('I lost the word boundary.');
-  expect(saved().dictationResult).toBe('partial');
+  await waitFor(() => expect(saved().dictationResult).toBe('partial'));
 });
 
 test('keeps every saved legacy reason visible and literal when another diagnosis is selected', async () => {
@@ -67,9 +81,9 @@ test('keeps every saved legacy reason visible and literal when another diagnosis
   const user = userEvent.setup(); open();
   for (const reason of legacy) expect(await screen.findByRole('checkbox', { name: reason })).toBeChecked();
   await user.click(screen.getByRole('checkbox', { name: 'Grammar or word endings' }));
-  expect(saved().errorReasons).toEqual([...legacy, 'Grammar or word endings']);
+  await waitFor(() => expect(saved().errorReasons).toEqual([...legacy, 'Grammar or word endings']));
   await user.click(screen.getByRole('checkbox', { name: 'Weak forms' }));
-  expect(saved().errorReasons).toEqual([...legacy.filter(reason => reason !== 'Weak forms'), 'Grammar or word endings']);
+  await waitFor(() => expect(saved().errorReasons).toEqual([...legacy.filter(reason => reason !== 'Weak forms'), 'Grammar or word endings']));
 });
 
 test('lets a perfect dictation continue with no diagnosis and does not describe it as an error', async () => {

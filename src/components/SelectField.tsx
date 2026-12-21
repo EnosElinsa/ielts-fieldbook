@@ -29,11 +29,11 @@ export function SelectField({options,children,value,defaultValue,onChange,onValu
       <Select.Value placeholder="Choose an option"/><Select.Icon asChild><ChevronDown size={16} aria-hidden="true"/></Select.Icon>
     </Select.Trigger>
     <Select.Portal><Select.Content className="select-pop" position="popper" side="bottom" align="start" sideOffset={6} collisionPadding={12} sticky="always" aria-label={label}>
-      <Select.ScrollUpButton className="select-scroll"><ChevronUp size={14}/></Select.ScrollUpButton>
+      <Select.ScrollUpButton className="select-scroll"><ChevronUp size={14} aria-hidden="true"/></Select.ScrollUpButton>
       <Select.Viewport className="select-viewport">{choices.map(choice=><Select.Item key={choice.value} value={choice.value||EMPTY} disabled={choice.disabled} className="select-option">
-        <Select.ItemText>{choice.label}</Select.ItemText><Select.ItemIndicator className="select-indicator"><Check size={15}/></Select.ItemIndicator>
+        <Select.ItemText>{choice.label}</Select.ItemText><Select.ItemIndicator className="select-indicator"><Check size={15} aria-hidden="true"/></Select.ItemIndicator>
       </Select.Item>)}</Select.Viewport>
-      <Select.ScrollDownButton className="select-scroll"><ChevronDown size={14}/></Select.ScrollDownButton>
+      <Select.ScrollDownButton className="select-scroll"><ChevronDown size={14} aria-hidden="true"/></Select.ScrollDownButton>
     </Select.Content></Select.Portal>
   </Select.Root>;
 }

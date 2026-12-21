@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, expect, test } from 'vitest';
 import { addVocabularyItem, getVocabularyReviewQueue } from '../../src/domain/vocabulary';
 import { createVocabularySession, buildVocabularySessionCommit, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
@@ -6,14 +5,15 @@ import { resolveVocabularyRetry } from '../../src/domain/vocabulary/retry';
 import { readVocabularyDraft, writeVocabularyDraft } from '../../src/storage/vocabularyDrafts';
 import { freezeVocabularyPronunciation, getVocabularyPronunciation, isFrozenVocabularyPronunciation } from '../../src/domain/vocabulary/sensePronunciation';
 import registry from '../../src/domain/vocabulary/sensePronunciations.json';
-import type { VocabularyEntry, VocabularySense, VocabularyStore } from '../../src/domain/vocabulary/types';
+import type { ReadinessSupplement } from '../../src/domain/vocabulary/runtimeData';
+import type { VocabularySense, VocabularyStore } from '../../src/domain/vocabulary/types';
+import { getVocabularyCatalogEntryById, getVocabularyCatalogEntryByTerm, getVocabularyTeachingPayload, toVocabularyEntry } from '../helpers/vocabDataCache';
 
-const corrections=JSON.parse(readFileSync('src/domain/vocabulary/readinessCorrections.json','utf8'));
-const catalog=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+const corrections=getVocabularyTeachingPayload().readiness.corrections;
 function fixture(id='kaikki:5386f9871d2cf75669') {
-  const row=corrections.find((r:any)=>r.senseId===id);
-  const sense:VocabularySense={...row.originalSense,definition:row.definition,example:row.example,pos:row.pos||row.originalSense.pos};
-  const raw=catalog.entries.find((e:VocabularyEntry)=>e.id===row.entryId);
+  const row=corrections.find(r=>r.senseId===id)!;
+  const sense:VocabularySense={...row.originalSense!,definition:row.definition??row.originalSense!.definition,example:row.example,pos:row.pos||row.originalSense!.pos};
+  const raw=toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const store={} as VocabularyStore;
   const entry=addVocabularyItem(store,{...structuredClone(raw),senses:[sense]}).item!;
   return {store,entry,sense:entry.senses.find(s=>s.id===id)!};
@@ -42,9 +42,9 @@ test('every exact binding retains current public identity and revision-bound pro
   expect(new Set(registry.groups.map(r=>r.id)).size).toBe(registry.groups.length);
   expect(new Set(registry.recordings.map(r=>r.id)).size).toBe(registry.recordings.length);
   for(const binding of registry.bindings){
-    const row=corrections.find((r:any)=>r.entryId===binding.entryId&&r.senseId===binding.senseId);
+    const row=corrections.find((r): r is ReadinessSupplement & { referenceUrl?: string } => r.entryId===binding.entryId&&r.senseId===binding.senseId)!;
     expect(row, binding.id).toBeDefined();
-    expect(binding.definition).toBe(row.definition);expect(binding.pos).toBe(row.pos||row.originalSense.pos);
+    expect(binding.definition).toBe(row.definition);expect(binding.pos).toBe(row.pos||row.originalSense!.pos);
     expect(row.referenceOnly||row.meaningGroup||row.usageReference||binding.pos==='name').toBeFalsy();
     const group=registry.groups.find(g=>g.id===binding.groupId)!;
     expect(group.sourceUrl).toBe(row.referenceUrl);
@@ -96,7 +96,7 @@ test.each(['kaikki:da6271c9e9c95cc4a8','kaikki:9431fac011bd6a7ee1','kaikki:72af5
   const {entry,sense}=fixture(id);expect(getVocabularyPronunciation(entry,sense).binding).toBeUndefined();
 });
 test.each(['wind','bow'])('unreviewed homograph %s exposes a missing meaning match',term=>{
-  const entry=catalog.entries.find((e:VocabularyEntry)=>e.term===term);
+  const entry=toVocabularyEntry(getVocabularyCatalogEntryByTerm(term)!);
   expect(getVocabularyPronunciation(entry,entry.senses[0])).toMatchObject({required:true,recordings:[]});
 });
 test('ordinary entries retain entry-level audio; legacy history makes no new meaning claim',()=>{

@@ -1,7 +1,7 @@
-export const DIAGNOSTIC_NAMES = ['LCP', 'INP', 'CLS', 'workspace', 'productive', 'vocabulary', 'receptive', 'save', 'save-failed', 'module-failed', 'page-error', 'unhandled-error', 'unhandled-rejection', 'csp-script', 'csp-style', 'csp-connect', 'csp-other'] as const;
+const DIAGNOSTIC_NAMES = ['LCP', 'INP', 'CLS', 'workspace', 'productive', 'vocabulary', 'receptive', 'save', 'save-failed', 'module-failed', 'page-error', 'unhandled-error', 'unhandled-rejection', 'csp-script', 'csp-style', 'csp-connect', 'csp-other'] as const;
 export type DiagnosticName = typeof DIAGNOSTIC_NAMES[number];
 export type DiagnosticEvent = { name: DiagnosticName; value: number };
-export type DiagnosticPayload = { version: 1; release: string; events: DiagnosticEvent[] };
+type DiagnosticPayload = { version: 1; release: string; events: DiagnosticEvent[] };
 
 export function diagnosticEvent(input: unknown): DiagnosticEvent | null {
   if (!input || typeof input !== 'object') return null;

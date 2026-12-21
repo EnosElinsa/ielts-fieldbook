@@ -8,8 +8,31 @@ import { SpeakingBankPage } from '../speaking/SpeakingBankPage';
 import { ReviewPage } from '../review/ReviewPage';
 import { StoriesPage } from '../speaking/StoriesPage';
 
+type TestPreindexFb = {
+  activeSkill: string;
+  state: {
+    questions: unknown[];
+    speakingTopics: Array<Record<string, unknown>>;
+    sessions: Array<Record<string, unknown>>;
+    assessments: Array<Record<string, unknown>>;
+    errors: Array<Record<string, unknown>>;
+    stories: Array<Record<string, unknown>>;
+    drafts: Record<string, unknown>;
+    settings: { favoriteQuestions: string[] };
+  };
+  toast: ReturnType<typeof vi.fn>;
+  downloadFile: ReturnType<typeof vi.fn>;
+  startTargetedPractice: ReturnType<typeof vi.fn>;
+  setEditingVocabularyId: ReturnType<typeof vi.fn>;
+  setVocabularySeed: ReturnType<typeof vi.fn>;
+  setEditingStoryId: ReturnType<typeof vi.fn>;
+  setStoryPresetTopicIds: ReturnType<typeof vi.fn>;
+  openModal: ReturnType<typeof vi.fn>;
+  persistNow: ReturnType<typeof vi.fn>;
+};
+
 const mocks = vi.hoisted(() => ({
-  fb: null as any,
+  fb: null as unknown as TestPreindexFb,
   owner: 'preindex-user',
 }));
 
@@ -208,4 +231,22 @@ test('StoriesPage pre-indexes linked story topicIds instead of scanning stories 
   expect(screen.getByText('My story 0')).toBeInTheDocument();
   expect(trackedStories.stats().methodCalls).toBeLessThanOrEqual(8);
   expect(trackedStories.stats().elementReads).toBeLessThan(rawStories.length * 8);
+});
+
+test('senseDiagrams pre-indexes entries by entryId Map for O(1) lookup without linear scan', async () => {
+  const diagramsMod = await import('../../domain/vocabulary/senseDiagrams');
+  const loaded = await diagramsMod.loadVocabularySenseDiagrams();
+  expect(loaded.length).toBeGreaterThan(0);
+  const byEntryId = diagramsMod.getVocabularySenseDiagramsByEntryId();
+  expect(byEntryId).toBeInstanceOf(Map);
+  const sample = loaded[0];
+  expect(byEntryId.get(sample.entryId)?.some(row => row.senseId === sample.senseId)).toBe(true);
+  const resolved = {
+    entry: { id: sample.entryId, term: sample.term, senses: [{ id: sample.senseId, definition: sample.definition, pos: sample.pos, example: '' }] },
+    sense: { id: sample.senseId, definition: sample.definition, pos: sample.pos, example: '' },
+  } as Parameters<typeof diagramsMod.getLoadedVocabularySenseDiagram>[0];
+  expect(diagramsMod.getLoadedVocabularySenseDiagram(resolved)).toMatchObject({
+    entryId: sample.entryId,
+    senseId: sample.senseId,
+  });
 });

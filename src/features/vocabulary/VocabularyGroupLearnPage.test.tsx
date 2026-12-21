@@ -1,24 +1,49 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { readFileSync } from 'node:fs';
+import { loadVocabularySenseDiagrams } from '../../domain/vocabulary/senseDiagrams';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { VocabularyGroupLearnPage } from './VocabularyGroupLearnPage';
 import { buildLearningBatch } from '../../domain/vocabulary/learningBatch';
 import { resolveVocabularyLearningContext } from '../../domain/vocabulary/context';
 import { getVocabularyVisualPresentation } from '../../domain/vocabulary/visualPresentation';
 import { vocabularySessionDrafts } from '../../storage/vocabularySessionDrafts';
+import type { VocabularyEntry, VocabularyState, VocabularyStore } from '../../domain/vocabulary/types';
+import type { VocabularySessionRecord } from '../../domain/vocabulary/session';
+import { cloneVocabularyCatalogData, ensureVocabularyTeachingRegistered, type VocabularyCatalogData } from '../../../tests/helpers/vocabDataCache';
+ensureVocabularyTeachingRegistered();
 
-const mocks = vi.hoisted(() => ({ fb: null as any, owner: 'account-one' as string | null, onCardReady: undefined as (() => void) | undefined }));
+type TestGroupLearnState = VocabularyStore & {
+  settings: Record<string, unknown>;
+  plans: Array<Record<string, unknown> & { target?: Record<string, unknown> & { cards?: unknown }; meaningUpdates?: Array<{ before: unknown; after: unknown }> }>;
+};
+type TestGroupLearnFb = {
+  state: TestGroupLearnState;
+  stateRef: { current: TestGroupLearnState };
+  loadVocabularyCatalog: ReturnType<typeof vi.fn>;
+  saveVocabularyLearning: ReturnType<typeof vi.fn>;
+  mutatePlans?: ReturnType<typeof vi.fn>;
+  ensurePlanningRows?: ReturnType<typeof vi.fn>;
+  vocabularyCatalogRevision?: number;
+};
+
+function requireCatalogEntry(catalog: VocabularyCatalogData, predicate: (entry: VocabularyCatalogData['entries'][number]) => boolean, label: string): VocabularyEntry {
+  const found = catalog.entries.find(predicate);
+  if (!found) throw new Error(`Missing catalog entry: ${label}`);
+  return { createdAt: '', updatedAt: '', ...found };
+}
+
+const mocks = vi.hoisted(() => ({ fb: null as unknown as TestGroupLearnFb, owner: 'account-one' as string | null, onCardReady: undefined as (() => void) | undefined }));
+beforeAll(() => loadVocabularySenseDiagrams());
 vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => mocks.fb }));
 vi.mock('../../storage/remote', () => ({ accountId: () => mocks.owner }));
-vi.mock('./VocabularyPages', () => ({ VocabularyNavigation: () => <nav>Vocabulary</nav> }));
+vi.mock('./VocabularyNav', () => ({ VocabularyNavigation: () => <nav>Vocabulary</nav> }));
 vi.mock('./playback', () => ({ createVocabularyPlayback: () => ({ stop: vi.fn(), play: vi.fn(async () => ({ ok: true, source: 'speech' })) }) }));
 vi.mock('./Pronunciation', async () => {
   const { useEffect } = await import('react');
-  return { Pronunciation: ({entry}: any) => {
+  return { Pronunciation: ({ entry }: { entry: VocabularyEntry }) => {
     useEffect(() => {
       // The child sees the committed card before the page's passive effects run.
       const onReady = mocks.onCardReady;
@@ -42,11 +67,13 @@ test('a learning card offers one detail link retaining its exact meaning and ret
 });
 
 test('an older frozen shed batch teaches its assigned meaning without creating a second batch', async () => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG, released);
-  const entry = released.entries.find((row: any) => row.term === 'shed');
-  const member = released.memberships.find((row: any) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
-  const previous = entry.senses.find((sense: any) => sense.pos === 'verb');
+  const entry = requireCatalogEntry(released, (row) => row.term === 'shed', 'shed');
+  const member = released.memberships.find((row) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
+  if (!member) throw new Error('Missing membership for shed');
+  const previous = entry.senses.find((sense) => sense.pos === 'verb');
+  if (!previous) throw new Error('Missing verb sense for shed');
   const cards = [{ entryId: entry.id, senseId: previous.id }];
   const before = structuredClone(mocks.fb.state);
   mount(`/vocabulary/wordbooks/${member.bookId}/groups/${member.unitId}/learn?word=${entry.id}&selectedEntryIds=${encodeURIComponent(JSON.stringify([entry.id]))}&batch=0&batchSize=10&batchCards=${encodeURIComponent(JSON.stringify(cards))}`);
@@ -60,11 +87,11 @@ test('an older frozen shed batch teaches its assigned meaning without creating a
 });
 
 function legacyTravelBatch() {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG, released);
   const bookId = 'ielts-vocabulary';
   const unitId = 'ielts-vocabulary-chapter-14-group-01';
-  const entries = ['jet', 'flight', 'pilot'].map(term => released.entries.find((row: any) => row.term === term));
+  const entries = ['jet', 'flight', 'pilot'].map(term => requireCatalogEntry(released, (row) => row.term === term, term));
   const cards = entries.map(entry => ({ entryId: entry.id, senseId: entry.senses[0].id }));
   mocks.fb.state.settings.vocabulary = { mode: 'definition' };
   return { entries, cards, bookId, unitId, url: `/vocabulary/wordbooks/${bookId}/groups/${unitId}/learn` };
@@ -114,7 +141,7 @@ test('a planned travel batch can adopt the syllabus even when an old dictionary 
   const target = { type: 'vocabulary', mode: 'learning-batch', assessmentMode: 'definition', selectionPolicy: 'exact', ...group, batchIndex: 0, batchSize: 3, cards };
   mocks.fb.state.plans = [{ id: 'travel-task', kind: 'vocabulary', status: 'in_progress', target }];
   vi.spyOn(vocabularySessionDrafts, 'list').mockResolvedValue([]);
-  mocks.fb.mutatePlans = vi.fn(async (mutate: (next: any) => void) => {
+  mocks.fb.mutatePlans = vi.fn(async (mutate: (next: TestGroupLearnState) => void) => {
     const next = structuredClone(mocks.fb.state);
     mutate(next);
     mocks.fb.state = next;
@@ -129,19 +156,19 @@ test('a planned travel batch can adopt the syllabus even when an old dictionary 
   const assessment = new URL((await screen.findByRole('link', { name: 'Start meaning recall · 3 words' })).getAttribute('href')!, 'https://local.test');
   expect(assessment.searchParams.get('planId')).toBe('travel-task');
   expect(JSON.parse(assessment.searchParams.get('batchCards')!)).toEqual(entries.map(entry => ({ entryId: entry.id, senseId: resolveVocabularyLearningContext(entry, group).sense!.id })));
-  expect(mocks.fb.state.plans[0].meaningUpdates[0].before).toEqual(cards);
+  expect(mocks.fb.state.plans[0].meaningUpdates![0].before).toEqual(cards);
 });
 
 test('reopening a travel learning batch with saved assessment history teaches the current group example', async () => {
   const { entries, cards, bookId, unitId, url } = legacyTravelBatch();
   const target = { type:'vocabulary', mode:'learning-batch', assessmentMode:'definition', selectionPolicy:'exact', bookId, unitId, batchIndex:0, batchSize:3, cards };
   mocks.fb.state.plans = [{ id:'past-travel', kind:'vocabulary', status:'in_progress', target }];
-  mocks.fb.state.vocabularySessions = [{ id:'saved', planId:'past-travel', status:'submitted', mode:'definition', filter:{}, results:[] }];
+  mocks.fb.state.vocabularySessions = [{ id:'saved', planId:'past-travel', status:'submitted', mode:'definition', filter:{}, results:[] } as unknown as VocabularySessionRecord];
   mount(`${url}?planId=past-travel&word=${entries[1].id}`);
   await screen.findByRole('heading', { name:'flight' });
   expect(screen.getByText((_, node) => node?.matches('.vocabulary-learning-example p') === true && node.textContent === 'Our flight to London leaves at nine.')).toBeVisible();
   expect(screen.queryByRole('button', { name:'Update batch meanings' })).not.toBeInTheDocument();
-  expect(mocks.fb.state.plans[0].target.cards).toEqual(cards);
+  expect(mocks.fb.state.plans[0].target!.cards).toEqual(cards);
 });
 test('planned learning has one assigned test and keeps optional group practice separate', async () => {
   const batch=buildLearningBatch(mocks.fb.state,'book','group',0,10,'definition');
@@ -160,10 +187,11 @@ test('planned learning has one assigned test and keeps optional group practice s
 
 const path = '/vocabulary/wordbooks/book/groups/group/learn';
 function legacyImposePlan() {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG, released);
-  const entry = released.entries.find((row: any) => row.term === 'impose');
-  const member = released.memberships.find((row: any) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
+  const entry = requireCatalogEntry(released, (row) => row.term === 'impose', 'impose');
+  const member = released.memberships.find((row) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
+  if (!member) throw new Error('Missing membership for impose');
   // A saved catalog snapshot and task from before the modern learning default.
   mocks.fb.state.vocabulary = [structuredClone(entry)];
   const cards = [{ entryId: entry.id, senseId: entry.senses[0].id }];
@@ -187,13 +215,14 @@ test('a frozen meaning without an explicit syllabus correction keeps its assessm
 });
 
 function legacyEscalatorPlan() {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG, released);
-  const entry = released.entries.find((row:any) => row.term === 'escalator');
-  const member = released.memberships.find((row:any) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
-  const members = [member, ...released.memberships.filter((row:any) => row.bookId === member.bookId && row.unitId === member.unitId && row.entryId !== entry.id)].slice(0,10);
-  const entries = members.map((row:any) => released.entries.find((entry:any) => entry.id === row.entryId));
-  const cards = entries.map((entry:any) => ({entryId:entry.id,senseId:entry.senses[0].id}));
+  const entry = requireCatalogEntry(released, (row) => row.term === 'escalator', 'escalator');
+  const member = released.memberships.find((row) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
+  if (!member) throw new Error('Missing membership for escalator');
+  const members = [member, ...released.memberships.filter((row) => row.bookId === member.bookId && row.unitId === member.unitId && row.entryId !== entry.id)].slice(0,10);
+  const entries = members.map((row) => requireCatalogEntry(released, (e) => e.id === row.entryId, row.entryId));
+  const cards = entries.map((e) => ({entryId:e.id,senseId:e.senses[0].id}));
   mocks.fb.state.vocabulary = structuredClone(entries);
   mocks.fb.state.plans = [{id:'legacy-escalator',kind:'vocabulary',status:'in_progress',target:{type:'vocabulary',mode:'learning-batch',assessmentMode:'dictation',selectionPolicy:'exact',bookId:member.bookId,unitId:member.unitId,batchIndex:0,batchSize:10,cards}}];
   return {entry,member,cards,url:`/vocabulary/wordbooks/${member.bookId}/groups/${member.unitId}/learn?planId=legacy-escalator&word=${entry.id}`};
@@ -203,7 +232,7 @@ test('updating legacy escalator meanings keeps all ten words and persists the sa
   const {entry,member,cards,url} = legacyEscalatorPlan();
   const before = structuredClone(mocks.fb.state);
   vi.spyOn(vocabularySessionDrafts,'list').mockResolvedValue([]);
-  mocks.fb.mutatePlans = vi.fn(async (mutate:any) => {
+  mocks.fb.mutatePlans = vi.fn(async (mutate: (next: TestGroupLearnState) => void | Promise<void>) => {
     const next = structuredClone(mocks.fb.state);
     await mutate(next);
     mocks.fb.state = next; mocks.fb.stateRef.current = next;
@@ -215,11 +244,11 @@ test('updating legacy escalator meanings keeps all ten words and persists the sa
   expect(screen.queryByRole('link',{name:'Start dictation · 10 words'})).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button',{name:'Update batch meanings'}));
   const quiz = new URL((await screen.findByRole('link',{name:'Start dictation · 10 words'})).getAttribute('href')!,'https://local.test');
-  const updated = JSON.parse(quiz.searchParams.get('batchCards')!);
-  expect(updated.map((row:any) => row.entryId)).toEqual(cards.map((row:any) => row.entryId));
+  const updated = JSON.parse(quiz.searchParams.get('batchCards')!) as Array<{ entryId: string; senseId: string }>;
+  expect(updated.map((row) => row.entryId)).toEqual(cards.map((row) => row.entryId));
   expect(updated[0].senseId).toBe(resolveVocabularyLearningContext(entry,member).sense!.id);
   expect(quiz.searchParams.get('planId')).toBe('legacy-escalator');
-  expect(mocks.fb.state.plans[0].meaningUpdates[0]).toMatchObject({before:cards,after:updated});
+  expect(mocks.fb.state.plans[0].meaningUpdates![0]).toMatchObject({before:cards,after:updated});
   expect(mocks.fb.state.vocabulary).toEqual(before.vocabulary);
   expect(mocks.fb.state.vocabularySessions).toEqual(before.vocabularySessions);
   expect(mocks.fb.state.vocabularyEvidence).toEqual(before.vocabularyEvidence);
@@ -231,7 +260,7 @@ test.each(['save failure','saved draft','account switch'])('a meaning update pro
   const before = structuredClone(mocks.fb.state);
   vi.spyOn(vocabularySessionDrafts,'list').mockImplementation(async () => {
     if (scenario === 'account switch') mocks.owner = 'account-two';
-    return scenario === 'saved draft' ? [{session:{planId:'legacy-escalator',status:'paused'}}] as any : [];
+    return scenario === 'saved draft' ? [{session:{planId:'legacy-escalator',status:'paused'}}] as unknown as Awaited<ReturnType<typeof vocabularySessionDrafts.list>> : [];
   });
   mocks.fb.mutatePlans = vi.fn(async () => false);
   mount(url);
@@ -246,7 +275,7 @@ test.each(['save failure','saved draft','account switch'])('a meaning update pro
 test.each(['completed','submitted'])('a %s legacy task displays current teaching without rewriting its historical meanings', async scenario => {
   const {url} = legacyEscalatorPlan();
   if (scenario === 'completed') mocks.fb.state.plans[0].status = 'completed';
-  else mocks.fb.state.vocabularySessions = [{id:'record',planId:'legacy-escalator',status:'submitted',mode:'dictation'}];
+  else mocks.fb.state.vocabularySessions = [{id:'record',planId:'legacy-escalator',status:'submitted',mode:'dictation'} as unknown as VocabularySessionRecord];
   const before = structuredClone(mocks.fb.state);
   mount(url);
   await screen.findByRole('heading',{name:'escalator'});
@@ -256,10 +285,11 @@ test.each(['completed','submitted'])('a %s legacy task displays current teaching
 });
 
 test.each(['porch', 'hut', 'nursery', 'impose'])('existing direct %s meaning links load the exact curriculum definition and assessment', async term => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG, released);
-  const entry = released.entries.find((row: any) => row.term === term);
-  const member = released.memberships.find((row: any) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
+  const entry = requireCatalogEntry(released, (row) => row.term === term, term);
+  const member = released.memberships.find((row) => row.entryId === entry.id && row.bookId === 'ielts-vocabulary');
+  if (!member) throw new Error(`Missing membership for ${term}`);
   const meaning = resolveVocabularyLearningContext(entry, member).sense!;
   const cards = [{entryId:entry.id,senseId:meaning.id}];
   mocks.fb.state.settings.vocabulary = { mode:'definition',autoPlay:false };
@@ -280,7 +310,7 @@ test('exact planned learning browses only its frozen words and retains the origi
   mocks.fb.state.plans=[{id:'exact-plan',kind:'vocabulary',status:'in_progress',target:{type:'vocabulary',mode:'learning-batch',assessmentMode:'definition',selectionPolicy:'exact',bookId:'book',unitId:'group',batchIndex:1,batchSize:10,cards}}];
   const plannedEntry=VOCABULARY_CATALOG.entries.find(entry=>entry.id==='word-11')!;
   plannedEntry.senses.push({...plannedEntry.senses[0],id:'other-sense-11',definition:'Another unplanned meaning.'});
-  mocks.fb.state.vocabularySessions=[{id:'prior-subset',status:'submitted',mode:'definition',selection:{kind:'learning-batch',bookId:'book',unitId:'group',batchIndex:1,batchSize:10,cards},results:cards.map(ref=>({...ref,response:'answer'}))}];
+  mocks.fb.state.vocabularySessions=[{id:'prior-subset',status:'submitted',mode:'definition',selection:{kind:'learning-batch',bookId:'book',unitId:'group',batchIndex:1,batchSize:10,cards},results:cards.map(ref=>({...ref,response:'answer'}))} as unknown as VocabularySessionRecord];
   mount(`${path}?planId=exact-plan&batch=1&batchSize=10&sense=other-sense-11&selectedEntryIds=${encodeURIComponent(JSON.stringify(['word-2']))}`);
   await screen.findByRole('heading',{name:'Word 11'});
   expect(screen.getByText('Meaning 11')).toBeInTheDocument();
@@ -305,7 +335,7 @@ test('exact planned learning browses only its frozen words and retains the origi
 test('returning to a completed exact task retains its words, order and meanings without binding a new assessment', async () => {
   const cards = [11, 3, 1].map(index => ({entryId:`word-${index}`,senseId:`sense-${index}`}));
   mocks.fb.state.plans = [{id:'finished-batch',kind:'vocabulary',status:'completed',target:{type:'vocabulary',mode:'learning-batch',assessmentMode:'dictation',selectionPolicy:'exact',bookId:'book',unitId:'group',batchIndex:2,batchSize:10,cards}}];
-  mocks.fb.state.wordbookProgress = [{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-11','word-3','word-1','word-2'],currentEntryId:'word-1'}}];
+  mocks.fb.state.wordbookProgress = [{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-11','word-3','word-1','word-2'],currentEntryId:'word-1'}} as unknown as VocabularyStore['wordbookProgress'][number]];
   const before = structuredClone(mocks.fb.state);
   const route = `${path}?planId=finished-batch&word=word-1&batch=2&batchSize=10`;
   const view = mount(route);
@@ -362,14 +392,14 @@ test('an unavailable task fails visibly and can retry without broadening the wor
 
 test('saving an exact task position retains viewed words outside that task', async () => {
   mocks.fb.state.plans = [{id:'subset',kind:'vocabulary',status:'in_progress',target:{type:'vocabulary',mode:'learning-batch',assessmentMode:'dictation',selectionPolicy:'exact',bookId:'book',unitId:'group',batchIndex:0,batchSize:10,cards:[{entryId:'word-11',senseId:'sense-11'},{entryId:'word-3',senseId:'sense-3'}]}}];
-  mocks.fb.state.wordbookProgress = [{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-2'],currentEntryId:'word-2'}}];
+  mocks.fb.state.wordbookProgress = [{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-2'],currentEntryId:'word-2'}} as unknown as VocabularyStore['wordbookProgress'][number]];
   mount(`${path}?planId=subset`);
   await screen.findByRole('heading', {name:'Word 11'});
   fireEvent.click(screen.getByRole('button', {name:'Mark viewed & next'}));
   fireEvent(document, new Event('visibilitychange'));
   fireEvent(window, new Event('pagehide'));
   await waitFor(() => expect(mocks.fb.saveVocabularyLearning).toHaveBeenCalled());
-  expect(mocks.fb.saveVocabularyLearning.mock.calls.at(-1)[2].viewedEntryIds).toEqual(['word-2','word-11']);
+  expect(mocks.fb.saveVocabularyLearning.mock.calls.at(-1)?.[2].viewedEntryIds).toEqual(['word-2','word-11']);
 });
 function entry(index: number) {
   return { id:`word-${index}`, term:`Word ${index}`, category:'word', meaning:`Meaning ${index}`, example:`Example ${index}.`, tags:[], sources:[{type:'wordbook',id:`source-${index}`,bookId:'book',unitId:'group'}], senses:[{id:`sense-${index}`,definition:`Meaning ${index}`,example:index===1?'Meronym: stock animal':`Example ${index}.`,pos:'noun',collocations:['reliable phrase']}], createdAt:'2026-01-01T00:00:00Z',updatedAt:'2026-01-01T00:00:00Z' };
@@ -379,7 +409,7 @@ beforeEach(() => {
   mocks.onCardReady=undefined;
   const entries=Array.from({length:12},(_,i)=>entry(i+1));
   Object.assign(VOCABULARY_CATALOG,{books:[{id:'book',title:'Wordbook'}],units:[{bookId:'book',id:'chapter',title:'Confirmed theme',kind:'chapter'},{bookId:'book',id:'group',title:'Group 1',parentId:'chapter',kind:'group',entryIds:entries.map(e=>e.id),totalSourceWords:12,contentStatus:'complete'}],memberships:entries.map((e,i)=>({bookId:'book',unitId:'group',entryId:e.id,order:i+1})),entries});
-  const state={vocabulary:[],vocabularyStates:[],vocabularyEvidence:[],vocabularyReviews:[],vocabularyActivities:[],vocabularySessions:[],wordbookProgress:[],wordbookEnrollments:[],vocabularyImportBatches:[],settings:{}};
+  const state: TestGroupLearnState={vocabulary:[],vocabularyStates:[],vocabularyEvidence:[],vocabularyReviews:[],vocabularyActivities:[],vocabularySessions:[],wordbookProgress:[],wordbookEnrollments:[],vocabularyImportBatches:[],plans:[],settings:{}};
   mocks.fb={state,stateRef:{current:state},loadVocabularyCatalog:vi.fn(async()=>true),saveVocabularyLearning:vi.fn(async()=>true)};
   sessionStorage.clear();
   localStorage.clear();
@@ -480,7 +510,7 @@ test('card motion keeps rapid navigation immediate and cancels obsolete animatio
 });
 
 test('a fully viewed final batch presents completion instead of dead end navigation', async () => {
-  mocks.fb.state.wordbookProgress = [{ bookId: 'book', unitId: 'group', learning: { viewedEntryIds: ['word-12'], currentEntryId: 'word-12', updatedAt: '2026-01-01' } }];
+  mocks.fb.state.wordbookProgress = [{ bookId: 'book', unitId: 'group', learning: { viewedEntryIds: ['word-12'], currentEntryId: 'word-12', updatedAt: '2026-01-01' } } as unknown as VocabularyStore['wordbookProgress'][number]];
   mount(`${path}?batchSize=1`);
   await screen.findByRole('heading', { name: 'Word 12' });
   expect(screen.getByText('Batch viewed')).toBeInTheDocument();
@@ -493,10 +523,11 @@ test('a fully viewed final batch presents completion instead of dead end navigat
 });
 
 test('a supplementary dictionary diagram opens inside the learning copy without reserving an illustration column', async () => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG, released);
-  const bank = released.entries.find((entry: any) => entry.term === 'bank');
-  const member = released.memberships.find((row: any) => row.entryId === bank.id);
+  const bank = requireCatalogEntry(released, (entry) => entry.term === 'bank', 'bank');
+  const member = released.memberships.find((row) => row.entryId === bank.id);
+  if (!member) throw new Error('Missing membership for bank');
   mount(`/vocabulary/wordbooks/${member.bookId}/groups/${member.unitId}/learn?word=${bank.id}`);
   await screen.findByText('View diagram');
   expect(document.querySelector('#learning-meaning')).not.toHaveClass('has-visual');
@@ -510,11 +541,11 @@ test('a supplementary dictionary diagram opens inside the learning copy without 
 });
 
 test('an inline learning illustration stays with the meaning and example, leaving notes in the secondary column', async () => {
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG,released);
-  const entry=released.entries.find((entry:any)=>getVocabularyVisualPresentation(resolveVocabularyLearningContext(entry))==='inline');
-  expect(entry).toBeDefined();
-  const member=released.memberships.find((row:any)=>row.entryId===entry.id);
+  const entry=requireCatalogEntry(released, (row)=>getVocabularyVisualPresentation(resolveVocabularyLearningContext({ createdAt: '', updatedAt: '', ...row }))==='inline', 'inline visual');
+  const member=released.memberships.find((row)=>row.entryId===entry.id);
+  if (!member) throw new Error('Missing membership for inline visual entry');
   const sense=resolveVocabularyLearningContext(entry).sense!;
   mount(`/vocabulary/wordbooks/${member.bookId}/groups/${member.unitId}/learn?word=${entry.id}&sense=${encodeURIComponent(sense.id)}`);
   await screen.findByRole('heading',{name:entry.term});
@@ -546,7 +577,7 @@ test('recall first hides the answer until revealed and resets for each word with
 });
 
 test('the batch checkpoint can return to an unviewed word and never counts skipped words as viewed', async () => {
-  mocks.fb.state.wordbookProgress=[{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-1','word-3','word-11'],currentEntryId:'word-10',updatedAt:'2026-01-01'}}];
+  mocks.fb.state.wordbookProgress=[{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-1','word-3','word-11'],currentEntryId:'word-10',updatedAt:'2026-01-01'}} as unknown as VocabularyStore['wordbookProgress'][number]];
   mount();
   await screen.findByRole('heading', { name: 'Word 10' });
   expect(screen.getByText('2 of 10 words viewed in this batch')).toBeInTheDocument();
@@ -598,7 +629,7 @@ test('last word stays in its batch so learning does not skip its assessment', as
 });
 
 test('viewed final word and unchanged batch do not create another save',async()=>{
-  mocks.fb.state.wordbookProgress=[{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-12'],currentEntryId:'word-12',updatedAt:'2026-01-01'}}];
+  mocks.fb.state.wordbookProgress=[{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-12'],currentEntryId:'word-12',updatedAt:'2026-01-01'}} as unknown as VocabularyStore['wordbookProgress'][number]];
   mount();await screen.findByRole('heading',{name:'Word 12'});
   expect(screen.getByRole('button',{name:'Viewed'})).toBeDisabled();
   fireEvent.click(screen.getByRole('button',{name:'Viewed'}));
@@ -610,7 +641,7 @@ test('viewed final word and unchanged batch do not create another save',async()=
 });
 
 test('revisiting a viewed word keeps marking disabled while navigation remains available',async()=>{
-  mocks.fb.state.wordbookProgress=[{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-1'],currentEntryId:'word-1',updatedAt:'2026-01-01'}}];
+  mocks.fb.state.wordbookProgress=[{bookId:'book',unitId:'group',learning:{viewedEntryIds:['word-1'],currentEntryId:'word-1',updatedAt:'2026-01-01'}} as unknown as VocabularyStore['wordbookProgress'][number]];
   mount();await screen.findByRole('heading',{name:'Word 1'});
   expect(await screen.findByRole('button',{name:'Viewed'})).toBeDisabled();
   fireEvent.click(screen.getByRole('button',{name:'Batch 1: words 1–10'}));
@@ -749,7 +780,7 @@ test('a stale successful save cannot clear newer progress or claim it is saved',
 
 test('loading errors retry and archived-only groups have a useful next step',async()=>{
   mocks.fb.loadVocabularyCatalog.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  VOCABULARY_CATALOG.entries.forEach((e:any)=>e.tags=['archived']);
+  (VOCABULARY_CATALOG.entries as unknown as VocabularyEntry[]).forEach(e=>{e.tags=['archived'];});
   mount();await screen.findByRole('button',{name:'Retry group'});
   await userEvent.setup().click(screen.getByRole('button',{name:'Retry group'}));
   expect(await screen.findByText('No active words are available in this group.')).toBeInTheDocument();
@@ -757,9 +788,9 @@ test('loading errors retry and archived-only groups have a useful next step',asy
 });
 
 test('manual mastery counts as mastered in the strip but is not an assessment, and specialist modes show available subsets',async()=>{
-  mocks.fb.state.vocabularyStates=[{entryId:'word-1',senseId:'sense-1',manualStatus:'mastered',statusSource:'manual',dimensions:{},wrong:{active:false,modes:{}},cards:{}}];
-  (VOCABULARY_CATALOG.entries[1] as any).senses[0].source='Personal note';
-  (VOCABULARY_CATALOG.entries[1] as any).senses[0].example='Example 2 is a useful sentence.';
+  mocks.fb.state.vocabularyStates=[{entryId:'word-1',senseId:'sense-1',manualStatus:'mastered',statusSource:'manual',dimensions:{},wrong:{active:false,modes:{}},cards:{}} as unknown as VocabularyState];
+  (VOCABULARY_CATALOG.entries[1] as unknown as VocabularyEntry).senses[0].source='Personal note';
+  (VOCABULARY_CATALOG.entries[1] as unknown as VocabularyEntry).senses[0].example='Example 2 is a useful sentence.';
   mount();await screen.findByRole('heading',{name:'Word 1'});
   expect(screen.getByText('Not assessed yet')).toBeInTheDocument();
   expect(screen.getByText('Mastered 1 / 12 · 1 set by you')).toBeInTheDocument();
@@ -769,7 +800,7 @@ test('manual mastery counts as mastered in the strip but is not an assessment, a
 });
 
 test('missing theme metadata retains source chapter and group names',async()=>{
-  (VOCABULARY_CATALOG.units[0] as any).title='Chapter 3';
+  (VOCABULARY_CATALOG.units[0] as unknown as { title: string }).title='Chapter 3';
   mount();await screen.findByRole('heading',{name:'Word 1'});
   expect(screen.getByText('Wordbook / Chapter 3 / Group 1')).toBeInTheDocument();
   expect(screen.queryByText('Confirmed theme')).not.toBeInTheDocument();
@@ -860,15 +891,15 @@ test('changing a selected word set cannot reuse another set’s assessment cards
 });
 
 test('a direct learning link assesses the explicit meaning displayed on its card',async()=>{
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG,released);
-  const entry=released.entries.find((row:any)=>row.term==='book');
+  const entry=requireCatalogEntry(released, (row)=>row.term==='book', 'book');
   const selected='kaikki:7d09dc41b99ae33c32';
   mount(`/vocabulary/wordbooks/ielts-listening-essentials/groups/ielts-listening-essentials-chapter-04-group-01/learn?word=${entry.id}&sense=${encodeURIComponent(selected)}`);
   await screen.findByRole('heading',{name:'book'});
   expect(screen.getByRole('link',{name:'Word details'})).toHaveAttribute('href',expect.stringContaining(`senseId=${encodeURIComponent(selected)}`));
   const assessment=new URL(screen.getByRole('link',{name:/^Start /}).getAttribute('href')!,'http://local.test');
-  expect(JSON.parse(assessment.searchParams.get('batchCards')!).find((ref:any)=>ref.entryId===entry.id)?.senseId).toBe(selected);
+  expect((JSON.parse(assessment.searchParams.get('batchCards')!) as Array<{ entryId: string; senseId: string }>).find(ref=>ref.entryId===entry.id)?.senseId).toBe(selected);
 });
 
 test('an unavailable explicit meaning cannot launch an assessment for a different fallback',async()=>{
@@ -880,9 +911,9 @@ test('an unavailable explicit meaning cannot launch an assessment for a differen
 });
 
 test('multiple meanings preserve explicit selection in the details return link and clear it for the next word',async()=>{
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG,released);
-  const book=released.entries.find((e:any)=>e.term==='book');
+  const book=requireCatalogEntry(released, (e)=>e.term==='book', 'book');
   const url=`/vocabulary/wordbooks/ielts-listening-essentials/groups/ielts-listening-essentials-chapter-04-group-01/learn?word=${book.id}`;
   mount(url);
   await screen.findByRole('heading',{name:'book'});
@@ -898,7 +929,7 @@ test('multiple meanings preserve explicit selection in the details return link a
   await userEvent.setup().click(screen.getByRole('button',{name:'Read first'}));
   await userEvent.setup().click(meaningButtons.find(button=>button.textContent?.includes('noun'))!);
   const assessment = new URL(screen.getByRole('link', { name: /^Start / }).getAttribute('href')!, 'http://local.test');
-  expect(JSON.parse(assessment.searchParams.get('batchCards')!).find((ref: any) => ref.entryId === book.id).senseId).toBe('kaikki:7d09dc41b99ae33c32');
+  expect((JSON.parse(assessment.searchParams.get('batchCards')!) as Array<{ entryId: string; senseId: string }>).find(ref => ref.entryId === book.id)?.senseId).toBe('kaikki:7d09dc41b99ae33c32');
   expect(screen.getByRole('link',{name:'Word details'}).getAttribute('href')).toContain('senseId=kaikki%3A7d09dc41b99ae33c32');
   const details=new URL(screen.getByRole('link',{name:'Word details'}).getAttribute('href')!,'http://local.test');
   expect(new URL(details.searchParams.get('returnTo')!,'http://local.test').searchParams.get('sense')).toBe('kaikki:7d09dc41b99ae33c32');
@@ -909,9 +940,9 @@ test('multiple meanings preserve explicit selection in the details return link a
 });
 
 test('paste learning card uses the existing complete reviewed meaning, example and combinations', async () => {
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG,released);
-  const paste=released.entries.find((e:any)=>e.term==='paste');
+  const paste=requireCatalogEntry(released, (e)=>e.term==='paste', 'paste');
   mount(`/vocabulary/wordbooks/ielts-vocabulary/groups/ielts-vocabulary-chapter-12-group-02/learn?word=${paste.id}`);
   await screen.findByRole('heading',{name:'paste'});
   expect(screen.getByText((_, node) => node?.matches('.vocabulary-learning-example p') === true && node.textContent === 'Mix the flour and water into a smooth paste.')).toBeInTheDocument();
@@ -920,9 +951,9 @@ test('paste learning card uses the existing complete reviewed meaning, example a
 });
 
 test('law-group teaching shows useful contrasts and opens practice for the exact displayed meaning', async () => {
-  const released=JSON.parse(readFileSync('public/vocabulary-catalog.json','utf8'));
+  const released=cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG,released);
-  const controversy=released.entries.find((entry:any)=>entry.term==='controversy');
+  const controversy=requireCatalogEntry(released, (entry)=>entry.term==='controversy', 'controversy');
   const url=`/vocabulary/wordbooks/ielts-vocabulary/groups/ielts-vocabulary-chapter-17-group-01/learn?word=${controversy.id}`;
   const before=structuredClone(mocks.fb.state);
   mount(url);
@@ -954,7 +985,7 @@ test('batch meaning update shows old-to-new preview with reason and post-save da
   mocks.fb.state.plans[0].dateKey = '2026-11-25';
   mocks.fb.state.plans[0].estimatedMinutes = 15;
   vi.spyOn(vocabularySessionDrafts, 'list').mockResolvedValue([]);
-  mocks.fb.mutatePlans = vi.fn(async (mutate: any) => {
+  mocks.fb.mutatePlans = vi.fn(async (mutate: (next: TestGroupLearnState) => void | Promise<void>) => {
     const next = structuredClone(mocks.fb.state);
     await mutate(next);
     mocks.fb.state = next; mocks.fb.stateRef.current = next;
@@ -973,12 +1004,13 @@ test('batch meaning update shows old-to-new preview with reason and post-save da
 });
 
 test('frozen promotion task with legacy saved entry previews Society and economy Group 1 meaning and reacts to catalog revision updates', async () => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   const scope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01' };
-  const promotion = structuredClone(released.entries.find((row: any) => row.term === 'promotion'));
-  const member = released.memberships.find((row: any) => row.bookId === scope.bookId && row.unitId === scope.unitId && row.entryId === promotion.id);
-  const unit = released.units.find((row: any) => row.bookId === scope.bookId && row.id === scope.unitId);
-  const book = released.books.find((row: any) => row.id === scope.bookId);
+  const promotion = structuredClone(requireCatalogEntry(released, (row) => row.term === 'promotion', 'promotion'));
+  const member = released.memberships.find((row) => row.bookId === scope.bookId && row.unitId === scope.unitId && row.entryId === promotion.id);
+  const unit = released.units.find((row) => row.bookId === scope.bookId && row.id === scope.unitId);
+  const book = released.books.find((row) => row.id === scope.bookId);
+  if (!member || !unit || !book) throw new Error('Missing promotion catalog fixture');
 
   // Start with metadata-only catalog + legacy saved promotion (distinctions: [] + :membership source) and frozen old task.
   VOCABULARY_CATALOG.books = [book];
@@ -987,7 +1019,7 @@ test('frozen promotion task with legacy saved entry previews Society and economy
   VOCABULARY_CATALOG.memberships = [];
   mocks.fb.state.vocabulary = [{
     ...promotion,
-    senses: promotion.senses.map((sense: any) => ({ ...sense, distinctions: [] })),
+    senses: promotion.senses.map(sense => ({ ...sense, distinctions: [] })),
     sources: [{ type: 'wordbook', bookId: scope.bookId, unitId: scope.unitId, id: `${scope.bookId}:${scope.unitId}:${promotion.id}:membership` }],
   }];
   mocks.fb.state.plans = [{
@@ -1027,16 +1059,17 @@ test('frozen promotion task with legacy saved entry previews Society and economy
 });
 
 test('meaningful Check SVGs expose role="img" and all non-submit buttons declare type="button"', async () => {
-  const released = JSON.parse(readFileSync('public/vocabulary-catalog.json', 'utf8'));
+  const released = cloneVocabularyCatalogData();
   Object.assign(VOCABULARY_CATALOG, released);
-  const book = released.entries.find((e: any) => e.term === 'book');
-  mocks.fb.state.wordbookProgress = [{ bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-04-group-01', learning: { viewedEntryIds: [book.id], currentEntryId: book.id } }];
+  const book = requireCatalogEntry(released, (e) => e.term === 'book', 'book');
+  mocks.fb.state.wordbookProgress = [{ bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-04-group-01', learning: { viewedEntryIds: [book.id], currentEntryId: book.id } } as unknown as VocabularyStore['wordbookProgress'][number]];
   const url = `/vocabulary/wordbooks/ielts-listening-essentials/groups/ielts-listening-essentials-chapter-04-group-01/learn?word=${book.id}`;
   const view = mount(url);
   await screen.findByRole('heading', { name: 'book' });
 
   const selectedIcon = screen.getByLabelText('Selected');
   expect(selectedIcon).toHaveAttribute('role', 'img');
+  expect(screen.getByRole('group', { name: 'Group progress' })).toBeInTheDocument();
 
   const cardUntyped = [...view.container.querySelectorAll('button')]
     .filter(btn => !btn.textContent?.startsWith('Play '))
@@ -1052,4 +1085,58 @@ test('meaningful Check SVGs expose role="img" and all non-submit buttons declare
     .filter(btn => !btn.textContent?.startsWith('Play '))
     .filter(btn => btn.getAttribute('type') !== 'button');
   expect(listUntyped).toEqual([]);
+});
+
+test('cards layout supports keyboard shortcuts and guards inputs, buttons, modifiers, IME, and dialogs', async () => {
+  const user = userEvent.setup();
+  mount();
+  await screen.findByRole('heading', { name: 'Word 1' });
+
+  expect(document.querySelector('.vocabulary-learning-shortcuts')).toBeInTheDocument();
+
+  // ArrowRight / ArrowLeft navigate between words
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  expect(await screen.findByRole('heading', { name: 'Word 2' })).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'ArrowLeft' });
+  expect(await screen.findByRole('heading', { name: 'Word 1' })).toBeInTheDocument();
+
+  // Modifier keys and IME composition are ignored
+  fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true });
+  expect(screen.getByRole('heading', { name: 'Word 1' })).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'ArrowRight', keyCode: 229 });
+  expect(screen.getByRole('heading', { name: 'Word 1' })).toBeInTheDocument();
+
+  // Events originating inside a button are ignored
+  const nextBtn = screen.getByRole('button', { name: 'Next word' });
+  fireEvent.keyDown(nextBtn, { key: 'ArrowRight' });
+  expect(screen.getByRole('heading', { name: 'Word 1' })).toBeInTheDocument();
+
+  // R triggers pronunciation playback
+  const playSpy = vi.fn();
+  screen.getByRole('button', { name: 'Play Word 1' }).addEventListener('click', playSpy);
+  fireEvent.keyDown(window, { key: 'r' });
+  expect(playSpy).toHaveBeenCalledTimes(1);
+
+  // Recall first: Space reveals meaning, then Space plays pronunciation; Enter reveals or marks viewed & advances
+  await user.click(screen.getByRole('button', { name: 'Recall first' }));
+  expect(screen.queryByText('Meaning 1')).not.toBeInTheDocument();
+  fireEvent.keyDown(window, { key: ' ' });
+  expect(screen.getByText('Meaning 1')).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: ' ' });
+  expect(playSpy).toHaveBeenCalledTimes(2);
+
+  fireEvent.keyDown(window, { key: 'Enter' });
+  expect(await screen.findByRole('heading', { name: 'Word 2' })).toBeInTheDocument();
+  expect(screen.getByText('Viewed 1 / 12')).toBeInTheDocument();
+
+  // Open dialog blocks window shortcuts
+  const fakeDialog = document.createElement('div');
+  fakeDialog.setAttribute('role', 'dialog');
+  document.body.append(fakeDialog);
+  try {
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByRole('heading', { name: 'Word 2' })).toBeInTheDocument();
+  } finally {
+    fakeDialog.remove();
+  }
 });
