@@ -335,15 +335,19 @@ describe('Fieldbook UI', () => {
     expect(within(header).getByRole('heading', { level: 1, name: 'Intensive listening' }).className).toBe('sr-only');
   });
 
-  it('listening sidebar and mobile More contain only Questions and Review study entries', async () => {
+  it('listening navigation adds Learn while keeping intensive practice under Questions', async () => {
     renderAt('/listening/intensive/part1');
     const rail = document.querySelector('.rail') as HTMLElement;
     const study = within(rail).getByRole('group', { name: 'Listening study' });
     expect(within(rail).getByRole('navigation', { name: 'Main navigation' }).querySelector('nav')).toBeNull();
-    expect(within(study).getAllByRole('link').map(link => link.textContent)).toEqual(['Questions', 'Review']);
+    expect(within(study).getAllByRole('link').map(link => link.textContent)).toEqual(['Learn', 'Questions', 'Review']);
+    const learn = within(study).getByRole('link', { name: 'Learn' });
+    expect(learn.getAttribute('href')).toBe('/listening/learn');
+    expect(learn.hasAttribute('aria-current')).toBe(false);
     expect(within(study).getByRole('link', { name: 'Questions' }).getAttribute('aria-current')).toBe('page');
     await userEvent.setup().click(screen.getByRole('button', { name: 'More' }));
     const more = screen.getByRole('dialog', { name: 'More' });
+    expect(within(more).getByRole('button', { name: 'Learn' })).toBeTruthy();
     expect(within(more).getByRole('button', { name: 'Questions' })).toBeTruthy();
     expect(within(more).getByRole('button', { name: 'Review' })).toBeTruthy();
     expect(within(more).queryByRole('button', { name: 'Intensive listening' })).toBeNull();
