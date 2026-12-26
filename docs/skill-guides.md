@@ -4,7 +4,7 @@ Extension to [writing transfer](writing-transfer.md) on feat/writing-transfer, b
 
 ## Source and scope
 
-Checked the public [IELTS Advantage](https://www.ieltsadvantage.com/) resource listings and download links on 27 December 2026 local time. Nine non-writing or mixed guide links yielded eight distinct binaries and seven distinct sets of page text. The two Reading editions (July and December 2025) have identical extracted text. The August and December synonym files have identical bytes. Use the latest linked copies below. Upload months are not edition guarantees. This inventory excludes private courses and unlisted material. The local download folder holds the originals, index and manifest with landing pages, lengths and SHA-256. No PDFs, named learners, scores, screenshots, copied questions or browser profiles are distributed with the application.
+Checked the public [IELTS Advantage](https://www.ieltsadvantage.com/) resource listings and download links on 27 December 2026 local time. Ten non-writing or mixed PDF links yielded nine distinct binaries and eight distinct sets of page text. A follow-up check of the public score pages and 175 relevant blog posts located an older [standalone vocabulary plan](https://www.ieltsadvantage.com/wp-content/uploads/2020/01/Vocabulary-Improvement-Plan-1.pdf). Its pp. 3–7 cover the same sequence as Preparation pp. 230–235. The additional link is included in the download manifest. The two Reading editions (July and December 2025) have identical extracted text. The August and December synonym files have identical bytes. Use the latest linked copies below. Upload months are not edition guarantees. This inventory excludes private courses and unlisted material. The local download folder holds the originals, index and manifest with landing pages, lengths and SHA-256. No PDFs, named learners, scores, screenshots, copied questions or browser profiles are distributed with the application.
 
 [Preparation](https://www.ieltsadvantage.com/wp-content/uploads/2026/03/The-Complete-IELTS-Preparation-Guide.pdf) pp. 4–25, 66–109, 152–175 and 230–237 add active listening, selecting a reading strategy, interview development and a vocabulary routine. Its pp. 26–65 and 110–151 and the [Strategy guide](https://www.ieltsadvantage.com/wp-content/uploads/2026/03/The-Complete-IELTS-Strategy-Guide.pdf) pp. 2–83 and 111–150 overlap the standalones. Count them once. Commercial claims about bands, fixed sentence counts, success rates, review dates and an implied language threshold are unsuitable as assessment rules.
 
@@ -33,8 +33,8 @@ Use lazy routes, stable lesson and prompt IDs, and versioned per-account, per-le
 - [x] B. Author and independently check four curricula, build original listening audio, verify every file.
 - [x] C. Implement and test persistence, feedback, independent checks, timers and media lifecycle.
 - [x] D. Integrate routes, review links, mobile layout, assistive labels and real practice exits.
-- [ ] E. Exercise synthetic accounts in browsers, inspect screens, cross-review and correct regressions.
-- [ ] F. Serial verification, inspect the diff, commit and push the feature branch. No production release.
+- [x] E. Exercise synthetic accounts in browsers, inspect screens, cross-review and correct regressions.
+- [x] F. Run serial verification, inspect the diff and prepare the feature branch for handoff. No production release.
 
 ### B. Curriculum acceptance
 
@@ -47,3 +47,32 @@ Learn is a secondary link in the receptive and speaking rails, in More on mobile
 Each account has a separate local **guides:v1** recovery key per lesson. One guided item, two new items and all their drafts, first attempts, optional follow-ups and notes remain local until browser cleanup or sign-out. The lesson offers a JSON download. An unseen prompt cannot open if its record fails to save. An unsaved edit keeps its in-memory draft and asks before leaving. The raw snapshot check detects an intervening write, subject to the limits of browser local storage. This is not a transaction between simultaneous writers. Change the content version if an existing ID gets a different question or key.
 
 Constrained tasks compare options or case- and whitespace-normalised exact responses. A first miss gives one specific retry and feedback then shows the accepted answer. Open work gets a comparison with one possible response. A separate written clue or revision records what the learner noticed. A speaking follow-up appears only after a first response. No speech recognition or microphone upload occurs. If a learner wants the audio, download each take before changing prompts. The timer is optional. Listening checks require either playback through the end or explicit transcript help. A failed or interrupted playback request counts conservatively towards replay support. Media requests load only for the selected item. The record cannot prove attention.
+
+### E. Browser acceptance
+
+All 135 prompts were completed with synthetic responses on a 320 px dark Chromium viewport. Every listening file reached its end during accelerated playback. This checks asset delivery and decoding. It cannot evaluate naturalness or a human listener’s comprehension. Also checked an entire clip at normal playback speed, simulated two in-memory microphone takes and playback, verified track release, and inspected light and dark screens. No axe violations in the sampled task and feedback views. A narrow vocabulary tab row was reflowed into two rows. The initial four guide routes imported URL metadata for all 36 clips in development. Switched to a per-item dynamic import and verified the route request log. The four permanent guide scenarios passed on Chromium, Firefox and WebKit. The first full test run identified an obsolete two-link listening menu assertion. It now also checks Learn, preserves Questions as the active intensive route and still excludes a duplicate Intensive entry.
+
+Additional Chromium checks confirmed that the review link returns to the same question and restores focus in both Reading and Listening. Also exercised microphone denial, missing lesson IDs, an off-site return target and mobile More → Learn.
+
+### F. Final verification and handoff
+
+The final application revision was e7057bb3. The source and design record (0d40613b), content and audio (bef95cc6), practice and recovery (fa0ea74c), routes and review (b3ba5a79) and navigation regression test (e7057bb3) build on the [writing acceptance record](writing-transfer.md#delivery-ledger). All checks used local or synthetic data.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 314 files passed, 19,447 tests passed and one optional historical vocabulary comparison skipped. The legacy fixture directory was unavailable. The jsdom navigation warning remains. Browser tests exercised navigation. |
+| `npm run build` followed by `node scripts/check-bundle-budget.mjs` | Passed after unit tests. Login JavaScript was 154,469 bytes gzipped. Largest JS asset was 369,357 bytes. All 36 hashed MP3 files matched the sources, totalling 2,234,664 bytes. |
+| `npm run check:types`, `npm run check:lint`, `node scripts/audit-vocabulary-dictionary.mjs --check`, `npm run vocabulary:quality -- --check`, `npm run test:identities`, `npm run test:sql` | Passed. |
+| `deno check --no-lock supabase/functions/process-account-deletion/index.ts`, `node scripts/verify-csp-preview.mjs` | Passed. |
+| `npm run test:browser` | 252/252 passed with the default single worker in 45.8 minutes, 84 per engine on Chromium, Firefox and WebKit. An earlier three-worker run had a Firefox connection reset and a page crash. Both cases passed twice in isolation before the full rerun. |
+| `git diff --check` against the working tree and the branch base 9920dd57 | Passed. No private inputs, downloaded textbooks or generated audit files are included. |
+
+### Proposed pull request and release notes
+
+**feat(study): practise IELTS skills on new material and review earlier work**
+
+Learn adds guided practice and two fresh contexts for each of 45 lessons across Reading, Listening, Speaking and Vocabulary. Review a completed question, practise the relevant skill and return to that question. Listen to original clips, record an optional speaking take locally or compare a response to an example. The same branch extends all 13 writing lessons with independent practice and links feedback to its source.
+
+No schema migration or change to plan completion, formal exam history or vocabulary scheduling is required. Before signing out, export any local practice notes you want to keep. Save recordings before leaving the prompt. Physical microphone behaviour, natural accent coverage and delayed performance with real learners remain unverified.
+
+Only the feature branch push is authorised. Before a production release obtain separate approval and follow the [contribution](contributing.md) and [deployment](deployment.md) procedures. To withdraw the UI, restore the previous Pages deployment while preserving account data, existing resource packs and local recovery keys. Older clients ignore the new guide records.
