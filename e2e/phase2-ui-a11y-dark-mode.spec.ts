@@ -339,6 +339,7 @@ async function installRichWorkspaceRoutes(page: Page, options: FixtureOptions = 
     const url = new URL(req.url());
     const name = url.pathname.replace('/rest/v1/', '');
 
+    if (name === 'rpc/account_deletion_status') return route.fallback();
     if (name === 'rpc/load_planning_workspace') {
       const planRows = (tables.plans || []).map(payload => ({ id: String(payload.id), payload }));
       await route.fulfill({

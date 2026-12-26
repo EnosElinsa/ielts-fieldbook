@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { lazy } from 'react';
 import './styles/workspace.css';
 import { FieldbookProvider } from './context/FieldbookContext';
+import { AccountDeletionGate } from './features/account/AccountDeletionGate';
 import { Shell } from './components/Shell';
 import { normalizeVocabularyRoute } from './domain/vocabulary/identities';
 const TodayPage = lazy(() => import('./features/today/TodayPage').then(module => ({ default: module.TodayPage })));
@@ -45,6 +46,10 @@ export function AppRoutes() {
   const current = pathname + search + hash;
   const normalized = normalizeVocabularyRoute(current);
   if (normalized !== current) return <Navigate to={normalized} replace />;
+  return <AccountDeletionGate><WorkspaceRoutes /></AccountDeletionGate>;
+}
+
+function WorkspaceRoutes() {
   return (
     <FieldbookProvider>
       <Routes>

@@ -56,6 +56,10 @@ async function fixture(context, metrics) {
     } else if (address.pathname.startsWith('/rest/v1/')) {
       const name = address.pathname.slice('/rest/v1/'.length);
       if (method === 'OPTIONS') payload = {};
+        else if (name === 'rpc/account_deletion_status') payload = { state: 'active' };
+        else if (name === 'rpc/load_planning_workspace') {
+          payload = { profile: tables.profiles[0], plans: [], planStamp: '0'.repeat(32), evidence: {} };
+        }
       else if (method !== 'GET' && method !== 'HEAD') {
         metrics.writes.push({ path: address.pathname, method, rpc: name.startsWith('rpc/') });
         const body = request.postDataJSON() || {};
