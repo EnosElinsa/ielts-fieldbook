@@ -97,7 +97,7 @@ Each gate starts with a failing example or unmet behaviour, then focused tests, 
 | 2 done | 13-course audit, other learners, after 1 | transfer content, lessons/course and timed UI. Author 11 more sets and test every choice. | Diagram or map walkthrough. Reject changed meanings, optional prompts, no accidental answer leak. Retain lesson and bank fallback. |
 | 3 done | Misbound feedback, mock, draft and match probes, after 2 | lessonMatch, bank, desk, context, assessment, review and tests. Exact edit → targeted work and original. | Two stages, conflict, unverified quote, repeated and late import, missing target. Decline ambiguous attribution, preserve history. |
 | 4 done | Returning and time-poor writers, after 3 | recommendation, Today, Planning, Learn and Progress. Read local summaries and return links only. | Clock, mixed evidence, empty/exhausted pool and exact plans. Hide local entry to revert. |
-| 5 in verification | All personas and existing accounts, after 4 | e2e, docs, README, local release evidence | Three engines, accessibility and performance, complete serial release checks. Report any gap and withhold deployment. |
+| 5 done locally | All personas and existing accounts, after 4 | e2e, docs, README, local release evidence | Three engines, accessibility and performance, complete serial release checks. Report any gap and withhold deployment. |
 
 ## Outcome protocol
 
@@ -125,6 +125,87 @@ Focused run for bank, matcher, desk, context, review, import, readiness and Prog
 
 067dd10d closed the formal writing gate. recommend.ts calculates one next action from the saved first choices, the presence of a response, support, uncertainty, outstanding work and remaining sources. First-correct totals describe selections only. A delayed observation requires a prior completed item at least 24 hours before the new material was opened. Opening earlier and submitting later cannot count. On this device, both completion clocks and familiarity depend on the learner's environment and disclosure. A learner may start early, ask for help, revise or leave.
 
-An initial Progress run found that loading the local card could render the band chart twice. Skip its chunk entirely when there is no local practice. The expanded focused run then passed 306/306. The five Chromium phase4.spec.ts paths passed, including explicit return to the assigned task from both Today and Planning, with no short-work write for that task. The time-shift probe showed two independent correct selections, one delayed and zero comparable scores. Report and plan links carry a return route only. An earlier local response never acquires an assessment ID from a URL.
+An initial Progress run found that loading the local card could render the band chart twice. Skip its chunk entirely when there is no local practice. The expanded focused run passed 306/306 and the final focused run passed 308/308 in 20 files. The five Chromium phase4.spec.ts paths passed, including explicit return to the assigned task from both Today and Planning, with no short-work write for that task. The time-shift probe showed two independent correct selections, one delayed and zero comparable scores. Report and plan links carry a return route only. An earlier local response never acquires an assessment ID from a URL.
 
 Additional Chromium usability.spec.ts checks passed with light and dark themes, 360 and 390 CSS pixels, a 360 × 420 typing area, keyboard jumps and sideways enlargement, a 640 × 400 reflow probe, clock zero, background pause, reload and cancellation. Axe reported no violations in the scoped Learn checks. On a development server with 150 ms added to writing module requests, one cold run took 1814 ms through the first practice action becoming available. A task change took 120 ms. Filling 9,800 characters and typing 18 more took 216 ms including automation. Work survived offline editing followed by reconnect and reload. Zero writing bank, sessions or assessments table reads were observed on that route. Single samples are diagnostic only. These simulations do not cover a physical keyboard, mobile IME, screen reader, hardware zoom or production latency.
+
+### Delivered content and acceptance matrix
+
+Each row has one separate demonstration, one supported original and two distinct checks. Select the task and lesson at /write/learn. The student can skip to an unused item. Each check holds back decisions and examples until text is committed, with optional recorded support. A revised answer stays with that item's first answer. For the diagrams the compact practice uses tabulated positions, flows and stage evidence. The full workbooks retain their original visuals.
+
+| Task and lesson ID | Decision to practise | Supported source → check A → check B |
+|---|---|---|
+| 1 line | Separate points from relative growth and group trends | Bus share → orchard outlets → water sources |
+| 1 bar | Compare observations without inventing intermediate trends | Clubs → concert venues → shop openings |
+| 1 pie | Preserve the denominator and distinguish projections | Heating → loans → land use |
+| 1 table | Match each figure to its column and scale | Stations → recreation sites → mail |
+| 1 mixed | Limit a breakdown to the relevant period | Requests → textiles → rentals |
+| 1 process | Follow a transformation in order | Tiles → bowls → baskets |
+| 1 cycle | Identify the return event and stage durations | Beetle → meadow plant → lake |
+| 1 map | Use a fixed reference and distinguish proposals | Square → canal → library |
+| 2 discussion | Explain one effect and cut an irrelevant detail | Library hours → market delivery → swimming |
+| 2 opinion | Address the extent of a claim | School garden → museum admission → job rotation |
+| 2 tradeoffs | Weigh benefits and costs for the same people | Bus pass → farm shop → shift length |
+| 2 solutions | Connect action to a specific harm | Food waste → blocked drains → parcel deliveries |
+| 2 questions | Answer both instructions with distinct support | Repair videos → park concerts → meal kits |
+
+| Starting state and action | Expected and observed locally | Reproduction or evidence |
+|---|---|---|
+| Fresh Learn, five or ten minutes. Request help, answer incorrectly, retry, revise, reload. | Both scripts remained distinct. Aided work stayed aided. A new prompt began blank with its choices withheld. An experienced learner can bypass support. Time labels are budgets, not measured learning times. | e2e/writing-transfer.spec.ts, transfer/SkillPractice.test.tsx, after-line.png, mobile-library.png, mobile-retry.png |
+| All lesson IDs, submit an alternative and then try a different topic. | All 13 exposed a goal, a distractor explanation and a separate check. Different supported positions and correct endpoint statements remained acceptable. The program did not grade prose. | transfer/{coverage,reports,essays}.test.ts, matrix.spec.ts and appendix |
+| Fresh journals on desktop, write and check one original per skill. Return 24 hours and one minute later at 390px. | All 26 distinct sources opened blank. Fixed answer keys checked both variants of every skill. Each of the 13 rows showed one delayed correct check and the bank fallback remained available. No comparable scores appeared. | second-topics.spec.ts, second-topics-final.log, second-map.png, second-discussion.png |
+| New local record, make a wrong first choice or reveal help and close it. Change topics or revisit next day. | A first miss survives a retry. Mixed observations, repeated misses, uncertainty and exhausted materials have different actions. A prompt opened early cannot produce a delayed result just by waiting. | transfer/{journal,recommend}.test.ts, e2e/writing-transfer.spec.ts, after-progress.png |
+| Empty or filtered bank, mixed instructions, missing visual or ID, prior attempts and drafts. | Clearing the lesson preserves task. Explicitly missing desk target stays unavailable, and a chart can be retried. No newness promise. A real attempt cannot be reassigned by a label. | WritingBankPage.test.tsx, lessonMatch.test.ts, e2e/writing-feedback.spec.ts, mobile-bank.png, after-removed.png |
+| A timed essay is pending and the same question already has a saved full draft. Type a local museum paragraph, follow the lesson filter, open the essay manually, then resume the paragraph. | Both draft and plan labels appeared. The formal answer and short response retained their own text. No draft, attempt or assigned plan was written by the detour. | second-topics.spec.ts, bank-and-draft.png |
+| Assigned report, open optional warm-up and return. Start a timed mock with old history. | Assignment, original target and empty formal answer survived the detour. Mock concealed prior attempts and advanced once to Task 2 before completion. Another essay did not finish the review plan. | e2e/writing-{transfer,feedback}.spec.ts, after-more.spec.ts, after-{today,planning,mock-1,mock-2}.png |
+| Two active writing plans target the same report. Restore yesterday's history or load just the planning summaries. Repeat reconciliation. | Only the correctly bound plan recovered its completion day. The active sibling, original history, summaries and mock stage stayed unchanged. Old, unbound, unknown-mode and outline work could not close the timed assignment. All 18 synthetic cases passed. | src/lib/unifiedPlans.test.ts, tests/domain/planning-completion-recovery.test.ts, two-plans.cjs, two-plans.log |
+| Type while a plan change is waiting for acknowledgement. Switch account during schedule refresh. | The edit saved only plans and profile. The queued writing draft retained its latest text. The old account's proposed refresh was discarded. | src/context/FieldbookContext.test.tsx, including the delayed plan edit, yielded schedule scan and cold planning tests |
+| Lesson timer, type, hide page, reload and resume at 19:43. Advance to zero and cancel restart. | Preserved original text. Review appeared at zero. No automatic submission or deletion. Timed/full formal submissions use their existing checks. | usability.spec.ts, WritingLearnPage.test.tsx, WritingDeskPage.test.tsx |
+| Import a real synthetic export, follow one edit to practice, return and rewrite. Try a repeated, mismatched, late or incomplete file. | The child referenced the same parent and targeted error. Replays did not duplicate scores. Missing quotes could not initiate corrections. Late reviews stayed on their source. Failed imports could be retried. | e2e/writing-feedback.spec.ts, tests/domain/writing-feedback.test.ts, context/commitAssessment.test.ts, after-{feedback,targeted,versions}.png |
+| Upgrade v1, edit in two tabs, switch owners, clear one account, hit quota, simulate a malformed envelope. | All 13 old suffixes, timed/support keys and last positions round-tripped. Stale edits could not replace the newer copy. Invalid or unsaved practice did not establish new evidence. | lessons/progress.test.tsx, transfer/SkillPractice.test.tsx, after-more.spec.ts |
+| Open the graph at 360px, enlarge and navigate by keyboard. Reduce the viewport, type, jump to source and recover offline work. | Sideways scroll reached later data. No page overflow in the checks. Keyboard focus moved to the requested region. The short exercise survived reconnect and refresh. | usability.spec.ts, dark-{input,return}.png, mobile-review.png |
+
+For a quick replay with a fresh fixture, open `/write/learn?task=1&lesson=line`, choose **Practise one skill** and select 15% before retrying in points. Select **Write my answer**, write a comparison, then **Check my work**. Choose the supported claim, review and **Revise a copy**. **Compare versions** keeps the initial wording. **Try a new prompt** opens orchard sales. Write an overview and its evidence, then answer the two decisions. After at least 24 hours from finishing, use **Progress → Writing → Compare shares accurately → Try a new prompt** for the water graph. Opening the graph ahead of time uses up that exposure.
+
+For an essay, open `/write/learn?task=2&lesson=discussion`. Contrast the list of benefits with the trainee's need. Write for or against longer hours. Remove the postcard sentence when checking relevance. Revise a copy, compare and use **Try a new prompt** for the market. The next check concerns swimming. On either path a returning student can use **Resume skill practice** in Learn. In **Timed rewrite**, switch back to **Guided** or **Fewer hints** to reach the short practice invitation.
+
+The named standalone probes, logs and images, including the annotated writing-walkthrough.html gallery, are outside Git in the local evidence directory supplied with the handoff. The repository tests use synthetic data. To reproduce locally, install the Playwright engines described in contributing.md and run the writing specs with the configured fixture. The fixture fixes time and intercepts remote calls. No account credentials are needed.
+
+### Verification issues and retests
+
+The initial browser gate on 088ee13d passed 239 of 240. The WebKit download in e2e/writing-feedback.spec.ts interrupted a navigation waiter with “Download is starting” even as the snapshot showed the expected Essays and scores heading. Test-only commit cdda7502 checks the resulting writing review URL and heading separately from the actual downloaded Markdown, content, import and linked revision. Both repeated WebKit runs passed all four feedback cases (8/8, webkit-retry.log). No test was removed or given a longer timeout. The original browser log and the failure snapshot are retained.
+
+The first external two-topic probe read a workbook prompt during a React route change. The snapshot showed the expected water source. Scoping the read to the active exercise after its input became visible resolved the ambiguity. The final Chromium probe passed both cases using separately written synthetic responses and fixed expected choices. Browser titles and routes matched, inputs and version checks rendered, and there were no framework overlays or application exceptions. The local Vite hot-reload WebSocket warning recurred. The local browser probes use simulated time. They do not measure learning.
+
+### Phase 5 local verification
+
+Product revision `088ee13d` includes the implementation and the two new browser specifications. The complete serial run was repeated on `cdda7502` after the test-only correction described above. All checks below ran locally in order on 27 December 2026. The browser fixture intercepts external traffic at http://127.0.0.1:5191. The optional Browser plugin was unavailable, so checks used the repository's Playwright installation. The external handoff contains `recheck.txt` with start, end and exit status plus individual `recheck-*.log` files.
+
+| Check | Local result |
+|---|---|
+| `npm test` | 310 files passed, 19,428 tests passed, zero failures, one optional skip in 207.77 seconds. The 460-file archived vocabulary comparison in tests/storage/vocabulary-resources.test.ts requires LEGACY_VOCABULARY_RESOURCE_DIRECTORY, which was not configured. No timeout or test threshold changes. |
+| `npm run build` | TypeScript and Vite passed. Learn JavaScript 47.64 kB gzip, recommendation and practice materials chunk 22.77 kB gzip. |
+| `node scripts/check-bundle-budget.mjs` | Passed. Login JavaScript 154,466 gzip bytes in three assets. Largest JS file 368,212 bytes (charts). |
+| `npm run check:types` and `npm run check:lint` | Passed. No new type suppressions. |
+| `node scripts/audit-vocabulary-dictionary.mjs --check` and `npm run vocabulary:quality -- --check` | Passed against the repository reports. |
+| `npm run test:identities` and `npm run test:sql` | Passed, including local PostgreSQL rollback, replay, immutable writes, owner isolation, RLS, account deletion and compatibility. |
+| `deno check --no-lock supabase/functions/process-account-deletion/index.ts` | Passed. No change to the deployed function. |
+| `node scripts/verify-csp-preview.mjs` | Strict CSP and HSTS passed on all three local preview engines. |
+| `npm run test:browser` | Passed 240/240 in 45.3 minutes with one worker. Chromium, Firefox and WebKit each passed 80/80, including download, import, targeted revision, both exemplars, delayed return, Today, Planning, existing lesson and draft flows. |
+| `git diff --check` and `git status --short --branch` | Passed. Only the README and delivery ledger remained to commit. |
+
+The unit log includes jsdom's unimplemented navigation warning. The browser tests exercise real in-browser navigation and the downloaded file. The release gate stops here. The local acceptance record does not imply a remote PR, deployment or approval to publish.
+
+### Proposed pull request and release notes
+
+**feat(writing): practise decisions on new topics and revisit verified feedback**
+
+Learners can practise one writing decision in five or ten minutes, revise a copy and return on another day for a different topic. All 13 lessons include independent checks. Feedback returns to a verifiable passage and a copy of its source. The bank distinguishes known work and incomplete exposure history. The short path can be entered from Today and Planning without changing the assignment. Progress separates local choices from reviewed writing.
+
+Reviewers should exercise a quota failure, a second tab, a changed original, a lost acknowledgement and the two stages of a mock. Recheck privacy and score exclusions. No migration, new backend, credentials, external analytics, new plan type or resource URL change. Existing lesson indices retain their meanings. The only legacy envelope extension is an optional revision ignored by old readers. Keep owner cleanup and private backups intact. The new local journal scope is writing:skills:v1:&lt;lesson&gt;. Change the identity or version before changing what a check means.
+
+Before publishing, obtain separate approval, compare remote head and deployed SHA again, follow contributing.md and deployment.md, use a PR and squash merge, then smoke test the new deployment with authorised test data. Restore the previous Pages deployment to withdraw this UI. Keep accumulated attempts, resource packs and all browser scopes. An old client ignores the short journal and lacks the new stale-write checks. Do not roll back by clearing local storage. A deployment rollback cannot undo a deliberately submitted review or rewrite.
+
+### Limits and follow-up
+
+A locally recorded first exposure may have happened before on another device or before sign-out. No cross-browser resume, synchronised history for these drills, true atomic storage transaction or proctored timing is promised. Local JSON is an export, with no restore importer. A local save warning requires keeping or downloading the in-memory copy before leaving. A malformed record is left untouched. Recognition, an explanation, and strong independent prose are different outcomes. The finite item pool can support at most two independent checks per skill per intact journal. Validate comprehension, timing, accessibility with real assistive tools, and delayed performance with the consented protocol above before attributing educational effects.

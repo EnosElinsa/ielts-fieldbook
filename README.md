@@ -43,13 +43,17 @@ See [learning and review rules](docs/vocabulary-learning-rules.md) for Studied, 
 
 Open **Writing → Learn** and select a lesson from the numbered menu. Task 1 covers line graphs, bar charts, pie charts, tables, mixed charts, manufacturing processes, natural cycles and maps. Task 2 covers discussion, opinion, weighing advantages and disadvantages, problems and solutions, and two direct questions.
 
-Start with two short questions and feedback, sketch a plan and write four paragraphs. An optional sentence exercise helps you practise before the first body paragraph. **Guided** shows instructions and explains a model after you write. Later lessons default to **Fewer hints**, with instructions and examples available on request. Both modes use the same draft. Review your response and self-check it before moving on.
+Choose **Practise one skill** for a worked decision, a short response and a revision. **Try a new prompt** opens a separate original task. Write before seeing choices, reveal help if needed and compare your own versions. Return after a day to try another topic. Each lesson has two such checks. **Progress → Writing** reports first choices separately from Band trends. The app cannot determine the quality of your prose or what you have seen outside this browser.
+
+For the full lesson, start with two short questions and feedback, sketch a plan and write four paragraphs. An optional sentence exercise helps you practise before the first body paragraph. **Guided** shows instructions and explains a model after you write. Later lessons default to **Fewer hints**, with instructions and examples available on request. Both modes use the same draft. Review your response and self-check it before moving on.
 
 **Timed rewrite** gives you the same prompt with a blank response and 20 or 40 minutes. Leaving the exercise pauses the timer. Compare the result with your lesson draft and the model, then revise a copy or choose **Find similar questions**. This filter uses chart categories or question wording. Clear it to see questions outside the match.
 
-Lesson notes, answers, timed rewrites and self-checks stay in this browser for the signed-in account and clear on sign-out. Use **Download my work** to keep a text copy of the current lesson. Lesson work is separate from scored attempts, synced drafts and plan completion. Scheduled exercises still open their assigned questions. For prompts while practising, expand **Plan this response** before starting the timer.
+Lesson notes, answers, timed rewrites and self-checks stay in this browser for the signed-in account and clear on sign-out. Use **Download my work** to keep a text copy of the current lesson and **Download practice** for a local JSON copy of the short exercise history. Neither file is a cloud backup. Lesson work is separate from scored attempts, synced drafts and plan completion. Scheduled exercises still open their assigned questions. For prompts while practising, expand **Plan this response** before starting the timer.
 
 Writing includes Task 1/2 question banks, chart assets, short exercises, timed/full essays, focused editing and draft history. Speaking includes Part 1/2/3 banks, blind practice, story planning, recording and three-part mocks.
+
+Export a request from the saved attempt. For current writing feedback, preserve the identifiers, mode, task and exact candidate response. From a verified edit, select **Practise a related skill** or **Rewrite**. A targeted rewrite of a timed essay uses an untimed copy. Keep earlier versions in Review. See [writing practice design and acceptance checks](docs/writing-transfer.md).
 
 Feedback links back to the original attempt. Vocabulary occurrences are initially pending; imported feedback can confirm correct usage only with an exact quotation from that attempt. Short exercises and historical attempts with unknown modes are excluded from comparable band trends.
 
