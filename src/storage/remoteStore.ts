@@ -165,19 +165,6 @@ export function takeSnapshot(state: Partial<StudyState> & Record<string, unknown
   return { lists, drafts, profile };
 }
 
-export async function selectAll(table: string): Promise<StorageRow[]> {
-  const supabase = getSupabase();
-  const rows: StorageRow[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await requestTimeout(Promise.resolve(supabase.from(table).select('id, payload, updated_at').order('id', { ascending: true }).range(from, from + PAGE - 1)), 15_000);
-    if (error) throw error;
-    const pageRows = (data || []) as StorageRow[];
-    rows.push(...pageRows);
-    if (pageRows.length < PAGE) break;
-  }
-  return rows;
-}
-
 export async function selectCatalog(table: string): Promise<StorageRow[]> {
   const supabase = getSupabase();
   const rows: StorageRow[] = [];

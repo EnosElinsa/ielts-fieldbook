@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   selects: [] as { table: string; projection?: string }[],
   reads: [] as string[],
   readPromises: {} as Record<string, PromiseLike<void> | undefined>,
+  readSignals: {} as Record<string, AbortSignal>,
   readError: null as string | null,
   rpcError: null as unknown,
   rpcResult: null as unknown,
@@ -88,6 +89,7 @@ vi.mock('../../src/lib/supabase', () => ({
         mocks.selects.push({ table, projection });
         let rows = mocks.rows[table] || [];
         const query = {
+          abortSignal: (signal: AbortSignal) => { mocks.readSignals[table] = signal; return query; },
           range: async (from: number, to: number) => {
             mocks.reads.push(table);
             if (mocks.readPromises[table]) await mocks.readPromises[table];
@@ -134,6 +136,8 @@ beforeEach(() => {
   mocks.reads = [];
   mocks.selects = [];
   mocks.readPromises = {};
+  mocks.readSignals = {};
+  mocks.signal = undefined;
   mocks.readError = null;
   mocks.failTable = null;
   mocks.user = 'account-1';
@@ -168,9 +172,74 @@ test('stalled module reads expire and a foreground retry can load again', async 
   await vi.advanceTimersByTimeAsync(20_001);
   expect(error).toBeInstanceOf(Error);
   expect(String(error)).toMatch(/took too long|timeout/i);
+  expect(mocks.readSignals.sessions.aborted).toBe(true);
+  expect(mocks.readSignals.assessments.aborted).toBe(false);
   await load;
   delete mocks.readPromises.sessions;
   expect((await remote.ensureAccountModule('planning')).data.planningEvidence).toHaveLength(6);
+  expect(mocks.readSignals.sessions.aborted).toBe(false);
+});
+
+test('an account reset cancels a planning RPC before the previous server responds', async () => {
+  const remote = await import('../../src/storage/remote');
+  mocks.readPromises.plans = new Promise<void>(() => {});
+  const pending = remote.hydrateState({ modules: [] });
+  const rejected = expect(pending).rejects.toThrow('Account load superseded');
+  await vi.waitFor(() => expect(mocks.signal).toBeDefined());
+  const signal = mocks.signal!;
+  remote.resetAccountStore();
+  expect(signal.aborted).toBe(true);
+  await rejected;
+  delete mocks.readPromises.plans;
+  await remote.hydrateState({ modules: [] });
+  expect(mocks.signal!.aborted).toBe(false);
+});
+
+test('account reset stops a pending save session check without notifying the next account', async () => {
+  const remote = await import('../../src/storage/remote');
+  const state = await remote.hydrateState({ modules: [] });
+  const toast = vi.fn(), detail = vi.fn();
+  mocks.sessions.push({ user: mocks.user, promise: new Promise(() => {}) });
+  const saving = remote.saveState(state, toast, { onErrorDetail: detail });
+  remote.resetAccountStore();
+  expect(await saving).toBe(false);
+  expect(mocks.rpcCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+  expect(detail).not.toHaveBeenCalled();
+});
+
+test('late vocabulary writes never report an error in a replacement session', async () => {
+  const remote = await import('../../src/storage/remote');
+  const state = await remote.hydrateState();
+  state.vocabularySessions = [completedVocabularySession()];
+  const feedback = vi.fn();
+  let release!: () => void;
+  mocks.rpcPromise = new Promise<void>(resolve => { release = resolve; });
+  mocks.rpcError = new Error('Network error');
+  const saving = remote.saveVocabularySession(state, 'practice-1', feedback);
+  await vi.waitFor(() => expect(mocks.rpcCalls).toHaveLength(1));
+  const signal = mocks.signal!;
+  remote.resetAccountStore();
+  expect(signal.aborted).toBe(false);
+  release();
+  expect(await saving).toBe(false);
+  expect(feedback).not.toHaveBeenCalled();
+});
+
+test('a same-owner reload cancels all active history batches and skips the remaining ones', async () => {
+  const remote = await import('../../src/storage/remote');
+  await remote.hydrateState({ modules: [] });
+  mocks.readPromises.plans = new Promise<void>(() => {});
+  const reading = remote.loadPlanningRows(Array.from({ length: 401 }, (_, i) => String(i)));
+  const rejected = expect(reading).rejects.toThrow('Account load superseded');
+  const pending = mocks.readSignals.plans;
+  expect(mocks.reads.filter(table => table === 'plans')).toHaveLength(4);
+  delete mocks.readPromises.plans;
+  await remote.hydrateState({ modules: [] });
+  await rejected;
+  expect(pending.aborted).toBe(true);
+  expect(mocks.reads.filter(table => table === 'plans')).toHaveLength(4);
+  expect((await remote.loadPlanningRows(['p1'])).plans[0].id).toBe('p1');
 });
 
 test('a stalled session refresh releases the save queue with retryable feedback', async () => {
@@ -528,11 +597,13 @@ test('an old module read cannot publish into a replacement account', async () =>
   let resolve!: () => void;
   mocks.readPromises.sessions = new Promise<void>(done => { resolve = done; });
   const loading = ensureAccountModule('productive');
+  const rejected = expect(loading).rejects.toThrow('superseded');
   resetAccountStore();
+  expect(mocks.readSignals.sessions.aborted).toBe(true);
   mocks.user = 'account-2';
   await hydrateState({ modules: [] });
   resolve();
-  await expect(loading).rejects.toThrow('superseded');
+  await rejected;
   expect(getCollectionStatuses().sessions).toBe('unloaded');
 });
 
@@ -581,14 +652,18 @@ test('a workspace response from the old generation never acknowledges the new ac
   first.plans[0].status = 'completed';
   let resolve!: () => void;
   mocks.rpcPromise = new Promise<void>(done => { resolve = done; });
-  const saving = saveState(first);
+  const toast = vi.fn();
+  const saving = saveState(first, toast);
   await Promise.resolve();
   await Promise.resolve();
+  const write = mocks.signal!;
   resetAccountStore();
+  expect(write.aborted).toBe(false);
   mocks.user = 'account-2';
   const second = await hydrateState({ modules: [] });
   resolve();
   expect(await saving).toBe(false);
+  expect(toast).not.toHaveBeenCalled();
   mocks.rpcPromise = null;
   second.plans[0].status = 'completed';
   expect(await saveState(second)).toBe(true);
@@ -697,12 +772,13 @@ test('a stale hydration result cannot replace a newer account snapshot', async (
   const old = makeDeferred();
   mocks.sessions.push({ user: 'account-a', promise: old.promise });
   const oldLoad = hydrateState();
+  const rejected = expect(oldLoad).rejects.toThrow('superseded');
   resetAccountStore();
   mocks.user = 'account-b';
   const current = await hydrateState();
   expect(current.schemaVersion).toBe(13);
   await actResolve(old, true);
-  await expect(oldLoad).rejects.toThrow('superseded');
+  await rejected;
 });
 
 async function actResolve(deferred: MockDeferred, value: boolean) {

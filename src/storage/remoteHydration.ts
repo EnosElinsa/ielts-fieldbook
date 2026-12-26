@@ -7,7 +7,8 @@ import { getSupabase, supabaseConfigured } from '../lib/supabase';
 import { requestTimeout } from '../lib/requestTimeout';
 import { yieldForLargeData } from '../lib/yieldToBrowser';
 import { clearReadCache } from '../lib/readCache';
-import { accountGeneration, accountId, beginAccountLoad, setAccountIdentity } from './accountIdentity';
+import { accountGeneration, accountId, accountSignal, beginAccountLoad, setAccountIdentity } from './accountIdentity';
+import { accountRead } from './accountRead';
 import { ACCOUNT_MODULES, emptyCollectionStatuses, type AccountCollection, type AccountModule } from './accountModules';
 import { profileStamp, rowsToDrafts, rowsToList, type UserListKey } from './sync';
 import { ensureQuestionBank } from './remoteCatalog';
@@ -18,7 +19,6 @@ import {
   mapBounded,
   PAGE,
   remoteStore,
-  selectAll,
   selectCatalog,
   takeSnapshot,
   type AccountModuleResult,
@@ -30,6 +30,20 @@ function accountModuleCollections(module: AccountModule): AccountCollection[] {
   const keys = ACCOUNT_MODULES[module];
   if (!keys) throw new Error('Unknown account module');
   return module.startsWith('vocabulary') ? [...keys, 'lexicon'] : module === 'productive' ? [...keys, 'drafts'] : [...keys];
+}
+
+async function readAccountCollection(table: string): Promise<StorageRow[]> {
+  const scope = accountSignal();
+  const rows: StorageRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await accountRead(signal => getSupabase().from(table)
+      .select('id, payload, updated_at').order('id', { ascending: true })
+      .abortSignal(signal).range(from, from + PAGE - 1), scope);
+    if (error) throw error;
+    const page = (data || []) as StorageRow[];
+    rows.push(...page);
+    if (page.length < PAGE) return rows;
+  }
 }
 
 function readAccountModuleRows(module: AccountModule, generation: number, owner: string | null, consume = false): Promise<unknown[]> {
@@ -50,7 +64,7 @@ function readAccountModuleRows(module: AccountModule, generation: number, owner:
   const collections = accountModuleCollections(module);
   const promise: Promise<unknown[]> = (module === 'planning'
     ? readPlanningEvidence(generation, owner).then(rows => [rows])
-    : Promise.all(collections.map(key => selectAll(key === 'lexicon' || key === 'drafts' ? key : USER_TABLES[key as UserListKey]))))
+    : Promise.all(collections.map(key => readAccountCollection(key === 'lexicon' || key === 'drafts' ? key : USER_TABLES[key as UserListKey]))))
     .then(rows => { assertAccount(generation, owner); return rows; });
   const pending = { generation, owner, promise, prefetched: !consume };
   remoteStore.moduleRows.set(module, pending);
@@ -62,6 +76,7 @@ function readAccountModuleRows(module: AccountModule, generation: number, owner:
 import { USER_TABLES } from './sync';
 
 async function readPlanningEvidence(generation: number, owner: string | null): Promise<PlanningEvidence[]> {
+  const scope = accountSignal();
   return Promise.all((Object.keys(PLANNING_FIELDS) as PlanningEvidenceKey[]).filter(key =>
     key !== 'vocabularySessions' && remoteStore.statuses[key] !== 'ready',
   ).map(async key => {
@@ -69,7 +84,8 @@ async function readPlanningEvidence(generation: number, owner: string | null): P
     const projection = ['id', ...fields.map(field => `${field}:payload->${field}`)].join(',');
     const rows: Record<string, unknown>[] = [];
     for (let offset = 0; ; offset += PAGE) {
-      const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from(USER_TABLES[key]).select(projection).order('id', { ascending: true }).range(offset, offset + PAGE - 1)), 15_000);
+      const { data, error } = await accountRead(signal => getSupabase().from(USER_TABLES[key])
+        .select(projection).order('id', { ascending: true }).abortSignal(signal).range(offset, offset + PAGE - 1), scope);
       assertAccount(generation, owner); if (error) throw error;
       const pageRows = (data || []) as unknown as Record<string, unknown>[];
       rows.push(...pageRows.map(row => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null))));
@@ -83,13 +99,15 @@ async function readPlanningVocabularyEvidence(plans: StudyState['plans'], genera
   const ids = [...new Set<string>(plans.filter(plan => plan.kind === 'vocabulary'
     && plan.status === 'in_progress' && plan.startedAt && plan.target?.type === 'vocabulary').map(plan => plan.id))];
   if (!ids.length) return [];
+  const scope = accountSignal();
   const projection = ['id', ...PLANNING_FIELDS.vocabularySessions.map(field => `${field}:payload->${field}`)].join(',');
   const rows: Record<string, unknown>[] = [];
   for (let start = 0; start < ids.length; start += 40) {
     const batch = ids.slice(start, start + 40);
     for (let offset = 0; ; offset += PAGE) {
-      const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from(USER_TABLES.vocabularySessions)
-        .select(projection).in('payload->>planId', batch).eq('payload->>status', 'submitted').order('id', { ascending: true }).range(offset, offset + PAGE - 1)), 15_000);
+      const { data, error } = await accountRead(signal => getSupabase().from(USER_TABLES.vocabularySessions)
+        .select(projection).in('payload->>planId', batch).eq('payload->>status', 'submitted')
+        .order('id', { ascending: true }).abortSignal(signal).range(offset, offset + PAGE - 1), scope);
       assertAccount(generation, owner);
       if (error) throw error;
       const pageRows = (data || []) as unknown as Record<string, unknown>[];
@@ -103,11 +121,14 @@ async function readPlanningVocabularyEvidence(plans: StudyState['plans'], genera
 }
 
 async function readVocabularyGroupAttempts(generation: number, id: string | null): Promise<VocabularyStore['vocabularyGroupAttempts']> {
+  const scope = accountSignal();
   const attempts: unknown[] = [];
   for (let offset = 0; ; offset += PAGE) {
     // Progress needs the attempt's scope, not frozen cards or answers.
     // Reviews already loaded by vocabularyCore supply the answered IDs.
-    const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('vocabulary_sessions').select('id,mode:payload->>mode,status:payload->>status,selection:payload->selection,filter:payload->filter').eq('payload->>status', 'submitted').order('id', { ascending: true }).range(offset, offset + PAGE - 1)), 15_000);
+    const { data, error } = await accountRead(signal => getSupabase().from('vocabulary_sessions')
+      .select('id,mode:payload->>mode,status:payload->>status,selection:payload->selection,filter:payload->filter')
+      .eq('payload->>status', 'submitted').order('id', { ascending: true }).abortSignal(signal).range(offset, offset + PAGE - 1), scope);
     assertAccount(generation, id); if (error) throw error;
     const pageRows = data || [];
     await ensureLegacyVocabularyIdentities(pageRows);
@@ -191,11 +212,14 @@ export async function ensureAccountModule(module: AccountModule): Promise<Accoun
         if (ids.length) {
           const chunks: string[][] = [];
           for (let offset = 0; offset < ids.length; offset += 80) chunks.push(ids.slice(offset, offset + 80));
+          const scope = accountSignal();
           const batches = await mapBounded(chunks, 4, async chunk => {
-            const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('vocabulary_sessions').select('id,payload').in('id', chunk).range(0, 79)), 15_000);
+            const { data, error } = await accountRead(signal => getSupabase().from('vocabulary_sessions')
+              .select('id,payload').in('id', chunk).abortSignal(signal).range(0, 79), scope);
             assertAccount(generation, id); if (error) throw error;
             return ((data || []) as StorageRow[]).map(row => ({ ...(row.payload || {}), id: String(row.id) })) as StudyState['vocabularySessions'];
           });
+          assertAccount(generation, id);
           const combined = new Map((remoteStore.accountState.vocabularySessions || []).map(row => [row.id, row]));
           for (const batch of batches) {
             for (const row of batch) combined.set(row.id, row);
@@ -239,7 +263,8 @@ type PlanningWorkspacePayload = {
 };
 
 async function readPlanningWorkspace(full = false): Promise<PlanningWorkspacePayload> {
-  const { data, error } = await requestTimeout(Promise.resolve(getSupabase().rpc('load_planning_workspace', { options: { today: dateKey(new Date()), full } })), 15_000);
+  const { data, error } = await accountRead(signal => getSupabase()
+    .rpc('load_planning_workspace', { options: { today: dateKey(new Date()), full } }).abortSignal(signal));
   if (error) throw error;
   const payload = data as Partial<PlanningWorkspacePayload> | null;
   if (!payload || !Array.isArray(payload.plans) || typeof payload.planStamp !== 'string' || !/^[a-f0-9]{32}$/.test(payload.planStamp)) {
@@ -252,7 +277,9 @@ export type PlanningHistoryOptions = { offset?: number; limit?: number; status?:
 export async function loadPlanningHistoryPage(options: PlanningHistoryOptions = {}) {
   const owner = accountId(), generation = accountGeneration();
   if (!owner || !remoteStore.accountReady) throw new Error('Sign in to load planning history.');
-  const { data, error } = await requestTimeout(Promise.resolve(getSupabase().rpc('load_planning_history', { options: { ...options, limit: Math.min(100, Math.max(1, Math.floor(options.limit || 20))), offset: Math.max(0, Math.floor(options.offset || 0)) } })), 15_000);
+  const { data, error } = await accountRead(signal => getSupabase().rpc('load_planning_history', {
+    options: { ...options, limit: Math.min(100, Math.max(1, Math.floor(options.limit || 20))), offset: Math.max(0, Math.floor(options.offset || 0)) },
+  }).abortSignal(signal));
   assertAccount(generation, owner); if (error) throw error;
   const payload = data as { planStamp?: string; plans?: { id: string; payload: unknown }[]; total?: number; offset?: number; ids?: string[] | null; targetArchived?: boolean } | null;
   if (remoteStore.planStamp && payload?.planStamp !== remoteStore.planStamp) throw new Error('Your schedule changed on another device. Refresh planning and review the latest tasks.');
@@ -279,11 +306,14 @@ export async function loadPlanningRows(ids: string[]) {
   if (!owner || !remoteStore.accountReady) throw new Error('Sign in to load these tasks.');
   const chunks: string[][] = [];
   for (let offset = 0; offset < ids.length; offset += 80) chunks.push(ids.slice(offset, offset + 80));
+  const scope = accountSignal();
   const batches = await mapBounded(chunks, 4, async chunk => {
-    const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('plans').select('id,payload').in('id', chunk).range(0, 79)), 15_000);
+    const { data, error } = await accountRead(signal => getSupabase().from('plans')
+      .select('id,payload').in('id', chunk).abortSignal(signal).range(0, 79), scope);
     assertAccount(generation, owner); if (error) throw error;
     return (data || []) as { id: string; payload: unknown }[];
   });
+  assertAccount(generation, owner);
   const rows = batches.flat();
   return { rows, plans: migrateState({ ...emptyState(), plans: rowsToList(rows) }).plans };
 }
@@ -299,7 +329,8 @@ export async function loadVocabularyHistoryPage(options: { offset?: number; limi
   if (options.source === 'planned') query = query.not('payload->>planId', 'is', null);
   if (options.source === 'automatic' || options.source === 'manual') query = query.eq('payload->sourceSnapshot->>origin', options.source);
   if (options.mode && options.mode !== 'all') query = query.eq('payload->>mode', options.mode);
-  const { data, count, error } = await requestTimeout(Promise.resolve(query.order('payload->>submittedAt', { ascending: false }).order('id', { ascending: true }).range(offset, offset + limit - 1)), 15_000);
+  const { data, count, error } = await accountRead(signal => query.order('payload->>submittedAt', { ascending: false })
+    .order('id', { ascending: true }).abortSignal(signal).range(offset, offset + limit - 1));
   assertAccount(generation, owner);
   if (error) throw error;
   return { rows: data || [], total: count || 0, offset, limit };
@@ -310,7 +341,8 @@ export async function loadVocabularySession(id: string) {
   if (!owner || !remoteStore.accountReady) throw new Error('Sign in to load this result.');
   const existing = remoteStore.accountState.vocabularySessions?.find(row => row.id === id);
   if (existing) return structuredClone(existing);
-  const { data, error } = await requestTimeout(Promise.resolve(getSupabase().from('vocabulary_sessions').select('id,payload').eq('id', id).maybeSingle()), 15_000);
+  const { data, error } = await accountRead(signal => getSupabase().from('vocabulary_sessions')
+    .select('id,payload').eq('id', id).abortSignal(signal).maybeSingle());
   assertAccount(generation, owner);
   if (error) throw error;
   if (!data) return null;
@@ -369,7 +401,7 @@ export async function hydrateState(options?: { modules?: AccountModule[]; prefet
     return emptyState();
   }
   const supabase = getSupabase();
-  const { data: sessionData, error: sessionError } = await requestTimeout(supabase.auth.getSession());
+  const { data: sessionData, error: sessionError } = await requestTimeout(supabase.auth.getSession(), 10_000, accountSignal());
   if (sessionError) throw sessionError;
   const session = sessionData.session;
   if (generation !== accountGeneration()) throw new Error('Account load superseded');
