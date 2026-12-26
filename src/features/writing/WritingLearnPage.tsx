@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowLeft, ArrowRight, Check, CircleCheck, Lightbulb, ListChecks, PencilLine, RotateCcw } from 'lucide-react';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
+import { navigateWithPracticeGuard } from '../../lib/practiceNavigation';
 import { wordCount } from '../../domain/utils';
 import { accountId } from '../../storage/remote';
 import { readExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
@@ -11,7 +12,7 @@ import { TimedRewrite } from './lessons/TimedRewrite';
 import { SentencePractice } from './lessons/SentencePractice';
 import { DownloadWork, FullExample, PracticeLinks, ResponseChecks } from './lessons/ResponseReview';
 import { stepLabels, tracks } from './lessons/catalog';
-import { lastCourseKey, lastTaskKey, loadProgress, resolveCourse, saveProgress, type LessonProgress } from './lessons/progress';
+import { lastCourseKey, lastTaskKey, createProgressStore, resolveCourse, type LessonProgress, type SaveFailure } from './lessons/progress';
 import {
   availableStep, readWorkbook, reviewProgress, revisionPrompt, stepDone, updateAnswer,
   type Answer, type ChoiceLesson, type ParagraphLesson, type Workbook, type WritingCourse, type WritingTask,
@@ -28,8 +29,9 @@ function WritingLessons({ owner }: { owner: string | null }) {
   const [initialTask] = useState<WritingTask>(() => readExamRecovery(owner, lastTaskKey) === '2' ? '2' : '1');
   const requested = params.get('task');
   const task = requested === '1' || requested === '2' ? requested : initialTask;
-  const [progress, setProgress] = useState(() => loadProgress(owner));
-  const [failed, setFailed] = useState<Record<string, Partial<LessonProgress> | undefined>>({});
+  const [store] = useState(() => createProgressStore(owner));
+  const [progress, setProgress] = useState(store.initial);
+  const [failed, setFailed] = useState<Record<string, SaveFailure | undefined>>({});
   const [last, setLast] = useState(() => ({
     '1': resolveCourse('1', readExamRecovery(owner, lastCourseKey('1'))),
     '2': resolveCourse('2', readExamRecovery(owner, lastCourseKey('2'))),
@@ -49,7 +51,11 @@ function WritingLessons({ owner }: { owner: string | null }) {
   const guided = support === 'guided';
   const nextCourse = tracks[task][tracks[task].indexOf(course) + 1];
   const choose = (item: WritingCourse) => {
-    setParams({ task: item.task, lesson: item.id }, { replace: true });
+    const next = new URLSearchParams(params);
+    next.set('task', item.task);
+    next.set('lesson', item.id);
+    next.delete('skill');
+    navigateWithPracticeGuard('/write/learn?' + next, () => setParams(next, { replace: true }));
   };
   const { step, answers } = book;
   const lesson = course.lessons[step];
@@ -88,9 +94,8 @@ function WritingLessons({ owner }: { owner: string | null }) {
 
   const update = (patch: Partial<LessonProgress>) => {
     if (accountId() !== owner) return;
-    const next = { ...progress[course.id], ...patch };
-    setProgress(current => ({ ...current, [course.id]: next }));
-    const pending = saveProgress(owner, course, { ...failed[course.id], ...patch });
+    setProgress(current => ({ ...current, [course.id]: { ...current[course.id], ...patch } }));
+    const pending = store.save(course, patch);
     if (pending || failed[course.id]) setFailed(current => ({ ...current, [course.id]: pending }));
   };
   const save = (next: Workbook) => update({ book: next });
@@ -188,9 +193,10 @@ function WritingLessons({ owner }: { owner: string | null }) {
         </div>
       </div>
       <div className="wl-foot">
-        {failed[course.id] ? <span role="alert">Could not save on this device. Keep this page open. <button type="button" className="wl-link" onClick={() => update({})}>Retry save</button></span>
+        {failed[course.id] === 'conflict' ? <span role="alert">This lesson changed elsewhere. Copy or download your work before reloading.</span>
+          : failed[course.id] ? <span role="alert">Could not save on this device. Keep this page open. <button type="button" className="wl-link" onClick={() => update({})}>Retry save</button></span>
           : <span>Lesson progress stays in this browser until you sign out.</span>}
-        {(!timed || rewrite.phase === 'review') && <DownloadWork course={course} book={book} rewrite={rewrite} />}
+        {(!timed || rewrite.phase === 'review' || failed[course.id]) && <DownloadWork course={course} book={book} rewrite={rewrite} />}
         {!timed && <button type="button" className="wl-link" onClick={restart}><RotateCcw size={14} aria-hidden="true" /> Restart lesson</button>}
       </div>
       {dialog}
@@ -283,7 +289,8 @@ function WritingExercise({ lesson, answer, respond, revision, total, minimum, gu
       {!answer.compared && <button type="button" className="btn primary" disabled={!words} onClick={() => respond({ ...answer, compared: true })}>{guided ? 'Compare with example' : 'Check my paragraph'}</button>}
       {answer.compared && (
         <div className="wl-example">
-          {revision && <div className="wl-revise"><strong>Try a revision</strong><p>{revision}</p></div>}
+          {revision && <div className="wl-revise"><strong>Optional check</strong><p>{revision}</p></div>}
+          <p>Review the meaning yourself. These prompts can miss errors or flag a valid choice.</p>
           {guided ? <><h3>One possible answer</h3><p>{lesson.model}</p><h3>Why it works</h3><p>{lesson.why}</p></>
             : <details><summary>Show example and explanation</summary><p>{lesson.model}</p><strong>Why it works</strong><p>{lesson.why}</p></details>}
           <label className="wl-check">
@@ -317,6 +324,7 @@ function Review({ course, book, save, go, nextCourse, choose, tryTimed }: {
       <div role="status">
         {complete && <>
           <h3><CircleCheck size={18} aria-hidden="true" /> Lesson complete</h3>
+          <p>This records your practice and self-checks. Try the same skill on another topic to see what you can do without help.</p>
           <p>{course.timing}</p>
           <button type="button" className="btn primary" onClick={tryTimed}>Try a timed rewrite <ArrowRight size={16} aria-hidden="true" /></button>
           <PracticeLinks course={course} />

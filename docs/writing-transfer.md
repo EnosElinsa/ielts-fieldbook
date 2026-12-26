@@ -93,11 +93,11 @@ Each gate starts with a failing example or unmet behaviour, then focused tests, 
 | ID and status | Evidence, learner and dependency | Files and interaction, data | Gate, risk and fallback |
 |---|---|---|---|
 | 0 done | All baseline personas | This document and appendix, external experiments only | Verify sources, counterexamples, no product edits. Record unverified observations. |
-| 1 required, next | Filler, unit and idea errors, new and experienced, after 0 | WritingLearnPage, writing/transfer, styles, tests. Two complete paths with local versions, help, check and re-entry. | Wrong then correct, original retained, refresh and A/B isolation. Conflict, storage failure or expiry cannot become evidence. Workbook still usable. |
-| 2 committed | 13-course audit, other learners, after 1 | transfer content, lessons/course and timed UI. Author 11 more sets and test every choice. | Diagram or map walkthrough. Reject changed meanings, optional prompts, no accidental answer leak. Retain lesson and bank fallback. |
-| 3 committed | Misbound feedback, mock, draft and match probes, after 2 | lessonMatch, bank, desk, context, assessment, review and tests. Exact edit → targeted work and original. | Two stages, conflict, unverified quote, repeated and late import, missing target. Decline ambiguous attribution, preserve history. |
-| 4 committed | Returning and time-poor writers, after 3 | recommendation, Today, Planning, Learn and Progress. Read local summaries and return links only. | Clock, mixed evidence, empty/exhausted pool and exact plans. Hide local entry to revert. |
-| 5 committed | All personas and existing accounts, after 4 | e2e, docs, README, local release evidence | Three engines, accessibility and performance, complete serial release checks. Report any gap and withhold deployment. |
+| 1 done | Filler, unit and idea errors, new and experienced, after 0 | WritingLearnPage, writing/transfer, styles, tests. Two complete paths with local versions, help, check and re-entry. | Wrong then correct, original retained, refresh and A/B isolation. Conflict, storage failure or expiry cannot become evidence. Workbook still usable. |
+| 2 done | 13-course audit, other learners, after 1 | transfer content, lessons/course and timed UI. Author 11 more sets and test every choice. | Diagram or map walkthrough. Reject changed meanings, optional prompts, no accidental answer leak. Retain lesson and bank fallback. |
+| 3 in verification | Misbound feedback, mock, draft and match probes, after 2 | lessonMatch, bank, desk, context, assessment, review and tests. Exact edit → targeted work and original. | Two stages, conflict, unverified quote, repeated and late import, missing target. Decline ambiguous attribution, preserve history. |
+| 4 in development | Returning and time-poor writers, after 3 | recommendation, Today, Planning, Learn and Progress. Read local summaries and return links only. | Clock, mixed evidence, empty/exhausted pool and exact plans. Hide local entry to revert. |
+| 5 pending | All personas and existing accounts, after 4 | e2e, docs, README, local release evidence | Three engines, accessibility and performance, complete serial release checks. Report any gap and withhold deployment. |
 
 ## Outcome protocol
 
@@ -106,3 +106,9 @@ Use consented local exports in a supervised pilot with a first-exposure log, nev
 ### Phase 1 complete
 
 Plan commit cec749a2. Initial SkillPractice test failed at missing materials. After adding the two sets, the focused SkillPractice and WritingLearnPage run passed 30 tests. Chromium paths.spec.ts passed both flows at 1366 and 375 px, including axe, wrong selection, revision, help collapse, different source and refresh. No writing bank or session reads during the checks. See after-{line,discussion}[-revision].png. Review identified a long mobile scroll after submission. Move focus to the exercise on step changes and provide source jumps. Use the table values for an accessible original line graph. Next gate is coverage of every lesson.
+
+### Phase 2 complete
+
+After ac11a504, expand to 13 sets with 39 distinct sources. The first storage and corrupt-record regressions failed. Record exposure before revealing a prompt, separate consecutive decisions, key open help by material, mark changed passages in both versions and reject inconsistent IDs, choices and chronology. Preserve each legacy payload with an optional revision on its envelope. A separate timer write cannot roll back other fields. A stale tab offers copying or downloading. Browser storage is best effort, with no atomic cross-tab transaction.
+
+Focused Vitest run for writing/transfer, WritingLearnPage, lessons and examRecovery passed 70 tests including the three recommendation tests under development. Chromium matrix.spec.ts exercised all 13 at 360px, including wrong choice, retry, alternative prose, another prompt, reload and enlargement. paths.spec.ts passed both exemplar flows with axe. A transitional run failed to load Learn before the progress store was present. Rechecking after integration passed all six cases in after-feedback.spec.ts and after-more.spec.ts including two-tab conflict and quota failure. See after-map-{large,check}.png and after-line-{large,check}.png. Further acceptance checks below cover the final bundle.

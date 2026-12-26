@@ -55,7 +55,7 @@ const drills: Record<string, Drill> = {
     why: 'The reader can picture the result of the lesson. You can now develop this point with a specific meal.',
   },
   tradeoffs: {
-    task: 'A train journey takes 20 minutes longer than driving, but a student can study for an hour on the train. Show which effect is greater.',
+    task: 'A daily train journey takes 20 minutes longer than driving. The student uses an hour on the train to replace an hour of study at home. Show which effect is greater.',
     example: 'Even after allowing for 20 extra minutes of travel, the student would gain 40 minutes of free time each day.',
     why: 'Using the same unit for the cost and benefit lets you explain the judgement.',
   },

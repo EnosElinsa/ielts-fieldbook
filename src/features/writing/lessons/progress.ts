@@ -1,4 +1,4 @@
-import { readExamRecovery, writeExamRecovery } from '../../../storage/examRecovery';
+import { invalidRecovery, recoverySnapshot, writeExamRecovery } from '../../../storage/examRecovery';
 import { readWorkbook, type Workbook, type WritingCourse, type WritingTask } from './course';
 import { suggestedSupport, tracks, type Support } from './catalog';
 
@@ -36,26 +36,57 @@ export function readRewrite(course: WritingCourse, saved: Rewrite | null): Rewri
   };
 }
 
-export function loadProgress(owner: string | null): Record<string, LessonProgress> {
-  return Object.fromEntries(Object.values(tracks).flat().map(course => {
+export type SaveFailure = 'failed' | 'conflict';
+
+// Keep each legacy payload intact. Compare its envelope (including the revision)
+// separately so a timer tick cannot revert another tab's book or support choice.
+export function createProgressStore(owner: string | null) {
+  const versions = new Map<string, string | null | typeof invalidRecovery>();
+  const pending = new Map<string, unknown>();
+  const load = <T,>(key: string) => {
+    const snapshot = recoverySnapshot<T>(owner, key);
+    versions.set(key, snapshot === invalidRecovery ? invalidRecovery : snapshot?.raw ?? null);
+    return snapshot === invalidRecovery ? null : snapshot?.data ?? null;
+  };
+  const initial: Record<string, LessonProgress> = Object.fromEntries(Object.values(tracks).flat().map(course => {
     const key = progressKey(course);
-    const support = readExamRecovery(owner, key + ':support');
+    const support = load(key + ':support');
     return [course.id, {
-      book: readWorkbook(course, readExamRecovery(owner, key)),
-      rewrite: readRewrite(course, readExamRecovery(owner, key + ':timed')),
+      book: readWorkbook(course, load<Workbook>(key)),
+      rewrite: readRewrite(course, load<Rewrite>(key + ':timed')),
       support: support === 'hints' || support === 'guided' || support === 'timed' ? support : suggestedSupport(course),
     }];
   }));
-}
-
-// Timer ticks must never save a stale copy of the lesson or change the selected mode.
-export function saveProgress(owner: string | null, course: WritingCourse, patch: Partial<LessonProgress>) {
-  const key = progressKey(course);
-  const pending: Partial<LessonProgress> = {};
-  if (patch.book && !writeExamRecovery(owner, key, patch.book)) pending.book = patch.book;
-  if (patch.rewrite && !writeExamRecovery(owner, key + ':timed', patch.rewrite)) pending.rewrite = patch.rewrite;
-  if (patch.support && !writeExamRecovery(owner, key + ':support', patch.support)) pending.support = patch.support;
-  return Object.keys(pending).length ? pending : undefined;
+  function save(course: WritingCourse, patch: Partial<LessonProgress>): SaveFailure | undefined {
+    if (!owner) return 'failed';
+    const key = progressKey(course);
+    if (patch.book) pending.set(key, patch.book);
+    if (patch.rewrite) pending.set(key + ':timed', patch.rewrite);
+    if (patch.support) pending.set(key + ':support', patch.support);
+    let failure: SaveFailure | undefined;
+    for (const field of [key, key + ':timed', key + ':support']) {
+      if (!pending.has(field)) continue;
+      const disk = recoverySnapshot(owner, field);
+      if (disk === invalidRecovery || (disk?.raw ?? null) !== versions.get(field)) {
+        failure = 'conflict';
+        continue;
+      }
+      const revision = crypto.randomUUID();
+      if (!writeExamRecovery(owner, field, pending.get(field), revision)) {
+        failure ??= 'failed';
+        continue;
+      }
+      const saved = recoverySnapshot(owner, field);
+      if (!saved || saved === invalidRecovery || JSON.parse(saved.raw).revision !== revision) {
+        failure = 'conflict';
+        continue;
+      }
+      versions.set(field, saved.raw);
+      pending.delete(field);
+    }
+    return failure;
+  }
+  return { initial, save };
 }
 
 export const lastTaskKey = 'writing:lessons:last';

@@ -1,5 +1,7 @@
 import type { Skill } from './types';
 import { discussion } from './discussion';
+import { essays } from './essays';
+import { reports } from './reports';
 
 const line: Skill = {
   title: 'Compare shares accurately',
@@ -50,7 +52,7 @@ const line: Skill = {
       why: '48% minus 12% gives 36 percentage points. The final share is four times the initial one.',
       retry: 'A rise of 36% relative to 12% would give just over 16%. Check which unit describes subtraction.',
     },
-    example: 'Online orders replaced shops as the leading outlet, while the market share changed little. The online share climbed 36 percentage points to 48% in 2024.',
+    example: 'Online orders replaced shops as the leading outlet, while the share sold at the market changed little. The online share climbed 36 percentage points to 48% in 2024.',
     alternative: 'The market was relatively stable compared with the reversal in the other two channels. Shops fell from 62% to 30% of sales as online orders rose from 12% to 48%.',
     check: 'Can the reader identify the change of leader from your overview and verify it with your comparison?',
   }, {
@@ -75,10 +77,10 @@ const line: Skill = {
       why: '60 minus 34 is 26. Relative to 60 the decline is about 43%.',
       retry: 'Divide 26 by the original 60 before using a relative percentage.',
     },
-    example: 'The river displaced wells as the main source while rain kept a stable share. Wells fell by 26 percentage points from 2008 to 2018.',
+    example: 'The river displaced wells as the main source while rain kept a stable share. The share supplied by wells fell by 26 percentage points from 2008 to 2018.',
     alternative: 'Rain accounted for an unchanged proportion as the other two sources swapped ranks. The river supplied half the water in 2018, compared with just under a quarter in 2008.',
     check: 'Does your comparison support the shift in shares without assuming how much water was supplied?',
   }],
 };
 
-export const skills: Record<string, Skill> = { line, discussion };
+export const skills: Record<string, Skill> = { line, ...reports, discussion, ...essays };

@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, Download, RotateCcw } from 'lucide-react';
+import { changedSpan } from '../../../components/changedSpan';
+import { useConfirmationDialog } from '../../../components/useConfirmationDialog';
+import { usePracticeNavigationGuard, navigateWithPracticeGuard } from '../../../lib/practiceNavigation';
 import { accountId } from '../../../storage/remote';
 import { downloadFile } from '../../../storage/downloadFile';
 import type { WritingCourse } from '../lessons/course';
@@ -22,6 +25,22 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
   const [journal, setJournal] = useState(() => readJournal(owner, id));
   const stamp = useRef(journal.stamp);
   const [status, setStatus] = useState<'failed' | 'saved' | 'conflict'>('saved');
+  const [opening, setOpening] = useState<Material>();
+  const { confirm, dialog } = useConfirmationDialog(owner + ':' + id);
+  const unsaved = status !== 'saved' && !opening;
+  usePracticeNavigationGuard({
+    active: unsaved,
+    onConfirmLeave: proceed => {
+      void confirm({ title: 'Leave unsaved work?', description: 'Download a copy or retry saving before you leave to keep your changes.',
+        confirmLabel: 'Leave anyway', destructive: true }).then(ok => { if (ok && accountId() === owner) {
+          const saved = readJournal(owner, id);
+          stamp.current = saved.stamp;
+          setJournal(saved);
+          setStatus('saved');
+          proceed();
+        } });
+    },
+  });
   const next = skill && unused(skill, journal);
   const active = source.get('skill') === '1';
   const current = journal.entries.find(e => e.id === journal.current);
@@ -38,23 +57,26 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
   }, [active, current?.phase, current?.id]);
 
   if (!skill) return null;
-  const save = (value: Journal) => {
+  const save = (value: Journal, start?: Material) => {
     if (accountId() !== owner || !owner) return;
     const updated = { ...value, stamp: crypto.randomUUID() };
     const state = persistJournal(owner, id, stamp.current, updated);
     if (state === 'saved') stamp.current = updated.stamp;
     setStatus(state);
-    setJournal(updated);
+    if (start) setOpening(state === 'saved' ? undefined : start);
+    if (!start || state === 'saved') setJournal(updated);
+    return state === 'saved';
   };
   const select = (material: Material) => {
-    if (accountId() !== owner) return;
+    if (accountId() !== owner || unsaved) return;
     const existing = journal.entries.some(entry => entry.id === material.id);
-    save({ ...journal, current: material.id, entries: existing ? journal.entries :
-      [...journal.entries, begin(material, material === skill.practice, Date.now())] });
-    if (!active) onOpen();
+    const opened = save({ ...journal, current: material.id, entries: existing ? journal.entries :
+      [...journal.entries, begin(material, material === skill.practice, Date.now())] }, material);
+    if (opened && !active) onOpen();
   };
   const report = source.get('report');
-  const back = report ? '/review/' + encodeURIComponent(report)
+  const edit = source.get('edit') || '';
+  const back = report ? '/review/' + encodeURIComponent(report) + (/^\d+$/.test(edit) ? '#edit-' + edit : '')
     : source.get('from') === 'today' ? '/today' : source.get('from') === 'progress' ? '/progress?category=writing'
     : source.get('from') === 'planning' ? '/planning' : null;
   const bank = '/write/questions?task=' + course.task + '&lesson=' + id;
@@ -66,19 +88,31 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
     onOpen();
   };
   const feedbackLink = back && <Link className="wl-link" to={back}>{report ? 'Back to feedback' : 'Return to ' + source.get('from')}</Link>;
+  const warning = status !== 'saved' && <div className="ws-warning" role="alert">
+      {status === 'failed' ? <>Could not save on this device. Keep this tab open. <button type="button" className="wl-link" onClick={() => opening ? select(opening) : save(journal)}>Retry save</button></>
+        : <>This exercise changed in another tab. Download your copy before opening the saved version.
+          <button type="button" className="wl-link" onClick={() => {
+            const disk = readJournal(owner, id);
+            stamp.current = disk.stamp;
+            setOpening(undefined);
+            setJournal(disk);
+            setStatus('saved');
+          }}>Discard my copy and open saved version</button></>}
+    </div>;
   const controls = <>
     {item && !active ? <button type="button" className="btn primary" onClick={resume}>Resume skill practice</button>
       : <button type="button" className="btn primary" onClick={() => select(skill.practice)}>Practise one skill</button>}
-    {next && <button type="button" className="wl-link" onClick={() => select(next)}>Try a new prompt</button>}
+    {next && <button type="button" className="wl-link" disabled={unsaved} onClick={() => select(next)}>Try a new prompt</button>}
   </>;
-  if (!active || !item || !current || journal.damaged) return (
+  if (opening || !active || !item || !current || journal.damaged) return (
     <section className="ws-invite" aria-label="Short writing practice">
       <div><h2 ref={heading} tabIndex={-1}>{skill.title}</h2>
         <p>{course.task === '1' ? '5' : '10'} min · {skill.reason}</p>
         {report && <p>From your feedback. Try the same skill on a different topic, or choose another lesson.</p>}
       </div>
       <div className="ws-buttons">
-        {journal.damaged || (current && !item) ? <p role="alert">This practice record is from another version or could not be read. Your lesson is still available.</p> : controls}
+        {warning}{dialog}
+        {!opening && (journal.damaged || (current && !item) ? <p role="alert">This practice record is from another version or could not be read. Your lesson is still available.</p> : controls)}
         {active && <button type="button" className="wl-link" onClick={onClose}>Full lesson</button>}
         {feedbackLink}
       </div>
@@ -92,20 +126,11 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
   const canEdit = status !== 'conflict';
   return <section className="ws-session" aria-label="Short writing practice">
     <div className="wl-tools">
-      <button type="button" className="wl-link" onClick={onClose}><BookOpen aria-hidden="true" size={16}/> Full lesson</button>
+      <button type="button" className="wl-link" onClick={() => navigateWithPracticeGuard('/write/learn', onClose)}><BookOpen aria-hidden="true" size={16}/> Full lesson</button>
       {feedbackLink}
       <Link className="wl-link" to={bank}>Find similar questions <ArrowRight size={15} aria-hidden="true" /></Link>
     </div>
-    {status !== 'saved' && <div className="ws-warning" role="alert">
-      {status === 'failed' ? <>Could not save on this device. Keep this tab open. <button type="button" className="wl-link" onClick={() => save(journal)}>Retry save</button></>
-        : <>This exercise changed in another tab. Download your copy before opening the saved version.
-          <button type="button" className="wl-link" onClick={() => {
-            const disk = readJournal(owner, id);
-            stamp.current = disk.stamp;
-            setJournal(disk);
-            setStatus('saved');
-          }}>Open saved version</button></>}
-    </div>}
+    {warning}{dialog}
     <div className="wl-book">
       <div className="wl-spread">
         <div className="wl-source">
@@ -116,11 +141,11 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
           <MaterialSource key={item.id} item={item} />
           {!guided && !reviewing && !current.familiar && <button type="button" className="wl-link" onClick={() => change({ ...current, familiar: true })}>I have seen this prompt before</button>}
         </div>
-        <div className="wl-exercise" tabIndex={-1} ref={exercise} role="region" aria-label="Your exercise">
+        <div key={item.id} className="wl-exercise" tabIndex={-1} ref={exercise} role="region" aria-label="Your exercise">
           <button type="button" className="wl-link wl-jump" onClick={() => heading.current?.focus()}>Review the source</button>
           {!reviewing ? <>
-            {current.phase === 'decision' ? <Choose entry={current} change={change} item={item} />
-              : <Write entry={current} item={item} change={change} demo={guided ? undefined : skill.demonstration} />}
+            {current.phase === 'decision' ? <Choose entry={current} change={change} item={item} guided={guided} />
+              : <Write key={item.id} entry={current} item={item} change={change} demo={guided ? undefined : skill.demonstration} />}
           </> : <>
             <p className="ws-label">{status !== 'saved' ? 'Unsaved practice' : outcome === 'accurate' ? 'Independent decision · correct on the first try'
               : outcome === 'missed' ? 'Independent attempt · decision corrected on retry' : 'Practice with support or familiar material'}</p>
@@ -143,7 +168,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
                 : !next ? 'You have opened both original checks. Review your writing or choose a bank question. Its exposure history is unknown.'
                 : guided ? 'Ready to try the same skill without a model?' : 'For a delayed check, return in 24 hours before opening the next prompt.'}</p>
               <div className="ws-buttons">
-                {next && <button type="button" className="btn primary" onClick={() => select(next)}>Try a new prompt</button>}
+                {next && <button type="button" className="btn primary" disabled={unsaved} onClick={() => select(next)}>Try a new prompt</button>}
                 {!guided && <button type="button" className="wl-link" onClick={() => select(skill.practice)}><RotateCcw size={14} aria-hidden="true" /> Guided practice</button>}
                 {!next && <Link to={bank} className="btn primary">Open question bank</Link>}
               </div>
@@ -159,7 +184,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
     {journal.entries.length > 1 && <details className="ws-log"><summary>Earlier work on this skill</summary>
       {journal.entries.map(entry => {
         const material = [skill.practice, ...skill.checks].find(m => m.id === entry.id);
-        return material && entry !== current && <button type="button" key={entry.id} className="wl-link" onClick={() => select(material)}>
+        return material && entry !== current && <button type="button" key={entry.id} className="wl-link" disabled={unsaved} onClick={() => select(material)}>
           {material.source} · {entry.first ? 'Review' : 'Resume'}</button>;
       })}
     </details>}
@@ -168,26 +193,30 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
 
 type ExerciseProps = { item: Material; entry: Entry; change: (entry: Entry) => void };
 
-function Choose({ entry, item, change }: ExerciseProps) {
+function Choose({ entry, item, change, guided }: ExerciseProps & { guided: boolean }) {
   const steps = decisions(item);
   const done = (i: number) => entry.choices[i].at(-1) === steps[i].correct;
-  const visible = entry.first ? steps.length : 1;
-  const index = visible === 2 && done(0) ? 1 : 0;
+  const [advanced, setAdvanced] = useState(!!entry.choices[1].length);
+  const title = useRef<HTMLHeadingElement>(null);
+  const hasNext = !!entry.first && steps.length === 2;
+  const index = hasNext && done(0) && (guided || advanced) ? 1 : 0;
+  useLayoutEffect(() => { if (advanced) title.current?.focus(); }, [advanced]);
   const step = steps[index];
   const picked = entry.choices[index].at(-1);
   return <>
     {entry.first && <p className="wl-prompt">{entry.first}</p>}
     {index > 0 && <p className="ws-small">{steps[0].why}</p>}
     <div className="wl-choices" role="group" aria-labelledby="ws-question">
-      <h3 id="ws-question">{step.question}</h3>
+      <h3 id="ws-question" tabIndex={-1} ref={title}>{step.question}</h3>
       {step.options.map((option, i) => <button type="button" key={option} aria-pressed={picked === i}
         className={picked === i ? done(index) ? 'right' : 'retry' : ''}
         onClick={() => { if (!done(index) && i !== picked) change(recordChoice(entry, index, i)); }}>
         <span aria-hidden="true">{String.fromCharCode(65 + i)}</span>{option}</button>)}
     </div>
     <div className="wl-feedback" role="status">{picked !== undefined && <p>{done(index) ? step.why : step.retry}</p>}</div>
-    {done(index) && <div className="wl-actions"><button type="button" className="btn primary" onClick={() => change(entry.first
-      ? { ...entry, completed: Date.now(), phase: 'review' } : { ...entry, phase: 'write' })}>
+    {done(index) && hasNext && !index && <button type="button" className="btn primary" onClick={() => setAdvanced(true)}>Next decision</button>}
+    {done(index) && (!hasNext || index === 1) && <div className="wl-actions"><button type="button" className="btn primary" onClick={() => change(entry.first
+      ? { ...entry, completed: Math.max(Date.now(), entry.submitted!), phase: 'review' } : { ...entry, phase: 'write' })}>
       {entry.first ? 'Review my writing' : 'Write my answer'}</button></div>}
   </>;
 }
@@ -218,12 +247,12 @@ function Write({ entry, item, change, demo }: ExerciseProps & { demo?: string })
 function Versions({ entry }: { entry: Entry }) {
   const first = entry.first ?? '';
   const revision = entry.revisions.at(-1);
-  const words = new Set(first.split(/\s+/));
+
   return <div className="ws-versions">
-    <strong>First version</strong><p>{first}</p>
+    <strong>First version</strong><p>{revision ? changedSpan(first, revision) : first}</p>
     {entry.revisions.length > 1 && <details><summary>Previous revisions</summary>{entry.revisions.slice(0, -1).map((v, i) => <p key={i}>{v}</p>)}</details>}
-    {revision && <><strong>Latest revision · new words highlighted</strong>
-      <p>{revision.split(/(\s+)/).map((part, i) => !part.trim() || words.has(part) ? part : <mark key={i}>{part}</mark>)}</p></>}
+    {revision && <><strong>Latest revision · changed passages highlighted</strong>
+      <p>{changedSpan(revision, first)}</p></>}
   </div>;
 }
 
@@ -234,6 +263,7 @@ function MaterialSource({ item }: { item: Material }) {
     <p className="wl-prompt">{item.source}</p>
     {table && <figure className="wl-graph">
       <button type="button" className="wl-link" aria-pressed={large} onClick={() => setLarge(!large)}>{large ? 'Fit data' : 'Enlarge data'}</button>
+      {large && <p className="ws-small">Scroll sideways if the data extends beyond the screen.</p>}
       <div className={'ws-data' + (large ? ' large' : '')} role="region" aria-label="Source data" tabIndex={0}>
         {(item.id === 'orchard-sales' || item.id === 'reservoir-supply') && <TrendGraph table={table} />}
         <table aria-label={item.source}>

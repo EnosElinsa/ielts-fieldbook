@@ -34,7 +34,7 @@ export const discussion: Skill = {
       goal: 'Write one body paragraph developing a reason for either option. Explain why it matters in a specific case.',
       hint: 'Who finds it difficult to get food, or to find enough choice? Follow a purchase from start to finish.',
       decision: {
-        question: 'Which detail helps explain how delivery would improve access for shoppers with limited mobility?',
+        question: 'Consider a separate argument for delivery. Which detail helps explain how it would improve access for shoppers with limited mobility?',
         options: ['A customer can order vegetables without carrying bags up a steep hill.', 'Many stalls display produce in wooden crates.'],
         correct: 0,
         why: 'Delivery removes the need to carry heavy shopping home. The display says nothing about getting the food home.',

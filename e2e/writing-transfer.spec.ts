@@ -23,7 +23,7 @@ for (const [task, lesson, width] of [['1', 'line', 1366], ['2', 'discussion', 37
     await button('Revise a copy').click();
     await input.fill(task === '1' ? 'The bus share grew from 20% to 35%.' : 'An evening desk would let a trainee study after work.');
     await button('Compare versions').click();
-    await expect(page.getByText(original, { exact: true })).toBeVisible();
+    await expect(page.locator('.ws-versions p').first()).toHaveText(original);
     await button('Try a new prompt').click();
     await expect(page.locator('.ws-answers, .ws-demo')).toHaveCount(0);
     await expect(options).toHaveCount(0);
@@ -36,7 +36,7 @@ for (const [task, lesson, width] of [['1', 'line', 1366], ['2', 'discussion', 37
     await expect(page.getByText(/Help recorded/)).toBeVisible();
     await button('Check my work').click();
     await options.first().click();
-    if (task === '1') await options.nth(1).click();
+    if (task === '1') { await button('Next decision').click(); await options.nth(1).click(); }
     await button('Review my writing').click();
     await expect(page.getByText(/Practice with support/)).toBeVisible();
     await expect(page.locator('vite-error-overlay')).toHaveCount(0);

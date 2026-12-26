@@ -21,7 +21,7 @@
 .ws-session .wl-actions { padding-top: 0; margin-top: 0; }
 .ws-warning { background: var(--soft-red); padding: 12px; }
 .ws-data { max-width: 100%; overflow: auto; }
-.ws-data.large table { font-size: 19px; min-width: 460px; }
+.ws-data.large table { font-size: 19px; min-width: min-content; }
 .ws-versions, .ws-answers p { background: var(--surface-soft); border-radius: var(--radius-md); padding: 14px; }
 .ws-versions p, .ws-answers p { white-space: pre-wrap; font: 400 17px/1.6 var(--lesson-serif); }
 .ws-versions strong { color: var(--muted); font-size: 13px; }
