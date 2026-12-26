@@ -30,8 +30,12 @@ Use lazy routes, stable lesson and prompt IDs, and versioned per-account, per-le
 ## Implementation ledger
 
 - [x] A. Inventory, validate each download, reconcile sources, inspect existing routes, design practice and transfer.
-- [ ] B. Author and independently check four curricula, build original listening audio, verify every file.
+- [x] B. Author and independently check four curricula, build original listening audio, verify every file.
 - [ ] C. Implement and test persistence, feedback, independent checks, timers and media lifecycle.
 - [ ] D. Integrate routes, review links, mobile layout, assistive labels and real practice exits.
 - [ ] E. Exercise synthetic accounts in browsers, inspect screens, cross-review and correct regressions.
 - [ ] F. Serial verification, inspect the diff, commit and push the feature branch. No production release.
+
+### B. Curriculum acceptance
+
+16 Reading, 12 Listening, 9 Speaking and 8 Vocabulary lessons each use three distinct contexts (135 items). A separate worked example is available in each guided version. 36 listening clips are locally synthesised from the English source fields with Microsoft Zira Desktop (guided rate −1, check rate 0), encoded as mono 24 kHz MP3, 56 kbps. Validate playback and independently verify the script if an item changes. The source asset name links it to the prompt. Vite supplies content-hashed release URLs. All clips passed duration checks. The cross-review caught an inferred complainant, too broad a lecture filter, patterned key positions and a confusing spelling cue. Revised these, regenerated the spelling clip and added a flow-chart set. The first curriculum and journal run after the content landed passed 18 tests. A word-limit test previously overlooked “with” in table instructions.
