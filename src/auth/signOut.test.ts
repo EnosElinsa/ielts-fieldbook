@@ -11,6 +11,12 @@ vi.mock('../storage/pendingAudio', () => ({ clearPendingAudioAccount: m.audio })
 vi.mock('../storage/vocabularySessionDrafts', () => ({ vocabularySessionDrafts: { clearAccount: m.sessionDrafts } }));
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); m.owner = 'account-a'; m.authSignOut.mockResolvedValue({ error: null }); });
 afterEach(() => { vi.useRealTimers(); });
+test('finishing audio cleanup does not reset a newly loaded account', async () => {
+  m.audio.mockImplementationOnce(async () => { m.owner = 'account-b'; });
+  await signOut();
+  expect(m.discard).toHaveBeenCalledWith('account-a');
+  expect(m.reset).not.toHaveBeenCalled();
+});
 test('sign out clears the captured owner’s recovery, session storage, vocabulary queues and pending recordings even if account state resets during auth', async () => {
   sessionStorage.setItem('fieldbook:module-memory:v1:"account-a"', '{"version":1}');
   sessionStorage.setItem('fieldbook:history-scroll:v1:"account-a"', '{"version":1}');
@@ -92,4 +98,11 @@ test('clearAccountTabState does not half-wipe sessionStorage if shouldClear beco
   expect(checks).toBe(2);
   expect(sessionStorage.getItem('fieldbook:module-memory:v1:"account-a"')).toBe('{"version":1}');
   expect(m.reset).not.toHaveBeenCalled();
+});
+
+test('a stale sign-out action cannot sign out a different active owner', async () => {
+  m.owner = 'account-b';
+  await expect(signOut('account-a')).rejects.toThrow('Account changed');
+  expect(m.authSignOut).not.toHaveBeenCalled();
+  expect(m.discard).not.toHaveBeenCalled();
 });

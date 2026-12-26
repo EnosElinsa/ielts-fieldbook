@@ -1,3 +1,5 @@
+import { accountGeneration } from './accountIdentity';
+
 function removePrefixed(storage: () => Storage, prefixes: string[], exact: string[] = []) {
   try {
     const store = storage();
@@ -47,8 +49,9 @@ export async function clearAccountTabState(owner: string | null, shouldClear: ()
 
 /** Clear all local drafts, cached audio, pending learning queues and session keys for an account. */
 export async function clearAccountLocalState(owner: string | null) {
+  const generation = accountGeneration();
   const [
-    { resetAccountStore },
+    { accountId, resetAccountStore },
     { discardDraftRecovery },
     { clearVocabularyDraft },
     { clearAccountExamRecovery },
@@ -73,5 +76,6 @@ export async function clearAccountLocalState(owner: string | null) {
     clearPendingAudioAccount(owner),
     vocabularySessionDrafts.clearAccount(owner),
   ]);
-  resetAccountStore();
+  const current = accountId();
+  if (generation === accountGeneration() && (!current || current === owner)) resetAccountStore();
 }

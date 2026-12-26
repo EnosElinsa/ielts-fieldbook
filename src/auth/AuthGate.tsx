@@ -7,6 +7,8 @@ import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 const LegalModal = lazy(() => import('../features/modals/LegalModal').then(module => ({ default: module.LegalModal })));
 
+class AccountChangedError extends Error {}
+
 type SessionState = 'loading' | 'in' | 'out';
 type Mailbox = 'confirm' | 'reset' | null;
 
@@ -77,6 +79,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [sessionCheckFailed, setSessionCheckFailed] = useState(false);
   const [legalView, setLegalView] = useState<string | null>(null);
   const [sessionOwner, setSessionOwner] = useState<string | null>(null);
+  const authRevision = useRef(0);
   const previousOwnerRef = useRef<string | null>(null);
   const { theme, setTheme } = useTheme();
   const [systemDark, setSystemDark] = useState(() => Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches));
@@ -129,10 +132,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
     })();
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (cancelled) return;
       authStateChanged = true;
       const nextOwner = session?.user.id || null;
       const previousOwner = previousOwnerRef.current;
       previousOwnerRef.current = nextOwner;
+      if (previousOwner !== nextOwner || event === 'PASSWORD_RECOVERY' || event === 'SIGNED_OUT') {
+        authRevision.current += 1;
+        setBusy(false);
+        setShowPassword(false);
+        setPassword('');
+        setSessionCheckFailed(false);
+        clearStatus();
+      }
       if (event === 'PASSWORD_RECOVERY') {
         setRecovery(true);
         if (previousOwner && previousOwner !== nextOwner) {
@@ -169,6 +181,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!supabaseConfigured() || busy) return;
+    const revision = authRevision.current;
     setBusy(true);
     setError('');
     setSessionCheckFailed(false);
@@ -182,6 +195,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           }),
           15_000,
         );
+        if (revision !== authRevision.current) return;
         if (resetError) {
           setError(authError(resetError.message, mode));
           return;
@@ -201,6 +215,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
               15_000,
             )
           : await requestTimeout(supabase.auth.signInWithPassword({ email: address, password }), 15_000);
+      if (revision !== authRevision.current) return;
       if (result.error) {
         setError(authError(result.error.message, mode));
         return;
@@ -210,14 +225,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
         setMailbox('confirm');
       }
     } catch (cause) {
-      setError(authError(errorMessage(cause), mode));
+      if (revision === authRevision.current) setError(authError(errorMessage(cause), mode));
     } finally {
-      setBusy(false);
+      if (revision === authRevision.current) setBusy(false);
     }
   }
 
   async function resend() {
     if (!supabaseConfigured() || !email.trim()) return;
+    const revision = authRevision.current;
     setBusy(true);
     setError('');
     try {
@@ -229,15 +245,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
         }),
         15_000,
       );
+      if (revision !== authRevision.current) return;
       if (resendError) {
         setError(authError(resendError.message, 'signup'));
         return;
       }
       setSent(true);
     } catch (cause) {
-      setError(authError(errorMessage(cause), 'signup'));
+      if (revision === authRevision.current) setError(authError(errorMessage(cause), 'signup'));
     } finally {
-      setBusy(false);
+      if (revision === authRevision.current) setBusy(false);
     }
   }
 
@@ -273,6 +290,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
           className="auth-card"
           onSubmit={async (event) => {
             event.preventDefault();
+            if (busy) return;
+            const revision = authRevision.current;
             if (nextPassword.length < 6) {
               setError('Use at least 6 characters.');
               return;
@@ -288,6 +307,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 getSupabase().auth.updateUser({ password: nextPassword }),
                 15_000,
               );
+              if (revision !== authRevision.current) return;
               if (updateError) {
                 setError(authError(updateError.message, 'reset'));
                 return;
@@ -296,9 +316,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
               setNextPassword('');
               setConfirmPassword('');
             } catch (cause) {
-              setError(authError(errorMessage(cause), 'reset'));
+              if (revision === authRevision.current) setError(authError(errorMessage(cause), 'reset'));
             } finally {
-              setBusy(false);
+              if (revision === authRevision.current) setBusy(false);
             }
           }}
         >
@@ -344,11 +364,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
             disabled={busy}
             onClick={async () => {
               if (busy) return;
+              const revision = authRevision.current;
               setBusy(true);
               setError('');
               try {
                 await signOut(sessionOwner);
-              } catch {
+              } catch (cause) {
+                if (cause instanceof AccountChangedError) return;
+                if (revision !== authRevision.current) return;
                 try {
                   await requestTimeout(getSupabase().auth.signOut({ scope: 'local' }), 5_000);
                 } catch { /* Continue local reset if remote revocation already occurred. */ }
@@ -357,12 +380,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   await clearAccountLocalState(sessionOwner);
                 } catch { /* Continue returning to sign-in. */ }
               } finally {
-                setRecovery(false);
-                setNextPassword('');
-                setConfirmPassword('');
-                setSessionOwner(null);
-                setSessionState('out');
-                setBusy(false);
+                if (revision === authRevision.current) {
+                  setRecovery(false);
+                  setNextPassword('');
+                  setConfirmPassword('');
+                  setSessionOwner(null);
+                  setSessionState('out');
+                  setBusy(false);
+                }
               }
             }}
           >
@@ -412,6 +437,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <button
             className="btn text"
             type="button"
+            disabled={busy}
             onClick={() => {
               setMode(confirming ? 'signup' : 'reset');
               clearStatus();
@@ -465,6 +491,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <button
             className="btn text"
             type="button"
+            disabled={busy}
             onClick={() => {
               setMode('reset');
               clearStatus();
@@ -476,6 +503,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <button
           className="btn text"
           type="button"
+          disabled={busy}
           onClick={() => {
             setMode((current) => (current === 'signin' ? 'signup' : 'signin'));
             clearStatus();
@@ -496,7 +524,9 @@ export async function signOut(ownerFallback?: string | null) {
   const [{ accountId }, { clearAccountLocalState }] = await Promise.all([
     import('../storage/remote'), import('../storage/accountCleanup'),
   ]);
-  const owner = accountId() || ownerFallback || null;
+  const activeOwner = accountId();
+  if (ownerFallback && activeOwner && activeOwner !== ownerFallback) throw new AccountChangedError('Account changed before sign out');
+  const owner = activeOwner || ownerFallback || null;
   const { error } = await requestTimeout(getSupabase().auth.signOut(), 15_000);
   if (error) throw error;
   await clearAccountLocalState(owner);

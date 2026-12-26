@@ -8,6 +8,7 @@ import { displayNameOf } from '../../lib/identity';
 import { formatAccountDate } from '../../lib/format';
 import { requestTimeout } from '../../lib/requestTimeout';
 import { getSupabase } from '../../lib/supabase';
+import { accountGeneration, accountId } from '../../storage/accountIdentity';
 import { clearAccountLocalState } from '../../storage/accountCleanup';
 import { deleteAllUserAudio } from '../../storage/audio';
 import { AccountMark } from './AccountMark';
@@ -166,23 +167,35 @@ export function AccountPage() {
     event.preventDefault();
     if (!deleteReady || busy) return;
     const owner = user?.id || null;
+    const generation = accountGeneration();
+    const stillCurrent = () => owner && owner === accountId() && generation === accountGeneration();
     setBusy('delete');
     setDeleteError('');
     try {
       await deleteAllUserAudio(owner);
-      const { error } = await requestTimeout(Promise.resolve(getSupabase().rpc('delete_own_account')), 15_000);
+      const supabase = getSupabase();
+      const { data, error: sessionError } = await requestTimeout(supabase.auth.getSession(), 15_000);
+      if (sessionError || !stillCurrent() || data.session?.user.id !== owner) {
+        setDeleteError('Account changed or unavailable. Sign in again to continue.');
+        return;
+      }
+      const { error } = await requestTimeout(Promise.resolve(supabase.rpc('delete_own_account')), 15_000);
       if (error) {
         setDeleteError('Could not delete this account. Try again.');
+        return;
+      }
+      if (!stillCurrent()) {
+        await clearAccountLocalState(owner);
         return;
       }
       try {
         await signOut(owner);
       } catch {
         // The account is already deleted remotely; clear local Supabase session and device artifacts so AuthGate returns to sign-in.
-        await requestTimeout(Promise.resolve(getSupabase().auth.signOut({ scope: 'local' })), 5_000).catch(() => {});
+        if (stillCurrent()) await requestTimeout(Promise.resolve(getSupabase().auth.signOut({ scope: 'local' })), 5_000).catch(() => {});
         await clearAccountLocalState(owner);
       }
-      navigate('/');
+      if (!accountId() || stillCurrent()) navigate('/');
     } catch {
       setDeleteError('Could not delete this account. Try again.');
     } finally {

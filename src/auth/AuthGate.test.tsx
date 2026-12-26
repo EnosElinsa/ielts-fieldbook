@@ -1,13 +1,16 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { AuthGate } from './AuthGate';
+import { useAuthUser } from './useAuthUser';
 import { ThemeProvider } from '../context/ThemeContext';
 
-const { signUp, signInWithPassword, signOutMock, getSession, resend, resetPasswordForEmail, onAuthStateChange, remoteOwner, resetAccountStore } = vi.hoisted(() => {
+const { updateUser, getUser, signUp, signInWithPassword, signOutMock, getSession, resend, resetPasswordForEmail, onAuthStateChange, remoteOwner, resetAccountStore } = vi.hoisted(() => {
   type AuthListener = (event: string, session: unknown) => void;
   return {
+    updateUser: vi.fn(),
+    getUser: vi.fn(),
     signUp: vi.fn(),
     signInWithPassword: vi.fn(),
     signOutMock: vi.fn(async () => ({ error: null })),
@@ -37,7 +40,7 @@ vi.mock('../lib/supabase', () => ({
       resetPasswordForEmail,
       signInWithPassword,
       signOut: signOutMock,
-      updateUser: vi.fn(),
+      updateUser, getUser,
       getSession,
       onAuthStateChange,
     },
@@ -48,6 +51,8 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   signUp.mockReset();
+  updateUser.mockReset();
+  getUser.mockReset();
   signInWithPassword.mockReset();
   signOutMock.mockReset().mockResolvedValue({ error: null });
   getSession.mockReset();
@@ -58,6 +63,39 @@ afterEach(() => {
   remoteOwner.current = null;
   resetAccountStore.mockReset();
   window.history.replaceState(null, '', '/');
+});
+
+test.each(['account-b', null])('late user lookup respects the latest auth event for %s', async owner => {
+  let finish!: () => void;
+  getUser.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve({ data: { user: { id: 'account-a' } } });
+  }));
+  const { result } = renderHook(useAuthUser);
+  const listener = onAuthStateChange.mock.calls[0][0];
+  act(() => listener(owner ? 'SIGNED_IN' : 'SIGNED_OUT', owner ? { user: { id: owner } } : null));
+  await act(async () => finish());
+  expect(result.current?.id ?? null).toBe(owner);
+});
+
+test.each(['save', 'cancel'])('late recovery %s cannot dismiss another account’s form', async action => {
+  let finish!: () => void;
+  const pending = new Promise<{ error: null }>(resolve => { finish = () => resolve({ error: null }); });
+  const request = action === 'save' ? updateUser : signOutMock;
+  request.mockReturnValueOnce(pending);
+  render(<AuthGate><p>Notebook</p></AuthGate>);
+  await screen.findByRole('heading', { name: 'Sign in' });
+  const listener = onAuthStateChange.mock.calls[0][0];
+  act(() => listener('PASSWORD_RECOVERY', { user: { id: 'account-a' } }));
+  for (const label of ['New password', 'Confirm password']) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: 'secret-a' } });
+  }
+  await userEvent.click(screen.getByRole('button', { name: action === 'save' ? 'Save password' : 'Cancel and sign out' }));
+  await waitFor(() => expect(request).toHaveBeenCalled());
+  act(() => listener('PASSWORD_RECOVERY', { user: { id: 'account-b' } }));
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'secret-b' } });
+  await act(async () => { finish(); await pending; });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save password' })).toBeEnabled());
+  expect(screen.getByLabelText('New password')).toHaveValue('secret-b');
 });
 
 test('a stalled session check offers a real retry and can reach sign-in', async () => {

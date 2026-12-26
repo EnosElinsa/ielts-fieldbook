@@ -214,6 +214,19 @@ describe('AccountPage identity', () => {
     expect(clearLocal).toHaveBeenCalledWith('user-1');
   });
 
+  test('rechecks the session after listing audio before deleting an account', async () => {
+    storageList.mockImplementationOnce(async () => {
+      getSession.mockResolvedValue({ data: { session: { user: { id: 'user-2' } } } });
+      return { data: [], error: null };
+    });
+    renderPage();
+    await userEvent.type(screen.getByLabelText('Type your email'), state.user.email);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    expect(await screen.findByText(/Account changed or unavailable/)).toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
   test('account deletion aborts before delete_own_account when audio cleanup fails', async () => {
     storageList.mockResolvedValueOnce({ data: null, error: new Error('Storage failure') });
     renderPage();
