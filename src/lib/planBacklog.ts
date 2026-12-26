@@ -96,7 +96,7 @@ export function previewBacklogChange(state: StudyState, action: BacklogAction, n
       const placing = action.type === 'reschedule' ? (action.dateKey || null) : action.type === 'resume' && plan.dateKey >= today ? plan.dateKey : null;
       const dateAllowed = isDateAllowed(placing);
       if (placing && /^\d{4}-\d{2}-\d{2}$/.test(placing) && (action.type === 'reschedule' || plan.onHold)) {
-        reclaimAutomaticSlots(draft, placing, Number(plan.estimatedMinutes || 0), new Set([plan.id]), reasons, studyPlanTitle(plan), dateAllowed);
+        reclaimAutomaticSlots(draft, placing, Number(plan.estimatedMinutes || 0), new Set([plan.id]), reasons, studyPlanTitle(plan), dateAllowed, selectedIds);
       }
       const live = draft.plans.find(row => row.id === plan.id) || plan;
       try {

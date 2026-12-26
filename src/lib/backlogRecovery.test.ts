@@ -173,7 +173,7 @@ test('no-capacity and rest-day previews keep selected indivisible work waiting',
  const preview=previewBacklogChange(s,{type:'replan',ids:['old','large'],includeStarted:true},now);
  expect(preview.changes.every(row=>row.waiting)).toBe(true);
  expect(preview.plans.map(({waitingReason: _waitingReason,...plan})=>plan).sort((a,b)=>a.id.localeCompare(b.id))).toEqual([...s.plans].sort((a,b)=>a.id.localeCompare(b.id)));
- expect(preview.plans.every(plan=>Boolean(plan.waitingReason))).toBe(true);
+ expect(preview.plans.every(plan => typeof plan.waitingReason === 'string' && plan.waitingReason.includes('next seven days'))).toBe(true);
 });
 
 test('homogeneous batching never spends capacity on a foundation gap ahead of another due mode',()=>{
@@ -292,4 +292,21 @@ test('metadata-only planning does not freeze saved account sense IDs before grou
     VOCABULARY_CATALOG.memberships = priorMemberships;
     VOCABULARY_CATALOG.entries = priorEntries;
   }
+});
+
+test('bulk rescheduling cannot displace another selected task already on the destination day', () => {
+  const s = setup();
+  const date = '2026-10-21';
+  s.plans = [task('incoming', 20), task('selected-slot', 30, { dateKey: date })];
+  const preview = previewBacklogChange(s, {
+    type: 'reschedule', ids: ['incoming', 'selected-slot'], dateKey: date,
+  }, now);
+  expect(preview.plans.map(row => row.id)).toEqual(['incoming', 'selected-slot']);
+  expect(preview.plans[0].dateKey).toBe('2026-10-01');
+  expect(preview.overBudget).toEqual([{ dateKey: date, minutes: 20 }]);
+  const confirmed = previewBacklogChange(s, {
+    type: 'reschedule', ids: ['incoming', 'selected-slot'], dateKey: date, allowOverBudget: true,
+  }, now);
+  expect(confirmed.plans.map(row => row.dateKey)).toEqual([date, date]);
+  expect(confirmed.overBudget).toEqual([{ dateKey: date, minutes: 20 }]);
 });
