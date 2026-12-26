@@ -180,7 +180,19 @@ function fontPreloadPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), privateBankPlugin(), curriculumRuntimePlugin(), vocabularyResourcesPlugin(rootDir), fontPreloadPlugin()],
   // Reference HTML and retired checkouts are not application entry points.
-  optimizeDeps: { entries: ['index.html'] },
+  optimizeDeps: {
+    entries: ['index.html'],
+    // Discover lazy routes' dependencies up front so the first navigation
+    // cannot load React and its renderer from different optimizer passes.
+    include: [
+      'react', 'react-dom', 'react-dom/client', 'react-router-dom',
+      '@radix-ui/react-dialog', '@radix-ui/react-dropdown-menu',
+      '@radix-ui/react-select', '@radix-ui/react-tooltip',
+      '@supabase/supabase-js', 'lucide-react', 'papaparse',
+      'react-day-picker', 'react-day-picker/locale', 'recharts',
+      'ts-fsrs', 'wavesurfer.js', 'web-vitals',
+    ],
+  },
   build: {
     rollupOptions: {
       output: {
