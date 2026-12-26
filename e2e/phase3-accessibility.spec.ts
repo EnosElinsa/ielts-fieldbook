@@ -307,11 +307,20 @@ test('pending deletion exposes status, retry and sign-out on a narrow screen', a
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeFocused();
   await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
   await assertZeroHorizontalOverflow(page, 'pending deletion');
-  // Playwright Firefox 159 on Windows can crash in axe.runPartial here.
-  // The Linux CI matrix runs this audit on all three browser engines.
-  if (browserName !== 'firefox' || process.platform !== 'win32') {
-    await assertNoSeriousAxeViolations(page, 'pending deletion');
+  // Firefox 159 can crash when axe traverses the live page during recovery.
+  // Audit the rendered document with its styles and no running app scripts.
+  if (browserName === 'firefox') {
+    const html = await page.evaluate(() => {
+      const root = document.documentElement.cloneNode(true) as HTMLElement;
+      root.querySelectorAll('script, link[rel="modulepreload"]').forEach(node => node.remove());
+      return '<!doctype html>' + root.outerHTML;
+    });
+    await page.route(page.url(), route => route.fulfill({ contentType: 'text/html', body: html }));
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Retry now' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
   }
+  await assertNoSeriousAxeViolations(page, 'pending deletion');
 });
 
 const ROUTE_MATRIX = [

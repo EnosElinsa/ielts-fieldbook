@@ -2,7 +2,7 @@
 
 The database records an irreversible confirmation before any recording is removed. The Edge Function works through that request in batches. Closing a tab, losing a response or signing out leaves the request available to the scheduled worker. A failed batch can be retried. **Files already removed cannot be restored by retrying or rolling back a release.**
 
-This checklist describes an unreleased change. Local tests use synthetic accounts, PGlite and intercepted HTTP. They do not certify hosted Auth, Storage, Edge routing, Vault or cron delivery. Complete the staging rehearsal before production.
+Local tests use synthetic accounts, PGlite and intercepted HTTP. They do not certify hosted Auth, Storage, Edge routing, Vault or cron delivery. Complete the staging rehearsal before production.
 
 ## Rollout order
 
@@ -71,6 +71,12 @@ The implementation from `2daf71d2` through `dfeb6196` passed these local checks 
 | Production preview CSP and HSTS | Passed in Chromium, Firefox and WebKit |
 | Playwright | 201 passed in 46.1 minutes, 67 per engine, with synthetic accounts |
 
-The new 320-pixel deletion view checks keyboard focus, accessible status, heading association and overflow on all three engines. Playwright Firefox 159 on Windows repeatedly crashed inside axe for this view, so only that platform and view omit the axe scan. Chromium and WebKit ran it locally. The Linux CI matrix retains the check for Firefox. The existing route audits were unchanged.
+The new 320-pixel deletion view checks keyboard focus, accessible status, heading association and overflow on all three engines. Playwright Firefox 159 repeatedly crashed inside axe on the live page on Windows and on the first Linux CI run. The follow-up test preserves the live interaction assertions and runs the same axe rules on a rendered copy of that document with its styles and without application scripts in Firefox. Chromium and WebKit audit the live page. The existing route audits were unchanged.
 
 The test runner emitted a non-failing jsdom navigation diagnostic. Vite reported that static imports keep `src/domain/assessment.ts` in its current chunk despite some dynamic imports. No changes to the historical vocabulary assets or the study-state schema were required.
+
+## Infrastructure rehearsal and rollout
+
+On 26 December, a disposable local Supabase stack applied all 18 migrations. Three synthetic accounts exercised Auth, the Storage API, the Edge runtime and the actual Postgres policies. The rehearsal checked a wrong email, a stale heartbeat, recording overwrite and download, owner isolation, an empty account and a failed lease. Using the isolated Kong origin for local dispatch, a scheduled sweep finished 102 recordings in two batches. The account, job and recording counts all returned to zero.
+
+Before frontend cutover, the production database and recording backups were verified. The Edge Function was deployed, migration `20261226120000` was applied and registered, and the named schedule was installed. The initial dispatch and three consecutive scheduled checks returned HTTP 200. The production queue was empty. No production account was used for the deletion rehearsal.
