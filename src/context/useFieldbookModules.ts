@@ -913,6 +913,7 @@ export function useFieldbookModules({
       setLoadError('');
       const finishTiming = timeOperation('workspace');
       const accountRoute = latestAccountLocation.current.pathname;
+      const needsWritingBank = accountRoute.startsWith('/write') && accountRoute !== '/write/learn';
       const prefetchModules: AccountModule[] =
         accountRoute === '/' ||
         accountRoute === '/today' ||
@@ -923,7 +924,7 @@ export function useFieldbookModules({
             ? [/^\/vocabulary\/(progress|import)(?:\/|$)/.test(accountRoute) ? 'vocabulary' : 'vocabularyCore']
             : /^\/(reading|listening)/.test(accountRoute)
               ? ['receptive']
-              : accountRoute.startsWith('/write') || accountRoute.startsWith('/speak')
+              : needsWritingBank || accountRoute.startsWith('/speak')
                 ? ['productive']
                 : accountRoute.startsWith('/review')
                   ? ['productive', 'vocabulary']
@@ -932,7 +933,7 @@ export function useFieldbookModules({
                     : accountRoute === '/progress'
                       ? ['productive', 'vocabulary', 'receptive']
                       : [];
-      const prefetchBanks: ('writing' | 'speaking')[] = accountRoute.startsWith('/write')
+      const prefetchBanks: ('writing' | 'speaking')[] = needsWritingBank
         ? ['writing']
         : accountRoute.startsWith('/speak') || accountRoute === '/stories'
           ? ['speaking']

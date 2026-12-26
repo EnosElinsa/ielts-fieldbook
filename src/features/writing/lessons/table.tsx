@@ -1,0 +1,115 @@
+import type { WritingCourse } from './course';
+import { MuseumTable } from './QuantitativeCharts';
+
+export const table: WritingCourse = {
+  id: 'table',
+  task: '1',
+  name: 'Table',
+  skill: 'Select key figures and keep different units clear.',
+  bodyLabels: ['Free entry', 'Paid entry'],
+  Visual: MuseumTable,
+  title: 'Find patterns across columns',
+  prompt: 'The table gives the number of visits, average length of a visit and adult admission charge at five museums in a city in 2023. Summarise the main features and make relevant comparisons.',
+  notes: [
+    { label: 'Free admission', cue: 'Compare history with art.' },
+    { label: 'Paid admission', cue: 'Which museum led each column?' },
+  ],
+  lessons: [
+    {
+      kind: 'choice',
+      title: 'Read the column headings',
+      guide: 'Cover the other rows and read across the science museum row. Attach the correct unit to each number. Which column gives an average?',
+      question: 'Which description gets all three measures right?',
+      choices: [
+        {
+          text: '600,000 visits, an average stay of 150 minutes and an adult ticket price of £8',
+          feedback: 'The visits column is in thousands. The next column gives the average length of a visit, and the last gives the adult price.',
+        },
+        {
+          text: '600 visits, an average stay of 150 minutes and an adult ticket price of £8',
+          feedback: 'Check the word beneath “Visits”. A value of 600 represents 600 groups of a thousand visits.',
+        },
+        {
+          text: '600,000 visits, each lasting 150 minutes, with everyone paying £8',
+          feedback: 'Visit lengths can vary around the average. The last column covers adults only, so we cannot tell what every visitor paid.',
+        },
+      ],
+      correct: 0,
+    },
+    {
+      kind: 'choice',
+      title: 'Scan down each column',
+      guide: 'Find the largest entry in each column. Then look for a museum that comes last in more than one measure. These comparisons help you select a few useful figures.',
+      question: 'Which summary covers all three measures accurately?',
+      choices: [
+        {
+          text: 'History received the most visits and had the longest stays. Science charged the most.',
+          feedback: 'History leads the visits column. Compare the 90 minutes in that row with 150 for science, then locate the £12 fee.',
+        },
+        {
+          text: 'History was the busiest, science had the longest average visit and maritime charged the highest adult fee.',
+          feedback: 'Each column has a different leader. The design museum also stands out for the fewest visits and the shortest average stay.',
+        },
+        {
+          text: 'The two museums with free admission attracted the most visits because they were free.',
+          feedback: 'Science received more visits than art despite charging a fee. The figures also give no reasons for visiting a museum.',
+        },
+      ],
+      correct: 1,
+    },
+    {
+      kind: 'write',
+      title: 'Name the three measures',
+      suggestedWords: 30,
+      guide: 'Turn each heading into part of a short list. Keep “average” close to the length of a visit and specify who paid the admission price.',
+      question: 'Introduce the museums and the information given for 2023.',
+      hint: 'Try “The table compares five museums … in terms of …”. Make the three items in your list noun phrases.',
+      model: 'The table compares five museums in one city in 2023 in terms of their annual number of visits, the average duration of a visit and the price of admission for adults.',
+      why: 'The three phrases follow the column order. “Annual” belongs to the visit count and “average” applies only to the duration.',
+      revise: 'Check your introduction against each column. Did you specify the year, the average and the age group for admission?',
+      check: 'I introduced all three measures and attached “average” to the correct one.',
+    },
+    {
+      kind: 'write',
+      title: 'Write the headlines',
+      suggestedWords: 35,
+      guide: 'Use superlatives such as “busiest” and “highest” to pick out the extremes. Save the actual values for the details. Avoid explanations for the differences.',
+      question: 'Summarise the column leaders and one shared low point in two sentences.',
+      hint: 'Begin with the history museum. Which museum had both the fewest visits and the shortest average stay?',
+      model: 'Overall, the history museum was the busiest, while visits to the science museum lasted longest on average. The maritime museum charged the highest adult fee, and the design museum recorded both the fewest visits and the shortest average stay.',
+      why: 'Each superlative compares one museum with the rest. Pairing two low figures in the final clause leaves room for the three column leaders.',
+      revise: 'Look at the design museum row. Which two columns put it in last place?',
+      check: 'I described the main differences across the museums without speculating about causes.',
+    },
+    {
+      kind: 'write',
+      title: 'Compare the free museums',
+      suggestedWords: 45,
+      guide: 'Use the adult admission column to divide the five museums into two groups. For the two free museums, compare the number of visits first and their length second.',
+      question: 'Write a paragraph on the two museums with free adult entry.',
+      hint: 'Convert both visit figures from thousands. “Twice as many visits as” links them, and “compared with” can introduce a duration.',
+      model: 'Two of the museums offered free entry to adults. The history museum recorded 800,000 visits in 2023, twice as many as the art museum. Visits to the history museum were also longer, lasting an average of 90 minutes compared with 75 minutes at the art museum.',
+      why: 'The shared fee brings these two rows together. “Twice as many” conveys the second visit count, and a direct comparison gives both average durations.',
+      revise: 'Add a comparison for the average visit lengths. Have you converted the counts from thousands?',
+      check: 'I compared both visit counts and average stays at the free museums.',
+    },
+    {
+      kind: 'write',
+      title: 'Select details for the paid museums',
+      suggestedWords: 55,
+      guide: 'Choose the figures that support your overview. Include all three remaining museums, with a clear unit for each value. A comparison can do more work than a list of numbers.',
+      question: 'Support the main differences among the three museums that charged adults.',
+      hint: 'Use science for visit length, maritime for the highest fee and design for the two lowest figures. Add a comparison of visit counts.',
+      model: 'The busiest museum with an admission charge was the science museum, which attracted 600,000 visits with an average stay of 150 minutes. The maritime museum recorded just 200,000 visits and charged £12 for admission, compared with £8 at the science museum. The design museum received only 100,000 visits, averaging 45 minutes each.',
+      why: 'Each sentence supports a feature in the overview. The fee comparison shows how the most expensive museum differed from the busiest one in this group.',
+      revise: 'Have you shown how the £12 fee compares with another ticket price? Add the duration that makes design stand out.',
+      check: 'I supported my overview with figures for the three remaining museums.',
+    },
+  ],
+  checks: [
+    'I grouped the museums and used comparisons to cover all five.',
+    'I checked thousands, average minutes and adult ticket prices against the headings.',
+    'I wrote at least 150 words without giving reasons for the differences.',
+  ],
+  timing: 'Try 5 minutes to label the units and group the rows, 12 to write and 3 to check the figures.',
+};

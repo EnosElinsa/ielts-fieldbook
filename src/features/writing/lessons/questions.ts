@@ -1,0 +1,113 @@
+import type { WritingCourse } from './course';
+
+export const questions: WritingCourse = {
+  id: 'questions',
+  task: '2',
+  name: 'Two direct questions',
+  bodyLabels: ['Why videos?', 'Your view'],
+  skill: 'Answer two different questions and develop each answer.',
+  title: 'Give each question its own answer',
+  prompt: 'Many people now learn to cook by watching short online videos. Why do people choose to learn this way? Do you think videos can fully replace learning to cook with another person in the kitchen?',
+  notes: [
+    { label: 'Why videos?', cue: 'Which step would you want to replay?' },
+    { label: 'Can they fully replace a person?', cue: 'When would you need feedback?' },
+  ],
+  lessons: [
+    {
+      kind: 'choice',
+      title: 'Spot the two jobs',
+      guide: 'Read each question on its own. The first asks about other people’s choices. The second asks for your judgement. Watch for “fully”, which sets a high standard for replacement.',
+      question: 'Which plan covers both questions?',
+      choices: [
+        {
+          text: 'Explain why videos appeal to learners and judge whether a person in the kitchen is ever needed.',
+          feedback: 'You have a reason to explain and a judgement to defend. Give each its own paragraph.',
+        },
+        {
+          text: 'Describe how to make a good cooking video and explain why some clips attract more viewers.',
+          feedback: 'This focuses on video makers. The questions concern the people learning to cook and the help they need.',
+        },
+        {
+          text: 'Give one reason beginners watch videos and another reason experienced cooks watch them.',
+          feedback: 'Both reasons answer the first question. You still need a view on whether videos can replace a person in the kitchen.',
+        },
+      ],
+      correct: 0,
+    },
+    {
+      kind: 'choice',
+      title: 'Test the word “fully”',
+      guide: 'A video can be useful even if a learner sometimes needs a person beside them. To argue that videos have limits, look for a task where a cook needs individual help.',
+      question: 'Which example gives the strongest reason to doubt that videos can fully replace a person?',
+      choices: [
+        {
+          text: 'A learner can watch a cook chop an onion three times before picking up the knife.',
+          feedback: 'Repetition explains the appeal of a video. Save that useful idea for the first question.',
+        },
+        {
+          text: 'An experienced baker can feel a learner’s dough and explain why it needs more water.',
+          feedback: 'The baker responds to the actual mixture in front of the learner. A recorded demonstration cannot inspect it.',
+        },
+        {
+          text: 'Many people enjoy cooking with friends at the weekend.',
+          feedback: 'Enjoyment explains a preference for company. Show what the learner needs help doing in the kitchen.',
+        },
+      ],
+      correct: 1,
+    },
+    {
+      kind: 'write',
+      title: 'Draft two short answers',
+      suggestedWords: 40,
+      revise: 'Read your opening against each question separately. Add the missing reason or your view on complete replacement.',
+      guide: 'Try one sentence for each question. First give a reason why people choose videos. Then say whether they can fully replace someone cooking alongside a learner.',
+      question: 'Write an opening that gives the reader both answers in order.',
+      hint: 'Complete “People turn to short cooking videos because …” and “I think a person in the kitchen …”',
+      model: 'Short cooking videos appeal to many people because they can watch a difficult technique as often as they need. I doubt that videos can fully replace a teacher in the kitchen, however, as learners sometimes need advice about their own results.',
+      why: 'The first sentence explains a choice. The second gives a personal judgement about the limits of that method.',
+      check: 'I can point to a separate answer for each question in my introduction.',
+    },
+    {
+      kind: 'write',
+      title: 'Explain the attraction',
+      suggestedWords: 90,
+      revise: 'Choose a movement a beginner would struggle to copy. What detail would a second viewing reveal?',
+      guide: 'Focus on “why” for this paragraph. Pick one feature of a short video and show how a learner uses it to get past a particular difficulty.',
+      question: 'Explain one reason people choose videos, using a specific kitchen task.',
+      hint: 'Imagine folding a dumpling. What happens too quickly to see the first time, and what could the learner do about it?',
+      model: 'Being able to replay a few seconds of a demonstration is particularly useful when a recipe involves precise hand movements. Someone making dumplings for the first time, for example, may find that the cook in a video folds each one in a matter of seconds. When they try it themselves, the filling spills out as soon as they pinch the edges together. By pausing the clip, the learner can see how the cook uses a thumb to keep the filling inside. They can then replay that short section while shaping the next few dumplings until the movement feels natural.',
+      why: 'The position of the thumb explains why replaying a clip is useful. Every sentence helps answer why someone would choose this method.',
+      check: 'My example explains why people choose to learn from a video.',
+    },
+    {
+      kind: 'write',
+      title: 'Defend your judgement',
+      suggestedWords: 95,
+      revise: 'Describe what happens when the learner’s result differs from the one on screen. How does that affect your view?',
+      guide: 'Switch to the second question. Treat “fully replace” as a claim to test. Choose an example that shows whether a learner could get all the help they need from a video.',
+      question: 'Give your view on replacement and defend it with a kitchen example.',
+      hint: 'A ball of dough looks right on camera but cracks when stretched at home. What could someone beside the learner check?',
+      model: 'Even a clear recording has its limits when something goes wrong. A beginner following a bread recipe might measure out the exact quantities shown on screen and still end up with dough that cracks as it stretches. Different types of flour absorb different amounts of water, and the learner may have no idea how the dough should feel. A baker standing nearby could press a finger into the mixture, suggest adding a teaspoon of water and check the texture again. A recorded lesson cannot give that kind of individual feedback.',
+      why: 'The baker checks the dough twice. That detail shows what personal feedback offers and explains the writer’s answer to “fully”.',
+      check: 'I gave my own answer to the second question and explained why I hold that view.',
+    },
+    {
+      kind: 'write',
+      title: 'Return to both questions',
+      suggestedWords: 35,
+      revise: 'Add a brief reminder of the attraction of videos or your judgement about their limits, whichever is missing.',
+      guide: 'Read the two questions again. Summarise each answer in a short phrase, then join the ideas in a way that shows how they fit together.',
+      question: 'Write a conclusion that leaves the reader with both answers.',
+      hint: 'If the two answers pull in different directions, try linking them with “although” or “however”.',
+      model: 'The freedom to repeat a tricky step makes short videos an attractive way to learn. Even so, I believe a person in the kitchen still has a role whenever a learner needs help diagnosing a mistake.',
+      why: 'The first sentence returns to the reason for choosing videos. The second keeps the writer’s original judgement about the need for personal help.',
+      check: 'Both of my final answers agree with the ones I introduced.',
+    },
+  ],
+  checks: [
+    'I explained why people choose videos and gave my view on full replacement.',
+    'Each body paragraph develops the answer to one question.',
+    'I checked pronouns so readers can tell who is demonstrating and who is learning.',
+  ],
+  timing: 'Spend 5 minutes drafting two short answers, 30 writing the essay and 5 checking it against each question in turn.',
+};

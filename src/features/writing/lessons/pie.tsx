@@ -1,0 +1,115 @@
+import type { WritingCourse } from './course';
+import { WasteCharts } from './QuantitativeCharts';
+
+export const pie: WritingCourse = {
+  id: 'pie',
+  task: '1',
+  name: 'Pie charts',
+  skill: 'Compare proportions and signal a forecast clearly.',
+  bodyLabels: ['Leaders', 'Other shares'],
+  Visual: WasteCharts,
+  title: 'Compare a result with a forecast',
+  prompt: 'The pie charts show how a city treated its household waste in 2020 and how it is expected to treat it in 2040. Summarise the main features and make relevant comparisons.',
+  notes: [
+    { label: 'Landfill and recycling', cue: 'Which method will take the lead?' },
+    { label: 'Composting and incineration', cue: 'Which share stays the same?' },
+  ],
+  lessons: [
+    {
+      kind: 'choice',
+      title: 'Read the forecast label',
+      guide: 'A full circle represents all the household waste in one year. Read the year under each circle. One result is known and the other is a prediction.',
+      question: 'Which sentence reports the recycling figures accurately?',
+      choices: [
+        {
+          text: 'The city recycled 25% of its household waste in 2020 and 45% in 2040.',
+          feedback: '“Recycled” treats both figures as past results. What phrase could you use to show that the second figure is a forecast?',
+        },
+        {
+          text: 'Recycling accounted for 25% in 2020 and is expected to account for 45% in 2040.',
+          feedback: '“Accounted for” reports the recorded share. “Is expected to” signals that the later percentage could still change.',
+        },
+        {
+          text: 'The city expects to recycle 45 tonnes of household waste in 2040.',
+          feedback: 'The second chart gives a share of the total. You would need the weight of all household waste to work out the tonnage.',
+        },
+      ],
+      correct: 1,
+    },
+    {
+      kind: 'choice',
+      title: 'Match the slices across years',
+      guide: 'Locate the largest slice in each chart. Then find the method whose share is identical in both. Compare each method with itself before deciding how to group them.',
+      question: 'Which two observations describe both charts?',
+      choices: [
+        {
+          text: 'Landfill is set to remain the leading method. Recycling is expected to grow.',
+          feedback: 'Follow the landfill share from 50% to 15%. Which method has the largest slice in the forecast?',
+        },
+        {
+          text: 'Composting and incineration are both expected to increase their shares.',
+          feedback: 'Composting rises from 10% to 25%. The incineration figure is 15% in each chart.',
+        },
+        {
+          text: 'Recycling is set to replace landfill as the main method. The share of incineration is unchanged.',
+          feedback: 'Landfill and recycling exchange the lead, while incineration accounts for the same proportion in both years. You can use these observations to organise the report.',
+        },
+      ],
+      correct: 2,
+    },
+    {
+      kind: 'write',
+      title: 'Introduce the two dates',
+      suggestedWords: 25,
+      guide: 'Explain what a whole pie represents. Use a phrase such as “the projected proportions” to tell readers how to interpret the later date.',
+      question: 'Introduce the two charts in one sentence, making the forecast explicit.',
+      hint: 'Try “The pie charts compare the proportions of household waste … with the corresponding forecasts for …”.',
+      model: 'The pie charts compare the proportions of household waste treated by four methods in a city in 2020 with the corresponding forecasts for 2040.',
+      why: 'A single comparison covers the subject and dates. “Forecasts” tells the reader which figures have yet to be confirmed.',
+      revise: 'What does a whole circle represent? Make sure you mark 2040 as a forecast.',
+      check: 'I named the whole, the two dates and the forecast.',
+    },
+    {
+      kind: 'write',
+      title: 'Show the change in the lead',
+      suggestedWords: 35,
+      guide: 'First describe the change in the most common method. Then compare the direction of the other two shares. Keep exact percentages for the detail paragraphs.',
+      question: 'Write two sentences about the expected pattern.',
+      hint: 'Use “is projected to replace” for the change at the top and “remain stable” for an unchanged share.',
+      model: 'Overall, recycling is expected to replace landfill as the main way of dealing with household waste. The share of waste sent for composting is also set to rise, while that of incineration is forecast to remain stable.',
+      why: 'The first sentence shows how the ranking changes. The second separates a growing share from a stable one, and both sentences preserve the uncertainty of the forecast.',
+      revise: 'Which share is expected to stay the same? Add that feature alongside the projected change in the lead.',
+      check: 'I summarised the forecast without giving exact percentages.',
+    },
+    {
+      kind: 'write',
+      title: 'Compare the leading methods',
+      suggestedWords: 50,
+      guide: 'Put the two largest shares in 2020 together. Compare the size of the slices using a fraction or a ratio. Show how their relative sizes change in the forecast.',
+      question: 'Use figures to compare recycling and landfill across the two charts.',
+      hint: '50% is twice 25%. In the later chart, how many times does 15% fit into 45%?',
+      model: 'In 2020, half of all household waste went to landfill, twice the proportion that was recycled. The share sent to landfill is predicted to fall to 15% by 2040. Recycling, meanwhile, is expected to rise from a quarter to 45% of the total, three times the projected figure for landfill.',
+      why: '“Half” gives the first share and “twice” links it to recycling. The second comparison reverses the order because recycling has the larger forecast share.',
+      revise: 'State both forecast shares and compare them directly. Does the larger one come first in your ratio?',
+      check: 'I used accurate fractions or percentages and marked the predicted shares.',
+    },
+    {
+      kind: 'write',
+      title: 'Distinguish shares from amounts',
+      suggestedWords: 50,
+      guide: 'Compare composting and incineration. When two percentages are subtracted, express the gap in percentage points. The charts give no total weights.',
+      question: 'Describe the two remaining methods and their expected ranking in 2040.',
+      hint: 'Start with the smaller slice in 2020. In the forecast, 25% minus 15% gives a gap of ten percentage points.',
+      model: 'Composting was the least common method in 2020, accounting for 10% of household waste. Its share is projected to reach a quarter by 2040. This would put it ten percentage points ahead of incineration, which accounted for 15% in 2020 and is expected to retain that share.',
+      why: 'The final sentence gives the size of the expected gap. A stable percentage tells us nothing about how many tonnes the city will burn.',
+      revise: 'Add the 2020 figure for incineration. How far ahead of it is composting expected to be in 2040?',
+      check: 'I compared the shares in percentage points without guessing any weights.',
+    },
+  ],
+  checks: [
+    'My overview explains the change in the leading method.',
+    'My verbs distinguish the 2020 results from the 2040 predictions.',
+    'I wrote at least 150 words and checked my fractions and percentage points.',
+  ],
+  timing: 'Spend 5 minutes matching slices, 12 writing and 3 checking the percentages and forecast language.',
+};

@@ -1,0 +1,115 @@
+import type { WritingCourse } from './course';
+import { EnrolmentChart } from './QuantitativeCharts';
+
+export const bar: WritingCourse = {
+  id: 'bar',
+  task: '1',
+  name: 'Bar chart',
+  skill: 'Compare ranks and spot the exception across two years.',
+  bodyLabels: ['2014', '2024'],
+  Visual: EnrolmentChart,
+  title: 'Compare two sets of bars',
+  prompt: 'The bar chart shows the number of enrolments in five evening courses at a college in 2014 and 2024. Summarise the main features and make relevant comparisons.',
+  notes: [
+    { label: '2014 rankings', cue: 'Compare art with music.' },
+    { label: '2024 changes', cue: 'Which course moved up to second?' },
+  ],
+  lessons: [
+    {
+      kind: 'choice',
+      title: 'Read a pair of bars',
+      guide: 'Start with dance. Check what the numbers count and how many dates the chart gives you. Try saying exactly what the two bars show.',
+      question: 'Which sentence can you support with the dance figures?',
+      choices: [
+        {
+          text: 'Dance enrolments rose steadily every year from 2014 to 2024.',
+          feedback: 'You have the first and last figures only. Enrolments could have fallen in some of the intervening years.',
+        },
+        {
+          text: 'Dance accounted for 60% of enrolments in 2014.',
+          feedback: 'The number 60 counts enrolments. A percentage would tell you the share of the total.',
+        },
+        {
+          text: 'Dance attracted more than twice as many enrolments in 2024 as in 2014.',
+          feedback: 'Twice 60 is 120. The later figure of 150 exceeds that, and the comparison makes no claim about the years in between.',
+        },
+      ],
+      correct: 2,
+    },
+    {
+      kind: 'choice',
+      title: 'Find the leader and the exception',
+      guide: 'Read just the 2014 bars from longest to shortest, then do the same for 2024. Finally, look across each pair for a change in the opposite direction.',
+      question: 'Which notes would give your reader the clearest overview?',
+      choices: [
+        {
+          text: 'Art led in both years. Dance gained the most enrolments and only drama lost any.',
+          feedback: 'The longest bar in each year belongs to art. Dance rose by 90 enrolments, while drama fell from 120 to 80.',
+        },
+        {
+          text: 'Dance became the largest course and drama dropped to last place.',
+          feedback: 'Check the final values for art and film. They are still above dance and below drama respectively.',
+        },
+        {
+          text: 'Art, music and film each gained 20 enrolments.',
+          feedback: 'This is a useful detail. Add the much larger increase in dance and the fall in drama to capture the main changes.',
+        },
+      ],
+      correct: 0,
+    },
+    {
+      kind: 'write',
+      title: 'Set out the comparison',
+      suggestedWords: 25,
+      guide: 'Use a verb such as “compares” and name what the bars count. Put “in” before each year to show that the chart gives two separate observations.',
+      question: 'Introduce the courses, the college and the two years in one sentence.',
+      hint: 'Try “The bar chart compares the number of enrolments…” and add the setting and dates.',
+      model: 'The bar chart compares the number of enrolments in each of five evening courses offered by a college in 2014 and in 2024.',
+      why: '“Enrolments” is precise. One person could have registered for several courses, so the chart cannot tell us how many individual students attended.',
+      revise: 'What kind of course was offered? Check that the unit and both dates are clear.',
+      check: 'I counted enrolments and identified both years.',
+    },
+    {
+      kind: 'write',
+      title: 'Summarise the rankings',
+      suggestedWords: 35,
+      guide: 'Give the leader first. Use the second sentence to pick out the largest increase and the single decline. Leave the size of each change for later.',
+      question: 'Write two overview sentences about the courses that stand out.',
+      hint: '“Overall, … remained the most popular …” works for the leader. Use “while” to bring the two changes together.',
+      model: 'Overall, art was the most popular evening course in both years. Dance saw by far the largest increase in enrolments, while drama was the only course to attract fewer registrations in 2024.',
+      why: 'The reader learns what stayed the same and which two courses changed most. Neither sentence needs an explanation of student preferences.',
+      revise: 'Read the two drama bars again. Have you included the exception to the general rise?',
+      check: 'I identified the leader, the largest gain and the only decline.',
+    },
+    {
+      kind: 'write',
+      title: 'Establish the starting order',
+      suggestedWords: 50,
+      guide: 'Use 2014 as a starting point. Group courses through simple comparisons such as “twice as many” or “half as many”. Put the smallest figures together.',
+      question: 'Compare the five courses in 2014 in three sentences.',
+      hint: 'Start with art and drama. Which course had half the figure for art? Pair dance and film at the end.',
+      model: 'In 2014, art attracted 160 enrolments, 40 more than drama, the second most popular course. The music course ranked third with 80 registrations, exactly half the number for art. Dance and film were the two least popular subjects that year, with 60 and 40 enrolments respectively.',
+      why: 'The comparison with art gives 80 a clear context. “Respectively” matches dance with 60 and film with 40 in the same order.',
+      revise: 'Can you connect music to the leading course and compare the two smallest courses in one sentence?',
+      check: 'I used comparisons to establish the starting order.',
+    },
+    {
+      kind: 'write',
+      title: 'Show how the order changed',
+      suggestedWords: 60,
+      guide: 'Compare the 2024 figures with the starting order. “Rose by” gives the increase and “rose to” gives the new value. Check whether two courses can share a sentence.',
+      question: 'Report the new rankings and support them with the 2024 figures.',
+      hint: 'Dance rose by 90 to 150. Compare it with art, then bring drama and music together. Where did film finish?',
+      model: 'By 2024, dance enrolments had risen by 90 to 150, putting the course in second place behind art, which had 180. Music also overtook drama, with registrations rising to 100 as the figure for drama dropped to 80. Film remained in last place despite an increase of 20 enrolments to 60, matching the rise recorded for both music and art.',
+      why: 'The first two sentences explain how the middle ranks changed. The last one shows that a rise in numbers can leave a course in the same position.',
+      revise: 'Check the difference between the increase in dance enrolments and the final total. Where did drama finish relative to music?',
+      check: 'I distinguished each change from the new total and checked the rankings.',
+    },
+  ],
+  checks: [
+    'My overview identifies the leading course and the two biggest changes.',
+    'My comparisons use counts and make no claims about the intervening years.',
+    'I wrote at least 150 words and checked every figure against its year.',
+  ],
+  timing: 'Allow 5 minutes to rank the bars, 12 to write and 3 to check the years and units.',
+};

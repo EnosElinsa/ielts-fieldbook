@@ -41,6 +41,14 @@ See [learning and review rules](docs/vocabulary-learning-rules.md) for Studied, 
 
 ## Writing And Speaking
 
+Open **Writing → Learn** and select a lesson from the numbered menu. Task 1 covers line graphs, bar charts, pie charts, tables, mixed charts, manufacturing processes, natural cycles and maps. Task 2 covers discussion, opinion, weighing advantages and disadvantages, problems and solutions, and two direct questions.
+
+Start with two short questions and feedback, sketch a plan and write four paragraphs. An optional sentence exercise helps you practise before the first body paragraph. **Guided** shows instructions and explains a model after you write. Later lessons default to **Fewer hints**, with instructions and examples available on request. Both modes use the same draft. Review your response and self-check it before moving on.
+
+**Timed rewrite** gives you the same prompt with a blank response and 20 or 40 minutes. Leaving the exercise pauses the timer. Compare the result with your lesson draft and the model, then revise a copy or choose **Find similar questions**. This filter uses chart categories or question wording. Clear it to see questions outside the match.
+
+Lesson notes, answers, timed rewrites and self-checks stay in this browser for the signed-in account and clear on sign-out. Use **Download my work** to keep a text copy of the current lesson. Lesson work is separate from scored attempts, synced drafts and plan completion. Scheduled exercises still open their assigned questions. For prompts while practising, expand **Plan this response** before starting the timer.
+
 Writing includes Task 1/2 question banks, chart assets, short exercises, timed/full essays, focused editing and draft history. Speaking includes Part 1/2/3 banks, blind practice, story planning, recording and three-part mocks.
 
 Feedback links back to the original attempt. Vocabulary occurrences are initially pending; imported feedback can confirm correct usage only with an exact quotation from that attempt. Short exercises and historical attempts with unknown modes are excluded from comparable band trends.

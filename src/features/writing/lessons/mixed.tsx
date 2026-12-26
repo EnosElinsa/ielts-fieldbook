@@ -1,0 +1,115 @@
+import type { WritingCourse } from './course';
+import { BicycleCharts } from './QuantitativeCharts';
+
+export const mixed: WritingCourse = {
+  id: 'mixed',
+  task: '1',
+  name: 'Mixed charts',
+  skill: 'Link two visuals and keep their time periods clear.',
+  bodyLabels: ['Output', 'Model shares'],
+  Visual: BicycleCharts,
+  title: 'Connect a bar chart and a table',
+  prompt: 'The bar chart shows how many bicycles a factory made in selected years from 2016 to 2024. The table shows the proportion of each model in 2024. Summarise the main features and make relevant comparisons.',
+  notes: [
+    { label: 'Factory output', cue: 'When did production dip and peak?' },
+    { label: 'Models in 2024', cue: 'Compare the largest and smallest shares.' },
+  ],
+  lessons: [
+    {
+      kind: 'choice',
+      title: 'Locate the link between the visuals',
+      guide: 'Read the date and unit above each visual separately. The final bar and the table refer to the same bicycles. What does the table add?',
+      question: 'Which reading of the figures is accurate?',
+      choices: [
+        {
+          text: 'In 2024 the factory made 100 bicycles, of which 55 were city bikes.',
+          feedback: 'The bar chart counts thousands of bicycles. Its final bar stands for 100,000 units, while 55% is a share of that total.',
+        },
+        {
+          text: 'City bikes accounted for 55% of all bicycles made from 2016 to 2024.',
+          feedback: 'Only the final year appears in the table. The mix of models in earlier years is unknown.',
+        },
+        {
+          text: 'The factory produced 100,000 bicycles in 2024. City bikes made up 55% of that total.',
+          feedback: 'The bar gives the annual total in thousands, and the table divides that same year’s output into four shares.',
+        },
+      ],
+      correct: 2,
+    },
+    {
+      kind: 'choice',
+      title: 'Choose a feature from each visual',
+      guide: 'Compare the first and last bars, then check for an interruption. In the table, find the model that made up a majority of production.',
+      question: 'Which overview plan covers both visuals without going beyond the data?',
+      choices: [
+        {
+          text: 'Output rose overall despite a temporary fall. City bikes made up most of the final year’s output.',
+          feedback: 'The 2020 dip interrupts an overall rise. The 55% share for city bicycles gives the table a clear headline too.',
+        },
+        {
+          text: 'Production increased every time it was measured. City bikes were the smallest group in 2024.',
+          feedback: 'Compare 2018 with 2020. Then check which model accounted for 5% and which for 55%.',
+        },
+        {
+          text: 'Increasing demand for city bikes caused the rise in production.',
+          feedback: 'The table shows what the factory made in one year. It gives no earlier model shares or details of demand.',
+        },
+      ],
+      correct: 0,
+    },
+    {
+      kind: 'write',
+      title: 'Introduce both visuals',
+      suggestedWords: 30,
+      guide: 'Give each visual its own clause. Use “and” to connect the clauses and a phrase such as “in the final year” to make the date of the table clear.',
+      question: 'Write one sentence covering the subject and period of each visual.',
+      hint: 'Start “The bar chart shows …” and continue with “and the table gives the percentage …”.',
+      model: 'The bar chart shows a factory’s bicycle production in selected years between 2016 and 2024, and the table gives the percentage of total output accounted for by each model in the final year.',
+      why: '“Selected years” allows for the gaps between bars. “The final year” links the table to 2024 without repeating the date.',
+      revise: 'Does your sentence tell the reader which year the model breakdown applies to?',
+      check: 'I identified both measures and made the different time periods clear.',
+    },
+    {
+      kind: 'write',
+      title: 'Balance the overview',
+      suggestedWords: 30,
+      guide: 'Give the overall direction of output and mention the interruption. In a second sentence, name the dominant model and the smallest category in the final year.',
+      question: 'Write one overview sentence for each visual.',
+      hint: 'Try “Overall, … despite a brief decline …” and then “In the final year, …”.',
+      model: 'Overall, bicycle production rose substantially despite a temporary decline midway through the period. In the final year, city bikes accounted for the majority of output, while folding bikes were the least common model.',
+      why: 'The first sentence covers the full period. The second reports a ranking for one year, without suggesting that the shares changed over time.',
+      revise: 'If you covered the rise in output, what single comparison would help a reader picture the model breakdown?',
+      check: 'I gave the main feature of each visual without listing figures.',
+    },
+    {
+      kind: 'write',
+      title: 'Trace output through the dip',
+      suggestedWords: 55,
+      guide: 'Use the bar chart for this paragraph. Convert thousands into bicycle counts, then show the initial rise, the fall and the subsequent recovery.',
+      question: 'Describe the changes in production from 2016 to 2024.',
+      hint: 'Compare the 2018 and 2020 totals directly. Which later figure was twice the 2016 total?',
+      model: 'The factory made 40,000 bicycles in 2016 and increased its output to 60,000 in 2018. Production then fell by 10,000 units to 50,000 in 2020. By 2022, output had recovered to 80,000 bicycles, twice the initial figure, and it reached a peak of 100,000 in 2024.',
+      why: '“Fell by” gives the size of the dip and “to” gives the new level. The final total provides a clear reference for the percentages that follow.',
+      revise: 'Give the size of the fall as well as the new total. Can you compare the 2022 and 2016 figures?',
+      check: 'I used the correct scale and supported both the dip and the recovery.',
+    },
+    {
+      kind: 'write',
+      title: 'Break down the final year',
+      suggestedWords: 50,
+      guide: 'Refer back to the total in the final bar. Rank the models using the table, then compare the largest shares and the smallest ones in pairs.',
+      question: 'Describe the four model shares in 2024 in three sentences.',
+      hint: 'Use “Of the bicycles produced that year, …”. Compare 55% with a quarter and then 15% with 5%.',
+      model: 'Of the bicycles produced that year, 55% were city bikes. This was more than twice the share of mountain bikes, which accounted for a quarter of production. Road bikes represented a further 15% of the total, three times the proportion of folding bikes at just 5%.',
+      why: '“That year” links the breakdown to the previous paragraph. Two simple ratios help readers compare the four shares without inventing a trend.',
+      revise: 'Compare the two smallest shares. Does your first sentence tie all the percentages to 2024?',
+      check: 'I linked the shares to the 2024 total and compared all four models.',
+    },
+  ],
+  checks: [
+    'My introduction and overview each cover both visuals.',
+    'I kept the model shares in 2024 and checked the scale of the bars.',
+    'I wrote at least 150 words and checked the link between the detail paragraphs.',
+  ],
+  timing: 'Use 5 minutes to find a feature in each visual, 12 to write and 3 to check dates and units.',
+};

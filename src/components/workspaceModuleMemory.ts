@@ -38,7 +38,7 @@ export function safeModuleUrl(value: unknown, module: WorkspaceModule): value is
     if (module === 'planning') return path === '/planning';
     if (module === 'settings') return /^\/settings(?:\/(?:target|schedule|overdue|skills|vocabulary|practice|workspace|audio|appearance|account|backup))?$/.test(path);
     if (module === 'progress') return path === '/progress';
-    if (module === 'writing') return /^\/(?:write(?:\/questions)?|review(?:\/[^/]+)?)$/.test(path);
+    if (module === 'writing') return /^\/(?:write(?:\/(?:learn|questions))?|review(?:\/[^/]+)?)$/.test(path);
     if (module === 'speaking') return /^\/(?:speak(?:\/questions|\/topics\/[^/]+)?|stories|review(?:\/[^/]+)?)$/.test(path);
     if (module === 'vocabulary') return /^\/vocabulary(?:\/(?:words|wordbooks(?:\/[^/]+(?:\/groups\/[^/]+\/(?:words|learn))?)?|history(?:\/[^/]+)?|entry\/[^/]+|review|study))?$/.test(path);
     return new RegExp(`^/${module}(?:/[^/]+|/review/[^/]+|/mock/[^/]+|/source/[^/]+${module === 'listening' ? '|/intensive/[^/]+' : ''})?$`).test(path);

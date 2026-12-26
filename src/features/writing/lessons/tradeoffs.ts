@@ -1,0 +1,113 @@
+import type { WritingCourse } from './course';
+
+export const tradeoffs: WritingCourse = {
+  id: 'tradeoffs',
+  task: '2',
+  name: 'Advantages and disadvantages',
+  bodyLabels: ['Drawback', 'Benefit'],
+  skill: 'Weigh a benefit against a drawback and explain your verdict.',
+  title: 'Weigh two effects',
+  prompt: 'Many companies now allow office staff to work from home for part of the week. Do the advantages of this arrangement for employees outweigh the disadvantages?',
+  notes: [
+    { label: 'Drawback', cue: 'When might a worker lose time?' },
+    { label: 'Benefit', cue: 'How often would a worker save time?' },
+  ],
+  lessons: [
+    {
+      kind: 'choice',
+      title: 'Read “outweigh” carefully',
+      guide: 'Identify whose experience matters. Then look at “outweigh”. You need to explain a benefit and a drawback and decide which has the greater effect on those people.',
+      question: 'Which plan would answer the exact question?',
+      choices: [
+        {
+          text: 'Compare savings on office rent with the cost of providing laptops to staff.',
+          feedback: 'These costs fall mainly on the company. The question asks how the arrangement affects employees.',
+        },
+        {
+          text: 'Describe the pleasures and frustrations of working at home and leave the choice to each worker.',
+          feedback: 'That covers both sides. “Outweigh” also asks you to judge their relative importance.',
+        },
+        {
+          text: 'Compare time saved on travel with delays in getting help and decide which matters more to staff.',
+          feedback: 'Both effects concern employees. Comparing them in terms of time gives you a way to explain your verdict.',
+        },
+      ],
+      correct: 2,
+    },
+    {
+      kind: 'choice',
+      title: 'Find a fair comparison',
+      guide: 'Try judging both effects by how often they occur, how serious they are or how easily people can reduce them. Picture a typical week for one employee.',
+      question: 'Which observation helps you weigh the two effects on a worker’s time?',
+      choices: [
+        {
+          text: 'A worker saves a train journey every day spent at home, while only an occasional query holds up a task.',
+          feedback: 'Frequency gives the reader a reason to favour the travel saving. Now consider how long each delay might last.',
+        },
+        {
+          text: 'A worker saves time, pays fewer fares and waits longer for advice, so the benefits win by two to one.',
+          feedback: 'One serious drawback could outweigh several small gains. Compare the size or frequency of the effects.',
+        },
+        {
+          text: 'Some workers live near the office while others travel a considerable distance.',
+          feedback: 'This shows why travel savings vary. Bring in the cost of waiting for help so you can compare both effects.',
+        },
+      ],
+      correct: 0,
+    },
+    {
+      kind: 'write',
+      title: 'Give your verdict',
+      suggestedWords: 40,
+      revise: 'Name the effect you consider greater and the one you are comparing it with.',
+      guide: 'Keep “part of the week” in view. Introduce the arrangement and make a judgement about employees. Choose the side you can support most clearly.',
+      question: 'Write an introduction that says whether the advantages outweigh the disadvantages.',
+      hint: 'Try “For employees who …, I think the benefit of … outweighs … because …”',
+      model: 'Many office workers can now divide their week between home and the office. In my view, staff generally gain more time by avoiding the commute on some days than they lose waiting for help from colleagues.',
+      why: 'The writer gives a verdict, names both effects and chooses time as a way to compare them.',
+      check: 'My reader knows which effect I consider greater for employees.',
+    },
+    {
+      kind: 'write',
+      title: 'Show the cost to a worker',
+      suggestedWords: 85,
+      revise: 'Name a task that has to wait. What does a colleague know that the employee needs to find out?',
+      guide: 'Give the drawback a fair hearing. Show how an ordinary task can become difficult on a day at home. Explain the consequence for the employee.',
+      question: 'Describe one disadvantage and trace its effect through a working day.',
+      hint: 'Picture a new colleague checking an invoice. How would they get an answer in the office? What happens if a message goes unread?',
+      model: 'One drawback of working at home is that even a simple question can take a long time to resolve. A new accounts assistant, for example, might need to check which of two addresses to use on a batch of invoices. In the office she could ask the person at the next desk and send the bills immediately. At home she might wait half an hour for a reply because her colleague only checks messages between tasks. As a result, she could find herself rushing to send the entire batch just before the afternoon deadline.',
+      why: 'The two versions of the same task show where the delay comes from. A deadline makes the cost of that delay clear.',
+      check: 'I showed how the drawback affects a particular employee.',
+    },
+    {
+      kind: 'write',
+      title: 'Compare the two effects',
+      suggestedWords: 100,
+      revise: 'Add a sentence comparing the size or frequency of this gain with the drawback in your previous paragraph.',
+      guide: 'Develop one advantage. To make the comparison fair, try using the same worker and the same period of time. Explain which effect carries more weight and why.',
+      question: 'Illustrate a benefit and compare it directly with the drawback.',
+      hint: 'A journey takes 45 minutes each way. How much time would two days at home save? How often would a delay have to occur to cancel that saving?',
+      model: 'For most staff with a substantial commute, however, the time saved on travel is likely to be greater. If the same assistant normally spends 45 minutes on the train each way, working from home twice a week gives her three hours back. Even if she lost half an hour on both days and had to work late to catch up, she would still have two extra hours for herself each week. That would be enough time to attend an evening class. The travel saving is also predictable, whereas delays should become less frequent as she learns how to handle routine enquiries on her own.',
+      why: 'The writer subtracts the possible delay from the travel saving. The final sentence explains why the comparison could become even more favourable over time.',
+      check: 'I explained the verdict by comparing both effects on the same basis.',
+    },
+    {
+      kind: 'write',
+      title: 'Sum up the balance',
+      suggestedWords: 35,
+      revise: 'Add the main reason for your verdict. Which effect is larger, more frequent or harder to avoid?',
+      guide: 'Acknowledge the weaker side briefly. Return to your judgement and use the comparison you have already made to support it.',
+      question: 'Conclude by explaining which effect matters more to employees overall.',
+      hint: 'Think of a reader who only remembers the delay. What would remind them why you reached your verdict?',
+      model: 'Overall, although getting advice can take longer at home, I believe the advantages outweigh the disadvantages for most employees. The regular saving on journeys to work more than compensates for occasional delays.',
+      why: '“Regular” and “occasional” bring the comparison into the conclusion. The judgement stays focused on employees.',
+      check: 'My conclusion gives a verdict and a reason for it.',
+    },
+  ],
+  checks: [
+    'I considered employees who work from home for part of the week.',
+    'I explained both effects and why one matters more.',
+    'I checked comparisons, time expressions and any calculations.',
+  ],
+  timing: 'Try 5 minutes to choose a basis for comparison, 30 to write and 5 to check that you explained your verdict.',
+};
