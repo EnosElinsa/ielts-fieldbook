@@ -3,8 +3,8 @@
 .prompt,.editor{min-width:0;background:var(--sheet);color:var(--ink);padding:22px;border:1px solid var(--rule);border-radius:8px;box-shadow:none;transition:background 140ms,border-color 140ms}
 .prompt :is(h2,h3),.editor :is(h2,h3){font-family:Manrope,Arial,sans-serif;font-size:17px;font-weight:650;line-height:1.35;margin:12px 0}
 .prompt-body,.prompt-copy{font-size:15px;line-height:1.75;color:var(--ink);white-space:pre-line}
-.prompt-tip{border:0;border-left:3px solid var(--blue);border-radius:var(--radius-sm,6px);padding:10px 12px;background:var(--soft-blue);font-size:12px;line-height:1.65;color:var(--ink);margin-top:16px}
-.prompt-tip.correction-note{border-left-color:var(--red);background:var(--soft-red);color:var(--red)}
+.prompt-tip{border-radius:var(--radius-sm,6px);padding:10px 12px;background:var(--soft-blue);font-size:12px;line-height:1.65;color:var(--ink);margin-top:16px}
+.prompt-tip.correction-note{background:var(--soft-red);color:var(--red)}
 .question-history{border-top:1px solid var(--rule);margin-top:24px;padding-top:16px}
 .history-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
 .history-head :is(h3,h4){font-family:Manrope,Arial,sans-serif;font-size:17px;line-height:1.4;font-weight:600;margin:0}
