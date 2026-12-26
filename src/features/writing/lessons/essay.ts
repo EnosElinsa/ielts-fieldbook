@@ -1,6 +1,10 @@
 import type { WritingCourse } from './course';
 
 export const essay: WritingCourse = {
+  id: 'discussion',
+  name: 'Discuss both views',
+  skill: 'Develop each view with an example and explain your choice.',
+  bodyLabels: ['E-books', 'Longer hours'],
   task: '2',
   title: 'Build an argument',
   prompt: 'Some people think public libraries should spend extra money on longer opening hours. Others think they should buy more e-books. Discuss both views and give your own opinion.',

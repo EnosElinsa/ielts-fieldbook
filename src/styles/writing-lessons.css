@@ -98,8 +98,51 @@
   background: color-mix(in srgb, var(--surface-soft) 66%, var(--sheet));
   border-radius: 0 0 0 12px;
 }
-.wl-kicker { color: var(--blue-ink); font: 500 12px/1.5 'DM Mono', monospace; margin-bottom: 8px; }
-.wl-source .wl-kicker { color: var(--teal); }
+.wl-picker {
+  margin-bottom: 12px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--rule);
+}
+.wl-picker .wl-tools { margin-bottom: 0; }
+.wl-current, .wl-support button, .wl-picker li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 14px;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+.wl-current span, .wl-picker small { color: var(--muted); font-size: 13px; }
+.wl-current strong { font-weight: 700; font-size: 16px; }
+.wl-current svg { color: var(--blue-ink); flex: none; }
+.wl-current[aria-expanded=true] svg { transform: rotate(180deg); }
+.wl-support { display: flex; align-items: center; gap: 2px; }
+.wl-support button { gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.wl-current:hover, .wl-support button:hover, .wl-picker li button:hover { background: var(--surface-hover); color: var(--ink); }
+.wl-support button[aria-pressed=true] { color: var(--blue-ink); background: var(--sheet); box-shadow: 0 0 0 1px var(--input-border); }
+#wl-syllabus { padding: 12px 0; }
+#wl-syllabus p { font-size: 14px; line-height: 1.6; margin: 0 12px 12px; }
+#wl-syllabus ol { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; }
+.wl-picker li button { font-size: 13px; line-height: 1.6; width: 100%; height: 100%; }
+.wl-picker li button[aria-current] { background: var(--soft-blue); }
+.wl-picker li button > span:first-child { flex: 0 0 24px; text-align: center; color: var(--teal); font-family: 'DM Mono', monospace; }
+.wl-picker li strong, .wl-picker small span { display: block; }
+.wl-picker li strong { font-size: 14px; }
+.wl-picker small { margin-left: auto; white-space: nowrap; text-align: right; font-size: 12px; }
+.wl-practice, .wl-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.wl-practice { margin-top: 12px; }
+.wl-clock { justify-content: space-between; padding-bottom: 16px; }
+.wl-clock strong { font: 500 22px 'DM Mono', monospace; }
+.wl-timed textarea:read-only { background: var(--surface-soft); }
+.wl-retry { align-self: flex-start; margin-top: 12px; }
+.wl-link.wl-jump { display: none; }
+.wl-timed .wl-review p.wl-guide { padding: 0; background: transparent; }
+.wl-timed .wl-write { margin-top: 20px; }
+.wl-book > .wl-spread:first-child .wl-source { border-top-left-radius: 12px; }
 .writing-lessons h2 {
   font: 600 clamp(24px, 2.1vw, 32px)/1.18 var(--lesson-serif);
   letter-spacing: -.025em;
@@ -171,6 +214,11 @@
 .wl-revise { border-bottom: 1px solid var(--rule); margin-bottom: 14px; }
 .wl-revise strong { color: var(--blue-ink); }
 .wl-write details p { font-size: 14px; padding-bottom: 10px; }
+.wl-drill { margin: -8px 0 16px; }
+.wl-drill[open] { background: var(--surface-soft); padding: 10px 16px 16px; border-radius: var(--radius-md); }
+.wl-drill > p { font-size: 14px; margin-bottom: 10px; }
+.wl-drill .wl-example { padding: 0; }
+.wl-drill > summary { display: list-item; }
 .wl-write textarea {
   display: block;
   width: 100%;
@@ -200,6 +248,8 @@
 .wl-review fieldset { border: 0; border-top: 1px solid var(--rule); padding: 10px 0; margin: 22px 0 4px; min-width: 0; }
 .wl-review legend { padding: 0 12px 0 0; }
 @media (max-width: 980px) {
+  .wl-link.wl-jump { display: inline-flex; margin-top: -8px; margin-bottom: 4px; }
+  #wl-syllabus ol { grid-template-columns: 1fr; }
   .wl-spread { grid-template-columns: 1fr; }
   .wl-source { border-right: none; border-bottom: 1px solid var(--rule); border-radius: 0; }
   .wl-steps b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -211,6 +261,17 @@
 @media (max-width: 740px) {
   .writing-lessons { --lesson-pad: 18px; }
   .wl-tools { margin-bottom: 10px; }
+  .wl-picker .wl-tools { gap: 4px; }
+  .wl-current, .wl-support { width: 100%; }
+  .wl-current { padding: 6px 0; gap: 8px; min-height: 42px; }
+  .wl-current span { flex: none; }
+  .wl-current strong { font-size: 14px; }
+  .wl-current svg { margin-left: auto; }
+  .wl-support button { font-size: 12px; padding: 8px 4px; flex: auto; justify-content: center; min-height: 40px; }
+  .wl-support svg { display: none; }
+  .wl-picker li button { gap: 5px; padding: 10px 4px; }
+  .wl-picker small { white-space: normal; min-width: 58px; }
+  .wl-practice { gap: 0 14px; }
   .wl-tasks { gap: 0; }
   .wl-tasks button { padding-inline: 11px; min-height: 44px; }
   .wl-link, .writing-lessons summary { min-height: 44px; padding-block: 12px; }

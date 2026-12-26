@@ -1,0 +1,113 @@
+import type { WritingCourse } from './course';
+
+export const opinion: WritingCourse = {
+  id: 'opinion',
+  task: '2',
+  name: 'Agree or disagree',
+  bodyLabels: ['Reason 1', 'Reason 2'],
+  skill: 'State how far you agree and support it with two reasons.',
+  title: 'Take a clear position',
+  prompt: 'All secondary school students should be taught how to manage their own money at school. To what extent do you agree or disagree?',
+  notes: [
+    { label: 'First reason', cue: 'Why teach this to everyone?' },
+    { label: 'Second reason', cue: 'What can a classroom offer?' },
+  ],
+  lessons: [
+    {
+      kind: 'choice',
+      title: 'Find the claim',
+      guide: 'Circle “all” and “at school” in your mind. You can agree fully, agree up to a point or disagree. Make sure your answer covers who should learn and where.',
+      question: 'Which sentence gives a clear answer to the whole claim?',
+      choices: [
+        {
+          text: 'I fully agree that every secondary school should teach all pupils basic money skills.',
+          feedback: '“Fully” tells us the extent of agreement. The writer also commits to teaching everyone at school.',
+        },
+        {
+          text: 'I strongly believe that saving money is a useful habit for young people.',
+          feedback: 'Someone could value saving and still want families to teach it at home. What should schools do?',
+        },
+        {
+          text: 'Some schools already offer lessons on money, and others have yet to introduce them.',
+          feedback: 'This describes current practice. Say whether you think these lessons should be part of every pupil’s education.',
+        },
+      ],
+      correct: 0,
+    },
+    {
+      kind: 'choice',
+      title: 'Test your reason',
+      guide: 'Try defending full agreement. Imagine that money lessons are optional. Who might miss out, and why would that matter? Use this test to find a reason for including everyone.',
+      question: 'Which idea best explains why every pupil should take part?',
+      choices: [
+        {
+          text: 'A finance club could give keen pupils a chance to study the stock market.',
+          feedback: 'The club serves pupils who already have an interest. Think about those who would never join.',
+        },
+        {
+          text: 'Pupils who rarely see a household bill would still learn how to read one.',
+          feedback: 'Families share different things with children. A lesson for everyone gives pupils a common starting point.',
+        },
+        {
+          text: 'Learning to manage money should be compulsory because everyone needs money lessons.',
+          feedback: 'This repeats the claim. Give one example of a skill a pupil might miss without these lessons.',
+        },
+      ],
+      correct: 1,
+    },
+    {
+      kind: 'write',
+      title: 'Say how far you agree',
+      suggestedWords: 40,
+      revise: 'Add the degree of your agreement. If you agree only in part, where would you draw the line?',
+      guide: 'Put the proposed school policy into your own words. Give your position and preview the two reasons you plan to develop. You can choose a different position from the example.',
+      question: 'Write an introduction that tells the reader how far you support the proposal.',
+      hint: 'Try “I fully support … because …” or “I agree that …, provided that …” Then check that the reader knows which pupils you mean.',
+      model: 'I strongly agree that personal finance should be a compulsory part of secondary education. School lessons would give every pupil access to basic financial advice and a chance to practise making decisions about large purchases before any real money is at stake.',
+      why: '“Compulsory” captures the word “all”. The writer commits to the policy and gives two reasons that can each support a paragraph.',
+      check: 'My introduction makes the extent of my agreement clear.',
+    },
+    {
+      kind: 'write',
+      title: 'Defend your first reason',
+      suggestedWords: 90,
+      revise: 'Describe one task your pupil could handle after the lesson. What might have gone wrong without it?',
+      guide: 'Explain why the word “all” matters to your position. Picture a particular pupil and show how the proposed policy would affect that person.',
+      question: 'Develop one reason for your position with a specific example.',
+      hint: 'Think of a teenager whose parents pay every bill online. What might surprise that teenager about the first bill for a rented flat?',
+      model: 'One reason to include everyone is that pupils have very different opportunities to learn about money at home. A teenager whose parents pay bills online may never see how much it costs to run a household. In a lesson on renting a flat, a teacher could give the class a sample tenancy agreement and ask which bills the rent covers. Even a pupil who has never discussed household expenses with an adult would learn to allow for heating and electricity when deciding what rent they could afford.',
+      why: 'The tenancy agreement shows exactly what the pupil learns. The last sentence connects this example to the case for including everyone.',
+      check: 'I explained how my example supports my view about who should take part.',
+    },
+    {
+      kind: 'write',
+      title: 'Add a distinct reason',
+      suggestedWords: 90,
+      revise: 'Show the decision being made. What options are available and what could the pupil discover by comparing them?',
+      guide: 'Read the first sentence of your previous paragraph. Choose a second reason that adds something new. For example, you could move from who gets advice to how pupils can practise a skill.',
+      question: 'Write a second paragraph that supports the same position from another angle.',
+      hint: 'Imagine two offers for the same phone. A low monthly payment looks tempting. What would pupils need to calculate before signing a contract?',
+      model: 'A classroom also gives students a safe place to make mistakes. For instance, a teacher could ask pupils to choose between two payment plans for the same phone. One shop might charge £20 a month for two years and another £30 a month for a year. Anyone drawn to the smaller monthly payment would discover that this choice costs £120 more overall. The class could then discuss whether spreading the payments over an extra year is worth that price. By working through the figures together, students learn to check the full cost of a contract before signing one.',
+      why: 'The contract comparison illustrates the value of practice. The figures let readers see the mistake and understand how a pupil could learn from it.',
+      check: 'My second reason adds a new argument for the position I took at the start.',
+    },
+    {
+      kind: 'write',
+      title: 'Keep the same position',
+      suggestedWords: 35,
+      revise: 'Bring back your two reasons in a few words each. Does your final recommendation still apply to the same pupils?',
+      guide: 'Read your opening position once more. Keep its strength and any conditions you set. Use the two reasons to explain why you stand by it.',
+      question: 'Conclude with your view on the proposed lessons and the reasons behind it.',
+      hint: 'If you wrote “fully agree”, test whether your final recommendation would still include every pupil.',
+      model: 'For these reasons, I would make money management a requirement for every secondary school pupil. All young people deserve reliable guidance and an opportunity to try out financial decisions while mistakes are still harmless.',
+      why: '“Every” preserves the writer’s full agreement. Guidance and practice recall the two examples without repeating the details.',
+      check: 'My final recommendation matches the strength of my opening position.',
+    },
+  ],
+  checks: [
+    'I answered the proposal about all secondary pupils learning at school.',
+    'Two different reasons support the same degree of agreement.',
+    'I checked that each example makes sense and each sentence is complete.',
+  ],
+  timing: 'Use 5 minutes to choose a position and two reasons, 30 to write and 5 to check that your position stays consistent.',
+};

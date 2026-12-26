@@ -1,6 +1,12 @@
 import type { WritingCourse } from './course';
+import { CommuteGraph } from './CommuteGraph';
 
 export const report: WritingCourse = {
+  id: 'line',
+  name: 'Line graph',
+  skill: 'Find the main trends and group related lines.',
+  bodyLabels: ['Details 1', 'Details 2'],
+  Visual: CommuteGraph,
   task: '1',
   title: 'Write a line graph report',
   prompt: 'The line graph shows how people in Brookfield travelled to work between 2010 and 2022. Summarise the main features and make relevant comparisons.',

@@ -1,0 +1,113 @@
+import type { WritingCourse } from './course';
+
+export const solutions: WritingCourse = {
+  id: 'solutions',
+  task: '2',
+  name: 'Problems and solutions',
+  bodyLabels: ['Problems', 'Solutions'],
+  skill: 'Match each problem with a practical way to address it.',
+  title: 'Connect problems to solutions',
+  prompt: 'In many towns, large numbers of parents drive their children right up to the school gates each morning. What problems does this cause? What measures could be taken to address these problems?',
+  notes: [
+    { label: 'Problems', cue: 'Who is affected near the gate?' },
+    { label: 'Solutions', cue: 'Who could change the drop-off point?' },
+  ],
+  lessons: [
+    {
+      kind: 'choice',
+      title: 'Separate cause and effect',
+      guide: 'The prompt gives you a starting event. Imagine a row of cars pulling up at a school gate. Look forward to what happens next, then think about how to prevent it.',
+      question: 'Which point answers the first question about problems?',
+      choices: [
+        {
+          text: 'Parents often need to drive straight to work after dropping their children off.',
+          feedback: 'This explains why parents drive. Start with the cars at the gate and ask what difficulty they create.',
+        },
+        {
+          text: 'A child crossing between parked cars can be difficult for drivers to see.',
+          feedback: 'The parked cars block the view. That creates a specific risk you can explain and then address.',
+        },
+        {
+          text: 'A school could arrange for families to meet in a nearby car park.',
+          feedback: 'Keep this for the second question. What would moving cars away from the gate prevent?',
+        },
+      ],
+      correct: 1,
+    },
+    {
+      kind: 'choice',
+      title: 'Test a proposed solution',
+      guide: 'Pair each problem with an action. Name who could take it and check that it changes the situation you described. For this example, imagine parked cars blocking the view at a crossing.',
+      question: 'Which measure would directly improve visibility at the crossing?',
+      choices: [
+        {
+          text: 'Teachers could remind pupils that walking to school is good exercise.',
+          feedback: 'Pupils may already walk. What would give those walkers a clear view of the road?',
+        },
+        {
+          text: 'Parents could switch off their engines while waiting beside the crossing.',
+          feedback: 'This reduces exhaust fumes, but the cars would still block the view. Address the location of the cars.',
+        },
+        {
+          text: 'The council could ban stopping on either side of the crossing and send an officer to enforce the rule.',
+          feedback: 'The council has a specific action to take. Keeping that stretch clear helps children and drivers see each other.',
+        },
+      ],
+      correct: 2,
+    },
+    {
+      kind: 'write',
+      title: 'Set up both answers',
+      suggestedWords: 40,
+      revise: 'Give the reader a preview of what could change. Who could make the area around the gate safer or easier to use?',
+      guide: 'Introduce the morning traffic in your own words. Name two closely related problems and give a short preview of how they could be tackled.',
+      question: 'Write an opening that covers the problems and points towards action.',
+      hint: 'Focus on one stretch of road. Who needs to cross it, and who needs to travel along it?',
+      model: 'When many families drive to the school gates at the same time, children can struggle to cross the road safely and local buses can fall behind schedule. Councils and schools could ease both problems by changing where parents stop.',
+      why: 'The writer names two groups affected by the same traffic and introduces a practical direction for the solutions.',
+      check: 'I named the difficulties and indicated how they could be addressed.',
+    },
+    {
+      kind: 'write',
+      title: 'Trace the consequences',
+      suggestedWords: 90,
+      revise: 'Describe what a child can see from the pavement or what a bus driver can do when a car stops in front.',
+      guide: 'Stay with one scene at the school gate. Start with what the cars do, then explain each consequence. Write enough detail to make it clear what a solution would need to change.',
+      question: 'Show how the same morning traffic creates two related problems.',
+      hint: 'Follow a child to the kerb. Then look along the road from the seat of a bus. What blocks each person’s way?',
+      model: 'The difficulty arises when the space outside a school fills up. Parents arriving early may park right beside a pedestrian crossing. A small child standing at the kerb can then be hidden behind a large car until the moment they step into the road, giving drivers little time to brake. Once all the spaces are taken, other parents may stop in the traffic lane to let children out. On a narrow street, a bus caught behind several such cars may have no room to pass. A delay of even five minutes could cause passengers to miss their train at the station.',
+      why: 'One crowded street links both effects. Cars beside the crossing hide children, while cars in the traffic lane hold up the bus.',
+      check: 'I explained the link between the traffic and each problem.',
+    },
+    {
+      kind: 'write',
+      title: 'Match each measure',
+      suggestedWords: 100,
+      revise: 'Choose one measure and finish “This would help because …” Check that the result solves a problem you described.',
+      guide: 'Take the problems in the same order as before. For each one, name the person or organisation responsible, describe an action and show how it would help.',
+      question: 'Propose measures that address both problems in your previous paragraph.',
+      hint: 'If parents can no longer stop near the gate, where could they go instead? Think of a safe route for children from that spot.',
+      model: 'To protect children at the crossing, the council could mark a zone where stopping is forbidden and have an officer patrol it before school. Keeping the approaches clear would allow drivers to see children waiting to cross. To keep buses moving, the school could arrange to use a nearby sports centre car park that is largely empty in the morning. Staff could meet children there and walk them to school in groups. Parents would then have a convenient place to drop children off without blocking the lane used by buses.',
+      why: 'Each action has an owner and a clear result. The supervised walk explains why families might use the alternative drop-off point.',
+      check: 'Every measure has someone to carry it out and a problem it would reduce.',
+    },
+    {
+      kind: 'write',
+      title: 'Check the fit',
+      suggestedWords: 35,
+      revise: 'Name the two results that would show your measures were working. Can you trace each result to a problem in the first paragraph?',
+      guide: 'Summarise how the measures work together. Finish with the specific improvements people could expect. Keep your claims realistic.',
+      question: 'Write a conclusion connecting the actions with their likely results.',
+      hint: 'Imagine the same street after the changes. What would be different for the people you introduced?',
+      model: 'By keeping the crossing clear and offering families a practical alternative to stopping at the gates, schools and councils could make the walk to school safer and help buses run on time.',
+      why: 'Both outcomes answer problems raised at the start. “Could” leaves room for uncertainty about how families will respond.',
+      check: 'My conclusion shows how the measures could improve the original situation.',
+    },
+  ],
+  checks: [
+    'I explained the effects of the morning traffic at the gates.',
+    'I matched each effect to an action and explained how it would help.',
+    'I checked who performs each action and whether my verbs agree with the subjects.',
+  ],
+  timing: 'Allow 6 minutes to pair problems with measures, 29 to write and 5 to check that every problem has a solution.',
+};

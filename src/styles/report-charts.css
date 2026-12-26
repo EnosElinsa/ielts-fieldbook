@@ -1,0 +1,40 @@
+.wl-course-bars, .wl-output-bars, .wl-waste-pies {
+  margin: 12px 0 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.wl-course-bars > div {
+  display: grid;
+  grid-template-columns: 4em 1fr;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--rule);
+}
+.wl-course-bars dt { font-weight: 700; }
+.wl-course-bars dd { margin: 0; }
+.wl-count-bar {
+  display: grid;
+  grid-template-columns: 3em 1fr 2.2em;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.7;
+}
+.wl-count-bar i { display: block; height: 11px; background: var(--blue-ink); }
+.wl-course-bars .wl-count-bar + .wl-count-bar i { background: var(--teal); }
+.wl-count-bar b { text-align: right; }
+.wl-graph table.wl-museums { overflow-wrap: normal; font-size: clamp(12px, 1vw, 13px); }
+.wl-waste-pies {
+  display: flex;
+  justify-content: space-evenly;
+  text-align: center;
+  font-weight: 600;
+}
+.wl-waste-pies > div { width: min(43%, 148px); }
+.wl-waste-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}

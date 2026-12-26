@@ -21,7 +21,7 @@ const { persistNow, flushDraftPersist, toast, navigate, chooseQuestion, startTar
   navigate: vi.fn(),
   chooseQuestion: vi.fn(),
   startTargetedPractice: vi.fn(),
-  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', image: '', extra: null as WritingDeskExtraState | null },
+  saveState: { status: undefined as string | undefined, owner: 'one', type: '2', mode: 'full', format: 'Essay', image: '', extra: null as WritingDeskExtraState | null },
 }));
 vi.mock('../../storage/remote', () => ({accountId: () => saveState.owner}));
 
@@ -33,7 +33,7 @@ vi.mock('../../context/FieldbookContext', () => ({
       name: 'Essay',
       prompt: 'Discuss.',
       image: saveState.image || '',
-      format: 'Essay',
+      format: saveState.format,
       source: '',
     };
     const state = {
@@ -88,6 +88,7 @@ afterEach(() => {
   saveState.owner = 'one';
   saveState.type = '2';
   saveState.mode = 'full';
+  saveState.format = 'Essay';
   saveState.image = '';
   saveState.extra = null;
 });
@@ -120,6 +121,23 @@ test('a legacy chart outline asks for trends and comparisons', () => {
   expect(screen.getByRole('textbox', { name: 'Overall picture' })).toHaveAccessibleDescription(/main trend/i);
   expect(screen.queryByText(/150 words/)).not.toBeInTheDocument();
 });
+
+test.each([['Map', 'Directions', 'First area'], ['Process', 'Sequence', 'First phase'], ['Life cycle', 'Repetition', 'First phase']])(
+  '%s adapts the outline and the full response checks', (format, label, first) => {
+    saveState.type = '1';
+    saveState.format = format;
+    const view = render(<WritingDeskPage />);
+    expect(screen.getByRole('checkbox', { name: label })).toBeVisible();
+    expect(screen.queryByText('Units')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Writing answer' }), { target: { value: 'Full response' } });
+    fireEvent.click(screen.getByTestId('writing-finished'));
+    expect(toast).toHaveBeenCalledWith('Complete the four checks before saving.');
+    saveState.mode = 'outline';
+    view.rerender(<WritingDeskPage />);
+    expect(screen.getByRole('textbox', { name: first })).toBeVisible();
+    expect(screen.queryByText(/group the figures/i)).not.toBeInTheDocument();
+  },
+);
 
 const task2Correction = {
   sessions: [{ id: 's-task2', questionId: 'q-housing', skill: 'writing' as const, type: '2', essay: 'Housing essay.', words: 2, date: '2026-10-03T09:00:00.000Z' }],

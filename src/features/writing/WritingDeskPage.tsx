@@ -15,6 +15,7 @@ import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 import { WritingTaskPrompt } from './WritingReferenceModal';
 import { WritingPracticeGuide } from './WritingPracticeGuide';
+import { questionLesson } from './lessonMatch';
 import { useWritingDeskDraft } from './useWritingDeskDraft';
 import '../../styles/desk.css';
 
@@ -32,6 +33,14 @@ export function WritingDeskPage() {
   const fragment = FRAGMENT_MODES.has(mode);
   const mock = !fb.standaloneWriting && fb.state.plans.some(plan => plan.id === fb.state.activePlanId && plan.kind === 'writing-mock');
   const task1 = String(selected.type) === '1';
+  const topic = questionLesson(selected);
+  const diagram = topic === 'cycle' || topic === 'process';
+  const map = topic === 'map';
+  const reportChecks = diagram ? ['Stages', 'Sequence', topic === 'cycle' ? 'Repetition' : 'Outcome']
+    : map ? ['Landmarks', 'Directions', 'Dates'] : ['Series', 'Units', 'Time'];
+  const overviewCue = diagram ? 'Describe the main phases and how the sequence ends or repeats.'
+    : map ? 'Summarise the main changes and what stayed in place.'
+    : 'State the main trend or standout feature in the chart.';
   const fieldId = useId();
   const limit = mode === 'overview' || mode === 'outline' ? 120 : 180;
   const paragraphPractice = mode === 'compare' || mode === 'body';
@@ -41,12 +50,12 @@ export function WritingDeskPage() {
       {
         overview: 'Introduction and overview',
         outline: task1 ? 'Task 1 outline' : 'Task 2 outline',
-        compare: 'Comparison paragraph',
+        compare: diagram ? 'Process paragraph' : 'Comparison paragraph',
         body: 'Body paragraph',
       } as Record<string, string>
     )[mode] || 'Full response';
   const uiKey = `writing:desk:${selected.id}:${mode}`;
-  const defaultSeconds = selected.type === '1' ? 1200 : 2400;
+  const defaultSeconds = task1 ? 1200 : 2400;
   const { confirm, dialog } = useConfirmationDialog(`${owner}:${uiKey}`);
   useWorkspaceDeskContext(
     { skill: 'writing', id: String(selected.id), mode },
@@ -239,16 +248,17 @@ export function WritingDeskPage() {
 
   const tips: Record<string, string> = {
     overview: 'Write only the introduction and overview.',
-    outline: task1
+    outline: diagram ? 'Trace the sequence. Divide it into two phases.'
+      : map ? 'Find a fixed landmark and group the changes by area.'
+      : task1
       ? 'Find the main trend and group the figures for comparison.'
       : 'Plan your answer in brief notes. You can develop these ideas into paragraphs in a full response.',
-    compare: 'Make at least two real comparisons in this paragraph.',
+    compare: diagram ? 'Link a group of stages in the order shown.' : 'Make at least two real comparisons in this paragraph.',
     body: 'Write one full body paragraph and make the example clear.',
     timed: 'Use the exam time. Start the timer.',
-    full:
-      selected.type === '1'
-        ? 'Task 1: check the series, units, time, and the overall trend before you write.'
-        : 'Task 2: answer every part, state your position, and develop two points with examples.',
+    full: diagram || map ? overviewCue : task1
+      ? 'Check the units, categories, time period and overall pattern before you write.'
+      : 'Answer every part of the question. Explain each point with a specific example.',
   };
 
   const image = safeImage(selected.image);
@@ -315,7 +325,11 @@ export function WritingDeskPage() {
         );
         firstUnchecked?.focus();
       }
-      toast(blockers[0]);
+      if ((diagram || map) && mode === 'outline' && ![sections.position, sections.pointA, sections.pointB].every(value => value?.trim())) {
+        toast(diagram ? 'Add the overall picture and both phases.' : 'Add the overall picture and both areas.');
+      } else if ((diagram || map) && showChecklist && text) {
+        toast('Complete the four checks before saving.');
+      } else toast(blockers[0]);
       return;
     }
     setMissingChecksHighlight(false);
@@ -456,7 +470,7 @@ export function WritingDeskPage() {
             <span className="pill blue">{typeName(selected)}</span>
             <h2>{displayName(selected.name)}</h2>
             <WritingTaskPrompt prompt={selected.prompt} image={image} />
-            {!fragment && <div className="prompt-tip">{tips[mode] || tips.full}</div>}
+            {!fragment && !mock && !running && !focused && <div className="prompt-tip">{tips[mode] || tips.full}</div>}
             {correction ? (
               <div className="prompt-tip correction-note">Use this correction at least once: {correction.detail}</div>
             ) : null}
@@ -619,16 +633,18 @@ export function WritingDeskPage() {
             {mode === 'overview' ? (
               <div className="section-fields">
                 {sectionField('intro', 'Introduction', 'Paraphrase the question…', 110)}
-                {sectionField('overview', 'Overview', 'State the overall trend…', 140)}
+                {sectionField('overview', 'Overview', overviewCue, 140)}
               </div>
             ) : null}
             {mode === 'outline' ? (
               <div className="section-fields">
                 {task1 ? (
                   <>
-                    {sectionField('position', 'Overall picture', 'State the main trend or standout feature in the chart.', 90)}
-                    {sectionField('pointA', 'First comparison', 'Group related figures and note one comparison worth reporting.', 110)}
-                    {sectionField('pointB', 'Second comparison', 'Identify another group or contrast and note the figures that illustrate it.', 110)}
+                    {sectionField('position', 'Overall picture', overviewCue, 90)}
+                    {sectionField('pointA', diagram ? 'First phase' : map ? 'First area' : 'First comparison',
+                      diagram ? 'Choose a starting point and follow the arrows to a major change.' : map ? 'Locate a landmark and compare nearby features.' : 'Group related figures and note one comparison worth reporting.', 110)}
+                    {sectionField('pointB', diagram ? 'Second phase' : map ? 'Second area' : 'Second comparison',
+                      diagram ? 'Trace the remaining steps to the output or the start of the next cycle.' : map ? 'Move to a different area and describe replacements or additions.' : 'Identify another group or contrast and note the figures that illustrate it.', 110)}
                   </>
                 ) : (
                   <>
@@ -643,8 +659,9 @@ export function WritingDeskPage() {
               <div className="section-fields">
                 {sectionField(
                   'paragraph',
-                  mode === 'compare' ? 'Comparison paragraph' : 'Body paragraph',
-                  mode === 'compare' ? 'Compare at least two figures or trends…' : 'One full body paragraph with an example…',
+                  editorTitle,
+                  diagram ? 'Describe one phase in sequence.' : map ? 'Compare the same area across the maps.'
+                    : mode === 'compare' ? 'Compare at least two figures or trends…' : 'One full body paragraph with an example…',
                   280,
                 )}
               </div>
@@ -667,11 +684,11 @@ export function WritingDeskPage() {
             {showChecklist ? (
               <fieldset ref={deskCheckRef} className={`desk-check${missingChecksHighlight ? ' has-missing' : ''}`}>
                 <legend>Pre-finish self-check (required)</legend>
-                {(selected.type === '1'
+                {(task1
                   ? [
-                      ['series', 'Series'],
-                      ['units', 'Units'],
-                      ['time', 'Time'],
+                      ['series', reportChecks[0]],
+                      ['units', reportChecks[1]],
+                      ['time', reportChecks[2]],
                       ['overview', 'Overview'],
                     ]
                   : [
