@@ -1,16 +1,19 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { WritingBankPage } from './WritingBankPage';
 
-import type { Attempt, WritingQuestion } from '../../domain/state';
+import type { Attempt, Draft, WritingQuestion } from '../../domain/state';
 
 type MockWritingBankFieldbook = {
+  moduleStatus: { productive: string };
   state: {
     questions: WritingQuestion[];
     sessions: Partial<Attempt>[];
+    drafts: Record<string, Partial<Draft>>;
+    plans?: { id: string; kind: string; status: string; questionId: string }[];
     settings: { favoriteQuestions: string[] };
   };
   toggleFavorite: ReturnType<typeof vi.fn>;
@@ -22,18 +25,42 @@ vi.mock('../../context/FieldbookContext', () => ({ useFieldbook: () => fieldbook
 function Location() { return <output aria-label="Current URL">{useLocation().search}</output>; }
 beforeEach(() => {
   fieldbook.current = {
+    moduleStatus: { productive: 'ready' },
     state: {
       questions: [
         { id: 'q1', name: 'Cities', prompt: 'Discuss urban life.', type: '2', format: '', source: '' },
         { id: 'q2', name: 'Education', prompt: 'Discuss education.', type: '2', format: '', source: '' },
       ],
       sessions: [{ id: 's1', questionId: 'q1', skill: 'writing' }],
+      drafts: {},
       settings: { favoriteQuestions: ['writing:q2'] },
     }, toggleFavorite: vi.fn(), chooseQuestion: vi.fn(),
   };
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); });
+
+test('shows saved attempts and writing drafts independently, without promising an unseen prompt', () => {
+  const { state } = fieldbook.current;
+  state.questions.push({ id: 'q3', name: 'Transit', type: '2' });
+  state.sessions.push({ id: 's2', questionId: 'q2', skill: 'speaking' });
+  state.drafts = {
+    q1: { sections: { position: 'Keep both services.' } },
+    q2: { text: ' ', sections: { pointB: '\n' }, transcript: 'Speaking only.', notes: 'Notes' },
+    q3: { text: 'Commuters depend on this route.' },
+  };
+  render(<MemoryRouter><WritingBankPage /></MemoryRouter>);
+  const [submitted, uncertain, draft] = screen.getAllByRole('article');
+  expect(submitted).toHaveTextContent('Practised');
+  expect(submitted).toHaveTextContent('Draft in progress');
+  expect(uncertain).toHaveTextContent('Prior viewing unknown');
+  expect(uncertain).not.toHaveTextContent(/Practised|Draft in progress/);
+  expect(draft).toHaveTextContent('Draft in progress');
+  expect(draft).not.toHaveTextContent(/Practised|Prior viewing unknown/);
+  expect(screen.queryByText(/Keep both services|Commuters depend|Speaking only/)).not.toBeInTheDocument();
+  fireEvent.click(within(draft).getByRole('button', { name: 'Write this' }));
+  expect(fieldbook.current.chooseQuestion).toHaveBeenCalledWith('q3');
+});
 
 test('restores URL filters and grid/list preference for the bank', () => {
   render(<MemoryRouter initialEntries={['/questions?progress=unpracticed&view=list']}><WritingBankPage /></MemoryRouter>);
@@ -132,4 +159,24 @@ test('chart preview timeout transitions to error and cache-busts on retry', () =
   fireEvent.click(screen.getByRole('button', { name: 'Retry chart: Cities chart' }));
   expect(screen.getByAltText('Cities chart')).toHaveAttribute('src', '/question-assets/slow.png?retry=1');
   vi.useRealTimers();
+});
+
+test('identifies reserved work, a saved mock and a missing chart from the loaded evidence', () => {
+  const { state } = fieldbook.current;
+  state.questions[1].type = '1';
+  state.plans = [{ id: 'p', kind: 'writing-mock', questionId: 'q2', status: 'pending' },
+    { id: 'm', kind: 'writing-mock', questionId: 'q2', status: 'completed' }];
+  state.sessions[0].planId = 'm';
+  render(<MemoryRouter><WritingBankPage /></MemoryRouter>);
+  const [used, reserved] = screen.getAllByRole('article');
+  expect(used).toHaveTextContent('Used in a mock');
+  expect(reserved).toHaveTextContent('Planned mock');
+  expect(reserved).toHaveTextContent('No chart supplied');
+});
+
+test('an empty lesson filter has a direct way to clear it and keep the selected task', () => {
+  render(<MemoryRouter initialEntries={['/write/questions?task=2&lesson=discussion']}><WritingBankPage /><Location /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: 'Show all Task 2 questions' }));
+  expect(screen.getByLabelText('Current URL')).toHaveTextContent('?task=2');
+  expect(screen.getAllByRole('article')).toHaveLength(2);
 });

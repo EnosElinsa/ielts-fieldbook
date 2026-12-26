@@ -10,6 +10,7 @@ import {
 import type { Location, NavigateFunction } from 'react-router-dom';
 import type { StudyPlan } from '../domain/plans';
 import { normalizeDraft, type SpeakingTopic, type StudyState, type WritingQuestion } from '../domain/state';
+import { writingBindingError } from '../domain/writingFeedback';
 import { normalizeVocabularyIdentities } from '../domain/vocabulary/identities';
 import type { VocabularySessionRecord } from '../domain/vocabulary/session';
 import { cloneCollections } from '../lib/cloneCollections';
@@ -126,6 +127,7 @@ export type UseFieldbookModulesDeps = {
     | 'pendingAutomaticSave'
     | 'lastSaved'
     | 'acknowledgeSaved'
+    | 'queueSave'
     | 'persistNow'
   >;
 };
@@ -163,6 +165,7 @@ export function useFieldbookModules({
     pendingAutomaticSave,
     lastSaved,
     acknowledgeSaved,
+    queueSave,
     persistNow,
   } = persistence;
 
@@ -199,33 +202,39 @@ export function useFieldbookModules({
     const hasAssessments = Array.isArray(draft.assessments) && draft.assessments.length > 0;
     const hasSessionAssessments = Array.isArray(draft.sessions) && draft.sessions.some(s => s.assessmentId);
     if (!hasAssessments && !hasSessionAssessments) return;
-    const { parseAssessmentFile, resolveAssessmentEssay, syncAssessmentErrors } = await import(
+    const { applyFeedbackScope, parseAssessmentFile, resolveAssessmentEssay, syncAssessmentErrors } = await import(
       '../domain/assessment'
     );
     const assessmentIds = new Set(draft.assessments.map(a => a.id));
     draft.sessions.forEach(session => {
       if (session.assessmentId && !assessmentIds.has(session.assessmentId)) session.assessmentId = null;
     });
-    draft.assessments.forEach(assessment => {
+    // Preserve existing pointers. When one is missing, prefer the most recent compatible report.
+    draft.assessments.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).forEach(assessment => {
       const source = assessment.rawText || (typeof assessment.text === 'string' ? assessment.text : '') || '';
       const parsed = source ? parseAssessmentFile(source, assessment.filename) : assessment;
+      const sessionId = assessment.sessionId || parsed.sessionId || null;
+      const linked = sessionId ? draft.sessions.find(s => s.id === sessionId) : null;
+      if ((sessionId && parsed.sessionId && parsed.sessionId !== sessionId)
+          || (source && !parsed.reviewContractVersion && (/^review_contract_version:/im.test(source) || assessment.reviewContractVersion === 'writing3'))
+          || (linked && (parsed.skill === 'speaking' ? linked.skill !== 'speaking' : writingBindingError(parsed, linked)))) {
+        assessment.missingEssay = true;
+        return;
+      }
       Object.assign(assessment, parsed, {
         id: assessment.id || crypto.randomUUID(),
         date: assessment.date || new Date().toISOString(),
-        sessionId: assessment.sessionId || parsed.sessionId || null,
+        sessionId,
       });
-      const linked = assessment.sessionId ? draft.sessions.find(s => s.id === assessment.sessionId) : null;
       if (linked) {
-        assessment.practiceMode = linked.practiceMode || 'unknown';
-        assessment.targetErrorIds = linked.targetErrorIds || assessment.targetErrorIds || [];
-        assessment.skill = linked.skill;
-        assessment.part = linked.part;
-        if (['overview', 'outline', 'compare', 'body'].includes(linked.practiceMode)) {
-          assessment.rewriteTooShort = false;
-        }
-        linked.assessmentId = assessment.id;
+        applyFeedbackScope(assessment, linked);
+        linked.assessmentId ||= assessment.id;
         assessment.missingEssay = false;
         syncAssessmentErrors(draft, assessment, linked);
+        return;
+      }
+      if (sessionId && !parsed.sessionId && parsed.skill !== 'speaking') {
+        assessment.missingEssay = true;
         return;
       }
       const resolution = resolveAssessmentEssay(
@@ -235,7 +244,8 @@ export function useFieldbookModules({
       if (resolution.session) {
         assessment.sessionId = resolution.session.id;
         assessment.missingEssay = false;
-        resolution.session.assessmentId = assessment.id;
+        resolution.session.assessmentId ||= assessment.id;
+        applyFeedbackScope(assessment, resolution.session);
         syncAssessmentErrors(draft, assessment, resolution.session);
       } else {
         assessment.missingEssay = true;
@@ -1006,34 +1016,25 @@ export function useFieldbookModules({
         const params = new URLSearchParams(window.location.search);
         const filename = params.get('assessmentFile');
         if (filename && /^assessment-[A-Za-z0-9._-]+\.md$/.test(filename)) {
+          const owner = accountId();
+          const epoch = loadEpoch.current;
+          const current = () => !cancelled && alive.current && owner === accountId() && loadEpoch.current === epoch;
           try {
             const response = await fetch(filename, { cache: 'no-store' });
             if (!response.ok) throw new Error('assessment');
             const text = await response.text();
+            if (!current()) return;
             await ensureCompleteAccount();
-            if (cancelled) return;
-            const { importAssessmentText } = await import('../domain/assessment');
-            if (cancelled) return;
-            draft = cloneCollections(stateRef.current, [
-              'sessions',
-              'assessments',
-              'errors',
-              'plans',
-              'activePlanId',
-              'settings',
-              'vocabularyStates',
-              'vocabularyEvidence',
-              'vocabularyReviews',
-              'vocabularyActivities',
-            ]);
-            const result = importAssessmentText(draft, text, filename);
-            if ('invalid' in result && result.invalid) {
+            const { commitAssessment, feedbackRequest } = await import('./commitAssessment');
+            if (!current()) return;
+            const request = feedbackRequest(owner, epoch, text, filename);
+            const result = await commitAssessment(stateRef, setState, queueSave, current, request);
+            if (!current()) return;
+            if (result.invalid) {
               toastRef.current(result.reason);
+            } else if (!result.saved) {
+              toastRef.current('Could not save imported feedback. Retry the import.');
             } else {
-              if (!(await persistNow(draft))) {
-                toastRef.current('Could not save imported feedback. Retry the import.');
-                return;
-              }
               history.replaceState({}, '', window.location.pathname);
               if (result.assessment) {
                 navigateRef.current(`/review/${result.assessment.id}`);
@@ -1049,7 +1050,7 @@ export function useFieldbookModules({
               }
             }
           } catch {
-            toastRef.current('Could not read the score file. Put the markdown in this folder.');
+            if (current()) toastRef.current('Could not read the score file. Put the markdown in this folder.');
           }
         }
       }
@@ -1059,6 +1060,7 @@ export function useFieldbookModules({
     };
   }, [
     acceptedPlanningRows,
+    alive,
     clearCommittedRefs,
     draftStatusesRef,
     ensureCompleteAccount,
@@ -1068,6 +1070,7 @@ export function useFieldbookModules({
     loadEpoch,
     loadGeneration,
     persistNow,
+    queueSave,
     recoveryOfferVersions,
     repairAssessments,
     setBooted,

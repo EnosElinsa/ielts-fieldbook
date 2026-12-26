@@ -316,7 +316,7 @@ test('A5: imports a synthetic assessment fixture and links by session_id', () =>
     sessions: [{
       id: 'sample-session-0001',
       questionId: '9001',
-      essay: 'placeholder that is not the candidate response',
+      essay: core.parseAssessmentFile(sampleText).candidateResponse,
     }],
   });
   const result = core.importAssessmentText(state, sampleText, 'assessment-sample.md', {
@@ -443,6 +443,7 @@ test('B4: study streak counts consecutive scheduled days and resets after a miss
 
 test('B4: numeric overalls skip invented pronunciation in criteria averages', () => {
   const state = core.migrateState({
+    sessions: [{ id: 's1', questionId: '1342', essay, practiceMode: 'full' }],
     assessments: [
       structuredAssessment({
         id: 'a-old', date: '2026-01-01T00:00:00.000Z', overall: '5.5', skill: 'writing', rawText: 'old-5.5',
@@ -474,9 +475,10 @@ test('B4: numeric overalls skip invented pronunciation in criteria averages', ()
 
 test('weakest writing criterion is the lowest recent band, and pronunciation is ignored', () => {
   const state = core.migrateState({
+    sessions: [{ id: 'w1', essay, practiceMode: 'full' }, { id: 'w2', essay, practiceMode: 'timed' }],
     assessments: [
       {
-        id: 'a1', date: '2026-09-01T00:00:00.000Z', skill: 'writing', rawText: 'band-set-a', practiceMode: 'full',
+        id: 'a1', sessionId: 'w1', date: '2026-09-01T00:00:00.000Z', skill: 'writing', rawText: 'band-set-a', practiceMode: 'full',
         criteria: [
           { name: 'Task Achievement', score: '6' },
           { name: 'Coherence and Cohesion', score: '5' },
@@ -485,7 +487,7 @@ test('weakest writing criterion is the lowest recent band, and pronunciation is 
         ],
       },
       {
-        id: 'a2', date: '2026-09-10T00:00:00.000Z', skill: 'writing', rawText: 'band-set-b', practiceMode: 'timed',
+        id: 'a2', sessionId: 'w2', date: '2026-09-10T00:00:00.000Z', skill: 'writing', rawText: 'band-set-b', practiceMode: 'timed',
         criteria: [
           { name: 'Task Response', score: '7' },
           { name: 'Coherence and Cohesion', score: '5.5' },
@@ -676,9 +678,10 @@ test('pickTemplate exam-soon alternates timed and review; completed plans stay p
 
 test('criterionSeries returns per-attempt scores and ignores pronunciation', () => {
   const state = core.migrateState({
+    sessions: [{ id: 'w1', essay, practiceMode: 'full' }],
     assessments: [
       {
-        id: 'a1', date: '2026-09-01T00:00:00.000Z', skill: 'writing', overall: '6.0', practiceMode: 'full',
+        id: 'a1', sessionId: 'w1', date: '2026-09-01T00:00:00.000Z', skill: 'writing', overall: '6.0', practiceMode: 'full',
         summary: 'writing score', rawText: 'writing-series-a1',
         criteria: [
           { name: 'Task Achievement', score: '6' },

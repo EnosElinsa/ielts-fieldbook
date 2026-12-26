@@ -3,6 +3,7 @@ import { ProgressPlansPanel } from './ProgressPlansPanel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-react';
 import { criterionBands, criterionLabel, criterionSeries, numericOveralls } from '../../domain';
+import { linkedFeedback, normalizedScript } from '../../domain/writingFeedback';
 import { computeIeltsReadiness } from '../../domain/readiness';
 import type { StudySkill } from '../../domain/plans';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
@@ -25,6 +26,8 @@ const ProgressTrendChart = lazy(() =>
 
 
 type ProgressSession = {
+  essay?: string;
+  questionId?: string;
   id: string;
   date: string;
   skill?: string;
@@ -124,7 +127,30 @@ export function ProgressPage() {
     const seriesById = new Map(series.map(entry => [entry.id, entry]));
     const nextBands = criterionBands(filteredState, skill, 100) as { bands: Record<string, number | null | undefined> };
     const nextRewrites = filteredSessions.filter((session) => session.parentSessionId);
-    const nextCompletedLoops = new Set(nextRewrites.filter((session) => session.parentSessionId && allSessionsById.get(session.parentSessionId)?.assessmentId).map((session) => session.parentSessionId)).size;
+    const reviewed = new Set<string>();
+    const reportsBySession = new Map<string, ProgressAssessment[]>();
+    for (const report of allAssessments) {
+      if (!report.sessionId) continue;
+      const reports = reportsBySession.get(report.sessionId) ?? [];
+      reports.push(report);
+      reportsBySession.set(report.sessionId, reports);
+    }
+    for (const child of nextRewrites) {
+      const parent = child.parentSessionId && allSessionsById.get(child.parentSessionId);
+      if (!parent) continue;
+      if (speaking) {
+        if (parent.assessmentId) reviewed.add(parent.id);
+        continue;
+      }
+      if (!parent.questionId || parent.questionId !== child.questionId || parent.type !== child.type ||
+        !normalizedScript(parent.essay) || !normalizedScript(child.essay) ||
+        normalizedScript(parent.essay) === normalizedScript(child.essay)) continue;
+      const followed = reportsBySession.get(parent.id)?.some(report =>
+        Date.parse(parent.date) <= Date.parse(report.date) && Date.parse(report.date) < Date.parse(child.date)
+        && linkedFeedback(report, parent));
+      if (followed) reviewed.add(parent.id);
+    }
+    const nextCompletedLoops = reviewed.size;
     const hasPronunciationScore = speaking && (nextBands.bands.PR != null || series.some((point) => point.scores?.PR != null));
     const nextKeys = speaking ? (hasPronunciationScore ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA']) : ['TA', 'TR', 'CC', 'LR', 'GRA'];
     const nextColors: Record<string, string> = { TA: 'var(--chart-indigo)', TR: 'var(--chart-plum)', CC: 'var(--chart-cyan)', FC: 'var(--chart-cyan)', LR: 'var(--chart-amber)', GRA: 'var(--red)', PR: 'var(--success)' };

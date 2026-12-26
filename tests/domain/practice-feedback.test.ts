@@ -117,6 +117,7 @@ test('a new drill review updates the nearest future ordinary plan without touchi
       { id: 'today', dateKey: '2026-10-10', kind: '1', status: 'in_progress', title: 'Keep today' },
       { id: 'mock', dateKey: '2026-10-10', kind: 'writing-mock', status: 'pending', title: 'Keep mock' },
       { id: 'speaking', dateKey: '2026-10-10', kind: 'speaking-p1', status: 'pending', title: 'Keep speaking' },
+      { id: 'reserved', dateKey: '2026-10-10', kind: '2', questionId: 'reserved-q', status: 'pending', title: 'Keep exact' },
       { id: 'future', dateKey: '2026-10-11', kind: '2', status: 'pending', title: 'Change future' },
       { id: 'later', dateKey: '2026-10-12', kind: '1', status: 'pending', title: 'Keep later' },
     ],
@@ -138,7 +139,7 @@ test('a new drill review updates the nearest future ordinary plan without touchi
 });
 
 test('invalid import leaves the complete state untouched and persistence retains raw feedback', () => {
-  const state = core.migrateState({ sessions: [{ id: 'drill', questionId: 'q1', practiceMode: 'overview' }] });
+  const state = core.migrateState({ sessions: [{ id: 'drill', questionId: 'q1', practiceMode: 'overview', essay: 'Overall, sales increased.' }] });
   const before = JSON.stringify(state);
   assert.equal(core.importAssessmentText(state, '## Candidate response\n\nOnly a request.', 'request.md').invalid, true);
   assert.equal(JSON.stringify(state), before);
@@ -158,10 +159,10 @@ test('blank metadata never consumes the next line and unknown legacy feedback ca
   assert.deepEqual(parsed.targetErrorIds, []);
   assert.equal(parsed.overall, '6');
   const state = core.migrateState({
-    sessions: [{ id: 'drill', questionId: 'q1', practiceMode: 'unknown' }],
+    sessions: [{ id: 'drill', questionId: 'q1', practiceMode: 'unknown', essay: 'Overall, sales increased.' }],
     plans: [{ id: 'pending', dateKey: '2026-10-10', status: 'pending', kind: '2' }],
   });
-  const imported = core.importAssessmentText(state, text.replace('practice_mode: full', ''), 'legacy.md', { id: () => 'a1', now: () => now });
+  const imported = core.importAssessmentText(state, text.replace('practice_mode: full', '').replace('review_contract_version: writing3', ''), 'legacy.md', { id: () => 'a1', now: () => now });
   if (imported.invalid) throw new Error('Expected valid import');
   assert.equal(imported.recommendation!.driver, 'criterion:TA');
   assert.equal(imported.updatedPlan!.id, 'pending');

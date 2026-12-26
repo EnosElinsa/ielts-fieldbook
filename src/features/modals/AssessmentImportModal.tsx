@@ -5,7 +5,8 @@ import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useModal } from '../../context/ModalContext';
 import { useToast } from '../../context/ToastContext';
 import { accountId } from '../../storage/remote';
-import { isUnscoredPronunciation, parseAssessmentFile } from '../../domain/assessment';
+import { isBandScore, isUnscoredPronunciation, parseAssessmentFile } from '../../domain/assessment';
+import { focusedWriting, normalizedScript } from '../../domain/writingFeedback';
 
 
 const isSupportedFeedbackFile = (file: File) => {
@@ -51,6 +52,11 @@ export function AssessmentImportModal() {
       const missingContent = !parsed.overall && !(parsed.criteria || []).length && !parsed.summary && !parsed.nextExercise;
       const unscoredPronunciation = (parsed.criteria || []).some(item => isUnscoredPronunciation(item.name, item.score));
       const diagnostics: string[] = [];
+      const focused = parsed.skill === 'writing' && focusedWriting(parsed.practiceMode, parsed.reviewContractVersion);
+      if (parsed.skill === 'writing' && parsed.candidateResponse && parsed.editRows.some(row =>
+        !normalizedScript(parsed.candidateResponse).includes(row.original))) {
+        diagnostics.push('Some quotes are missing from the candidate response. Only exact matches in the saved script can become corrections.');
+      }
       if (looksLikeRequest || missingContent) {
         diagnostics.push('Missing overall score, criteria, or summary. Check that this is completed feedback rather than a request prompt.');
       }
@@ -59,7 +65,7 @@ export function AssessmentImportModal() {
       } else if (unscoredPronunciation) {
         diagnostics.push('Speaking review is unscored (transcript only).');
       }
-      return { parsed, diagnostics, parseError: '' };
+      return { parsed, focused, diagnostics, parseError: '' };
     } catch (failure) {
       return {
         parsed: null,
@@ -160,7 +166,7 @@ export function AssessmentImportModal() {
                       ? `Speaking${preview.parsed.part ? ` · Part ${preview.parsed.part}` : ''}`
                       : `Writing${preview.parsed.task ? ` · ${preview.parsed.task}` : ''}`}
                   </strong>
-                  <span>Overall band: {preview.parsed.overall || 'Not specified'}</span>
+                  {preview.focused ? <span>Focused exercise · No band</span> : <span>Overall band: {preview.parsed.overall || 'Not specified'}</span>}
                 </div>
                 {(preview.parsed.criteria || []).length > 0 ? (
                   <ul className="assessment-preview-criteria">
@@ -168,7 +174,7 @@ export function AssessmentImportModal() {
                       <li key={`${criterion.name}-${index}`}>
                         <span>{criterion.name}</span>
                         <strong>
-                          {criterion.score}
+                          {preview.focused && isBandScore(criterion.score) ? 'Focused feedback' : criterion.score}
                           {preview.parsed.inventedPronunciation && /pronunciation/i.test(criterion.name)
                             ? ' (excluded)'
                             : ''}

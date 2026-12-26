@@ -736,19 +736,22 @@ test('a deferred departure starts targeted practice only after the guard proceed
   } finally { document.removeEventListener('fieldbook:before-navigate', guard); }
 });
 
-test('targeted save failure stays recoverable and retry retains timed mode and selected errors', async () => {
-  await mount();
+test('a timed original stays immutable while its targeted correction retries as untimed full writing', async () => {
   const original = makeAttempt({ id: 'original', skill: 'writing', questionId: 'q1', essay: 'Original answer', practiceMode: 'timed' });
+  mocks.initial.sessions = [original];
+  mocks.initial.errors = [{ id: 'mistake', code: 'TA', text: 'State trend', sourceSessionId: 'original', sourceAssessmentId: null, reviewCount: 0, lastReviewedAt: null, nextReviewAt: null, resolved: false }];
+  await mount();
   mocks.saveState.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   let operation!: Promise<boolean>;
   await act(async () => { operation = fieldbook.startTargetedPractice(original, 'mistake'); });
   fireEvent.click(await screen.findByRole('button', { name: 'Replace draft' }));
   await act(async () => { expect(await operation).toBe(false); });
   expect(currentPath).toBe('/');
-  expect(recoveredDraft(mocks.owner, 'q1')).toMatchObject({ text: 'Original answer', practiceMode: 'timed', parentSessionId: 'original', targetErrorIds: ['mistake'] });
+  expect(recoveredDraft(mocks.owner, 'q1')).toMatchObject({ text: 'Original answer', practiceMode: 'full', parentSessionId: 'original', targetErrorIds: ['mistake'] });
   await act(async () => { expect(await fieldbook.startTargetedPractice(original, 'mistake')).toBe(true); });
   expect(currentPath).toBe('/write');
-  expect(fieldbook.currentDeskMode()).toBe('timed');
+  expect(fieldbook.currentDeskMode()).toBe('full');
+  expect(fieldbook.state.sessions.find(session => session.id === 'original')?.practiceMode).toBe('timed');
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
@@ -758,6 +761,53 @@ test('historical paragraph practice remains editable in its original mode', asyn
   await act(async () => { await fieldbook.startTargetedPractice(makeAttempt({ id: 'original', skill: 'writing', questionId: 'q1', essay: 'My practice paragraph.', practiceMode: 'body' })); });
   expect(fieldbook.state.drafts.q1.sections?.paragraph).toBe('My practice paragraph.');
   expect(fieldbook.currentDeskMode()).toBe('body');
+});
+
+test('replacing identical draft text with different targets requires consent and rechecks provenance', async () => {
+  const source = makeAttempt({ id: 'original', essay: 'Same text.' });
+  mocks.initial.sessions = [source];
+  mocks.initial.drafts.q1 = normalizeDraft({ text: source.essay, practiceMode: 'full', parentSessionId: 'other' });
+  await mount();
+  let operation!: Promise<boolean>;
+  await act(async () => { operation = fieldbook.startTargetedPractice(source); });
+  const confirm = await screen.findByRole('button', { name: 'Replace draft' });
+  await act(async () => { fieldbook.setWritingDraft('q1', source.essay, { parentSessionId: 'concurrent' }); });
+  fireEvent.click(confirm);
+  await act(async () => { expect(await operation).toBe(false); });
+  expect(fieldbook.state.drafts.q1.parentSessionId).toBe('concurrent');
+  expect(currentPath).toBe('/');
+});
+
+test('an unverified edit cannot seed a targeted writing draft', async () => {
+  const source = makeAttempt({ id: 'original', essay: 'Saved response.' });
+  mocks.initial.sessions = [source];
+  mocks.initial.errors = [{ id: 'missing-error-0', code: 'TR', text: 'Different essay.', sourceSessionId: 'original', sourceAssessmentId: 'missing', reviewCount: 0, lastReviewedAt: null, nextReviewAt: null, resolved: false }];
+  await mount();
+  const before = structuredClone(fieldbook.state.drafts);
+  await act(async () => { expect(await fieldbook.startTargetedPractice(source, 'missing-error-0')).toBe(false); });
+  expect(fieldbook.state.drafts).toEqual(before);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test.each([
+  ['another question', 'q2', 'Updated answer.', 'parent'],
+  ['unrelated submission', 'q1', 'Updated answer.', null],
+  ['unchanged copy', 'q1', 'Original answer.', 'parent'],
+] as const)('a stale correction on %s cannot complete its review plan', async (_label, questionId, essay, parentSessionId) => {
+  const error = 'old-mistake';
+  mocks.initial.sessions = [makeAttempt({ id: 'parent', questionId, essay: 'Original answer.' })];
+  mocks.initial.errors = [{ id: error, code: 'TR', text: 'Explain the cause.', sourceSessionId: 'parent', sourceAssessmentId: null, reviewCount: 0, lastReviewedAt: null, nextReviewAt: null, resolved: false }];
+  mocks.initial.plans = [makePlan({ id: 'review', kind: 'review', skill: 'writing', status: 'in_progress', startedAt: '2026-10-20T09:00:00Z', target: { type: 'error-review', errorIds: [error] } })];
+  mocks.initial.activePlanId = 'review';
+  mocks.statuses = { plans: 'ready', profile: 'ready', drafts: 'ready', sessions: 'ready', errors: 'ready' };
+  await mount('/write');
+  await act(async () => {
+    fieldbook.setPendingAttempt({ id: 'copy', skill: 'writing', essay, question: mocks.initial.questions[0], practiceMode: 'full', parentSessionId, targetErrorIds: [error], reviewErrorId: error });
+  });
+  await act(async () => { await fieldbook.saveAttempt(false, { focus: '', next: '', errors: '' }); });
+  expect(fieldbook.state.errors[0].reviewCount).toBe(0);
+  expect(fieldbook.state.plans[0].status).toBe('in_progress');
+  if (questionId === 'q2' || !parentSessionId) expect(fieldbook.state.sessions[1]).toMatchObject({ parentSessionId: null, targetErrorIds: [] });
 });
 
 test('feedback import cannot mutate a new account after a delayed complete-account read', async () => {
@@ -770,6 +820,72 @@ test('feedback import cannot mutate a new account after a delayed complete-accou
   await act(async () => { pending.resolve(mocks.initial); expect((await operation).saved).toBe(false); });
   expect(mocks.saveState).not.toHaveBeenCalled();
   expect(fieldbook.state.assessments).toHaveLength(0);
+});
+
+const drillFile = `review_contract_version: writing3
+skill: writing
+session_id: drill
+question_id: q1
+task: Task 1
+practice_mode: overview
+overall: unscored
+
+## Candidate response
+Sales rose.
+
+## Summary
+Include the other group.
+
+## Edits
+| Sales rose. | Sales rose while costs fell. | Compare the groups. | TA |
+`;
+
+test('failed feedback import can retry the same atomic correction and plan change without publishing unsaved data', async () => {
+  mocks.initial.sessions = [makeAttempt({ id: 'drill', essay: 'Sales rose.', practiceMode: 'overview' })];
+  mocks.initial.plans = [makePlan({ id: 'pending', dateKey: '2099-10-12', title: 'Pending', kind: '2', target: undefined as unknown as StudyPlan['target'] })];
+  mocks.statuses = { plans: 'ready', profile: 'ready', drafts: 'ready', sessions: 'ready', errors: 'ready', assessments: 'ready' };
+  await mount('/review');
+  const before = structuredClone(fieldbook.state.plans);
+  mocks.saveState.mockClear().mockResolvedValueOnce(false);
+  await act(async () => { expect((await fieldbook.importFeedback(drillFile, 'drill.md')).saved).toBe(false); });
+  expect(fieldbook.state.plans).toEqual(before);
+  expect(fieldbook.state.assessments).toHaveLength(0);
+  expect(fieldbook.state.errors).toHaveLength(0);
+  expect(fieldbook.state.sessions[0].assessmentId).toBeNull();
+  const pending = defer();
+  mocks.saveState.mockReturnValueOnce(pending.promise);
+  let retry!: Promise<{ saved: boolean }>;
+  await act(async () => { retry = fieldbook.importFeedback(drillFile, 'drill.md'); });
+  await waitFor(() => expect(mocks.saveState).toHaveBeenCalledTimes(2));
+  await act(async () => { fieldbook.setWritingDraft('q1', 'A concurrent edit.'); });
+  expect(fieldbook.state.assessments).toHaveLength(0);
+  await act(async () => { pending.resolve(true); expect((await retry).saved).toBe(true); });
+  expect(fieldbook.state.plans[0]).toMatchObject({ deskMode: 'overview', kind: '1' });
+  expect(fieldbook.state.errors).toHaveLength(1);
+  expect(fieldbook.state.assessments).toHaveLength(1);
+  expect(fieldbook.state.drafts.q1.text).toBe('A concurrent edit.');
+  const [first, second] = mocks.saveState.mock.calls;
+  expect(first[0].assessments).toEqual(second[0].assessments);
+  for (const call of [first, second]) {
+    expect(call[2]?.collections).toContain('plans');
+    expect(call[2]?.collections).not.toContain('drafts');
+  }
+  await act(async () => { expect((await fieldbook.importFeedback(drillFile, 'again.md')).saved).toBe(true); });
+  expect(mocks.saveState).toHaveBeenCalledTimes(2);
+});
+
+test('a delayed import acknowledgement cannot publish a report to a new account', async () => {
+  mocks.initial.sessions = [makeAttempt({ id: 'drill', essay: 'Sales rose.', practiceMode: 'overview' })];
+  await mount('/review');
+  const pending = defer();
+  mocks.saveState.mockClear().mockReturnValueOnce(pending.promise);
+  let importing!: Promise<{ saved: boolean }>;
+  await act(async () => { importing = fieldbook.importFeedback(drillFile, 'drill.md'); });
+  await waitFor(() => expect(mocks.saveState).toHaveBeenCalledTimes(1));
+  mocks.owner = 'account-2';
+  await act(async () => { pending.resolve(true); expect((await importing).saved).toBe(false); });
+  expect(fieldbook.state.assessments).toHaveLength(0);
+  expect(fieldbook.state.errors).toHaveLength(0);
 });
 
 test('fresh speaking practice follows the selected topic part and preserves an explicit Part 3', async () => {
@@ -996,7 +1112,7 @@ test('failed completion preserves the modal, live draft, and recovery, and retri
   expect(second.errors.map(error => error.id)).toEqual(first.errors.map(error => error.id));
   expect(second.errors.map(error => error.text)).toEqual(['incorrect figure', 'wrong preposition']);
   expect(fieldbook.state.sessions).toHaveLength(1);
-  expect(fieldbook.state.sessions[0]).toMatchObject({ id: 'attempt-1', practiceMode: 'full', targetErrorIds: ['target-1'] });
+  expect(fieldbook.state.sessions[0]).toMatchObject({ id: 'attempt-1', practiceMode: 'full', targetErrorIds: [] });
   expect(fieldbook.state.errors).toHaveLength(2);
   expect(fieldbook.modal).toBeNull();
   expect(fieldbook.pendingAttempt).toBeNull();
@@ -2378,6 +2494,8 @@ test('persistVocabularySession refreshes conflict and completes open bound task 
 test('saveAttempt freezes submittedAt on retry, completes bound error-review, and retries on planning conflict', async () => {
   const errId = 'err-bound';
   const startedAt = '2026-10-20T09:00:00Z';
+  mocks.initial.sessions = [makeAttempt({ id: 's0', essay: 'First answer' })];
+  mocks.initial.drafts.q1 = normalizeDraft({ text: 'Completed writing essay', parentSessionId: 's0', targetErrorIds: [errId] });
   mocks.initial.errors = [{ id: errId, date: '2026-10-19', code: 'TA', text: 'State trend', next: 'Fix', sourceSessionId: 's0', sourceAssessmentId: null, reviewCount: 0, lastReviewedAt: null, nextReviewAt: '2026-10-19', resolved: false }];
   mocks.initial.plans = [makePlan({
     id: 'err-rev-plan',
@@ -2399,6 +2517,8 @@ test('saveAttempt freezes submittedAt on retry, completes bound error-review, an
       essay: 'Completed writing essay',
       skill: 'writing',
       practiceMode: 'full',
+      parentSessionId: 's0',
+      targetErrorIds: [errId],
       reviewErrorId: errId,
     });
   });
@@ -2418,9 +2538,11 @@ test('saveAttempt freezes submittedAt on retry, completes bound error-review, an
   });
   expect(mocks.planningRead).toHaveBeenCalledTimes(1);
   expect(mocks.saveState).toHaveBeenCalledTimes(2);
-  const firstSessionDate = mocks.saveState.mock.calls[0][0].sessions[0].date;
-  const secondSessionDate = mocks.saveState.mock.calls[1][0].sessions[0].date;
+  const firstSessionDate = mocks.saveState.mock.calls[0][0].sessions[1].date;
+  const secondSessionDate = mocks.saveState.mock.calls[1][0].sessions[1].date;
   expect(secondSessionDate).toBe(firstSessionDate);
+  expect(fieldbook.state.sessions[1]).toMatchObject({ parentSessionId: 's0', targetErrorIds: [errId] });
+  expect(fieldbook.state.drafts.q1).toMatchObject({ parentSessionId: null, targetErrorIds: [] });
   expect(fieldbook.state.plans[0].status).toBe('completed');
   expect(fieldbook.state.activePlanId).toBeNull();
 });

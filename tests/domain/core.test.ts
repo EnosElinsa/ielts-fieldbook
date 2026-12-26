@@ -182,7 +182,7 @@ test('resolves exact session before other attempts', () => {
   const state = core.migrateState({
     questions: [{ id: '1342', type: '1', name: 'C21T1' }],
     sessions: [
-      { id: 'old-session', questionId: '1342', essay: 'exact' },
+      { id: 'old-session', questionId: '1342', essay },
       { id: 'newer', questionId: '1342', essay: 'newer', date: '2026-09-16' },
     ],
   });
@@ -230,14 +230,15 @@ test('imports an assessment once and links both directions', () => {
 });
 
 test('imports tagged edit rows into the error archive without duplication', () => {
-  const taggedAssessment = assessmentText.replace('## 改写示例', `## 原文问题与修改说明
+  const script = 'Sales deceased in 2004.';
+  const taggedAssessment = assessmentText.replace(essay, script).replace('## 改写示例', `## 原文问题与修改说明
 
 | 原文问题 | 修改后 | 原因 | 错误标签 |
 |---|---|---|---|
 | deceased | decreased | wrong word choice | LR-COL |
 
 ## 改写示例`);
-  const state = core.migrateState({ sessions: [{ id: 'old-session', questionId: '1342', essay }] });
+  const state = core.migrateState({ sessions: [{ id: 'old-session', questionId: '1342', essay: script }] });
   core.importAssessmentText(state, taggedAssessment, 'assessment.md', { id: () => 'a1', now: () => '2026-09-16T00:00:00.000Z' });
   core.importAssessmentText(state, taggedAssessment, 'assessment.md', { id: () => 'a2', now: () => '2026-09-16T00:00:00.000Z' });
   assert.equal(state.errors.length, 1);
@@ -247,21 +248,22 @@ test('imports tagged edit rows into the error archive without duplication', () =
   assert.equal(state.errors[0].sourceSessionId, 'old-session');
 });
 
-test('repairs the link when the same assessment is imported again', () => {
+test('repairs the link when the same legacy assessment without an attempt id is imported again', () => {
+  const legacy = assessmentText.replace('session_id: old-session', '');
   const state = core.migrateState({
     questions: [{ id: '1342', type: '1', name: 'C21T1' }],
     sessions: [{ id: 'saved-session', questionId: '1342', essay }],
     assessments: [{
       id: 'old-assessment',
       filename: 'assessment.md',
-      text: assessmentText,
-      rawText: assessmentText,
-      contentHash: core.hashText(assessmentText),
+      text: legacy,
+      rawText: legacy,
+      contentHash: core.hashText(legacy),
       sessionId: null,
       missingEssay: true,
     }],
   });
-  const result = core.importAssessmentText(state, assessmentText, 'assessment.md', { id: () => 'new-assessment' });
+  const result = core.importAssessmentText(state, legacy, 'assessment.md', { id: () => 'new-assessment' });
   assert.equal(result.duplicate, true);
   assert.equal(result.assessment!.id, 'old-assessment');
   assert.equal(result.session!.id, 'saved-session');

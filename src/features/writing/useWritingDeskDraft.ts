@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react';
-import { composeEssay, normalizeSections, todaySession } from '../../domain';
+import { writingErrorMatchesSource } from '../../domain/writingFeedback';
+import { composeEssay, normalizeSections } from '../../domain';
 import type { WritingQuestion } from '../../domain/state';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useDraftStatus } from '../../context/DraftStatusContext';
@@ -72,60 +73,16 @@ export function useWritingDeskDraft({
     historyReset({ essay: nextEssay, sections: nextSections });
   }, [selected.id, mode, draftRevision, owner]);
 
-  const fbStateRef = useRef(fb.state);
-  fbStateRef.current = fb.state;
-  const {
-    plans,
-    activePlanId,
-    settings,
-    sessions,
-    errors,
-    assessments,
-    vocabulary,
-    vocabularyStates,
-  } = fb.state;
-  const writingSessionPlan = useMemo(
-    () =>
-      todaySession(
-        {
-          ...fbStateRef.current,
-          plans,
-          activePlanId,
-          settings: { ...fbStateRef.current.settings, planning: settings.planning },
-          sessions,
-          errors,
-          assessments,
-          vocabulary,
-          vocabularyStates,
-        },
-        undefined,
-        'writing',
-      ),
-    [
-      plans,
-      activePlanId,
-      settings.planning,
-      sessions,
-      errors,
-      assessments,
-      vocabulary,
-      vocabularyStates,
-    ],
-  );
-  const dueCorrection = writingSessionPlan.steps.find((step) => step.id === 'correction');
-  const correctionSource = dueCorrection
-    ? fb.state.sessions.find(
-        (session) => session.id === fb.state.errors?.find((error) => error.id === dueCorrection.errorId)?.sourceSessionId,
-      )
-    : null;
-  const correction =
-    correctionSource && String(correctionSource.type) === String(selected.type) ? dueCorrection : null;
-  const targetErrorIds = [
-    ...new Set([
-      ...(fb.state.drafts[selected.id]?.targetErrorIds || []),
-      ...(correction?.errorId ? [correction.errorId] : []),
-    ]),
-  ];
+  const draft = fb.state.drafts[selected.id];
+  const mock = !fb.standaloneWriting && fb.state.plans.some(plan => plan.id === fb.state.activePlanId && plan.kind === 'writing-mock');
+  const parent = !mock && mode !== 'timed' && draft?.parentSessionId
+    ? fb.state.sessions.find(session => session.id === draft.parentSessionId && session.skill === 'writing'
+      && String(session.questionId) === String(selected.id) && String(session.type) === String(selected.type))
+    : undefined;
+  const targets = parent ? fb.state.errors.filter(error => !error.resolved && draft?.targetErrorIds?.includes(error.id)
+    && writingErrorMatchesSource(error, parent, fb.state.assessments.find(item => item.id === error.sourceAssessmentId))) : [];
+  const correction = targets[0];
+  const targetErrorIds = targets.map(error => error.id);
 
   const attempts = useMemo(
     () =>
@@ -223,6 +180,7 @@ export function useWritingDeskDraft({
     composed,
     words,
     paragraphs,
+    parent,
     correction,
     targetErrorIds,
     attempts,

@@ -25,6 +25,19 @@ const FRAGMENT_MODES = new Set(['overview', 'outline', 'compare', 'body']);
 
 export function WritingDeskPage() {
   const fb = useCoreFieldbook();
+  if (fb.writingQuestionUnavailable) {
+    return <section className="view active">
+      <h2>Question unavailable</h2>
+      <p>The selected question could not be found. Your draft and any assigned task are unchanged.</p>
+      <button type="button" className="btn primary" onClick={() => fb.navigate('/write/questions')}>Open question bank</button>
+      <button type="button" className="btn text" onClick={() => fb.navigate('/planning')}>View plan</button>
+    </section>;
+  }
+  return <AvailableWritingDesk />;
+}
+
+function AvailableWritingDesk() {
+  const fb = useCoreFieldbook();
   const { toast } = useToast();
   const { openModal, setPendingAttempt, setViewedSession } = useModal();
   const selected = fb.selectedQuestion;
@@ -83,6 +96,7 @@ export function WritingDeskPage() {
     composed,
     words,
     paragraphs,
+    parent,
     correction,
     targetErrorIds,
     attempts,
@@ -353,11 +367,11 @@ export function WritingDeskPage() {
       essay: text,
       sections: fragment ? structuredClone(sections) : undefined,
       question: selected,
-      parentSessionId: fb.state.drafts[selected.id]?.parentSessionId || null,
+      parentSessionId: parent?.id || null,
       planId: fb.standaloneWriting ? null : fb.state.activePlanId,
       keepPracticeNotes: fb.standaloneWriting && Object.values(sections).some((value) => value.trim()),
       skill: 'writing',
-      reviewErrorId: correction ? correction.errorId : null,
+      reviewErrorId: correction?.id || null,
       practiceMode: mode,
       targetErrorIds,
     });
@@ -423,7 +437,7 @@ export function WritingDeskPage() {
             >
               {focused ? <Minimize2 size={17} aria-hidden="true" /> : <Expand size={17} aria-hidden="true" />}
             </IconButton>
-            <button
+            {!mock && <button
               className="btn text"
               type="button"
               onClick={async () => {
@@ -437,7 +451,7 @@ export function WritingDeskPage() {
               }}
             >
               <Shuffle size={16} aria-hidden="true" /> Another question
-            </button>
+            </button>}
           </div>
         </div>
         <div className="workspace-layout-tools">
@@ -471,8 +485,9 @@ export function WritingDeskPage() {
             <h2>{displayName(selected.name)}</h2>
             <WritingTaskPrompt prompt={selected.prompt} image={image} />
             {!fragment && !mock && !running && !focused && <div className="prompt-tip">{tips[mode] || tips.full}</div>}
+            {!mock && mode !== 'timed' && !running && !focused && <>
             {correction ? (
-              <div className="prompt-tip correction-note">Use this correction at least once: {correction.detail}</div>
+              <div className="prompt-tip correction-note">Recheck your revision · {correction.code} · {correction.text}</div>
             ) : null}
             <div className="question-history">
               <div className="history-head">
@@ -536,6 +551,7 @@ export function WritingDeskPage() {
                 )}
               </div>
             </div>
+            </>}
           </div>
           <div
             className={`editor${running ? ' is-writing' : ''}${mobileTab === 'answer' ? ' mobile-active' : ''}`}

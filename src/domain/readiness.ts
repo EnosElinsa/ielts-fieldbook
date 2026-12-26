@@ -1,8 +1,8 @@
-import { assessmentSkill, isBandScore, overallIsEstimated } from './assessment';
+import { assessmentIsComparable, assessmentSkill, isBandScore, overallIsEstimated } from './assessment';
 import { rawScoreToBand, roundOverallBand, weightedWritingBand } from './exam/scoring';
 import type { ExamAttempt, ExamSkill } from './exam/types';
 import { planningEvidenceView } from './planningEvidence';
-import type { ExamTrack } from './state';
+import type { AssessmentRecord, ExamTrack } from './state';
 import { daysUntilExam } from './utils';
 
 export type SkillReadiness = {
@@ -39,16 +39,7 @@ type ReadinessSessionRow = {
   date?: string;
 };
 
-type ReadinessAssessmentRow = {
-  id: string;
-  sessionId?: string | null;
-  skill?: string;
-  task?: string | number;
-  date?: string;
-  overall?: string | number;
-  criteria?: { name: string; score: string }[];
-  inventedPronunciation?: boolean;
-};
+type ReadinessAssessmentRow = Partial<AssessmentRecord> & { id: string };
 
 function compareIsoDesc(left?: string, right?: string): number {
   const rightMs = right ? Date.parse(right) : 0;
@@ -129,7 +120,7 @@ export function computeIeltsReadiness(
   const assessments = (Array.isArray(state.assessments) ? state.assessments : []) as ReadinessAssessmentRow[];
 
   const writingAssessments = assessments
-    .filter(item => item && assessmentSkill(state, item) === 'writing' && isBandScore(item.overall))
+    .filter(item => item && assessmentSkill(state, item) === 'writing' && assessmentIsComparable({ sessions }, item) && isBandScore(item.overall))
     .slice()
     .sort((left, right) => compareIsoDesc(left.date, right.date));
 
