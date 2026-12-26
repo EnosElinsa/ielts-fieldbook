@@ -70,6 +70,8 @@ bundle gate checks both login size and the largest runtime chunk.
 
 ## Remaining boundaries
 
+Follow-up work on the first two items is documented in the [account deletion release checklist](2026-12-26-recoverable-account-deletion.md). The observations below describe the earlier review.
+
 - Recording deletion and account deletion use separate services. A failed
   account request cannot restore already removed recordings. Client checks
   cannot make those operations atomic. A future server-side workflow should
