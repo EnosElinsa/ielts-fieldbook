@@ -572,6 +572,12 @@ describe('VocabularyModal and VocabularyImportModal concurrency + skill persiste
 });
 
 describe('routePreload', () => {
+  test.each(['/review?skill=writing', '/review/?skill=speaking', '/review#recent'])('loads the review list for %s', async to => {
+    expect(await preloadRoute(to)).toHaveProperty('ReviewPage');
+  });
+  test('keeps exact group routes with query parameters', async () => {
+    expect(await preloadRoute('/vocabulary/wordbooks/book/groups/unit/words?task=1')).toHaveProperty('VocabularyGroupWordsPage');
+  });
   test('preloads VocabularyPracticePage for /vocabulary/history/:sessionId while keeping /vocabulary/history on VocabularyPages', async () => {
     const detail = await preloadRoute('/vocabulary/history/session-123');
     const list = await preloadRoute('/vocabulary/history');

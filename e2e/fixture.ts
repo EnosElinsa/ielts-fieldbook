@@ -80,6 +80,7 @@ export const test = base.extend({
       let data: unknown;
       let count = 0;
       if (url.pathname.startsWith('/auth/v1/')) data = url.pathname.endsWith('/user') ? user : session;
+      else if (name === 'rpc/account_deletion_status') data = { state: 'active' };
       else if (name === 'rpc/load_planning_workspace') data = { profile, plans: [], planStamp: '0'.repeat(32), evidence: {} };
       else if (name === 'rpc/load_planning_history') data = { plans: rowify([oldPlan]), total: 1, offset: 0, planStamp: '0'.repeat(32) };
       else if (name.startsWith('rpc/')) { const body = req.postDataJSON() || {}; data = { id: body.batch?.id, alreadyCommitted: false, planStamp: '0'.repeat(32) }; }

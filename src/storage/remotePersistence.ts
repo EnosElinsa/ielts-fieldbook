@@ -2,7 +2,7 @@ import type { StudyState } from '../domain/state';
 import { normalizeVocabularyIdentities } from '../domain/vocabulary/identities';
 import { getSupabase, supabaseConfigured } from '../lib/supabase';
 import { requestTimeout } from '../lib/requestTimeout';
-import { accountGeneration, accountId } from './accountIdentity';
+import { accountGeneration, accountId, accountSignal } from './accountIdentity';
 import { ACCOUNT_MODULES, type AccountCollection } from './accountModules';
 import { diffDrafts, diffList, USER_LISTS, VOCABULARY_LISTS, type RowDiff, type UserListKey } from './sync';
 import { accountRpc, assertAccount, emptySnapshot, remoteStore, takeSnapshot } from './remoteStore';
@@ -95,6 +95,7 @@ export async function saveState(
 ) {
   const expectedAccount = accountId();
   const generation = accountGeneration();
+  const scope = accountSignal();
   const collections = new Set<AccountCollection>(options?.collections || (Object.keys(remoteStore.statuses) as AccountCollection[]).filter(key => remoteStore.statuses[key] === 'ready'));
   if (!supabaseConfigured()) {
     const message = 'Add Supabase keys before study records can be saved.';
@@ -105,7 +106,10 @@ export async function saveState(
   const supabase = getSupabase();
   try {
     if (!expectedAccount || !remoteStore.accountReady) throw new Error('Account is not loaded');
-    const { data: sessionData, error: sessionError } = await requestTimeout(supabase.auth.getSession());
+    // Cancel the preflight on account changes. Once sent, a pinned transaction
+    // may already be committed and must retain its normal receipt / retry path.
+    const { data: sessionData, error: sessionError } = await requestTimeout(supabase.auth.getSession(), 10_000, scope);
+    if (scope.aborted) return false;
     if (sessionError) throw sessionError;
     assertAccount(generation, expectedAccount);
     if (sessionData.session?.user.id !== expectedAccount) throw new Error('Sign in to save');
@@ -144,6 +148,7 @@ export async function saveState(
     const batch = remoteStore.pendingCommit?.stamp === stamp ? remoteStore.pendingCommit.batch : { id: crypto.randomUUID(), ...changes };
     remoteStore.pendingCommit = { stamp, batch };
     const { data: receipt, error } = await accountRpc<{ id?: string; alreadyCommitted?: boolean; planStamp?: string }>(supabase, 'commit_workspace_changes', { batch }, sessionData.session, true);
+    if (scope.aborted) return false;
     if (error) throw error;
     assertAccount(generation, expectedAccount);
     if (receipt?.id !== batch.id || typeof receipt.alreadyCommitted !== 'boolean') throw new Error('Invalid workspace acknowledgement');
@@ -176,6 +181,7 @@ export async function saveState(
     if (changes.drafts) options?.onDraftsCommitted?.(changes.drafts.upserts.map(row => row.id));
     return true;
   } catch (error) {
+    if (scope.aborted) return false;
     const detail = classifySaveError(error);
     if (onQuotaToast) onQuotaToast(detail.message);
     options?.onErrorDetail?.(detail);
@@ -186,15 +192,16 @@ export async function saveState(
 export async function saveVocabularyImport(state: Partial<StudyState> & Record<string, unknown>, batchId: string, onError?: (message: string) => void) {
   const expectedAccount = accountId();
   const generation = accountGeneration();
+  const scope = accountSignal();
   if (!supabaseConfigured() || !expectedAccount || !remoteStore.accountReady) {
     onError?.('Sign in to import vocabulary.');
     return false;
   }
   const supabase = getSupabase();
   try {
-    const { data, error: sessionError } = await requestTimeout(supabase.auth.getSession());
+    const { data, error: sessionError } = await requestTimeout(supabase.auth.getSession(), 10_000, scope);
     if (sessionError) throw sessionError;
-    if (!data.session || data.session.user.id !== expectedAccount || accountId() !== expectedAccount || generation !== accountGeneration()) return false;
+    if (!data.session || data.session.user.id !== expectedAccount || scope.aborted || accountId() !== expectedAccount || generation !== accountGeneration()) return false;
     if (!VOCABULARY_LISTS.every(key => remoteStore.statuses[key] === 'ready')) throw new Error('Vocabulary is not loaded');
     const next = takeSnapshot(state, VOCABULARY_IMPORT_LISTS);
     const previous = remoteStore.snapshot || emptySnapshot();
@@ -205,7 +212,7 @@ export async function saveVocabularyImport(state: Partial<StudyState> & Record<s
       batch: { id: batchId, lists, importBatch, updatedAt: new Date().toISOString() },
     }, data.session, true);
     if (error) throw error;
-    if (accountId() !== expectedAccount || generation !== accountGeneration()) return false;
+    if (scope.aborted || accountId() !== expectedAccount || generation !== accountGeneration()) return false;
     // A replay acknowledges the earlier transaction, not edits added since it.
     if (commitResult?.alreadyCommitted) return true;
     // The import RPC acknowledges upserts only; deletions remain pending.
@@ -221,6 +228,7 @@ export async function saveVocabularyImport(state: Partial<StudyState> & Record<s
     remoteStore.snapshot = updated;
     return true;
   } catch {
+    if (scope.aborted) return false;
     onError?.('Could not import vocabulary to your account. Try again.');
     return false;
   }
@@ -229,15 +237,16 @@ export async function saveVocabularyImport(state: Partial<StudyState> & Record<s
 export async function saveVocabularySession(state: Partial<StudyState> & Record<string, unknown>, sessionId: string, onError?: (message: string) => void) {
   const expectedAccount = accountId();
   const generation = accountGeneration();
+  const scope = accountSignal();
   if (!supabaseConfigured() || !expectedAccount || !remoteStore.accountReady) {
     onError?.('Sign in to save vocabulary practice.');
     return false;
   }
   const supabase = getSupabase();
   try {
-    const { data, error: sessionError } = await requestTimeout(supabase.auth.getSession());
+    const { data, error: sessionError } = await requestTimeout(supabase.auth.getSession(), 10_000, scope);
     if (sessionError) throw sessionError;
-    if (!data.session || data.session.user.id !== expectedAccount || accountId() !== expectedAccount || generation !== accountGeneration()) return false;
+    if (!data.session || data.session.user.id !== expectedAccount || scope.aborted || accountId() !== expectedAccount || generation !== accountGeneration()) return false;
     if (!ACCOUNT_MODULES.vocabularyCore.every(key => remoteStore.statuses[key] === 'ready')) throw new Error('Vocabulary is not loaded');
     const next = takeSnapshot(state, VOCABULARY_SESSION_LISTS);
     const previous = remoteStore.snapshot || emptySnapshot();
@@ -260,7 +269,7 @@ export async function saveVocabularySession(state: Partial<StudyState> & Record<
       batch: { id: sessionId, session: completedSession, lists, updatedAt: new Date().toISOString() },
     }, data.session, true);
     if (error) throw error;
-    if (accountId() !== expectedAccount || generation !== accountGeneration()) return false;
+    if (scope.aborted || accountId() !== expectedAccount || generation !== accountGeneration()) return false;
     if (commitResult?.id !== sessionId || typeof commitResult.alreadyCommitted !== 'boolean') throw new Error('Invalid vocabulary session acknowledgement');
     // A replay confirms the earlier transaction, not the new diff supplied now.
     if (commitResult.alreadyCommitted) return true;
@@ -276,6 +285,7 @@ export async function saveVocabularySession(state: Partial<StudyState> & Record<
     remoteStore.snapshot = updated;
     return true;
   } catch {
+    if (scope.aborted) return false;
     onError?.('Could not save vocabulary practice to your account. Try again.');
     return false;
   }

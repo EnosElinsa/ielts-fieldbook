@@ -288,6 +288,41 @@ test('unauthenticated Login screen meets WCAG AA contrast and responsive layout 
   }
 });
 
+test('pending deletion exposes status, retry and sign-out on a narrow screen', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.route('**/rest/v1/rpc/account_deletion_status', route => route.fulfill({
+    headers: { 'access-control-allow-origin': '*' },
+    json: { state: 'pending', requestId: '00000000-0000-4000-8000-000000000042', remaining: 2 },
+  }));
+  await page.route('**/functions/v1/process-account-deletion', route => route.fulfill({
+    headers: { 'access-control-allow-origin': '*' }, status: 503, json: { error: 'retry' },
+  }));
+  await page.goto('/settings/account');
+  await expect(page.getByRole('button', { name: 'Retry now' })).toBeEnabled();
+  await expect(page.getByRole('status')).toHaveText('Recordings left to remove: 2');
+  await expect(page.getByRole('region', { name: 'Deleting your account' })).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Retry now' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeFocused();
+  await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
+  await assertZeroHorizontalOverflow(page, 'pending deletion');
+  // Firefox 159 can crash when axe traverses the live page during recovery.
+  // Audit the rendered document with its styles and no running app scripts.
+  if (browserName === 'firefox') {
+    const html = await page.evaluate(() => {
+      const root = document.documentElement.cloneNode(true) as HTMLElement;
+      root.querySelectorAll('script, link[rel="modulepreload"]').forEach(node => node.remove());
+      return '<!doctype html>' + root.outerHTML;
+    });
+    await page.route(page.url(), route => route.fulfill({ contentType: 'text/html', body: html }));
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Retry now' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
+  }
+  await assertNoSeriousAxeViolations(page, 'pending deletion');
+});
+
 const ROUTE_MATRIX = [
   '/today',
   '/planning',

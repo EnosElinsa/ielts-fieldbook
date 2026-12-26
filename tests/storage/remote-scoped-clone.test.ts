@@ -9,6 +9,7 @@ const makeQuery = () => {
     in: () => chain,
     eq: () => chain,
     order: () => chain,
+    abortSignal: () => chain,
     range: async () => ({ data: [], error: null }),
     maybeSingle: async () => ({ data: null, error: null }),
   };
@@ -28,7 +29,7 @@ vi.mock('../../src/lib/supabase', () => ({
     rpc: (name: string, args: Record<string, unknown>) => {
       rpcCalls.push({ name, args });
       if (name === 'load_planning_workspace') {
-        return Promise.resolve({
+        return { abortSignal: () => Promise.resolve({
           data: {
             profile: { settings: { activeSkill: 'writing' }, active_plan_id: null, reviewed_at: null },
             plans: [],
@@ -36,7 +37,7 @@ vi.mock('../../src/lib/supabase', () => ({
             studyActivityDates: [],
           },
           error: null,
-        });
+        }) };
       }
       if (name === 'commit_workspace_changes') {
         const batch = args.batch as {

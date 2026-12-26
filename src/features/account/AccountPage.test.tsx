@@ -1,20 +1,20 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AccountPage } from './AccountPage';
-import { resetAccountIdentity, setAccountIdentity } from '../../storage/accountIdentity';
+import { beginAccountLoad, resetAccountIdentity, setAccountIdentity } from '../../storage/accountIdentity';
 
-const { state, resend, updateUser, getSession, storageList, storageRemove, rpc, signOut, localSignOut, clearLocal } = vi.hoisted(() => ({
+const { state, resend, updateUser, getSession, signOut } = vi.hoisted(() => ({
   state: {
     user: {
       id: 'user-1',
-      email: 'enoselinsa@gmail.com',
+      email: 'learner@example.test',
       created_at: '2026-09-25T12:00:00',
       last_sign_in_at: '2026-09-26T12:00:00',
       email_confirmed_at: '2026-09-25T12:05:00',
-      user_metadata: { display_name: 'enoselinsa' },
+      user_metadata: { display_name: 'English learner' },
     } as {
       id: string;
       email: string;
@@ -27,20 +27,17 @@ const { state, resend, updateUser, getSession, storageList, storageRemove, rpc, 
   resend: vi.fn(),
   updateUser: vi.fn(),
   getSession: vi.fn(async () => ({ data: { session: { user: { id: 'user-1' } } } })),
-  storageList: vi.fn<() => Promise<{ data: { name: string; id: string; metadata: { size: number } }[] | null; error: Error | null }>>(async () => ({ data: [], error: null })),
-  storageRemove: vi.fn<() => Promise<{ data: unknown[] | null; error: Error | null }>>(async () => ({ data: [], error: null })),
-  rpc: vi.fn(),
   signOut: vi.fn(),
-  localSignOut: vi.fn().mockResolvedValue({ error: null }),
-  clearLocal: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../auth/AuthGate', () => ({
   signOut,
 }));
 
-vi.mock('../../storage/accountCleanup', () => ({
-  clearAccountLocalState: clearLocal,
+vi.mock('./DeleteAccountForm', () => ({
+  DeleteAccountForm: ({ busy, onBusyChange }: { busy: boolean; onBusyChange: (busy: boolean) => void }) => (
+    <button type="button" disabled={busy} onClick={() => onBusyChange(true)}>Start deletion</button>
+  ),
 }));
 
 vi.mock('../../auth/useAuthUser', () => ({
@@ -48,19 +45,13 @@ vi.mock('../../auth/useAuthUser', () => ({
 }));
 
 vi.mock('../../lib/supabase', () => ({
-  getSupabase: () => ({
-    auth: { resend, updateUser, getSession, signOut: localSignOut },
-    storage: { from: () => ({ list: storageList, remove: storageRemove }) },
-    rpc,
-  }),
+  getSupabase: () => ({ auth: { resend, updateUser, getSession } }),
   supabaseConfigured: () => true,
 }));
 
 beforeEach(() => {
   setAccountIdentity('user-1');
   getSession.mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
-  storageList.mockResolvedValue({ data: [], error: null });
-  storageRemove.mockResolvedValue({ data: [], error: null });
 });
 
 afterEach(() => {
@@ -69,27 +60,28 @@ afterEach(() => {
   resend.mockReset();
   updateUser.mockReset();
   getSession.mockReset();
-  storageList.mockReset();
-  storageRemove.mockReset();
-  rpc.mockReset();
   signOut.mockReset();
-  localSignOut.mockReset().mockResolvedValue({ error: null });
-  clearLocal.mockReset().mockResolvedValue(undefined);
+  state.user.id = 'user-1';
   state.user.email_confirmed_at = '2026-09-25T12:05:00';
 });
 
+function Page() {
+  const location = useLocation();
+  return <><AccountPage /><output aria-label="Location">{location.pathname}</output></>;
+}
+
+function page() {
+  return <MemoryRouter initialEntries={['/settings/account']}><Page /></MemoryRouter>;
+}
+
 function renderPage() {
-  return render(
-    <MemoryRouter>
-      <AccountPage />
-    </MemoryRouter>,
-  );
+  return render(page());
 }
 
 describe('AccountPage identity', () => {
   test('shows English dates, initials, and a confirmed email', () => {
     renderPage();
-    expect(screen.getByRole('heading', { name: 'enoselinsa' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'English learner' })).toBeInTheDocument();
     expect(screen.getByText('EN')).toBeInTheDocument();
     expect(screen.getByText('25 Sept 2026')).toBeInTheDocument();
     expect(screen.getByText('26 Sept 2026')).toBeInTheDocument();
@@ -105,7 +97,7 @@ describe('AccountPage identity', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Resend' }));
     expect(resend).toHaveBeenCalledWith({
       type: 'signup',
-      email: 'enoselinsa@gmail.com',
+      email: 'learner@example.test',
       options: { emailRedirectTo: window.location.origin },
     });
     expect(await screen.findByText(/Confirmation sent\./)).toBeInTheDocument();
@@ -119,19 +111,6 @@ describe('AccountPage identity', () => {
     renderPage();
     await userEvent.click(screen.getByRole('button', { name: 'Resend' }));
     expect(await screen.findByText('Too many attempts. Wait a minute, then try again.')).toBeInTheDocument();
-  });
-
-  test('delete stays disabled until the typed email matches', async () => {
-    renderPage();
-    const button = screen.getByRole('button', { name: 'Delete account' });
-    expect(button).toBeDisabled();
-    await userEvent.type(screen.getByLabelText('Type your email'), 'other@gmail.com');
-    expect(screen.getByText('Type the email shown above.')).toBeInTheDocument();
-    expect(button).toBeDisabled();
-    expect(rpc).not.toHaveBeenCalled();
-    await userEvent.clear(screen.getByLabelText('Type your email'));
-    await userEvent.type(screen.getByLabelText('Type your email'), ' ENOSElinsa@gmail.com ');
-    expect(button).toBeEnabled();
   });
 
   test('saves a new email with redirect options', async () => {
@@ -152,18 +131,15 @@ describe('AccountPage identity', () => {
     expect(container.querySelectorAll('.metrics .metric-label').length).toBeGreaterThanOrEqual(3);
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     const leavePanel = container.querySelector('.account-leave') as HTMLElement;
-    const dangerPanel = container.querySelector('.account-danger') as HTMLElement;
     const alert = await screen.findByRole('alert');
     expect(leavePanel).toContainElement(alert);
     expect(alert).toHaveTextContent('Could not sign out. Try again.');
-    expect(dangerPanel.querySelector('[role="alert"]')).toBeNull();
   });
 
   test('thrown network errors release busy controls and report alerts across account actions', async () => {
     state.user.email_confirmed_at = null;
     updateUser.mockRejectedValue(new TypeError('Failed to fetch'));
     resend.mockRejectedValue(new TypeError('Failed to fetch'));
-    rpc.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     renderPage();
 
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
@@ -181,56 +157,15 @@ describe('AccountPage identity', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save email' }));
     expect(screen.getByRole('button', { name: 'Save email' })).toBeEnabled();
 
-    await userEvent.type(screen.getByLabelText('Type your email'), 'enoselinsa@gmail.com');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
-    expect(await screen.findByText('Could not delete this account. Try again.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete account' })).toBeEnabled();
+    expect(screen.getAllByRole('alert')).toHaveLength(4);
   });
 
-  test('account deletion removes user audio recordings before calling delete_own_account and still clears local data when remote sign-out fails', async () => {
-    const callOrder: string[] = [];
-    storageList.mockImplementationOnce(async () => {
-      callOrder.push('storage.list');
-      return { data: [{ name: 'rec-1.webm', id: 'obj-1', metadata: { size: 100 } }], error: null };
-    });
-    storageRemove.mockImplementationOnce(async () => {
-      callOrder.push('storage.remove');
-      return { data: [], error: null };
-    });
-    rpc.mockImplementationOnce(async () => {
-      callOrder.push('rpc.delete_own_account');
-      return { error: null };
-    });
-    signOut.mockRejectedValueOnce(new Error('Session already revoked'));
-    renderPage();
-    await userEvent.type(screen.getByLabelText('Type your email'), 'enoselinsa@gmail.com');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
-    expect(storageList).toHaveBeenCalledWith('user-1', expect.objectContaining({ limit: expect.any(Number), offset: 0 }));
-    expect(storageRemove).toHaveBeenCalledWith(['user-1/rec-1.webm']);
-    expect(rpc).toHaveBeenCalledWith('delete_own_account');
-    expect(callOrder).toEqual(['storage.list', 'storage.remove', 'rpc.delete_own_account']);
-    expect(signOut).toHaveBeenCalledWith('user-1');
-    expect(localSignOut).toHaveBeenCalledWith({ scope: 'local' });
-    expect(clearLocal).toHaveBeenCalledWith('user-1');
-  });
-
-  test('account deletion aborts before delete_own_account when audio cleanup fails', async () => {
-    storageList.mockResolvedValueOnce({ data: null, error: new Error('Storage failure') });
-    renderPage();
-    await userEvent.type(screen.getByLabelText('Type your email'), 'enoselinsa@gmail.com');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
-    expect(await screen.findByText('Could not delete this account. Try again.')).toBeInTheDocument();
-    expect(rpc).not.toHaveBeenCalled();
-  });
-
-  test('maps name and password update errors through authError, clears nextEmail on success, and sets autoComplete=off on delete confirmation', async () => {
+  test('maps name and password update errors through authError and clears nextEmail on success', async () => {
     updateUser
       .mockResolvedValueOnce({ error: { message: 'email rate limit exceeded' }, data: null })
       .mockResolvedValueOnce({ error: { message: 'Password should be at least 6 characters' }, data: null })
       .mockResolvedValueOnce({ error: null, data: { user: state.user } });
     renderPage();
-
-    expect(screen.getByLabelText('Type your email')).toHaveAttribute('autocomplete', 'off');
 
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
     expect(await screen.findByText('Too many attempts. Wait a minute, then try again.')).toBeInTheDocument();
@@ -254,6 +189,7 @@ describe('AccountPage identity', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
     expect(screen.getByRole('form', { name: 'Name' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Start deletion' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Update password' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save email' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeDisabled();
@@ -265,14 +201,110 @@ describe('AccountPage identity', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
   });
 
-  test('exposes accessible form labels, level-4 headings, password visibility toggle and non-live delete hint', async () => {
+  test('blocks other operations during deletion even if a form is submitted directly', async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Start deletion' }));
+    for (const name of ['Save name', 'Update password', 'Save email', 'Sign out']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    fireEvent.submit(screen.getByRole('form', { name: 'Name' }));
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  test('does not submit a name change after the server session changes during verification', async () => {
+    getSession.mockResolvedValueOnce({ data: { session: { user: { id: 'user-2' } } } });
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Account changed');
+    expect(updateUser).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeEnabled();
+  });
+
+  test('unmounting during session verification prevents dispatching a pending action', async () => {
+    let finish!: () => void;
+    getSession.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ data: { session: { user: { id: 'user-1' } } } });
+    }));
+    const view = renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(getSession).toHaveBeenCalledOnce();
+    view.unmount();
+    await act(async () => finish());
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  test.each(['reload', 'switch'])('a late password response cannot change the form after %s', async change => {
+    let finish!: () => void;
+    updateUser.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ error: null });
+    }));
+    const view = renderPage();
+    await userEvent.type(screen.getByLabelText('New password'), 'secret1');
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'secret1');
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Update password' }));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledOnce());
+    if (change === 'switch') {
+      state.user.id = 'user-2';
+      act(() => setAccountIdentity('user-2'));
+      view.rerender(page());
+    } else {
+      act(() => { beginAccountLoad(); });
+    }
+    expect(screen.getByLabelText('New password')).toHaveValue('');
+    expect(screen.getByLabelText('New password')).toHaveAttribute('type', 'password');
+    expect(screen.getByRole('button', { name: 'Update password' })).toBeEnabled();
+    await userEvent.type(screen.getByLabelText('New password'), 'secret2');
+    await act(async () => finish());
+    expect(screen.getByLabelText('New password')).toHaveValue('secret2');
+    expect(screen.queryByText('Password updated.')).not.toBeInTheDocument();
+  });
+
+  test('a stale email action cannot release the new account’s busy controls or publish its status', async () => {
+    let resolvePrevious!: () => void;
+    let resolveCurrent!: () => void;
+    updateUser.mockImplementationOnce(() => new Promise(resolve => {
+      resolvePrevious = () => resolve({ error: null });
+    })).mockImplementationOnce(() => new Promise(resolve => {
+      resolveCurrent = () => resolve({ error: null });
+    }));
+    const view = renderPage();
+    await userEvent.type(screen.getByLabelText('New email'), 'previous@example.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Save email' }));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledOnce());
+    state.user.id = 'user-2';
+    getSession.mockResolvedValue({ data: { session: { user: { id: 'user-2' } } } });
+    act(() => setAccountIdentity('user-2'));
+    view.rerender(page());
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2));
+    await act(async () => resolvePrevious());
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+    expect(screen.queryByText(/previous@example.test/)).not.toBeInTheDocument();
+    await act(async () => resolveCurrent());
+    expect(screen.getByText('Name saved.')).toBeInTheDocument();
+  });
+
+  test('a late sign-out response never redirects the next owner', async () => {
+    let finish!: () => void;
+    signOut.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    const view = renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(signOut).toHaveBeenCalledWith('user-1', expect.any(Function)));
+    state.user.id = 'user-2';
+    act(() => setAccountIdentity('user-2'));
+    view.rerender(page());
+    await act(async () => finish());
+    expect(screen.getByLabelText('Location')).toHaveTextContent('/settings/account');
+  });
+
+  test('exposes accessible form labels, level-4 headings and password visibility toggle', async () => {
     const { container } = renderPage();
     expect(container.querySelectorAll('h2, h3')).toHaveLength(0);
-    expect(screen.getByRole('heading', { level: 4, name: 'enoselinsa' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 4, name: 'English learner' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Name' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Password' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Email address' })).toBeInTheDocument();
-    expect(screen.getByRole('form', { name: 'Delete account' })).toBeInTheDocument();
     expect(container.querySelector('section.account-leave')).not.toBeNull();
     expect(screen.queryByRole('region', { name: 'Sign out' })).not.toBeInTheDocument();
 
@@ -283,9 +315,6 @@ describe('AccountPage identity', () => {
     expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('New password')).toHaveAttribute('type', 'text');
 
-    const deleteInput = screen.getByLabelText('Type your email');
-    await userEvent.type(deleteInput, 'wrong@example.com');
-    expect(deleteInput).toHaveAccessibleDescription('Type the email shown above.');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

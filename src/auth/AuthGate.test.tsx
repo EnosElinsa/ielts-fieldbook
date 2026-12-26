@@ -1,17 +1,23 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useContext } from 'react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { AuthGate } from './AuthGate';
+import { SessionOwnerContext } from './sessionOwner';
+import { accountSignal } from '../storage/accountIdentity';
+import { useAuthUser } from './useAuthUser';
 import { ThemeProvider } from '../context/ThemeContext';
 
-const { signUp, signInWithPassword, signOutMock, getSession, resend, resetPasswordForEmail, onAuthStateChange, remoteOwner, resetAccountStore } = vi.hoisted(() => {
+const { updateUser, getUser, signUp, signInWithPassword, signOutMock, getSession, resend, resetPasswordForEmail, onAuthStateChange, remoteOwner, resetAccountStore } = vi.hoisted(() => {
   type AuthListener = (event: string, session: unknown) => void;
   return {
+    updateUser: vi.fn(),
+    getUser: vi.fn(),
     signUp: vi.fn(),
     signInWithPassword: vi.fn(),
     signOutMock: vi.fn(async () => ({ error: null })),
-    getSession: vi.fn(async () => ({ data: { session: null }, error: null })),
+    getSession: vi.fn(async () => ({ data: { session: null as { user: { id: string } } | null }, error: null })),
     resend: vi.fn(),
     resetPasswordForEmail: vi.fn(),
     onAuthStateChange: vi.fn((callback: AuthListener) => {
@@ -37,7 +43,7 @@ vi.mock('../lib/supabase', () => ({
       resetPasswordForEmail,
       signInWithPassword,
       signOut: signOutMock,
-      updateUser: vi.fn(),
+      updateUser, getUser,
       getSession,
       onAuthStateChange,
     },
@@ -48,6 +54,8 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   signUp.mockReset();
+  updateUser.mockReset();
+  getUser.mockReset();
   signInWithPassword.mockReset();
   signOutMock.mockReset().mockResolvedValue({ error: null });
   getSession.mockReset();
@@ -58,6 +66,40 @@ afterEach(() => {
   remoteOwner.current = null;
   resetAccountStore.mockReset();
   window.history.replaceState(null, '', '/');
+});
+
+test.each(['account-b', null])('late user lookup respects the latest auth event for %s', async owner => {
+  let finish!: () => void;
+  getUser.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve({ data: { user: { id: 'account-a' } } });
+  }));
+  const { result } = renderHook(useAuthUser);
+  const listener = onAuthStateChange.mock.calls[0][0];
+  act(() => listener(owner ? 'SIGNED_IN' : 'SIGNED_OUT', owner ? { user: { id: owner } } : null));
+  await act(async () => finish());
+  expect(result.current?.id ?? null).toBe(owner);
+});
+
+test.each(['save', 'cancel'])('late recovery %s cannot dismiss another account’s form', async action => {
+  let finish!: () => void;
+  const pending = new Promise<{ error: null }>(resolve => { finish = () => resolve({ error: null }); });
+  const request = action === 'save' ? updateUser : signOutMock;
+  request.mockReturnValueOnce(pending);
+  render(<AuthGate><p>Notebook</p></AuthGate>);
+  await screen.findByRole('heading', { name: 'Sign in' });
+  const listener = onAuthStateChange.mock.calls[0][0];
+  act(() => listener('PASSWORD_RECOVERY', { user: { id: 'account-a' } }));
+  getSession.mockResolvedValue({ data: { session: { user: { id: 'account-a' } } }, error: null });
+  for (const label of ['New password', 'Confirm password']) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: 'secret-a' } });
+  }
+  await userEvent.click(screen.getByRole('button', { name: action === 'save' ? 'Save password' : 'Cancel and sign out' }));
+  await waitFor(() => expect(request).toHaveBeenCalled());
+  act(() => listener('PASSWORD_RECOVERY', { user: { id: 'account-b' } }));
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'secret-b' } });
+  await act(async () => { finish(); await pending; });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save password' })).toBeEnabled());
+  expect(screen.getByLabelText('New password')).toHaveValue('secret-b');
 });
 
 test('a stalled session check offers a real retry and can reach sign-in', async () => {
@@ -86,11 +128,11 @@ test('signup shows confirmation steps and supports resending the email', async (
   resend.mockResolvedValue({ error: null });
   await renderGate();
   await userEvent.click(screen.getByRole('button', { name: 'Create an account' }));
-  await userEvent.type(screen.getByLabelText('Email'), 'enoselinsa@gmail.com');
+  await userEvent.type(screen.getByLabelText('Email'), 'learner@example.test');
   await userEvent.type(screen.getByLabelText('Password'), 'secret1');
   await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
   expect(signUp).toHaveBeenCalledWith({
-    email: 'enoselinsa@gmail.com',
+    email: 'learner@example.test',
     password: 'secret1',
     options: { emailRedirectTo: window.location.origin },
   });
@@ -99,7 +141,7 @@ test('signup shows confirmation steps and supports resending the email', async (
   await userEvent.click(screen.getByRole('button', { name: 'Resend confirmation' }));
   expect(resend).toHaveBeenCalledWith({
     type: 'signup',
-    email: 'enoselinsa@gmail.com',
+    email: 'learner@example.test',
     options: { emailRedirectTo: window.location.origin },
   });
   expect(await screen.findByText('Confirmation email sent.')).toBeInTheDocument();
@@ -110,7 +152,7 @@ test('the reset mailbox does not ask for a second sign-in', async () => {
   resetPasswordForEmail.mockResolvedValue({ error: null });
   await renderGate();
   await userEvent.click(screen.getByRole('button', { name: 'Forgot password' }));
-  await userEvent.type(screen.getByLabelText('Email'), 'enoselinsa@gmail.com');
+  await userEvent.type(screen.getByLabelText('Email'), 'learner@example.test');
   await userEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
   expect(await screen.findByText('Enter a new password on the page that opens.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'I confirmed it. Sign in' })).not.toBeInTheDocument();
@@ -348,6 +390,7 @@ test('password recovery form clears error on edit and exposes a cancel/sign-out 
   await userEvent.type(screen.getByLabelText('New password'), '4');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
+  getSession.mockResolvedValue({ data: { session: { user: { id: 'account-a' } } }, error: null });
   signOutMock.mockRejectedValueOnce(new Error('Network error'));
   const escapeButton = screen.getByRole('button', { name: /cancel|sign out/i });
   await userEvent.click(escapeButton);
@@ -419,4 +462,79 @@ test('PASSWORD_RECOVERY from signed-out opens New password, while SIGNED_OUT, nu
     listener('SIGNED_IN', { user: { id: 'account-c' } });
   });
   expect(await screen.findByText('Notebook')).toBeInTheDocument();
+});
+
+test('provides the current session owner before workspace hydration and on direct switches', async () => {
+  function Owner() {
+    return <p>{useContext(SessionOwnerContext)}</p>;
+  }
+  getSession.mockResolvedValueOnce({ data: { session: { user: { id: 'account-a' } } }, error: null });
+  render(<AuthGate><Owner /></AuthGate>);
+  expect(await screen.findByText('account-a')).toBeInTheDocument();
+  act(() => onAuthStateChange.mock.calls[0][0]('SIGNED_IN', { user: { id: 'account-b' } }));
+  expect(screen.getByText('account-b')).toBeInTheDocument();
+  expect(screen.queryByText('account-a')).not.toBeInTheDocument();
+});
+
+test('a batched account round trip cancels old reads immediately and remounts the workspace', async () => {
+  getSession.mockResolvedValueOnce({ data: { session: { user: { id: 'account-a' } } }, error: null });
+  const initial = accountSignal();
+  render(<AuthGate><input aria-label="Workspace draft" /></AuthGate>);
+  fireEvent.change(await screen.findByLabelText('Workspace draft'), { target: { value: 'unsaved' } });
+  const listener = onAuthStateChange.mock.calls[0][0];
+  act(() => {
+    listener('INITIAL_SESSION', { user: { id: 'account-a' } });
+    expect(initial.aborted).toBe(false);
+    listener('SIGNED_IN', { user: { id: 'account-b' } });
+    expect(initial.aborted).toBe(true);
+    const next = accountSignal();
+    listener('SIGNED_IN', { user: { id: 'account-a' } });
+    expect(next.aborted).toBe(true);
+  });
+  expect(screen.getByLabelText('Workspace draft')).toHaveValue('');
+  expect(accountSignal().aborted).toBe(false);
+});
+
+test.each(['save', 'cancel'])('recovery %s stops if another account is active before dispatch', async action => {
+  await renderGate();
+  const listener = onAuthStateChange.mock.calls[0][0];
+  act(() => listener('PASSWORD_RECOVERY', { user: { id: 'account-a' } }));
+  getSession.mockResolvedValueOnce({ data: { session: { user: { id: 'account-b' } } }, error: null });
+  for (const label of ['New password', 'Confirm password']) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: 'secret-a' } });
+  }
+  await userEvent.click(screen.getByRole('button', { name: action === 'save' ? 'Save password' : 'Cancel and sign out' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Account changed');
+  expect(screen.getByRole('button', { name: 'Save password' })).toBeEnabled();
+  expect(updateUser).not.toHaveBeenCalled();
+  expect(signOutMock).not.toHaveBeenCalled();
+});
+
+test('returning to sign-in does not display the previous account’s credentials or reset mode', async () => {
+  await renderGate();
+  const listener = onAuthStateChange.mock.calls[0][0];
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'old@example.test' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Forgot password' }));
+  act(() => listener('SIGNED_IN', { user: { id: 'account-a' } }));
+  act(() => listener('SIGNED_OUT', null));
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Email')).toHaveValue('');
+  expect(screen.getByLabelText('Password')).toHaveValue('');
+});
+
+test('a recovery switch during session verification prevents dispatching a delayed sign-out', async () => {
+  await renderGate();
+  const listener = onAuthStateChange.mock.calls[0][0];
+  act(() => listener('PASSWORD_RECOVERY', { user: { id: 'account-a' } }));
+  let finish!: () => void;
+  getSession.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ data: { session: { user: { id: 'account-a' } } }, error: null });
+  }));
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel and sign out' }));
+  await waitFor(() => expect(getSession).toHaveBeenCalledTimes(2));
+  act(() => listener('PASSWORD_RECOVERY', { user: { id: 'account-b' } }));
+  await act(async () => finish());
+  expect(signOutMock).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Save password' })).toBeEnabled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

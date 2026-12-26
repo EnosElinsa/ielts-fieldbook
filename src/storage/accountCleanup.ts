@@ -1,3 +1,5 @@
+import { accountGeneration } from './accountIdentity';
+
 function removePrefixed(storage: () => Storage, prefixes: string[], exact: string[] = []) {
   try {
     const store = storage();
@@ -30,7 +32,7 @@ function clearAccountSessionStorage(owner: string | null) {
 }
 
 /** Clear per-tab session keys, in-memory learning timers and stale store state on cross-tab sign-out or account switch without wiping durable recovery drafts. */
-export async function clearAccountTabState(owner: string | null, shouldClear: () => boolean = () => true) {
+export async function clearAccountTabState(owner: string | null, shouldClear: () => boolean = () => true, generation = accountGeneration()) {
   if (!owner || !shouldClear()) return;
   const [
     { accountId, resetAccountStore },
@@ -42,13 +44,14 @@ export async function clearAccountTabState(owner: string | null, shouldClear: ()
   if (!shouldClear()) return;
   clearAccountSessionStorage(owner);
   discardAccountVocabularyLearningQueues(owner);
-  if (accountId() === owner) resetAccountStore();
+  if (generation === accountGeneration() && accountId() === owner) resetAccountStore();
 }
 
 /** Clear all local drafts, cached audio, pending learning queues and session keys for an account. */
 export async function clearAccountLocalState(owner: string | null) {
+  const generation = accountGeneration();
   const [
-    { resetAccountStore },
+    { accountId, resetAccountStore },
     { discardDraftRecovery },
     { clearVocabularyDraft },
     { clearAccountExamRecovery },
@@ -73,5 +76,6 @@ export async function clearAccountLocalState(owner: string | null) {
     clearPendingAudioAccount(owner),
     vocabularySessionDrafts.clearAccount(owner),
   ]);
-  resetAccountStore();
+  const current = accountId();
+  if (generation === accountGeneration() && (!current || current === owner)) resetAccountStore();
 }

@@ -26,6 +26,18 @@ test('caller cancellation remains connected to the transport', async () => {
   controller.abort(new Error('Cancelled'));
   await verdict;
 });
+test('caller cancellation still reaches the transport while the response body is streaming', async () => {
+  const controller = new AbortController();
+  vi.stubGlobal('fetch', vi.fn(async (_input, init) => new Response(new ReadableStream({
+    start(stream) {
+      init.signal.addEventListener('abort', () => stream.error(init.signal.reason), { once: true });
+    },
+  }))));
+  const response = await connectionFetch('/rest/v1/plans', { signal: controller.signal });
+  const body = response.text();
+  controller.abort(new Error('Account changed'));
+  await expect(body).rejects.toThrow('Account changed');
+});
 test('slow media uploads retain their longer deadline and can still be cancelled', async () => {
   vi.useFakeTimers();
   const controller = new AbortController();

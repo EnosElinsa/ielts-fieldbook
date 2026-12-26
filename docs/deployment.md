@@ -26,6 +26,8 @@ See the [17 November system quality record](releases/2026-11-17-system-quality.m
 
 ## Release Order
 
+For the account deletion release, follow the [worker and migration checklist](releases/2026-12-26-recoverable-account-deletion.md) before publishing the frontend. Every signed-in workspace reads `account_deletion_status` on entry. A missing migration will block workspace access. The scheduled worker must also be running before users can confirm deletion.
+
 1. Back up affected personal tables and the current public catalogue into gitignored `local/backups/releases/<release>/`.
 2. Apply the timestamped SQL migrations in one transaction. Verify tables, policies and RPCs before frontend deployment.
    Register applied versions in `supabase_migrations.schema_migrations` when migrations are executed through the database management API. An empty history causes the Supabase GitHub integration to recreate existing tables. Verify each migration's objects before registering it; never mark an unexecuted migration as applied.

@@ -290,11 +290,13 @@ export function reclaimAutomaticSlots(
   reasons: Map<string, string>,
   title: string,
   allowOverBudget?: boolean,
+  // Other selected tasks still consume capacity but must survive the preview.
+  protectedIds: ReadonlySet<string> = excluded,
 ): void {
   const need = dayMinutes(draft.plans, key, excluded) + incoming - studyBudget(draft.settings, key).daily;
   if (need <= 0) return;
   const slots = draft.plans
-    .filter(plan => plan.dateKey === key && !excluded.has(plan.id) && plan.origin === 'automatic' && plan.status === 'pending' && !startedPlan(plan) && !protectedSchedulePlan(plan) && !isVocabularyPlan(plan))
+    .filter(plan => plan.dateKey === key && !excluded.has(plan.id) && !protectedIds.has(plan.id) && plan.origin === 'automatic' && plan.status === 'pending' && !startedPlan(plan) && !protectedSchedulePlan(plan) && !isVocabularyPlan(plan))
     .sort((a, b) => compareStudyPlans(b, a));
   const reclaimable = slots.reduce((n, plan) => n + Number(plan.estimatedMinutes || 0), 0);
   // Without consent to run over budget, displace nothing unless the move will actually fit.
@@ -367,7 +369,7 @@ function carryBacklog(
       if (previousDates.get(plan.id) !== key) plan.rescheduledAt = new Date(now).toISOString();
       if (selectedIds && needsCarryoverConfirmation(plan)) plan.manuallyEditedAt = now.toISOString();
     } else {
-      plan.waitingReason = 'This whole task does not fit the carryover limit and remaining module budget on the next seven study days. Choose a date, increase the limit or keep it waiting.';
+      plan.waitingReason = 'No study day in the next seven days has room for this whole task within both the carryover limit and the module budget. Choose a date, increase the limit or keep it waiting.';
     }
   }
 }

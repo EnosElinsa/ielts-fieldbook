@@ -505,7 +505,9 @@ async function installContextRoutes(context, options) {
     const name = url.pathname.replace('/rest/v1/', '');
     let data;
     let count = 0;
-    if (name === 'rpc/load_planning_workspace') {
+    if (name === 'rpc/account_deletion_status') {
+      data = { state: 'active' };
+    } else if (name === 'rpc/load_planning_workspace') {
       data = { profile: fixtures.profile, plans: [], planStamp: '0'.repeat(32), evidence: {} };
     } else if (name === 'rpc/load_planning_history') {
       data = { plans: [{ id: fixtures.oldPlan.id, payload: fixtures.oldPlan }], total: 1, offset: 0, planStamp: '0'.repeat(32) };

@@ -1,9 +1,11 @@
 /** Load code for the selected authenticated route; this never reads account data. */
-export function preloadRoute(path: string) {
+export function preloadRoute(to: string) {
+  const path = to.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
   if (path === '/planning') return import('./features/planning/PlanningPage');
   if (path.includes('/groups/') && path.endsWith('/words')) return import('./features/vocabulary/VocabularyGroupWordsPage');
   if (path.includes('/groups/') && path.endsWith('/learn')) return import('./features/vocabulary/VocabularyGroupLearnPage');
   if (path.startsWith('/vocabulary/study') || path.startsWith('/vocabulary/review') || /^\/vocabulary\/history\/[^/?#]+/.test(path)) return import('./features/vocabulary/VocabularyPracticePage');
+  if (path === '/vocabulary/progress') return import('./features/progress/ProgressPage');
   if (path.startsWith('/vocabulary')) return import('./features/vocabulary/VocabularyPages');
   if (path === '/write/questions') return import('./features/writing/WritingBankPage');
   if (path.startsWith('/write')) return import('./features/writing/WritingDeskPage');
