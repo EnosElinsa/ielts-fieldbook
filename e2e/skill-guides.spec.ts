@@ -1,0 +1,92 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from './fixture';
+
+test('Reading keeps a first miss, restores the retry and offers a different check a day later', async ({ page }) => {
+  await page.goto('/reading/learn');
+  const panel = page.locator('.skill-guides');
+  await expect(panel.getByRole('heading', { name: 'True, False or Not Given?' })).toBeVisible();
+  await panel.getByText('Start guided practice').click();
+  await panel.getByRole('radio', { name: 'True' }).check();
+  await panel.getByText('Check answer').click();
+  await expect(panel.getByText(/Try again/)).toBeVisible();
+  await page.reload();
+  await panel.getByText('Resume guided practice').click();
+  await panel.getByRole('radio', { name: 'False' }).check();
+  await panel.getByText('Check answer').click();
+  await expect(panel.getByText('Correct on the second try')).toBeVisible();
+  await panel.getByRole('textbox').fill('Only research staff can enter.');
+  await panel.getByText('Finish self-check').click();
+  await page.clock.setFixedTime(new Date('2026-11-18T20:00:00Z'));
+  await page.reload();
+  await panel.getByText('Take a delayed check').click();
+  await expect(panel.getByText(/After a day or more/)).toBeVisible();
+  await expect(panel.getByText(/reservoirs used/)).toBeVisible();
+  await expect(panel.getByText('Worked example')).toHaveCount(0);
+  await expect(panel.getByText(/No construction dates/)).toHaveCount(0);
+  const axe = await new AxeBuilder({ page }).include('.skill-guides').analyze();
+  expect(axe.violations).toEqual([]);
+  await panel.getByText('Show hint').click();
+  await panel.getByRole('radio', { name: 'Not Given' }).check();
+  await panel.getByText('Check answer').click();
+  await expect(panel.getByText(/First try with support · hint/)).toBeVisible();
+  await panel.getByText('Find factual statements').click();
+  await expect(page).toHaveURL(/reading\?type=true-false/);
+});
+
+test('Listening hides transcripts, counts a replay and supports the transcript path on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/listening/learn?lesson=l-map');
+  const panel = page.locator('.skill-guides');
+  await panel.getByText('Try a new prompt').click();
+  await expect(panel.getByRole('table')).toBeVisible();
+  await expect(panel.getByText(/From the tower/)).toHaveCount(0);
+  await panel.getByRole('radio', { name: 'A', exact: true }).check();
+  await expect(panel.getByText('Check answer')).toBeDisabled();
+  await panel.getByText('Play audio').click();
+  await expect(panel.getByText('Stop audio')).toBeVisible();
+  await panel.getByText('Stop audio').click();
+  await panel.getByText('Replay audio').click();
+  await panel.getByText('Show transcript with help').click();
+  await expect(panel.getByText(/From the tower/)).toBeVisible();
+  await panel.getByText('Check answer').click();
+  await expect(panel.getByText(/First try with support · replay, transcript/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('Speaking keeps a follow-up private until the first response, and a revision separate', async ({ page }) => {
+  await page.goto('/speak/learn?lesson=s-reason');
+  const panel = page.locator('.skill-guides');
+  await panel.getByText('Try a new prompt').click();
+  await expect(panel.getByText(/frequent, free bus/)).toHaveCount(0);
+  await panel.getByRole('textbox').fill('Some people have too much to carry.');
+  await panel.getByText('Get follow-up').click();
+  await expect(panel.getByText(/frequent, free bus/)).toBeVisible();
+  await expect(panel.getByText('One possible response')).toHaveCount(0);
+  await panel.getByRole('textbox').fill('A bus helps with heavy bags.');
+  await panel.getByText('Compare response').click();
+  await expect(panel.getByText(/Self-review only/)).toBeVisible();
+  await panel.getByText('Start from my response').click();
+  await panel.getByRole('textbox').fill('A bus would only help if the stop were close.');
+  await panel.getByText('Still unsure').click();
+  await panel.getByText('Revise a copy').click();
+  await expect(panel.getByRole('textbox')).toHaveValue(/stop were close/);
+  await expect(panel.getByText('Some people have too much to carry.')).toBeVisible();
+});
+
+test('Vocabulary guides do not invoke formal retrieval or persist an account transaction', async ({ page }) => {
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && /commit|upsert|save_|record_/.test(request.url())) writes.push(request.url());
+  });
+  await page.goto('/vocabulary/learn?lesson=v-forms');
+  const panel = page.locator('.skill-guides');
+  await panel.getByText('Start guided practice').click();
+  await panel.getByRole('textbox').fill(' Difference ');
+  await panel.getByText('Check answer').click();
+  await expect(panel.getByText('Correct on the first try')).toBeVisible();
+  await panel.getByRole('textbox').fill('A singular subject is needed here.');
+  await panel.getByText('Finish self-check').click();
+  await panel.getByText('Try a new prompt').click();
+  await expect(panel.getByText(/intermediary/)).toBeVisible();
+  expect(writes).toEqual([]);
+});

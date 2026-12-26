@@ -5,6 +5,9 @@ import { FieldbookProvider } from './context/FieldbookContext';
 import { AccountDeletionGate } from './features/account/AccountDeletionGate';
 import { Shell } from './components/Shell';
 import { normalizeVocabularyRoute } from './domain/vocabulary/identities';
+import { learnRoutes } from './features/guides/routes';
+import type { Area } from './features/guides/types';
+const GuidePage = lazy(() => import('./features/guides/GuidePage'));
 const TodayPage = lazy(() => import('./features/today/TodayPage').then(module => ({ default: module.TodayPage })));
 const PlanningPage = lazy(() => import('./features/planning/PlanningPage').then(module => ({ default: module.PlanningPage })));
 const WritingBankPage = lazy(() => import('./features/writing/WritingBankPage').then(module => ({ default: module.WritingBankPage })));
@@ -67,6 +70,8 @@ function WorkspaceRoutes() {
             <Route path={`${skill}/:sectionId`} element={<ExamPracticePage skill={skill}/>} />
           </Route>)}
           <Route path="listening/intensive/:sectionId" element={<IntensiveWorkbenchPage/>}/>
+          {(Object.keys(learnRoutes) as Area[]).map(area =>
+            <Route key={area} path={learnRoutes[area].slice(1)} element={<GuidePage area={area} />} />)}
           <Route path="write/learn" element={<WritingLearnPage />} />
           <Route path="write/questions" element={<WritingBankPage />} />
           <Route path="write" element={<WritingDeskPage />} />

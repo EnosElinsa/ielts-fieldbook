@@ -221,3 +221,22 @@ test('defers mounting PartVocabularyPanel until Vocabulary from this part disclo
   expect(mocks.fb.ensureAccountModule).toHaveBeenCalledWith('vocabulary');
   expect(await screen.findByRole('heading', { name: 'Part vocabulary' })).toBeInTheDocument();
 });
+
+test('a saved error reason can lead to a related exercise and back to the original question', async () => {
+  mocks.fb.state.examAttempts = [
+    makeAttempt('reading', { errorReasons: { q1: 'Missed paraphrase' } }),
+    makeAttempt('listening', { errorReasons: { q1: 'Connected speech / linking' } }),
+  ];
+  for (const [skill, expected] of [['reading', 'r-locate'], ['listening', 'l-sound']] as const) {
+    const view = renderReview(skill, skill + '-1');
+    const link = screen.getByRole('link', { name: 'Practise a related skill' });
+    const url = new URL(link.getAttribute('href')!, 'https://fieldbook.local');
+    expect(url.pathname).toBe('/' + skill + '/learn');
+    expect(url.searchParams.get('lesson')).toBe(expected);
+    expect(url.searchParams.get('returnTo')).toBe('/' + skill + '/review/' + skill + '-1#exam-review-q1');
+    fireEvent.change(screen.getByRole('textbox', { name: /^Evidence for question 1/i }), { target: { value: 'Draft evidence' } });
+    expect(screen.queryByRole('link', { name: 'Practise a related skill' })).toBeNull();
+    view.unmount();
+  }
+  expect(mocks.fb.persistNow).not.toHaveBeenCalled();
+});

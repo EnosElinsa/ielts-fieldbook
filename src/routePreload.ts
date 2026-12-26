@@ -1,6 +1,9 @@
+import { isGuideRoute } from './features/guides/routes';
+
 /** Load code for the selected authenticated route; this never reads account data. */
 export function preloadRoute(to: string) {
   const path = to.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+  if (isGuideRoute(path)) return import('./features/guides/GuidePage');
   if (path === '/planning') return import('./features/planning/PlanningPage');
   if (path.includes('/groups/') && path.endsWith('/words')) return import('./features/vocabulary/VocabularyGroupWordsPage');
   if (path.includes('/groups/') && path.endsWith('/learn')) return import('./features/vocabulary/VocabularyGroupLearnPage');

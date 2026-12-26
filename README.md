@@ -37,6 +37,8 @@ Words, phrases and sentence patterns share a single vocabulary model across word
 The public catalogue covers six source wordbooks: IELTS Vocabulary (Liu Hongbo), IELTS Reading 538 Key Words, IELTS Listening Corpus (Core Chapters), IELTS Listening 179 Key Words, and Cambridge IELTS 20/21 Listening. Source membership counts, dictionary coverage and unavailable content are shown separately. Personal learning records are never included in the shared catalogue.
 
 See [vocabulary content and provenance](docs/vocabulary-content.md) for source data, licensing and import formats.
+Open **Learn** in Reading, Listening, Speaking or Vocabulary for a worked example, two further prompts, local notes and a route back to full practice. Listening includes short synthetic clips. Optional speaking recordings stay in the tab and can be downloaded before leaving. [Skill guide design and sources](docs/skill-guides.md).
+
 See [learning and review rules](docs/vocabulary-learning-rules.md) for Studied, foundation mastery, planned assessments and missed-day recovery.
 
 ## Writing And Speaking

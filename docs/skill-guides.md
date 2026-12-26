@@ -31,11 +31,19 @@ Use lazy routes, stable lesson and prompt IDs, and versioned per-account, per-le
 
 - [x] A. Inventory, validate each download, reconcile sources, inspect existing routes, design practice and transfer.
 - [x] B. Author and independently check four curricula, build original listening audio, verify every file.
-- [ ] C. Implement and test persistence, feedback, independent checks, timers and media lifecycle.
-- [ ] D. Integrate routes, review links, mobile layout, assistive labels and real practice exits.
+- [x] C. Implement and test persistence, feedback, independent checks, timers and media lifecycle.
+- [x] D. Integrate routes, review links, mobile layout, assistive labels and real practice exits.
 - [ ] E. Exercise synthetic accounts in browsers, inspect screens, cross-review and correct regressions.
 - [ ] F. Serial verification, inspect the diff, commit and push the feature branch. No production release.
 
 ### B. Curriculum acceptance
 
 16 Reading, 12 Listening, 9 Speaking and 8 Vocabulary lessons each use three distinct contexts (135 items). A separate worked example is available in each guided version. 36 listening clips are locally synthesised from the English source fields with Microsoft Zira Desktop (guided rate −1, check rate 0), encoded as mono 24 kHz MP3, 56 kbps. Validate playback and independently verify the script if an item changes. The source asset name links it to the prompt. Vite supplies content-hashed release URLs. All clips passed duration checks. The cross-review caught an inferred complainant, too broad a lecture filter, patterned key positions and a confusing spelling cue. Revised these, regenerated the spelling clip and added a flow-chart set. The first curriculum and journal run after the content landed passed 18 tests. A word-limit test previously overlooked “with” in table instructions.
+
+### C–D. Local behaviour
+
+Learn is a secondary link in the receptive and speaking rails, in More on mobile and in the vocabulary tabs. Search also offers the lessons. The existing primary workspace opens as before. The menu groups lessons by skill or speaking part. Routes are /reading/learn, /listening/learn, /speak/learn and /vocabulary/learn, optionally with ?lesson= followed by a stable slug. A saved error reason in a completed receptive review can offer a specific drill. Other cases use the question family when possible. Hide this shortcut while notes are dirty or saving. Validate the return path and preserve the question anchor. No new aid is rendered on an active exam desk.
+
+Each account has a separate local **guides:v1** recovery key per lesson. One guided item, two new items and all their drafts, first attempts, optional follow-ups and notes remain local until browser cleanup or sign-out. The lesson offers a JSON download. An unseen prompt cannot open if its record fails to save. An unsaved edit keeps its in-memory draft and asks before leaving. The raw snapshot check detects an intervening write, subject to the limits of browser local storage. This is not a transaction between simultaneous writers. Change the content version if an existing ID gets a different question or key.
+
+Constrained tasks compare options or case- and whitespace-normalised exact responses. A first miss gives one specific retry and feedback then shows the accepted answer. Open work gets a comparison with one possible response. A separate written clue or revision records what the learner noticed. A speaking follow-up appears only after a first response. No speech recognition or microphone upload occurs. If a learner wants the audio, download each take before changing prompts. The timer is optional. Listening checks require either playback through the end or explicit transcript help. A failed or interrupted playback request counts conservatively towards replay support. Media requests load only for the selected item. The record cannot prove attention.

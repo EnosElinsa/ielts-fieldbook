@@ -9,6 +9,7 @@ export function VocabularyNavigation() {
     <nav className="vocabulary-tabs" aria-label="Vocabulary views">
       {[
         ['/vocabulary', 'Overview'],
+        ['/vocabulary/learn', 'Learn'],
         ['/vocabulary/wordbooks', 'Wordbooks'],
         ['/vocabulary/review', 'Review'],
         ['/vocabulary/words', 'My words'],

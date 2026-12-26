@@ -1,0 +1,103 @@
+.skill-guides {
+  --sg-serif: 'Source Serif 4', Georgia, serif;
+  --sg-pad: clamp(22px, 3vw, 42px);
+  max-width: 1100px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 500 15px/1.65 Manrope, sans-serif;
+}
+.skill-guides :is(h2,h3,ol,p,fieldset) { margin: 0; }
+.skill-guides :is(a,button,textarea,input,summary):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.skill-guides :is(button,summary,a,.sg-task,h2,input,textarea) { scroll-margin-block: 36px 100px; }
+.skill-guides :is(h2,.sg-task):focus { outline: none; }
+.skill-guides :is(.sg-link,summary) {
+  color: var(--blue-ink);
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  padding: 6px 0;
+  text-align: left;
+  text-decoration: none;
+  font: 700 14px/1.5 Manrope, sans-serif;
+}
+.skill-guides .sg-link { display: inline-flex; align-items: center; gap: 7px; }
+.skill-guides :is(.sg-link,summary):hover { text-decoration: underline; text-underline-offset: 4px; }
+.skill-guides .sg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.skill-guides .sg-between { justify-content: space-between; }
+.skill-guides > header { padding-bottom: 18px; }
+.skill-guides > header strong { font-size: 17px; }
+.skill-guides .sg-sheet, .sg-list {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+}
+.skill-guides .sg-list {
+  padding: 22px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 24px;
+  margin-bottom: 18px;
+}
+.sg-list h3 { padding-left: 10px; }
+.sg-list a { color: var(--ink); text-decoration: none; font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border-radius: 6px; }
+.sg-list a:hover { background: var(--surface-soft); }
+.sg-list a[aria-current] { background: var(--soft-green); font-weight: 800; }
+.sg-list small { flex-shrink: 0; }
+.sg-intro { border-bottom: 1px solid var(--rule); padding: var(--sg-pad); }
+.skill-guides .sg-kicker, .sg-list h3 { color: var(--teal); font: 800 13px/1.5 Manrope, sans-serif; }
+.skill-guides h2 { font: 600 clamp(29px, 3.3vw, 44px)/1.16 var(--sg-serif); letter-spacing: -.025em; margin: 7px 0; }
+.skill-guides h3:not(.sg-list h3) { font: 600 23px/1.25 var(--sg-serif); }
+.skill-guides .sg-intro p { color: var(--muted); font-size: 16px; }
+.sg-spread { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.sg-method, .sg-start, .sg-body { padding: var(--sg-pad); }
+.sg-start { align-content: start; justify-items: start; background: var(--surface-soft); border-left: 1px solid var(--rule); }
+.sg-start, .sg-task, .sg-feedback, .sg-next, .sg-media { display: grid; gap: 15px; grid-template-columns: minmax(0, 1fr); }
+.sg-method ol { list-style: none; padding: 4px 0 18px; counter-reset: guide; }
+.sg-method li { counter-increment: guide; display: grid; gap: 14px; grid-template-columns: 28px 1fr; align-items: start; padding-top: 16px; }
+.sg-method li::before { content: counter(guide); font: 500 13px/28px 'DM Mono', monospace; color: var(--teal); background: var(--soft-green); border-radius: 50%; text-align: center; }
+.sg-foot { border-top: 1px solid var(--rule); padding: 12px var(--sg-pad); }
+.skill-guides small, .sg-helper { display: block; font: 500 13px/1.55 Manrope, sans-serif; color: var(--muted); }
+.sg-local { padding: 15px 0 28px; }
+.skill-guides .sg-alert { background: var(--soft-red); padding: 14px var(--sg-pad); }
+.sg-body { max-width: 820px; margin: auto; }
+.sg-task p { white-space: pre-wrap; }
+.sg-body > .sg-row, .sg-next { border-top: 1px solid var(--rule); margin-top: 20px; padding-top: 15px; }
+.sg-source, .sg-feedback div p { font: 400 19px/1.57 var(--sg-serif); }
+.sg-note, .sg-media, .sg-feedback { background: var(--surface-soft); border-radius: var(--radius-md); padding: 16px 20px; font-size: 14px; }
+.sg-note { border-left: 3px solid var(--teal); }
+.sg-media audio { max-width: 100%; }
+.sg-prompt { font-size: 17px; font-weight: 700; }
+.sg-task fieldset { padding: 0; border: 0; min-width: 0; display: grid; gap: 8px; }
+.sg-task label { font-weight: 700; display: grid; gap: 6px; }
+.sg-task .sg-option { padding: 11px 14px; border-radius: 8px; border: 1px solid var(--rule); display: flex; gap: 12px; align-items: center; cursor: pointer; font-weight: 500; }
+.sg-option:has(input:checked) { border-color: var(--teal); background: var(--soft-green); }
+.sg-option input { width: 18px; height: 18px; margin: 0; accent-color: var(--teal); flex: none; }
+.sg-task :is(input[type=text], textarea) { font: 500 16px/1.6 Manrope, sans-serif; border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); border-radius: 8px; resize: vertical; width: 100%; padding: 10px 12px; }
+.sg-task table { border-collapse: collapse; font-size: 14px; width: 100%; }
+.sg-task :is(th,td) { border: 1px solid var(--rule); text-align: left; padding: 10px; }
+.sg-task th { background: var(--surface-soft); }
+.sg-task .sg-blank { background: var(--soft-green); }
+.sg-task > .sg-link { justify-self: start; }
+.skill-guides .btn { max-width: 100%; white-space: normal; }
+@media (max-width: 760px) {
+  .skill-guides { --sg-pad: 18px; font-size: 14px; }
+  .sg-spread { grid-template-columns: minmax(0, 1fr); }
+  .sg-start { border-left: none; border-top: 1px solid var(--rule); }
+  .skill-guides > header { padding-bottom: 10px; }
+  .skill-guides > header strong { font-size: 15px; }
+  .sg-method ol { padding-bottom: 8px; }
+  .sg-method li { padding-top: 10px; gap: 10px; }
+  .sg-task :is(td,th) { font-size: 12px; padding: 6px 4px; }
+  .sg-source, .sg-feedback div p { font-size: 17px; }
+  .skill-guides .sg-list, .sg-note, .sg-feedback, .sg-media { padding: 12px; }
+  .skill-guides :is(.btn, .sg-link, summary) { min-height: 44px; }
+  .skill-guides .sg-row { gap: 5px 12px; }
+  .sg-local { padding-bottom: 80px; }
+}
+@media (max-width: 370px) {
+  .skill-guides > header > div svg { display: none; }
+  .skill-guides > header .btn { padding-inline: 8px; font-size: 12px; }
+  .skill-guides > header .btn svg { display: none; }
+  .skill-guides > header strong { font-size: 14px; }
+}

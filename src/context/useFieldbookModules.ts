@@ -1,3 +1,4 @@
+import { isGuideRoute } from '../features/guides/routes';
 import {
   useCallback,
   useEffect,
@@ -924,7 +925,7 @@ export function useFieldbookModules({
       const finishTiming = timeOperation('workspace');
       const accountRoute = latestAccountLocation.current.pathname;
       const needsWritingBank = accountRoute.startsWith('/write') && accountRoute !== '/write/learn';
-      const prefetchModules: AccountModule[] =
+      const prefetchModules: AccountModule[] = isGuideRoute(accountRoute) ? [] :
         accountRoute === '/' ||
         accountRoute === '/today' ||
         accountRoute === '/planning' ||
@@ -943,7 +944,7 @@ export function useFieldbookModules({
                     : accountRoute === '/progress'
                       ? ['productive', 'vocabulary', 'receptive']
                       : [];
-      const prefetchBanks: ('writing' | 'speaking')[] = needsWritingBank
+      const prefetchBanks: ('writing' | 'speaking')[] = isGuideRoute(accountRoute) ? [] : needsWritingBank
         ? ['writing']
         : accountRoute.startsWith('/speak') || accountRoute === '/stories'
           ? ['speaking']
