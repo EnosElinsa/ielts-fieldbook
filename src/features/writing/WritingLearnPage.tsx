@@ -6,6 +6,7 @@ import { wordCount } from '../../domain/utils';
 import { accountId } from '../../storage/remote';
 import { readExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
 import { LessonPicker } from './lessons/LessonPicker';
+import { SkillPractice } from './transfer/SkillPractice';
 import { TimedRewrite } from './lessons/TimedRewrite';
 import { SentencePractice } from './lessons/SentencePractice';
 import { DownloadWork, FullExample, PracticeLinks, ResponseChecks } from './lessons/ResponseReview';
@@ -36,6 +37,15 @@ function WritingLessons({ owner }: { owner: string | null }) {
   const course = params.has('lesson') ? resolveCourse(task, params.get('lesson')) : last[task];
   const { book, support, rewrite } = progress[course.id];
   const timed = support === 'timed';
+  const inPractice = params.get('skill') === '1';
+  const showPractice = (open: boolean) => {
+    const next = new URLSearchParams(params);
+    next.set('task', task);
+    next.set('lesson', course.id);
+    if (open) next.set('skill', '1');
+    else next.delete('skill');
+    setParams(next, { replace: true });
+  };
   const guided = support === 'guided';
   const nextCourse = tracks[task][tracks[task].indexOf(course) + 1];
   const choose = (item: WritingCourse) => {
@@ -110,9 +120,12 @@ function WritingLessons({ owner }: { owner: string | null }) {
         </div>
         <Link className="wl-link" to={`/write/questions?task=${task}`}>Question bank <ArrowRight size={15} aria-hidden="true" /></Link>
       </div>
+      {(!timed || inPractice) && <SkillPractice key={course.id} course={course} owner={owner} source={params}
+        onOpen={() => showPractice(true)} onClose={() => showPractice(false)} />}
+      {!inPractice && <>
       <LessonPicker key={`picker-${course.id}`} course={course} progress={progress} choose={choose}
         changeSupport={mode => { if (mode !== support) update({ support: mode }); }} />
-      <div className="wl-book" key={course.id}>
+      <div className="wl-book" key={'book-' + course.id}>
         {!timed && <ol className="wl-steps" aria-label="Lesson steps">
           {stepLabels(course).map((label, i) => {
             const done = i === course.lessons.length ? complete : stepDone(course.lessons[i], answers[i]);
@@ -177,10 +190,11 @@ function WritingLessons({ owner }: { owner: string | null }) {
       <div className="wl-foot">
         {failed[course.id] ? <span role="alert">Could not save on this device. Keep this page open. <button type="button" className="wl-link" onClick={() => update({})}>Retry save</button></span>
           : <span>Lesson progress stays in this browser until you sign out.</span>}
-        <DownloadWork course={course} book={book} rewrite={rewrite} />
+        {(!timed || rewrite.phase === 'review') && <DownloadWork course={course} book={book} rewrite={rewrite} />}
         {!timed && <button type="button" className="wl-link" onClick={restart}><RotateCcw size={14} aria-hidden="true" /> Restart lesson</button>}
       </div>
       {dialog}
+      </>}
     </section>
   );
 }

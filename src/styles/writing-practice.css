@@ -1,0 +1,42 @@
+.ws-invite, .ws-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
+.ws-invite {
+  justify-content: space-between;
+  background: var(--sheet);
+  margin: 0 0 18px;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--teal);
+  border-radius: var(--radius-md);
+  padding: 18px 22px;
+}
+.ws-invite > div:first-child { flex: 1 1 340px; }
+.ws-invite h2 { font-size: 23px; margin-bottom: 5px; }
+.ws-invite p, .ws-small, .ws-demo, .ws-next, .ws-warning { font: 500 14px/1.6 Manrope, sans-serif; }
+.ws-invite p, .ws-small { color: var(--muted); }
+.ws-session .ws-label { color: var(--teal); font: 700 13px/1.6 Manrope, sans-serif; margin-bottom: 10px; }
+.ws-demo { padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--rule); }
+.ws-demo strong { display: block; margin-bottom: 4px; }
+.ws-session .wl-exercise { gap: 14px; }
+.ws-session .wl-guide { margin: 0; }
+.ws-session .wl-link[aria-pressed=true] { text-decoration: underline; font-weight: 800; }
+.ws-session .wl-actions { padding-top: 0; margin-top: 0; }
+.ws-warning { background: var(--soft-red); padding: 12px; }
+.ws-data { max-width: 100%; overflow: auto; }
+.ws-data.large table { font-size: 19px; min-width: 460px; }
+.ws-versions, .ws-answers p { background: var(--surface-soft); border-radius: var(--radius-md); padding: 14px; }
+.ws-versions p, .ws-answers p { white-space: pre-wrap; font: 400 17px/1.6 var(--lesson-serif); }
+.ws-versions strong { color: var(--muted); font-size: 13px; }
+.ws-versions p + strong { display: block; margin-top: 12px; }
+.ws-versions mark { background: var(--soft-green); color: var(--teal); text-decoration: underline; }
+.ws-session .ws-answers p { margin-top: 8px; }
+.ws-next { border-top: 1px solid var(--rule); padding-top: 14px; }
+.ws-next .ws-buttons { margin-top: 8px; }
+.ws-session .ws-log button { display: block; text-align: left; }
+@media (max-width: 740px) {
+  .ws-invite { padding: 14px; margin-bottom: 12px; }
+  .ws-invite .ws-buttons { gap: 4px 12px; }
+  .ws-invite .btn, .ws-session .btn { min-height: 44px; }
+  .ws-session .wl-exercise { padding-bottom: 24px; }
+}
+.ws-data.large svg { min-width: 460px; }
+.ws-session .wl-exercise { scroll-margin-block: 80px; }
+.ws-session .wl-exercise:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }

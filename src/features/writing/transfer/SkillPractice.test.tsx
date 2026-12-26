@@ -1,0 +1,68 @@
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, expect, test, vi } from 'vitest';
+import { clearAccountExamRecovery, readExamRecovery } from '../../../storage/examRecovery';
+import WritingLearnPage from '../WritingLearnPage';
+import { skills } from './materials';
+import { readJournal } from './journal';
+
+const account = vi.hoisted(() => ({ id: 'alice' }));
+vi.mock('../../../storage/remote', () => ({ accountId: () => account.id }));
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); account.id = 'alice'; });
+const open = (path = '') => render(<MemoryRouter initialEntries={['/write/learn' + path]}><WritingLearnPage /></MemoryRouter>);
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const type = (value: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value } });
+
+test.each(['line', 'discussion'])('supports %s then tests the first decision without giving away the answer', id => {
+  const path = '?task=' + (id === 'line' ? 1 : 2) + '&lesson=' + id;
+  const skill = skills[id];
+  open(path);
+  click('Practise one skill');
+  const { decision } = skill.practice;
+  click(decision.options[1 - decision.correct]);
+  expect(screen.getByText(decision.retry)).toBeVisible();
+  click(decision.options[decision.correct]);
+  click('Write my answer');
+  type('My first draft.');
+  click('Check my work');
+  const second = skill.practice.followUp;
+  if (second) { click(second.options[second.correct]); click('Review my writing'); }
+  expect(screen.getByText(skill.practice.check)).toBeVisible();
+  click('Revise a copy');
+  type('My second draft.');
+  click('Compare versions');
+  expect(screen.getByText('My first draft.')).toBeVisible();
+  click('Try a new prompt');
+  const material = skill.checks[0];
+  expect(screen.queryByText(material.decision.question)).toBeNull();
+  expect(screen.queryByText(skill.demonstration)).toBeNull();
+  type('A different approach.');
+  cleanup();
+  open(path);
+  click('Resume skill practice');
+  expect(screen.getByRole('textbox')).toHaveValue('A different approach.');
+  click('Check my work');
+  click(material.decision.options[material.decision.correct]);
+  if (material.followUp) click(material.followUp.options[material.followUp.correct]);
+  click('Review my writing');
+  expect(screen.getByText(/Independent decision/)).toBeVisible();
+  expect(readJournal('alice', id).entries).toHaveLength(2);
+  expect(readExamRecovery('alice', 'writing:lessons:v1:1')).toBeNull();
+  expect(readExamRecovery('alice', 'writing:lessons:v1:2')).toBeNull();
+});
+test('help stays recorded after closing and cannot turn into independent evidence across accounts', () => {
+  open();
+  click('Try a new prompt');
+  click('Show a hint');
+  click('Hide hint');
+  click('Show a worked example');
+  type('My own answer.');
+  expect(readJournal('alice', 'line').entries[0]).toMatchObject({ hint: true, model: true });
+  account.id = 'bob';
+  type('Stale edit');
+  expect(readJournal('bob', 'line').entries).toEqual([]);
+  expect(readJournal('alice', 'line').entries[0].draft).toBe('My own answer.');
+  clearAccountExamRecovery('alice');
+  expect(readJournal('alice', 'line').entries).toEqual([]);
+});
