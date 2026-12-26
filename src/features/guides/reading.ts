@@ -235,7 +235,7 @@ export const reading: Lesson[] = [
     items: [
       {
         id: 'r-endings-a',
-        source: 'The first screens protected seedlings from wind but cast too much shade. Replacing the dark fabric with a clear mesh let the plants receive more light.',
+        source: 'The first screens protected seedlings from wind but cast too much shade. To give the plants more light, the growers replaced the dark fabric with a clear mesh.',
         prompt: 'The growers changed the material in order to …',
         hint: 'What problem remained after the first screens were installed?',
         options: ['admit more sunlight.', 'reduce the wind for the first time.', 'keep the seedlings in deeper shade.'], correct: 0,
@@ -660,7 +660,7 @@ export const reading: Lesson[] = [
       },
       {
         id: 'r-locate-c',
-        source: 'A. Volunteers usually check the traps at sunrise.\n\nB. During heatwaves the team visits before dawn to protect the animals.\n\nC. At sunset the volunteers compile a record of the day’s observations.',
+        source: 'A. Volunteers usually check the traps at sunrise.\n\nB. During heatwaves the team inspects them before dawn to protect the animals.\n\nC. At sunset the volunteers compile a record of the day’s observations.',
         prompt: 'When are the traps checked in unusually hot weather?',
         hint: 'Find the exception to the ordinary routine.',
         options: ['Before dawn', 'At sunrise', 'At sunset'], correct: 0,
