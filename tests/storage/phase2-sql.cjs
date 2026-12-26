@@ -754,6 +754,7 @@ async function main() {
     await dbWithStorage.exec('reset role;');
     assert.equal((await dbWithStorage.query('select count(*)::int as n from auth.users where id = $1', [storageUser])).rows[0].n, 0);
     assert.equal((await dbWithStorage.query('select count(*)::int as n from public.plans where user_id = $1', [storageUser])).rows[0].n, 0);
+    await require('./account-deletion-sql.cjs')(dbWithStorage);
   } finally {
     await dbWithStorage.close();
   }

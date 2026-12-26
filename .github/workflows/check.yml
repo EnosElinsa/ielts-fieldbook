@@ -32,6 +32,10 @@ jobs:
       - run: npm ci
       - run: npm run check:types
       - run: npx tsc -b
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --no-lock supabase/functions/process-account-deletion/index.ts
       - run: npm run check:lint
       - run: npm run build
       - run: node scripts/audit-vocabulary-dictionary.mjs --check
