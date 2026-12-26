@@ -1,15 +1,23 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { signOut } from './AuthGate';
+import { beginAccountLoad } from '../storage/accountIdentity';
 import { clearAccountTabState } from '../storage/accountCleanup';
-const m = vi.hoisted(() => ({ owner: 'account-a', authSignOut: vi.fn(), reset: vi.fn(), discard: vi.fn(), vocabulary: vi.fn(), exam: vi.fn(), audio: vi.fn().mockResolvedValue(true), sessionDrafts: vi.fn().mockResolvedValue(true) }));
-vi.mock('../lib/supabase', () => ({ supabaseConfigured: () => true, getSupabase: () => ({ auth: { signOut: m.authSignOut } }) }));
+const m = vi.hoisted(() => ({ owner: 'account-a', authSignOut: vi.fn(), getSession: vi.fn(), reset: vi.fn(), discard: vi.fn(), vocabulary: vi.fn(), exam: vi.fn(), audio: vi.fn().mockResolvedValue(true), sessionDrafts: vi.fn().mockResolvedValue(true) }));
+vi.mock('../lib/supabase', () => ({ supabaseConfigured: () => true, getSupabase: () => ({ auth: { signOut: m.authSignOut, getSession: m.getSession } }) }));
 vi.mock('../storage/remote', () => ({ accountId: () => m.owner, resetAccountStore: m.reset }));
 vi.mock('../storage/recovery', () => ({ discardDraftRecovery: m.discard }));
 vi.mock('../storage/vocabularyDrafts', () => ({ clearVocabularyDraft: m.vocabulary }));
 vi.mock('../storage/examRecovery', () => ({ clearAccountExamRecovery: m.exam }));
 vi.mock('../storage/pendingAudio', () => ({ clearPendingAudioAccount: m.audio }));
 vi.mock('../storage/vocabularySessionDrafts', () => ({ vocabularySessionDrafts: { clearAccount: m.sessionDrafts } }));
-beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); m.owner = 'account-a'; m.authSignOut.mockResolvedValue({ error: null }); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+  m.owner = 'account-a';
+  m.authSignOut.mockResolvedValue({ error: null });
+  m.getSession.mockResolvedValue({ data: { session: { user: { id: 'account-a' } } }, error: null });
+});
 afterEach(() => { vi.useRealTimers(); });
 test('finishing audio cleanup does not reset a newly loaded account', async () => {
   m.audio.mockImplementationOnce(async () => { m.owner = 'account-b'; });
@@ -105,4 +113,53 @@ test('a stale sign-out action cannot sign out a different active owner', async (
   await expect(signOut('account-a')).rejects.toThrow('Account changed');
   expect(m.authSignOut).not.toHaveBeenCalled();
   expect(m.discard).not.toHaveBeenCalled();
+});
+
+test('a session switch before workspace hydration cannot sign out a new account', async () => {
+  m.owner = '';
+  m.getSession.mockResolvedValueOnce({ data: { session: { user: { id: 'account-b' } } }, error: null });
+  await expect(signOut('account-a')).rejects.toThrow('Account changed');
+  expect(m.authSignOut).not.toHaveBeenCalled();
+  expect(m.discard).not.toHaveBeenCalled();
+});
+
+test('a same-owner reload during session verification cancels a stale sign-out', async () => {
+  m.getSession.mockImplementationOnce(async () => {
+    beginAccountLoad();
+    return { data: { session: { user: { id: 'account-a' } } }, error: null };
+  });
+  await expect(signOut('account-a')).rejects.toThrow('Account changed');
+  expect(m.authSignOut).not.toHaveBeenCalled();
+  expect(m.discard).not.toHaveBeenCalled();
+});
+
+test('a same-owner sign-in before sign-out returns keeps the new session’s drafts', async () => {
+  m.authSignOut.mockImplementationOnce(async () => {
+    beginAccountLoad();
+    return { error: null };
+  });
+  await signOut('account-a');
+  expect(m.discard).not.toHaveBeenCalled();
+  expect(m.reset).not.toHaveBeenCalled();
+});
+
+test('a synchronous SIGNED_OUT event still clears drafts before the lazy store reset', async () => {
+  m.authSignOut.mockImplementationOnce(async () => {
+    beginAccountLoad();
+    m.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    return { error: null };
+  });
+  await signOut('account-a');
+  expect(m.discard).toHaveBeenCalledWith('account-a');
+});
+
+test('unmounting after a successful sign-out still clears the original user’s draft storage', async () => {
+  let mounted = true;
+  m.authSignOut.mockImplementationOnce(async () => {
+    mounted = false;
+    return { error: null };
+  });
+  await signOut('account-a', () => mounted);
+  expect(m.discard).toHaveBeenCalledWith('account-a');
+  expect(m.audio).toHaveBeenCalledWith('account-a');
 });

@@ -5,9 +5,21 @@ import { requestTimeout } from '../lib/requestTimeout';
 import { authError, type Mode } from './errors';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { SessionOwnerContext, signedBackIn } from './sessionOwner';
+import { accountSignal, beginAccountLoad } from '../storage/accountIdentity';
 const LegalModal = lazy(() => import('../features/modals/LegalModal').then(module => ({ default: module.LegalModal })));
 
-class AccountChangedError extends Error {}
+class AccountChangedError extends Error {
+  constructor() {
+    super('Account changed. Reload the page to continue.');
+  }
+}
+
+async function checkSessionOwner(owner: string | null) {
+  const { data, error } = await requestTimeout(getSupabase().auth.getSession(), 10_000);
+  if (error) throw error;
+  if (!owner || data.session?.user.id !== owner) throw new AccountChangedError();
+}
 
 type SessionState = 'loading' | 'in' | 'out';
 type Mailbox = 'confirm' | 'reset' | null;
@@ -79,6 +91,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [sessionCheckFailed, setSessionCheckFailed] = useState(false);
   const [legalView, setLegalView] = useState<string | null>(null);
   const [sessionOwner, setSessionOwner] = useState<string | null>(null);
+  const [workspaceRevision, setWorkspaceRevision] = useState(0);
   const authRevision = useRef(0);
   const previousOwnerRef = useRef<string | null>(null);
   const { theme, setTheme } = useTheme();
@@ -142,24 +155,28 @@ export function AuthGate({ children }: { children: ReactNode }) {
         setBusy(false);
         setShowPassword(false);
         setPassword('');
+        setEmail('');
+        setMode('signin');
         setSessionCheckFailed(false);
         clearStatus();
       }
       if (event === 'PASSWORD_RECOVERY') {
         setRecovery(true);
-        if (previousOwner && previousOwner !== nextOwner) {
-          setNextPassword('');
-          setConfirmPassword('');
-        }
+        setNextPassword('');
+        setConfirmPassword('');
       } else if (!session || event === 'SIGNED_OUT' || previousOwner !== nextOwner) {
         setRecovery(false);
         setNextPassword('');
         setConfirmPassword('');
       }
       if (previousOwner && previousOwner !== nextOwner) {
+        // Invalidate reads synchronously, before any lazy cleanup imports.
+        // React may batch A -> B -> A, so the owner alone is not a mount key.
+        const generation = beginAccountLoad();
+        setWorkspaceRevision(value => value + 1);
         const stillInactive = () => !cancelled && previousOwnerRef.current !== previousOwner;
         void import('../storage/accountCleanup')
-          .then(({ clearAccountTabState }) => clearAccountTabState(previousOwner, stillInactive))
+          .then(({ clearAccountTabState }) => clearAccountTabState(previousOwner, stillInactive, generation))
           .catch(() => {});
       }
       setSessionOwner(nextOwner);
@@ -168,6 +185,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     });
     return () => {
       cancelled = true;
+      authRevision.current += 1;
       data.subscription.unsubscribe();
     };
   }, [sessionCheck]);
@@ -303,6 +321,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
             setBusy(true);
             setError('');
             try {
+              await checkSessionOwner(sessionOwner);
+              if (revision !== authRevision.current) return;
               const { error: updateError } = await requestTimeout(
                 getSupabase().auth.updateUser({ password: nextPassword }),
                 15_000,
@@ -328,6 +348,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <label htmlFor="auth-next-password">New password</label>
           <input
             id="auth-next-password"
+            readOnly={busy}
             type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
             minLength={6}
@@ -341,6 +362,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <label htmlFor="auth-confirm-password">Confirm password</label>
           <input
             id="auth-confirm-password"
+            readOnly={busy}
             type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
             minLength={6}
@@ -368,26 +390,40 @@ export function AuthGate({ children }: { children: ReactNode }) {
               setBusy(true);
               setError('');
               try {
-                await signOut(sessionOwner);
+                await signOut(sessionOwner, () => revision === authRevision.current);
               } catch (cause) {
-                if (cause instanceof AccountChangedError) return;
                 if (revision !== authRevision.current) return;
+                if (cause instanceof AccountChangedError) {
+                  setError(cause.message);
+                  setBusy(false);
+                  return;
+                }
                 try {
-                  await requestTimeout(getSupabase().auth.signOut({ scope: 'local' }), 5_000);
-                } catch { /* Continue local reset if remote revocation already occurred. */ }
+                  await checkSessionOwner(sessionOwner);
+                  if (revision !== authRevision.current) return;
+                  const { error: localError } = await requestTimeout(getSupabase().auth.signOut({ scope: 'local' }), 5_000);
+                  if (localError) throw localError;
+                } catch (localFailure) {
+                  if (revision === authRevision.current) {
+                    setError(authError(errorMessage(localFailure), 'signin'));
+                    setBusy(false);
+                  }
+                  return;
+                }
                 try {
                   const { clearAccountLocalState } = await import('../storage/accountCleanup');
-                  await clearAccountLocalState(sessionOwner);
+                  if (revision === authRevision.current || previousOwnerRef.current !== sessionOwner) {
+                    await clearAccountLocalState(sessionOwner);
+                  }
                 } catch { /* Continue returning to sign-in. */ }
-              } finally {
-                if (revision === authRevision.current) {
-                  setRecovery(false);
-                  setNextPassword('');
-                  setConfirmPassword('');
-                  setSessionOwner(null);
-                  setSessionState('out');
-                  setBusy(false);
-                }
+              }
+              if (revision === authRevision.current) {
+                setRecovery(false);
+                setNextPassword('');
+                setConfirmPassword('');
+                setSessionOwner(null);
+                setSessionState('out');
+                setBusy(false);
               }
             }}
           >
@@ -398,7 +434,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (sessionState === 'in') return <div key={sessionOwner} style={{ display: 'contents' }}>{children}</div>;
+  if (sessionState === 'in') {
+    return <SessionOwnerContext.Provider key={workspaceRevision} value={sessionOwner}>{children}</SessionOwnerContext.Provider>;
+  }
 
   if (mailbox) {
     const confirming = mailbox === 'confirm';
@@ -462,12 +500,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
         {mode === 'signup' ? <p>You will need to confirm your email before signing in.</p> : null}
         {mode === 'reset' ? <p>Enter your account email to request a password reset link.</p> : null}
         <label htmlFor="auth-email">Email</label>
-        <input id="auth-email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} required onChange={(event) => { setEmail(event.target.value); if (error) setError(''); }} />
+        <input id="auth-email" readOnly={busy} type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} required onChange={(event) => { setEmail(event.target.value); if (error) setError(''); }} />
         {mode === 'reset' ? null : (
           <>
             <label htmlFor="auth-password">Password</label>
             <input
               id="auth-password"
+              readOnly={busy}
               type={showPassword ? 'text' : 'password'}
               autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
               aria-describedby={mode === 'signup' ? 'auth-password-hint' : undefined}
@@ -519,15 +558,21 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
-export async function signOut(ownerFallback?: string | null) {
+export async function signOut(ownerFallback?: string | null, isCurrent: () => boolean = () => true) {
   if (!supabaseConfigured()) return;
+  const scope = accountSignal();
   const [{ accountId }, { clearAccountLocalState }] = await Promise.all([
     import('../storage/remote'), import('../storage/accountCleanup'),
   ]);
   const activeOwner = accountId();
-  if (ownerFallback && activeOwner && activeOwner !== ownerFallback) throw new AccountChangedError('Account changed before sign out');
+  if (!isCurrent() || scope.aborted || (ownerFallback && activeOwner && activeOwner !== ownerFallback)) throw new AccountChangedError();
   const owner = activeOwner || ownerFallback || null;
+  await checkSessionOwner(owner);
+  if (!isCurrent() || scope.aborted || accountId() !== activeOwner) throw new AccountChangedError();
   const { error } = await requestTimeout(getSupabase().auth.signOut(), 15_000);
   if (error) throw error;
+  // SIGNED_OUT also aborts the scope before lazy tab cleanup resets the store.
+  // Distinguish that event from a sign-in to the same account.
+  if (scope.aborted && accountId() === owner && await signedBackIn(owner)) return;
   await clearAccountLocalState(owner);
 }
