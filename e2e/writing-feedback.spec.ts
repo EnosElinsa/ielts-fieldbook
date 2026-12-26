@@ -32,7 +32,10 @@ async function finish(page: Page, action = 'Save only') {
   const write = page.waitForRequest(request => request.url().endsWith('/rpc/commit_workspace_changes')
     && Boolean(request.postDataJSON().batch?.lists?.sessions));
   await page.getByRole('button', { name: action }).click();
-  await page.waitForURL(/\/review/);
+  // WebKit can report the Markdown download as an aborted navigation.
+  // Verify the resulting route and page independently of the download event.
+  await expect(page).toHaveURL(/\/review\?skill=writing(?:&|$)/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Essays and scores' })).toBeVisible();
   return (await write).postDataJSON().batch.lists;
 }
 
