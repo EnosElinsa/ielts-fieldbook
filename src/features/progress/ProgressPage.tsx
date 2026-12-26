@@ -1,4 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
+import { accountId } from '../../storage/accountIdentity';
+import { readExamRecoveries } from '../../storage/examRecovery';
+import { shortPath } from '../writing/transfer/links';
 import { ProgressPlansPanel } from './ProgressPlansPanel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-react';
@@ -15,6 +18,8 @@ import { PanelLoadingState } from '../../components/AsyncState';
 import { Empty, FilterMenu } from '../../components/ui';
 import { ExamProgressPanel } from '../exam/ExamProgressPanel';
 import { activityBuckets, activityInRange, progressRangeStart } from './practiceActivity';
+
+const LocalPractice = lazy(() => import('../writing/transfer/PracticeProgress'));
 
 const VocabularyProgressPage = lazy(() =>
   import('../vocabulary/VocabularyPages').then(module => ({ default: module.VocabularyProgressPage })),
@@ -83,6 +88,9 @@ export function ProgressPage() {
   const requestedTask = params.get('task');
   const task = (skill === 'speaking' ? ['1', '2', '3'] : ['1', '2']).includes(requestedTask || '') ? (requestedTask as string) : 'all';
 
+  const owner = accountId();
+  const hasLocalPractice = useMemo(() => skill === 'writing' &&
+    readExamRecoveries(owner, 'writing:skills:v1').length > 0, [owner, skill]);
   const [showCriteria, setShowCriteria] = useState(false);
   const speaking = skill === 'speaking';
   const receptive = skill === 'reading' || skill === 'listening';
@@ -323,6 +331,9 @@ export function ProgressPage() {
         </> : <Empty message="No comparable scores in this range." label="Import feedback" onAction={() => fb.openFeedbackImport()} />}
         <p className="rule-note">Short exercises and historical attempts with an unknown training mode are excluded from band trends.{speaking ? ' Transcription-only feedback does not include pronunciation.' : ''}</p>
       </div>
+      {skill === 'writing' && (hasLocalPractice
+        ? <Suspense fallback={null}><LocalPractice task={task} /></Suspense>
+        : <p className="local-writing"><Link to={shortPath('progress', task === '2' ? '2' : '1', params.toString())}>Start a short writing exercise</Link> · Separate from bands and plans</p>)}
       <div className="evidence-grid">
         <section className="progress-section"><h2>{activity.period} practice</h2><div className="week-bars">{weeks.map((week) => <div className="week-bar" key={week.start}><span>{week.label}</span><div className="track"><div className="fill" style={{ width: `${week.count / max * 100}%` }} /></div><strong>{week.count}</strong></div>)}</div></section>
         <ProgressPlansPanel skill={skill} since={since} revision={saveStatus} />

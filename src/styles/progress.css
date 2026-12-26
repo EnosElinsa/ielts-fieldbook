@@ -24,3 +24,8 @@
 .exam-progress-review-action { border-top: 1px solid var(--rule); padding-top: 12px; }
 .exam-progress-review-action .btn { min-height: 44px; }
 .study-pagination .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+
+.local-writing p, .local-writing small { line-height: 1.55; color: var(--muted); }
+.local-writing > div { padding: 14px 0; margin-top: 12px; border-top: 1px solid var(--rule); }
+.local-writing a { display: inline-block; color: var(--teal); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.local-writing a + p { margin: 6px 0 2px; }

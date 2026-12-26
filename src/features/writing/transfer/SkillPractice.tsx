@@ -8,6 +8,8 @@ import { accountId } from '../../../storage/remote';
 import { downloadFile } from '../../../storage/downloadFile';
 import type { WritingCourse } from '../lessons/course';
 import { skills } from './materials';
+import { recommend } from './recommend';
+import { returnPath } from './links';
 import { begin, decisions, journalText, persistJournal, readJournal, recordChoice, result, submit, unused,
   type Entry, type Journal } from './journal';
 import type { Material } from './types';
@@ -47,10 +49,10 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
   const item = skill && [skill.practice, ...skill.checks].find(m => m.id === current?.id);
   const heading = useRef<HTMLHeadingElement>(null);
   const exercise = useRef<HTMLDivElement>(null);
-  const priorItem = useRef(current?.id);
+  const priorItem = useRef<string | undefined>(undefined);
   const previous = useRef(active);
   useLayoutEffect(() => {
-    if (active && previous.current && priorItem.current === current?.id) exercise.current?.focus();
+    if (active && previous.current && priorItem.current && priorItem.current === current?.id) exercise.current?.focus();
     else if (active || previous.current) heading.current?.focus();
     previous.current = active;
     priorItem.current = current?.id;
@@ -75,17 +77,17 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
     if (opened && !active) onOpen();
   };
   const report = source.get('report');
-  const edit = source.get('edit') || '';
-  const back = report ? '/review/' + encodeURIComponent(report) + (/^\d+$/.test(edit) ? '#edit-' + edit : '')
-    : source.get('from') === 'today' ? '/today' : source.get('from') === 'progress' ? '/progress?category=writing'
-    : source.get('from') === 'planning' ? '/planning' : null;
+  const back = returnPath(source);
+  const advice = recommend(skill, journal, Date.now());
+  const resumeItem = advice.action === 'resume'
+    ? [skill.practice, ...skill.checks].find(m => m.id === advice.item) : undefined;
   const bank = '/write/questions?task=' + course.task + '&lesson=' + id;
   const exportWork = () => {
     if (accountId() === owner) downloadFile(id + '-practice.json', journalText(id, journal), 'application/json');
   };
   const resume = () => {
-    if (active) return;
-    onOpen();
+    if (resumeItem && resumeItem.id !== item?.id) select(resumeItem);
+    else if (!active) onOpen();
   };
   const feedbackLink = back && <Link className="wl-link" to={back}>{report ? 'Back to feedback' : 'Return to ' + source.get('from')}</Link>;
   const warning = status !== 'saved' && <div className="ws-warning" role="alert">
@@ -100,14 +102,15 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
           }}>Discard my copy and open saved version</button></>}
     </div>;
   const controls = <>
-    {item && !active ? <button type="button" className="btn primary" onClick={resume}>Resume skill practice</button>
+    {item && !active ? <button type="button" className={advice.action === 'due' ? 'wl-link' : 'btn primary'} onClick={resume}>Resume skill practice</button>
       : <button type="button" className="btn primary" onClick={() => select(skill.practice)}>Practise one skill</button>}
-    {next && <button type="button" className="wl-link" disabled={unsaved} onClick={() => select(next)}>Try a new prompt</button>}
+    {next && <button type="button" className={advice.action === 'due' ? 'btn primary' : 'wl-link'} disabled={unsaved} onClick={() => select(next)}>Try a new prompt</button>}
   </>;
   if (opening || !active || !item || !current || journal.damaged) return (
     <section className="ws-invite" aria-label="Short writing practice">
       <div><h2 ref={heading} tabIndex={-1}>{skill.title}</h2>
-        <p>{course.task === '1' ? '5' : '10'} min · {skill.reason}</p>
+        <p>{course.task === '1' ? '5' : '10'} min · {advice.reason}</p>
+        {source.has('plan') && <p>Optional practice. Return to your plan for the assigned question.</p>}
         {report && <p>From your feedback. Try the same skill on a different topic, or choose another lesson.</p>}
       </div>
       <div className="ws-buttons">
@@ -130,6 +133,8 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
       {feedbackLink}
       <Link className="wl-link" to={bank}>Find similar questions <ArrowRight size={15} aria-hidden="true" /></Link>
     </div>
+    {report && <p className="ws-small">From feedback · This separate exercise keeps any work already on this topic.</p>}
+    {source.has('plan') && <p className="ws-small">Your assigned task is unchanged. Return to it when you are ready.</p>}
     {warning}{dialog}
     <div className="wl-book">
       <div className="wl-spread">
@@ -164,13 +169,14 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
                 <button type="button" className="wl-link" aria-pressed={current.reflection === 'unsure'} onClick={() => change({ ...current, phase: 'done', reflection: 'unsure' })}>Still unsure</button>
               </div>}
             {current.phase !== 'revise' && <div className="ws-next">
-              <p>{current.reflection === 'unsure' || outcome === 'missed' ? 'Try the guided example again before changing topics.'
-                : !next ? 'You have opened both original checks. Review your writing or choose a bank question. Its exposure history is unknown.'
-                : guided ? 'Ready to try the same skill without a model?' : 'For a delayed check, return in 24 hours before opening the next prompt.'}</p>
+              <p>{advice.reason}</p>
+              {!next && <p>Both original checks have been opened. Previous exposure to bank questions may be unknown.</p>}
               <div className="ws-buttons">
-                {next && <button type="button" className="btn primary" disabled={unsaved} onClick={() => select(next)}>Try a new prompt</button>}
-                {!guided && <button type="button" className="wl-link" onClick={() => select(skill.practice)}><RotateCcw size={14} aria-hidden="true" /> Guided practice</button>}
-                {!next && <Link to={bank} className="btn primary">Open question bank</Link>}
+                {resumeItem && <button type="button" className="btn primary" disabled={unsaved} onClick={resume}>Resume unfinished work</button>}
+                {advice.action === 'lesson' && <button type="button" className="btn primary" disabled={unsaved} onClick={onClose}>Review full lesson</button>}
+                {next && <button type="button" className={['try', 'due'].includes(advice.action) ? 'btn primary' : 'wl-link'} disabled={unsaved} onClick={() => select(next)}>Try a new prompt</button>}
+                {!guided && resumeItem !== skill.practice && <button type="button" className={advice.action === 'guide' ? 'btn primary' : 'wl-link'} disabled={unsaved} onClick={() => select(skill.practice)}><RotateCcw size={14} aria-hidden="true" /> Guided practice</button>}
+                {!next && <Link to={bank} className={advice.action === 'extend' ? 'btn primary' : 'wl-link'}>Open question bank</Link>}
               </div>
             </div>}
           </>}
@@ -191,7 +197,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
   </section>;
 }
 
-type ExerciseProps = { item: Material; entry: Entry; change: (entry: Entry) => void };
+type ExerciseProps = { item: Material; entry: Entry; change: (entry: Entry) => boolean | undefined };
 
 function Choose({ entry, item, change, guided }: ExerciseProps & { guided: boolean }) {
   const steps = decisions(item);
@@ -213,7 +219,7 @@ function Choose({ entry, item, change, guided }: ExerciseProps & { guided: boole
         onClick={() => { if (!done(index) && i !== picked) change(recordChoice(entry, index, i)); }}>
         <span aria-hidden="true">{String.fromCharCode(65 + i)}</span>{option}</button>)}
     </div>
-    <div className="wl-feedback" role="status">{picked !== undefined && <p>{done(index) ? step.why : step.retry}</p>}</div>
+    <div className="wl-feedback" role="status">{picked !== undefined && <p><strong>{done(index) ? 'Correct. ' : 'Try again. '}</strong><span>{done(index) ? step.why : step.retry}</span></p>}</div>
     {done(index) && hasNext && !index && <button type="button" className="btn primary" onClick={() => setAdvanced(true)}>Next decision</button>}
     {done(index) && (!hasNext || index === 1) && <div className="wl-actions"><button type="button" className="btn primary" onClick={() => change(entry.first
       ? { ...entry, completed: Math.max(Date.now(), entry.submitted!), phase: 'review' } : { ...entry, phase: 'write' })}>
@@ -228,10 +234,10 @@ function Write({ entry, item, change, demo }: ExerciseProps & { demo?: string })
   return <div className="wl-write">
     <label htmlFor="ws-text">{revising ? 'Your revision' : item.goal}</label>
     {!revising && <div>
-      <button type="button" className="wl-link" onClick={() => { setHint(!hint); change({ ...entry, hint: true }); }}>{hint ? 'Hide hint' : 'Show a hint'}</button>
+      <button type="button" className="wl-link" onClick={() => { if (hint || change({ ...entry, hint: true })) setHint(!hint); }}>{hint ? 'Hide hint' : 'Show a hint'}</button>
       {hint && <p>{item.hint}</p>}
       {demo && (entry.hint || hint) && <div>
-        <button type="button" className="wl-link" onClick={() => { setModel(!model); change({ ...entry, model: true }); }}>{model ? 'Hide example' : 'Show a worked example'}</button>
+        <button type="button" className="wl-link" onClick={() => { if (model || change({ ...entry, model: true })) setModel(!model); }}>{model ? 'Hide example' : 'Show a worked example'}</button>
         {model && <p>{demo}</p>}
         <p className="ws-small">Help recorded. Keep writing with support.</p>
       </div>}

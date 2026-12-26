@@ -45,9 +45,10 @@ export function AssessmentDetailPage() {
   const { setEditingVocabularyId, setVocabularySeed, openModal } = useModal();
   const assessment = fb.state.assessments.find((item) => item.id === id);
   const { hash } = useLocation();
+  const reportId = assessment?.id;
   useEffect(() => {
-    if (assessment && /^#edit-\d+$/.test(hash)) document.getElementById(hash.slice(1))?.focus();
-  }, [hash, assessment?.id]);
+    if (reportId && /^#edit-\d+$/.test(hash)) document.getElementById(hash.slice(1))?.focus();
+  }, [hash, reportId]);
   if (!assessment) {
     return (
       <section className="view active">

@@ -140,3 +140,16 @@ test('cancel keeps the unsaved answer and a confirmed discard restores saved wor
   click('Resume skill practice');
   expect(screen.getByRole('textbox')).toHaveValue('Saved copy');
 });
+
+test('a failed help write cannot reveal hints and then pass as an unaided check', () => {
+  open();
+  click('Try a new prompt');
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw Error('quota'); });
+  click('Show a hint');
+  expect(screen.queryByText(skills.line.checks[0].hint)).toBeNull();
+  expect(readJournal('alice', 'line').entries[0].hint).toBe(false);
+  click('Retry save');
+  click('Show a hint');
+  expect(screen.getByText(skills.line.checks[0].hint)).toBeVisible();
+  expect(readJournal('alice', 'line').entries[0].hint).toBe(true);
+});
