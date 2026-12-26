@@ -14,6 +14,7 @@ import { navigateTabs } from '../../lib/tabNavigation';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 import { WritingTaskPrompt } from './WritingReferenceModal';
+import { WritingPracticeGuide } from './WritingPracticeGuide';
 import { useWritingDeskDraft } from './useWritingDeskDraft';
 import '../../styles/desk.css';
 
@@ -29,6 +30,7 @@ export function WritingDeskPage() {
   const owner = accountId();
   const mode = fb.currentDeskMode();
   const fragment = FRAGMENT_MODES.has(mode);
+  const mock = !fb.standaloneWriting && fb.state.plans.some(plan => plan.id === fb.state.activePlanId && plan.kind === 'writing-mock');
   const task1 = String(selected.type) === '1';
   const fieldId = useId();
   const limit = mode === 'overview' || mode === 'outline' ? 120 : 180;
@@ -610,6 +612,9 @@ export function WritingDeskPage() {
               <summary>Task prompt</summary>
               {referenceOpen ? <WritingTaskPrompt prompt={selected.prompt} image={image} /> : null}
             </details>
+            {!mock && mode !== 'timed' && !running && !focused && (
+              <WritingPracticeGuide key={scope} question={selected} mode={mode} />
+            )}
             {fragment && <p className="writing-exercise-guide">{tips[mode]}</p>}
             {mode === 'overview' ? (
               <div className="section-fields">

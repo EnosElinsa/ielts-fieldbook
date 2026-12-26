@@ -6,7 +6,7 @@ export const workspaceModules = [
   { id: 'planning', to: '/planning', label: 'Planning', Icon: CalendarDays },
   { id: 'listening', to: '/listening', label: 'Listening', Icon: Headphones },
   { id: 'reading', to: '/reading', label: 'Reading', Icon: BookOpen },
-  { id: 'writing', to: '/write', label: 'Writing', Icon: PencilLine },
+  { id: 'writing', to: '/write/learn', label: 'Writing', Icon: PencilLine },
   { id: 'speaking', to: '/speak', label: 'Speaking', Icon: Mic2 },
   { id: 'vocabulary', to: '/vocabulary', label: 'Vocabulary', Icon: NotebookTabs },
   { id: 'progress', to: '/progress', label: 'Progress', Icon: ChartNoAxesCombined },

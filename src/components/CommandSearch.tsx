@@ -120,6 +120,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
     const secondaryRaw: [string, string, IconComponent][] = [
       ['Listening review', '/listening/review', Headphones],
       ['Reading review', '/reading/review', BookOpen], ['Writing questions', '/write/questions', Library],
+      ['Writing practice', '/write', PencilLine],
       ['Speaking questions', '/speak/questions', Library], ['Writing review', '/review?skill=writing', BookOpen], ['Speaking review', '/review?skill=speaking', BookOpen],
       ['Stories', '/stories', NotebookTabs], ['Vocabulary words', '/vocabulary/words', Library], ['Vocabulary wordbooks', '/vocabulary/wordbooks', Library],
       ['Vocabulary history', '/vocabulary/history', BookOpen], ['Vocabulary review', '/vocabulary/review', BookOpen], ['Account', '/settings/account', UserRound],

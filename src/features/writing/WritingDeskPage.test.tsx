@@ -10,6 +10,8 @@ import type { Attempt, ErrorItem } from '../../domain/state';
 type WritingDeskExtraState = {
   sessions?: Partial<Attempt>[];
   errors?: Partial<ErrorItem>[];
+  activePlanId?: string;
+  plans?: { id: string; kind: string; status: string }[];
 };
 
 const { persistNow, flushDraftPersist, toast, navigate, chooseQuestion, startTargetedPractice, saveState } = vi.hoisted(() => ({
@@ -98,6 +100,16 @@ test('an outline shows its own word limit and explains each supporting idea', ()
   expect(screen.getByRole('textbox', { name: 'Second supporting idea' })).toHaveAccessibleDescription(/different reason/i);
   expect(screen.getByText('Up to 120 words')).toBeVisible();
   expect(screen.queryByText(/250 words/)).not.toBeInTheDocument();
+});
+
+test('timed and mock desks do not expose the practice guide', () => {
+  saveState.mode = 'timed';
+  const view = render(<WritingDeskPage />);
+  expect(screen.queryByText('Plan this response')).not.toBeInTheDocument();
+  saveState.mode = 'full';
+  saveState.extra = { activePlanId: 'mock', plans: [{ id: 'mock', kind: 'writing-mock', status: 'in_progress' }] };
+  view.rerender(<WritingDeskPage />);
+  expect(screen.queryByText('Plan this response')).not.toBeInTheDocument();
 });
 
 test('a legacy chart outline asks for trends and comparisons', () => {

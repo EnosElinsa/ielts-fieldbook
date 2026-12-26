@@ -8,6 +8,7 @@ import { normalizeVocabularyRoute } from './domain/vocabulary/identities';
 const TodayPage = lazy(() => import('./features/today/TodayPage').then(module => ({ default: module.TodayPage })));
 const PlanningPage = lazy(() => import('./features/planning/PlanningPage').then(module => ({ default: module.PlanningPage })));
 const WritingBankPage = lazy(() => import('./features/writing/WritingBankPage').then(module => ({ default: module.WritingBankPage })));
+const WritingLearnPage = lazy(() => import('./features/writing/WritingLearnPage'));
 const WritingDeskPage = lazy(() => import('./features/writing/WritingDeskPage').then(module => ({ default: module.WritingDeskPage })));
 const ReviewPage = lazy(() => import('./features/review/ReviewPage').then(module => ({ default: module.ReviewPage })));
 const AssessmentDetailPage = lazy(() => import('./features/review/AssessmentDetailPage').then(module => ({ default: module.AssessmentDetailPage })));
@@ -66,6 +67,7 @@ function WorkspaceRoutes() {
             <Route path={`${skill}/:sectionId`} element={<ExamPracticePage skill={skill}/>} />
           </Route>)}
           <Route path="listening/intensive/:sectionId" element={<IntensiveWorkbenchPage/>}/>
+          <Route path="write/learn" element={<WritingLearnPage />} />
           <Route path="write/questions" element={<WritingBankPage />} />
           <Route path="write" element={<WritingDeskPage />} />
           <Route path="review" element={<ReviewPage />} />

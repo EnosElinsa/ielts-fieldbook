@@ -212,12 +212,12 @@ describe('Shell route preloading, split-context fallback, and workspace module r
     const nav = view.container.querySelector('aside.rail nav[aria-label="Main navigation"]')!;
     fireEvent.mouseEnter(nav.querySelector('a[href="/planning"]')!);
     fireEvent.focus(nav.querySelector('a[href="/vocabulary"]')!);
-    fireEvent.mouseEnter(nav.querySelector('a[href="/write"]')!);
+    fireEvent.mouseEnter(nav.querySelector('a[href="/write/learn"]')!);
     fireEvent.focus(nav.querySelector('a[href="/progress"]')!);
 
     expect(preloadRoute).toHaveBeenCalledWith('/planning');
     expect(preloadRoute).toHaveBeenCalledWith('/vocabulary');
-    expect(preloadRoute).toHaveBeenCalledWith('/write');
+    expect(preloadRoute).toHaveBeenCalledWith('/write/learn');
     expect(preloadRoute).toHaveBeenCalledWith('/progress');
   });
 

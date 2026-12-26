@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Star, List, LayoutGrid, PenLine } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { BookOpen, Star, List, LayoutGrid, PenLine } from 'lucide-react';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import '../../styles/bank.css';
 import { clipAtWord } from '../../domain';
@@ -59,6 +59,9 @@ export function WritingBankPage() {
     <section className="view active" ref={results}>
       <div className="page-tools">
         <p>{questions.length === 1 ? '1 question' : `${questions.length} questions`}</p>
+        <Link className="btn line" to={task === '1' || task === '2' ? `/write/learn?task=${task}` : '/write/learn'}>
+          <BookOpen size={16} aria-hidden="true" /> Guided lessons
+        </Link>
       </div>
       <div className="toolbar">
         <input

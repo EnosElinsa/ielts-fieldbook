@@ -9,7 +9,7 @@ import { displayName } from '../lib/format';
 import { NavIcons } from './ui';
 import { useAuthUser } from '../auth/useAuthUser';
 import { AccountMark } from '../features/account/AccountMark';
-import { ArrowRight, Search, PanelLeftClose, PanelLeftOpen, Upload, UserRound } from 'lucide-react';
+import { ArrowRight, BookOpen, Search, PanelLeftClose, PanelLeftOpen, Upload, UserRound } from 'lucide-react';
 import { IconButton, TooltipProvider } from './IconButton';
 import { AccountMenu, MobileNavigation } from './WorkbenchNavigation';
 
@@ -56,7 +56,7 @@ function WorkspaceRoute() {
   else if (pathname.startsWith('/vocabulary')) { modules = [/^\/vocabulary\/(progress|import)(?:\/|$)/.test(pathname)?'vocabulary':'vocabularyCore']; area = 'vocabulary'; }
   else if (/^\/(reading|listening)/.test(pathname)) { modules = new URLSearchParams(search).get('planId') ? ['receptive','planning'] : ['receptive']; area = 'practice records'; }
   else if (pathname.startsWith('/progress')) { modules = ['productive','vocabulary','receptive']; area = 'progress'; }
-  else if (pathname.startsWith('/write')) { modules = ['productive']; banks = ['writing']; area = 'writing records'; }
+  else if (pathname.startsWith('/write') && pathname !== '/write/learn') { modules = ['productive']; banks = ['writing']; area = 'writing records'; }
   else if (pathname.startsWith('/speak')) { modules = ['productive']; banks = ['speaking']; area = 'speaking records'; }
   else if (pathname.startsWith('/stories')) {modules=['productive'];banks=['speaking'];area='speaking records';}
   else if (pathname.startsWith('/review')) {modules=['productive','vocabulary'];area='review records';}
@@ -78,6 +78,7 @@ const studyLinks: Record<string, { to: string; label: string; icon: ReactNode }[
   reading: [{to:'/reading',label:'Questions',icon:NavIcons.questions},{to:'/reading/review',label:'Review',icon:NavIcons.review}],
   listening: [{to:'/listening',label:'Questions',icon:NavIcons.questions},{to:'/listening/review',label:'Review',icon:NavIcons.review}],
   writing: [
+    { to: '/write/learn', label: 'Learn', icon: <BookOpen size={18} aria-hidden="true" /> },
     { to: '/write/questions', label: 'Questions', icon: NavIcons.questions },
     { to: '/write', label: 'Practice', icon: NavIcons.write },
     { to: '/review?skill=writing', label: 'Review', icon: NavIcons.review },
@@ -116,6 +117,7 @@ function chromeFor(pathname: string, activeSkill: string, deskName: string, topi
   const speaking = effectiveSkill === 'speaking';
   if (pathname.startsWith('/review/')) return 'Score report';
   if (pathname.startsWith('/speak/topics/')) return topicName || 'Speaking topic';
+  if (pathname === '/write/learn') return 'Writing lessons';
   if (pathname === '/write/questions') return 'Writing questions';
   if (pathname === '/write') return deskName;
   if (pathname === '/speak/questions') return 'Speaking questions';

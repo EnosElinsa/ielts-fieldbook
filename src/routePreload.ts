@@ -7,6 +7,7 @@ export function preloadRoute(to: string) {
   if (path.startsWith('/vocabulary/study') || path.startsWith('/vocabulary/review') || /^\/vocabulary\/history\/[^/?#]+/.test(path)) return import('./features/vocabulary/VocabularyPracticePage');
   if (path === '/vocabulary/progress') return import('./features/progress/ProgressPage');
   if (path.startsWith('/vocabulary')) return import('./features/vocabulary/VocabularyPages');
+  if (path === '/write/learn') return import('./features/writing/WritingLearnPage');
   if (path === '/write/questions') return import('./features/writing/WritingBankPage');
   if (path.startsWith('/write')) return import('./features/writing/WritingDeskPage');
   if (path === '/speak/questions') return import('./features/speaking/SpeakingBankPage');

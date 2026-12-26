@@ -41,6 +41,10 @@ See [learning and review rules](docs/vocabulary-learning-rules.md) for Studied, 
 
 ## Writing And Speaking
 
+Open **Writing → Learn** for two untimed lessons. Read a line graph for Task 1 or develop a discussion essay for Task 2. Try two short questions, sketch a plan, write four paragraphs and compare your work with annotated examples. The final review shows your paragraphs together and links to fresh questions for the same task.
+
+Lesson notes, answers and self-checks stay in this browser for the signed-in account and clear on sign-out. They are separate from scored attempts, synced drafts and plan completion. Scheduled exercises still open their assigned questions. For prompts while practising, expand **Plan this response** before starting the timer.
+
 Writing includes Task 1/2 question banks, chart assets, short exercises, timed/full essays, focused editing and draft history. Speaking includes Part 1/2/3 banks, blind practice, story planning, recording and three-part mocks.
 
 Feedback links back to the original attempt. Vocabulary occurrences are initially pending; imported feedback can confirm correct usage only with an exact quotation from that attempt. Short exercises and historical attempts with unknown modes are excluded from comparable band trends.
