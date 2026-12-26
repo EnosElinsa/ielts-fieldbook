@@ -1265,6 +1265,12 @@ test('R3 Ergonomics: Learn shortcuts, Listening speed & ±5s, Intensive reset ti
   // Switch to sentence 2 (uncompleted, stage 1)
   await page.locator('.intensive-sentences button', { hasText: 'Sentence 2' }).click();
   await expect(page.getByRole('heading', { name: 'Sentence 2 / 2' })).toBeVisible();
+  // A late media error inserts a retry panel above the timing disclosure.
+  // Wait for either outcome before clicking so the summary cannot shift mid-click.
+  await expect.poll(async () =>
+    await page.getByRole('alert').filter({ hasText: 'Audio could not load' }).isVisible()
+    || await page.getByRole('button', { name: 'Replay sentence' }).isEnabled(),
+  ).toBe(true);
   await page.locator('.intensive-timing > summary').click();
   const resetTimingBtn = page.getByRole('button', { name: 'Reset timing' });
   await expect(resetTimingBtn).toBeDisabled();
