@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { bindStudyPlanTargets, studyPlanTitle, studyTargetSummary, type BindablePlan } from './planTargets';
-import { mutateStudyPlan } from './planTemplates';
+import { manualStudyTask, mutateStudyPlan } from './planTemplates';
 import { emptyState, type StudyState } from '../domain/state';
 import { addVocabularyItem } from '../domain/vocabulary';
 import { VOCABULARY_CATALOG } from '../domain/vocabulary/catalog';
@@ -141,4 +141,27 @@ test('binding a short manual learning batch corrects its title without changing 
   expect(plan).toMatchObject({title:'Vocabulary - Learn 7 words',estimatedMinutes:30,quantity:7});
   expect(plan.target.cards).toHaveLength(7);
  } finally { VOCABULARY_CATALOG.units.splice(VOCABULARY_CATALOG.units.indexOf(group),1); }
+});
+
+test('deferred practice gives a selection cue instead of blank labels and invented counts', () => {
+  for (const skill of ['reading', 'listening']) {
+    expect(studyTargetSummary({ target: { type: 'section', skill, sectionId: null } })).toContain('selected when you start');
+    expect(studyTargetSummary({ target: { type: 'section', skill, sectionId: 'a', questionIds: ['q'] }, targetLabel: 'Test 1' })).toBe('Test 1 · 1 question');
+  }
+  for (const skill of ['writing', 'speaking']) {
+    expect(studyTargetSummary({ target: { type: 'question', skill, questionId: null } })).toContain('selected when you start');
+  }
+});
+
+test('manual directions follow the selected practice independently of the usual writing focus', () => {
+  const state = emptyState();
+  for (const focus of ['task1', 'task2'] as const) {
+    state.settings.focus = focus;
+    const instructions = (practice: string) => manualStudyTask(state, { skill: 'writing', practice, estimatedMinutes: 40 }).description;
+    expect(instructions('overview')).toContain('overview');
+    expect(instructions('compare')).toContain('comparing');
+    expect(instructions('outline')).toContain('position');
+    expect(instructions('body')).toContain('example');
+    expect(instructions('task2-timed')).toContain('Complete the response');
+  }
 });

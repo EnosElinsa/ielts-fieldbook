@@ -372,14 +372,18 @@ export function useFieldbookPlanning({
         onChanges?: (changes: ScheduleChange[]) => void;
       },
     ) => {
+      const owner = accountId(), epoch = loadEpoch.current;
+      const current = () => alive.current && accountId() === owner && loadEpoch.current === epoch;
       try {
         await Promise.all(
           (['planning', 'vocabularyCore'] as const).map(module =>
             ensureAccountModule(module, { entryIds: [] }),
           ),
         );
+        if (!current()) return false;
         if (stateRef.current.wordbookEnrollments?.length) await loadVocabularyCatalog();
       } catch (error) {
+        if (!current()) return false;
         planningErrorCodeRef.current = classifyError(error).code;
         throw error;
       }
@@ -387,10 +391,10 @@ export function useFieldbookPlanning({
         '../lib/planTemplates'
       );
       const { createScheduleCandidateReader } = await import('../domain/vocabulary/planning');
+      if (!current()) return false;
       let changes: ScheduleChange[] = [];
       const saved = await mutatePlans(
         async (draft, before) => {
-          const owner = accountId(), epoch = loadEpoch.current;
           if (!scheduleReader.current || scheduleReader.current.owner !== owner || scheduleReader.current.epoch !== epoch) {
             scheduleReader.current = { owner, epoch, read: createScheduleCandidateReader() };
           }
@@ -413,7 +417,7 @@ export function useFieldbookPlanning({
       if (saved && changes.length) options?.onChanges?.(changes);
       return saved;
     },
-    [ensureAccountModule, loadEpoch, loadVocabularyCatalog, mutatePlans, stateRef],
+    [alive, ensureAccountModule, loadEpoch, loadVocabularyCatalog, mutatePlans, stateRef],
   );
 
   const changePlan = useCallback(
@@ -596,17 +600,15 @@ export function useFieldbookPlanning({
       const historyState = (window.history.state || null) as { idx?: number; key?: string } | null;
       const sourceHistoryIndex = historyState?.idx;
       const sourceHistoryKey = historyState?.key;
-      const openVocabularyTask = (path: string) => {
+      // A delayed start may finish after the learner leaves. Keep its saved progress,
+      // but do not open a desk or change drafts on an intervening browser entry.
+      const stillOnSource = () => {
         const currentHistory = (window.history.state || null) as { idx?: number; key?: string } | null;
-        // A delayed start may finish after the learner leaves. Keep its saved progress,
-        // but only navigate while the original router and browser entry are still owned.
-        if (
-          latestAccountLocation.current.key !== accountLocation.key ||
-          currentHistory?.idx !== sourceHistoryIndex ||
-          currentHistory?.key !== sourceHistoryKey
-        ) {
-          return;
-        }
+        return alive.current && accountId() === owner && loadEpoch.current === epoch &&
+          latestAccountLocation.current.key === accountLocation.key &&
+          currentHistory?.idx === sourceHistoryIndex && currentHistory?.key === sourceHistoryKey;
+      };
+      const openVocabularyTask = (path: string) => {
         // Back pops this owned source entry. Replace its hash before pushing practice,
         // so successful completion can still render the exact historical task.
         if (
@@ -651,14 +653,6 @@ export function useFieldbookPlanning({
                 ? 'vocabulary'
                 : 'writing');
       const openExamTask = (path: string) => {
-        const currentHistory = (window.history.state || null) as { idx?: number; key?: string } | null;
-        if (
-          latestAccountLocation.current.key !== accountLocation.key ||
-          currentHistory?.idx !== sourceHistoryIndex ||
-          currentHistory?.key !== sourceHistoryKey
-        ) {
-          return;
-        }
         const origin = safeExamReturn(studySourceUrl(accountLocation, sourceHash), `/${skill}`);
         const destination = new URL(withExamReturn(path, origin), 'https://fieldbook.local');
         destination.searchParams.set('planId', planId);
@@ -674,6 +668,7 @@ export function useFieldbookPlanning({
       };
       if (plan.status === 'skipped') throw new Error('Restore this task before starting it.');
       if (plan.status === 'completed') {
+        if (!stillOnSource()) return true;
         if (plan.kind === 'vocabulary' && plan.linkedSessionId) {
           openVocabularyTask(
             `/vocabulary/history/${encodeURIComponent(plan.linkedSessionId)}?${new URLSearchParams({
@@ -697,6 +692,7 @@ export function useFieldbookPlanning({
           ensureQuestionBank('speaking', Boolean(options.force)),
         ]);
         if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return false;
+        if (!stillOnSource()) return false;
         if (!stateRef.current.stories.length) {
           navigate('/stories');
           return true;
@@ -1140,7 +1136,7 @@ export function useFieldbookPlanning({
         if (skill !== 'vocabulary') draft.settings.activeSkill = skill;
       }, options);
       if (!saved) return false;
-      if (noLongerDue) return true;
+      if (noLongerDue || !stillOnSource()) return true;
       setActiveDeskMode(inferredDeskMode(plan));
       if (skill === 'vocabulary' && target?.type === 'vocabulary') {
         const params = new URLSearchParams({

@@ -208,13 +208,15 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
         checkpointExamSession(boundOwner.current, key, withLiveAudio(ref.current));
         lastCheckpointAt.current = now;
       }
-      if (ref.current.mode === 'mock' && ref.current.status === 'active' && ref.current.timeLimitSeconds && elapsed >= ref.current.timeLimitSeconds && autoSubmittedId.current !== ref.current.id) {
+      // Save & exit may still own the lock when the deadline passes. Retry
+      // immediately when it releases instead of consuming the one submission.
+      if (!lock.current && ref.current.mode === 'mock' && ref.current.status === 'active' && ref.current.timeLimitSeconds && elapsed >= ref.current.timeLimitSeconds && autoSubmittedId.current !== ref.current.id) {
         autoSubmittedId.current = ref.current.id;
         void submitRef.current();
       }
     };
     tick(); const id = window.setInterval(tick, 1000); return () => window.clearInterval(id);
-  }, [attemptId, attemptStatus, mode, key, setClockSeconds, withLiveAudio]);
+  }, [attemptId, attemptStatus, mode, key, saving, setClockSeconds, withLiveAudio]);
   const save = useCallback((current: ExamAttempt) => {
     const savingOwner = boundOwner.current;
     const savingScope = scopeRef.current;

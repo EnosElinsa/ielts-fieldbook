@@ -1746,3 +1746,22 @@ test('navigating away from ExamBankPage within the 250ms search debounce stays o
   await new Promise(resolve => setTimeout(resolve, 300));
   expect(screen.getByLabelText('Full URL')).toHaveTextContent('/today');
 });
+
+test('mock exam still closes when a failed Save & exit overlaps the deadline', async () => {
+  mocks.catalog.sections = [1, 2, 3].map(part => ({ ...catalog.sections[0], id: part === 1 ? 'section' : 'section'+part, part }));
+  mocks.catalog.questions = mocks.catalog.sections.flatMap((section, index: number) => catalog.questions.map(question => ({ ...question, id: question.id+'-'+index, sectionId: section.id })));
+  mocks.catalog.passages = mocks.catalog.sections.map((section) => ({ ...catalog.passages[0], id: 'p-'+section.id, sectionId: section.id }));
+  const timestamp = new Date(Date.now() - 3_500_000).toISOString();
+  mocks.recovery.set('one:reading:mock:paper', { id: 'expired', skill: 'reading', sourceId: 'paper', mode: 'mock', status: 'active', sectionIds: ['section', 'section2', 'section3'], responses: {}, evidence: {}, keywords: {}, errorReasons: {}, elapsedSeconds: 0, timeLimitSeconds: 3600, hintsEnabled: false, startedAt: timestamp, updatedAt: timestamp });
+  let finish!: (ok: boolean) => void;
+  const pending = new Promise<boolean>(resolve => {finish = resolve;});
+  mocks.fb.persistNow.mockReturnValueOnce(pending);
+  practice('/reading/mock/paper?attempt=expired');
+  await userEvent.setup().click(await screen.findByRole('button',{name:'Save & exit'}));
+  await waitFor(()=>expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1));
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now()+105_000);
+  await act(async () => { await new Promise(done => setTimeout(done, 1100)); });
+  await act(async()=>{ finish(false);await pending; });
+  await waitFor(() => expect(screen.getByLabelText('URL')).toHaveTextContent('/reading/review/expired'));
+  expect(mocks.fb.persistNow).toHaveBeenCalledTimes(2);
+});

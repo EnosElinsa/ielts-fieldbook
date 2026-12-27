@@ -1,3 +1,6 @@
+import {emptyState} from '../../src/domain/state';
+import {ensureUnifiedPlans,ensureUnifiedPlansAsync} from '../../src/lib/planScheduleEngine';
+import {selectScheduledVocabularyReview} from '../../src/domain/vocabulary/reviewPlanning';
 import {countDueVocabularyCards} from '../../src/domain/vocabulary/progress';
 import {touchVocabularySlice} from '../../src/domain/vocabulary/mastery';
 import {registerVocabularyTeaching, vocabularyTeaching} from '../../src/domain/vocabulary/runtimeData';
@@ -215,4 +218,41 @@ test('Today counts only supported scheduled cards and preserves millisecond prec
   const other = structuredClone(store);
   other.vocabulary[0].tags = ['archived'];
   expect(countDueVocabularyCards(other, due)).toBe(0);
+});
+
+test('preview, asynchronous scheduling and dynamic start all read submitted summaries without changing full sessions', async () => {
+  const { store } = fixture();
+  const state = Object.assign(emptyState(), store);
+  state.settings.days = [1,2,3,4,5,6,7];
+  state.settings.skills = [];
+  const time = new Date(now), through = new Date(future);
+  const read = createScheduleCandidateReader();
+  expect(await read(state, time, undefined, through)).toEqual([]);
+  const session = {
+    id: 'projected', status: 'submitted', planId: 'past-task', mode: 'definition',
+    submittedAt: past, results: [{ entryId: 'a', senseId: 'one', response: 'term' }],
+  };
+  state.planningEvidence = [{ id: 'vocabularySessions', rows: [session] }];
+  const snapshot = structuredClone(state);
+  const preview = ensureUnifiedPlans(structuredClone(state), undefined, time);
+  const generated = await ensureUnifiedPlansAsync(state, time, read);
+  expect(generated).toEqual(preview);
+  expect(generated.map(plan => plan.kind)).toEqual(['vocabulary', 'vocabulary']);
+  const candidates = await read(state, time, undefined, through);
+  expect(candidates).toHaveLength(2);
+  expect(await read(state, time, undefined, through)).toBe(candidates);
+  expect(selectScheduledVocabularyReview(state, {assessmentMode: 'definition'}, time, 2)).toHaveLength(1);
+  expect(state.planningEvidence).toEqual(snapshot.planningEvidence);
+  expect(state.vocabularySessions).toEqual(snapshot.vocabularySessions);
+  state.planningEvidence[0].rows = [{ ...session, submittedAt: future }];
+  expect(await read(state, time, undefined, through)).toHaveLength(0);
+  expect(await read(state, through, undefined, through)).toHaveLength(2);
+  const card = getVocabularyReviewQueue(store, {entryId: 'a', mode: 'definition', dueOnly: false})[0];
+  const submission = createVocabularySession([card], 'definition', {});
+  submission.id = session.id;
+  submission.submittedAt = past;
+  const full = buildVocabularySessionCommit(store, submission, [card]).sessionRecord;
+  state.vocabularySessions = [full];
+  expect(await read(state, through, undefined, through)).toHaveLength(0);
+  expect(state.vocabularySessions).toEqual([full]);
 });

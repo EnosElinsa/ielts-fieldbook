@@ -19,7 +19,7 @@ import { safeVocabularyReturn } from '../vocabulary/vocabularyNavigation';
 import './settings.css';
 import { PlanningSettings, VocabularySourceSettings } from './PlanningSettings';
 import { SettingsSection } from './SettingsSection';
-import { studyBudget } from '../../lib/planTemplates';
+import { calendarDays, studyBudget } from '../../lib/planTemplates';
 import { ScheduleChangeList } from '../planning/ScheduleChanges';
 import { studyPlanTitle } from '../../lib/planTargets';
 import { emptyState } from '../../domain/state';
@@ -155,7 +155,10 @@ export function SettingsPage() {
     if (!draft.days.length) { failValidation('Select at least one study day.', 'schedule'); return; }
     if (activeStudyDays === 0) { failValidation('At least one study day must have more than 0 minutes.', 'schedule'); return; }
     const config=draft.planning;
-    if (draft.skills.length === 0 && (config.vocabularyMode === 'ratio' ? config.vocabularyPercent <= 0 : config.vocabularyMinutes <= 0)) { failValidation('Vocabulary-only plans require vocabulary time above 0.', 'vocabulary'); return; }
+    if (!draft.skills.length && !calendarDays().some(day => studyBudget({ ...fb.state.settings, ...draft }, day).vocabulary > 0)) {
+      failValidation('Reserve at least one minute for vocabulary on a study day. Small percentages can round down to zero.', 'vocabulary');
+      return;
+    }
     const valid=(value:number,min:number,max:number)=>Number.isInteger(value)&&value>=min&&value<=max;
     if(!valid(config.blockMinutes,10,90)||draft.skills.some(skill=>!valid(config.weights[skill as keyof typeof config.weights],0,10))||(draft.skills.length>0&&!draft.skills.some(skill=>config.weights[skill as keyof typeof config.weights]>0))||Object.values(config.week).some(row=>row.minutes!==undefined&&!valid(row.minutes,0,180))) {failValidation('Check task size, weekday minutes and module weights.', 'schedule');return;}
     if(!valid(config.carryoverPercent,0,100)) {failValidation('Check daily catch-up limit.', 'overdue');return;}

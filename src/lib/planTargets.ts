@@ -197,12 +197,23 @@ export function studyTargetSummary(plan: BindablePlan): string {
   const target = plan.target;
   if (!target) return '';
   if (target.type === 'question') {
+    if (!target.questionId && !plan.targetLabel) {
+      return target.skill === 'speaking' ? 'Topic selected when you start' : 'Question selected when you start';
+    }
     const count = plan.kind === 'speaking-mock' && plan.speakingGroups
       ? Object.values(plan.speakingGroups).reduce((sum, group) => sum + (group?.prompts?.length || 0), 0)
       : target.prompts?.length || 1;
     return `${displayName(plan.targetLabel || `Question ${target.questionId || ''}`)} · ${count} ${count === 1 ? 'response' : 'responses'}`;
   }
-  if (target.type === 'section') return `${plan.targetLabel || target.sectionId || ''} · ${target.questionScope === 'full-section' ? plan.quantity || target.questionIds?.length || 0 : target.questionIds?.length || plan.quantity || 0} questions`;
+  if (target.type === 'section') {
+    const material = plan.targetLabel || target.sectionId;
+    const count = target.questionScope === 'full-section'
+      ? plan.quantity || target.questionIds?.length
+      : target.questionIds?.length || plan.quantity;
+    const label = material || (target.skill === 'listening' ? 'Listening part' : 'Reading passage');
+    if (!count) return material || `${label} selected when you start`;
+    return `${label} · ${count} ${count === 1 ? 'question' : 'questions'}`;
+  }
   if (target.type === 'vocabulary') {
     const count = target.cards?.length || target.entryIds?.length || plan.quantity || target.batchSize || 0;
     if (target.mode === 'learning-batch' && !target.cards?.length && !target.entryIds?.length && !plan.quantity) return `Batch ${(target.batchIndex || 0) + 1} · Up to ${count} ${count === 1 ? 'word' : 'words'}`;

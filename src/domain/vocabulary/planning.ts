@@ -1,3 +1,4 @@
+import { planningEvidenceView, type PlanningEvidence } from '../planningEvidence';
 import { getVocabularySliceVersion } from './mastery';
 import { vocabularyTeachingRevision } from './runtimeData';
 import { VOCABULARY_CATALOG } from './catalog';
@@ -22,11 +23,25 @@ type CandidateWindow = {
   rows: ScheduleCandidate[];
 };
 
-function candidateInputs(store: Partial<VocabularyStore>, preferredMode: VocabularyMode | undefined, through: Date) {
+type PlanningStore = Partial<VocabularyStore> & { planningEvidence?: PlanningEvidence[] };
+
+// Project only the submitted sessions needed here. The writable collection and
+// account state stay separate. A full session loaded locally wins by ID.
+function sessionSummary(store: PlanningStore) {
+  return store.planningEvidence?.find(row => row.id === 'vocabularySessions');
+}
+
+function planningSessions(store: PlanningStore) {
+  const summary = sessionSummary(store);
+  if (!summary?.rows.length) return store.vocabularySessions || [];
+  return planningEvidenceView({ planningEvidence: [summary], vocabularySessions: store.vocabularySessions }).vocabularySessions || [];
+}
+
+function candidateInputs(store: PlanningStore, preferredMode: VocabularyMode | undefined, through: Date) {
   const inputs: unknown[] = [preferredMode, through.getTime(), vocabularyTeachingRevision];
   for (const rows of [
     store.vocabulary, store.vocabularyStates, store.vocabularyReviews, store.vocabularyEvidence,
-    store.vocabularySessions, store.wordbookProgress, VOCABULARY_CATALOG.entries,
+    store.vocabularySessions, sessionSummary(store)?.rows, store.wordbookProgress, VOCABULARY_CATALOG.entries,
     VOCABULARY_CATALOG.memberships, VOCABULARY_CATALOG.units,
   ]) inputs.push(rows, rows?.length, getVocabularySliceVersion(rows));
   return inputs;
@@ -47,7 +62,7 @@ function nextCandidateBoundary(store: Partial<VocabularyStore>, at: number) {
     consider(time);
     if (row.result === 'success') consider(time + 86_400_000);
   }
-  for (const row of store.vocabularySessions || []) consider(Date.parse(row.submittedAt));
+  for (const row of planningSessions(store)) consider(Date.parse(row.submittedAt));
   for (const row of store.vocabularyReviews || []) if (row.occurredAt) consider(Date.parse(row.occurredAt));
   return next;
 }
@@ -131,10 +146,10 @@ function* candidateBatches(store:Partial<VocabularyStore>,now:string|Date,throug
     scope.reviews.push(review);
     if (review.result!=='pending' && (!review.occurredAt || Date.parse(review.occurredAt)<=at)) scope.learned.add(review.senseId);
   }
-  for (const session of store.vocabularySessions || []) {
+  for (const session of planningSessions(store)) {
     if (session.status!=='submitted' || session.mode==='audio' || !Number.isFinite(Date.parse(session.submittedAt)) || Date.parse(session.submittedAt)>at) continue;
     const seen=new Set<string>();
-    for (const row of session.results) {
+    for (const row of session.results || []) {
       const scope=scopes.get(row.entryId);if (!scope) continue;
       if (!seen.has(row.entryId)) {scope.sessions.push(session);seen.add(row.entryId);}
       if (String(row.response || '').trim()) scope.learned.add(row.senseId);

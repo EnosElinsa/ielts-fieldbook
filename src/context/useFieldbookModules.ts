@@ -447,6 +447,10 @@ export function useFieldbookModules({
           if (resolvedModule.startsWith('vocabulary')) {
             await ensureVocabularyTeaching((data.vocabulary as Array<{ id: string }>) || [], options);
           }
+          // Resolve the helper before merging. Persisting a prior merged snapshot
+          // after an import could undo a concurrent draft or another module load.
+          const vocabularyModule = resolvedModule.startsWith('vocabulary')
+            ? await import('./fieldbookVocabulary') : undefined;
           await yieldForLargeData(data);
           if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) {
             throw new Error('Account load superseded');
@@ -454,15 +458,17 @@ export function useFieldbookModules({
           const next = mergeAccountData(data, before);
           if (resolvedModule === 'productive') {
             await repairAssessments(next);
+            if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) {
+              throw new Error('Account load superseded');
+            }
             const recovery = readDraftRecovery(owner);
             recoveryOfferVersions.current = recovery?.versions;
             const changed = recovery ? differentDrafts(recovery.drafts, next.drafts) : {};
             setRecoveryDrafts(Object.keys(changed).length ? changed : null);
           }
-          if (resolvedModule.startsWith('vocabulary')) {
-            const { resolveRegionalSpellingWrongWords } = await import('./fieldbookVocabulary');
-            const corrected = resolveRegionalSpellingWrongWords(next);
-            if (corrected.length) void persistNow(next);
+          if (vocabularyModule) {
+            const corrected = vocabularyModule.resolveRegionalSpellingWrongWords(next);
+            if (corrected.length) void persistNow(next, { collections: ['vocabularyStates'] });
           }
           setModuleStatus(status => ({ ...status, [resolvedModule]: 'ready' }));
           finishTiming();
@@ -1013,7 +1019,7 @@ export function useFieldbookModules({
         setState(draft);
         setPlansRevision(value => value + 1);
         setBooted(true);
-        if (correctedSpellings.length) void persistNow(draft);
+        if (correctedSpellings.length) void persistNow(draft, { collections: ['vocabularyStates'] });
         const params = new URLSearchParams(window.location.search);
         const filename = params.get('assessmentFile');
         if (filename && /^assessment-[A-Za-z0-9._-]+\.md$/.test(filename)) {
