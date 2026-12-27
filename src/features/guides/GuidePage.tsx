@@ -8,7 +8,8 @@ import { downloadFile } from '../../storage/downloadFile';
 import { safeExamReturn } from '../../lib/examNavigation';
 import { ExamBackLink } from '../exam/ExamNavigation';
 import { Exercise, itemName } from './Exercise';
-import { begin, persist, readBook, suggest, updateBook, type Book, type Work } from './journal';
+import { begin, persist, readBook, suggest, updateBook, type Work } from './journal';
+import { exportNotes } from './notes';
 import { learnRoutes } from './routes';
 import type { Area, Item, Lesson } from './types';
 import '../../styles/skill-guides.css';
@@ -51,7 +52,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
   const requested = params.get('lesson');
   const selected = index.find(row => row.lesson.id === requested);
   const recent = index.filter(row => row.unfinished).sort((a,b) => b.unfinished!.updated - a.unfinished!.updated)[0];
-  const active = selected ?? recent ?? index.find(row => row.ready) ??
+  const active = selected ?? recent ?? index.find(row => row.ready) ?? index.find(row => row.marked.length) ??
     index.find(row => !row.snapshot.book.entries.length && !row.snapshot.damaged) ?? index[0];
   const { lesson } = active;
   const [book, setBook] = useState(active.snapshot.book);
@@ -59,6 +60,8 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
   const [opening, setOpening] = useState<Item>();
   const [pending, setPending] = useState<Work>();
   const [showList, setShowList] = useState(Boolean(requested && !selected));
+  const [recording, setRecording] = useState(false);
+  const stopRecording = useRef<(() => void) | undefined>(undefined);
   const [showWork, setShowWork] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const token = useRef(active.snapshot.token);
@@ -72,7 +75,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
   const toLesson = (id: string) => learnRoutes[area] + '?lesson=' + id + (fromReview ? '&returnTo=' + encodeURIComponent(origin) : '');
   const work = book.entries.find(e => e.id === book.current);
   const item = lesson.items.find(i => i.id === book.current);
-  const { unfinished, ready, due, fresh } = suggest(lesson, book, Date.now());
+  const { unfinished, ready, due, fresh, marked } = suggest(lesson, book, Date.now());
   const guided = lesson.items[0];
   const tried = book.entries.some(w => w.id === guided.id);
   const ongoing = lesson.items.find(i => i.id === unfinished?.id);
@@ -81,12 +84,20 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
   const practice = !!(showWork && item && work);
   const finished = practice && work?.phase === 'done';
   const nextLesson = lessons[lessons.indexOf(lesson) + 1];
-  usePracticeNavigationGuard({ active: unsaved, onConfirmLeave: proceed => {
-    void confirm({ title: 'Leave unsaved work?', description: 'Download the lesson or retry saving to keep this draft.',
+  function leavePrompt(proceed: () => void) {
+    if (!recording && !unsaved) { proceed(); return; }
+    stopRecording.current?.();
+    const text = [
+      recording && 'Takes are cleared when you leave this prompt. Cancel to download any audio you want to keep.',
+      unsaved && 'Download your notes or retry saving to keep this draft.',
+    ].filter(Boolean).join(' ');
+    void confirm({ title: recording ? 'Leave this recording?' : 'Leave unsaved work?', description: text,
       confirmLabel: 'Leave anyway', destructive: true }).then(ok => {
       if (ok && accountId() === owner) proceed();
     });
-  } });
+  }
+  usePracticeNavigationGuard({ active: unsaved || recording, onConfirmLeave: leavePrompt,
+    onBeforeUnload: () => stopRecording.current?.() });
   useLayoutEffect(() => {
     if (!practice && previous.current) heading.current?.focus();
     previous.current = practice;
@@ -117,7 +128,9 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
     return true;
   }
   function start(i: Item) {
-    if (!disabled) save(book.entries.find(e => e.id === i.id) ?? begin(lesson, i, Date.now()), i);
+    if (disabled) return;
+    if (practice && item === i) { setShowHistory(false); return; }
+    leavePrompt(() => save(book.entries.find(e => e.id === i.id) ?? begin(lesson, i, Date.now()), i));
   }
   const history = <div className="sg-history">
     <button className="sg-link" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>Your work ({book.entries.length}) <ChevronDown size={15} /></button>
@@ -153,9 +166,13 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
           const progress = current ? suggest(lesson, book, Date.now()) : row;
           const records = current ? book.entries : row.snapshot.book.entries;
           return <Link key={row.lesson.id} to={toLesson(row.lesson.id)} aria-current={current ? 'page' : undefined}
+            data-practice-navigation={current && (!requested || selected) ? '' : undefined}
             onClick={event => { if (current && (!requested || selected)) { event.preventDefault(); setShowList(false); menu.current?.focus(); } }}>
             {row.lesson.title}
-            <small>{progress.unfinished ? 'Resume' : progress.ready ? 'Check due' : records.length ? records.length + ' of 3' : row.lesson.minutes + ' min'}</small>
+            <small>{progress.unfinished ? 'Resume' : progress.ready ? 'Check due' : !progress.marked.length &&
+              (records.length ? records.length + ' of 3' : row.lesson.minutes + ' min')}
+              {progress.marked.length > 0 && <span className="sg-marked">Still unsure · {progress.marked.length}</span>}
+            </small>
           </Link>;
         })}
       </div>)}
@@ -177,7 +194,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
         </div>
       </div>}
       {practice && item && work ? <div className="sg-body">
-        <Exercise key={work.id} {...{ item, area, owner, lesson, work, book, save }} />
+        <Exercise key={work.id} {...{ item, area, owner, lesson, work, book, save, stopRecording, setRecording }} />
         {finished && <div className="sg-next">
           <h3>{work.reflection === 'unsure' ? 'Practise the same decision again' : 'Use it in another context'}</h3>
           {fresh && due && <p>{ready ? 'A different check is ready.' : 'For a spaced check, return after ' + new Date(due).toLocaleString('en-GB') + '. You can also practise now.'}</p>}
@@ -187,7 +204,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
           </div>
         </div>}
         <div className="sg-row sg-between">
-          <button disabled={unsaved} className="sg-link" onClick={() => setShowWork(false)}>Back to lesson</button>
+          <button disabled={unsaved} className="sg-link" onClick={() => leavePrompt(() => setShowWork(false))}>Back to lesson</button>
           {history}
         </div>
       </div> : <div className="sg-spread">
@@ -205,6 +222,12 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
           {fresh && next !== fresh && action(fresh, false)}
           {next !== guided && !tried && action(guided, false)}
           {!fresh && !ongoing && <p>Both checks have been opened. Revisit your work or use the link to full practice.</p>}
+          {marked.length > 0 && <div className="sg-marked-work">
+            <strong className="sg-kicker">Still unsure</strong>
+            {marked.map(i => <button key={i.id} className="sg-link" disabled={disabled} onClick={() => start(i)}>
+              Review marked {itemName(lesson, i).toLowerCase()} <ArrowRight size={15} aria-hidden="true" />
+            </button>)}
+          </div>}
           {book.entries.length > 0 && history}
           <small>Guided practice includes a worked example. A new prompt starts without it.</small>
         </div>
@@ -217,15 +240,9 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
     <div className="sg-row sg-between sg-local">
       <small>Lesson notes stay in this browser until sign-out. Practice here does not affect scores, plans or word reviews.</small>
       {(!requested || selected) && book.entries.length > 0 && <button className="sg-link" onClick={() => {
-        if (owner && owner === accountId()) downloadFile(lesson.id + '.json', exportNotes(lesson, book), 'application/json');
+        if (owner && owner === accountId()) downloadFile(lesson.id + '.json', exportNotes(lesson, book, area), 'application/json');
       }}><Download size={14} />Download notes</button>}
     </div>
     {dialog}
   </section>;
-}
-
-function exportNotes(lesson: Lesson, book: Book) {
-  return JSON.stringify({ version: 1, lesson: lesson.id, title: lesson.title, entries: book.entries.map(entry =>
-    ({ ...entry, question: lesson.items.find(i => i.id === entry.id)?.prompt,
-      followUpQuestion: entry.followUp ? lesson.items.find(i => i.id === entry.id)?.follow : undefined })) }, null, 2);
 }

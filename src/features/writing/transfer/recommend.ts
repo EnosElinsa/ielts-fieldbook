@@ -13,8 +13,11 @@ export function recommend(skill: Skill, book: Journal, now: number) {
   const correct = tried.filter(row => row.outcome === 'accurate');
   const missed = tried.length - correct.length;
   // Opening early, leaving a tab idle and submitting tomorrow is not a delayed exposure.
-  const delayed = correct.filter(row => rows.some(prior => prior.entry.completed &&
-    prior.entry.completed + day <= row.entry.opened && row.entry.opened <= now)).length;
+  const delayed = correct.filter(({ entry }) => {
+    const prior = rows.filter(row => row.entry.id !== entry.id && row.entry.completed && row.entry.completed <= entry.opened);
+    return prior.length > 0 && entry.opened <= now &&
+      entry.opened - Math.max(...prior.map(row => row.entry.completed!)) >= day;
+  }).length;
   const next = unused(skill, book);
   const plan = (action: Action, reason: string, item?: string) =>
     ({ action, reason, item, accurate: correct.length, independent: tried.length, delayed, remaining: Boolean(next) });
@@ -29,9 +32,8 @@ export function recommend(skill: Skill, book: Journal, now: number) {
   if (correct.length === 2) return plan('extend', 'Two first choices were correct on different prompts. Try the skill in a full response. The writing itself still needs review.');
   if (!next) return plan('empty', 'Both checks have been opened. There is too little evidence to judge consistency. Revisit a version or choose a bank question.');
   if (last.outcome === 'missed') return plan('guide', 'Your first decision needed a retry. Revisit the worked example before the next prompt.', skill.practice.id);
-  const first = correct[0]?.entry;
-  const dueAt = first?.completed ? first.completed + day : undefined;
-  if (dueAt && now >= dueAt) return plan('due', 'A day has passed since your first correct decision. Check it again on a different topic without hints.', next.id);
+  const dueAt = correct.length ? Math.max(...rows.map(row => row.entry.completed ?? 0)) + day : undefined;
+  if (dueAt && now >= dueAt) return plan('due', 'A day has passed since your last completed prompt. Check it again on a different topic without hints.', next.id);
   if (dueAt) return plan('wait', 'One correct decision so far. For a delayed check, return in ' +
     Math.ceil((dueAt - now) / 3600000) + ' h or try the other prompt now.', next.id);
   return plan('try', 'This was supported or familiar practice. Try the skill on a different topic before looking at examples.', next.id);

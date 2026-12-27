@@ -101,3 +101,6 @@
   .skill-guides > header .btn svg { display: none; }
   .skill-guides > header strong { font-size: 14px; }
 }
+
+.sg-list .sg-marked { display: block; color: var(--teal); font-weight: 700; }
+.sg-marked-work { border-top: 1px solid var(--rule); padding-top: 12px; width: 100%; display: grid; justify-items: start; }

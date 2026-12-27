@@ -123,3 +123,56 @@ test('a failed save preserves the response and withholds new help and feedback u
   await expect(panel.getByText('Correct on the first try')).toBeVisible();
   await expect(panel.getByText('First try with support · hint')).toBeVisible();
 });
+
+test('marked work stays available next to a due prompt without changing the first response', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto('/reading/learn?lesson=r-facts');
+  const panel = page.locator('.skill-guides');
+  await panel.getByText('Start guided practice').click();
+  await panel.getByRole('radio', { name: 'False' }).check();
+  await panel.getByText('Check answer').click();
+  await panel.getByRole('textbox').fill('Confirm the restriction.');
+  await panel.getByText('Still unsure').click();
+  await page.clock.setFixedTime(new Date('2026-11-19T19:00:00Z'));
+  await page.goto('/reading/learn');
+  await expect(panel.getByText('Take a delayed check')).toBeVisible();
+  await panel.getByText('Review marked guided practice').click();
+  await expect(panel.getByText('Confirm the restriction.')).toBeVisible();
+  await panel.getByText('Revise a copy').click();
+  await panel.getByRole('textbox').fill('Only research staff.');
+  await panel.getByText('Finish self-check').click();
+  await panel.getByText('Back to lesson').click();
+  await expect(panel.getByText(/Review marked/)).toHaveCount(0);
+  await expect(panel.getByText('Take a delayed check')).toBeVisible();
+  await expect(panel.getByText('Your work (1)')).toBeVisible();
+});
+
+test('leaving a recorded prompt gives time to save the take locally', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Virtual audio input for MediaRecorder in Chromium');
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+      const audio = new AudioContext();
+      const output = audio.createMediaStreamDestination();
+      const tone = audio.createOscillator();
+      tone.connect(output);
+      tone.start();
+      await audio.resume();
+      return output.stream;
+    } });
+  });
+  await page.goto('/speak/learn?lesson=s-story');
+  const panel = page.locator('.skill-guides');
+  await panel.getByText('Try a new prompt').click();
+  await panel.getByText('Record voice').click();
+  await expect(panel.getByText('Stop recording')).toBeVisible();
+  // Allow a chunk to be captured before simulating a navigation attempt.
+  await page.waitForTimeout(650);
+  await panel.getByText('Back to lesson').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(panel.getByText('Download take 1')).toBeVisible();
+  await panel.getByText('Back to lesson').click();
+  await dialog.getByRole('button', { name: 'Leave anyway' }).click();
+  await expect(panel.getByText('Resume check 1')).toBeVisible();
+  await expect(panel.getByText('Download take 1')).toHaveCount(0);
+});
