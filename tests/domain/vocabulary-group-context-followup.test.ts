@@ -120,7 +120,7 @@ test.each([
   ['reuse', 'ielts-vocabulary-chapter-10-group-01', 'kaikki:20d5af2dece71139b2', 'verb', ['kaikki:1027d74d9d4e157397', 'kaikki:f13995717780a052f5']],
   ['smash', 'ielts-vocabulary-chapter-20-group-02', 'kaikki:00a8a21a600efb0a25', 'verb', ['kaikki:37a4d678bea39a089f', 'kaikki:0b25a4db5c6452fb79']],
   ['range', 'ielts-vocabulary-chapter-20-group-04', 'kaikki:3b067d9485d2a34516', 'verb', ['kaikki:798af9ba445137177d', 'kaikki:f95bb821d396bdb939']],
-  ['crazy', 'ielts-vocabulary-chapter-21-group-07', 'kaikki:1ef053d9ac11491612', 'adj', ['kaikki:503b06b0f0706b0b7f']],
+  ['crazy', 'ielts-vocabulary-chapter-21-group-07', 'kaikki:30e388ccef99cbbe89', 'adj', ['kaikki:503b06b0f0706b0b7f', 'kaikki:1ef053d9ac11491612']],
 ] as const)('re-audited PR #42 selection %s binds the corrected sense and upgrades both older and PR #42 tasks', (term, unitId, newSenseId, pos, retiredSenseIds) => {
   const raw = entry(term);
   const scope = { bookId: 'ielts-vocabulary', unitId };

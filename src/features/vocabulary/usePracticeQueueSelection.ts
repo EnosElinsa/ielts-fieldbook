@@ -319,6 +319,7 @@ export function usePracticeQueueSelection({
     ],
   );
   const explicitEntry = Boolean(filterEntryId);
+  const fromDefaultLesson = params.get('lesson') === 'default' && !filter.bookId && !filter.unitId && !params.has('planId');
   const explicitVocabulary = useMemo(() => {
     void catalogStatus;
     void vocabularyCatalogRevision;
@@ -328,6 +329,10 @@ export function usePracticeQueueSelection({
       (VOCABULARY_CATALOG.entries as unknown as VocabularyEntry[]).find(
         (entry) => entry.id === filter.entryId,
       );
+    if (raw && fromDefaultLesson && filter.senseId) {
+      const lesson = resolveVocabularyLearningContext(raw);
+      if (lesson.sense?.id === filter.senseId) return lesson.entry;
+    }
     const member =
       raw &&
       filter.bookId &&
@@ -352,7 +357,7 @@ export function usePracticeQueueSelection({
           ],
         }
       : raw;
-  }, [stateVocabulary, filter.entryId, filter.bookId, filter.unitId, catalogStatus, vocabularyCatalogRevision]);
+  }, [stateVocabulary, filter.entryId, filter.bookId, filter.unitId, filter.senseId, fromDefaultLesson, catalogStatus, vocabularyCatalogRevision]);
 
   // A mode or schedule can have no cards even though the selected meaning exists.
   const focusedPractice = useMemo(() => {

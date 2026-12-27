@@ -1,4 +1,4 @@
-import { contextRows, vocabularyTeaching } from './runtimeData';
+import { LESSON_EDITORIAL_SOURCE, contextRows, vocabularyTeaching } from './runtimeData';
 import { VOCABULARY_CATALOG } from './catalog';
 import { vocabularyCurriculumBaselines } from './curriculum';
 import type { VocabularyEntry, VocabularySense } from './types';
@@ -155,12 +155,18 @@ function comparableSenseValue(value: unknown): string {
 /** Provenance survives editing; compare actual learner-editable content to known baselines. */
 export function hasVocabularySenseEdits(sense: VocabularySense, baselines: (VocabularySense | undefined | null)[]): boolean {
  const known = baselines.filter((item): item is VocabularySense => Boolean(item));
+ // A blank in an edited lesson can match the original, incomplete import.
+ // Check it against the published lesson, before considering that import.
+ const published = sense.editorial?.source === LESSON_EDITORIAL_SOURCE
+  ? known.filter(item => item.id === sense.id && item.editorial?.source === LESSON_EDITORIAL_SOURCE)
+  : [];
+ const candidates = published.length ? published : known;
  // Older saved snapshots omit optional dictionary fields. Missing metadata is not a learner edit;
  // explicitly stored empty values require an explicit value in the same public snapshot.
  // A missing old public field cannot authorise refilling a learner's deliberate clear.
  // Match one complete public snapshot. Mixing fields from old and new snapshots
  // would mistake a deliberately cleared learning note for untouched source data.
- return sense.source === 'Personal note' || Boolean(known.length && !known.some(item =>
+ return sense.source === 'Personal note' || Boolean(candidates.length && !candidates.some(item =>
   editableSenseFields.every(field => sense[field] === undefined ||
    Object.hasOwn(item,field) && comparableSenseValue(item[field]) === comparableSenseValue(sense[field]))
  ));
@@ -346,13 +352,15 @@ export function learningTask(entry: VocabularyEntry, sense: VocabularySense, mod
   const authored = reviewedExampleForm(entry.id, entry.term, sense);
   if (authored) {
    const prompt = concealWord(sense.example, authored);
-   if (prompt !== sense.example) return { prompt, acceptedAnswers: [authored], explanation: `The context uses “${authored}”.` };
+   if (prompt !== sense.example && !vocabularyInflectedPattern(entry.term, sense.pos).test(prompt)) return { prompt, acceptedAnswers: [authored], explanation: `The context uses “${authored}”.` };
   }
   const context = item && primary ? item.example : sense.example;
   const candidates = item && primary ? item.forms || [entry.term] : [entry.term];
   const answer = candidates.find(form => concealWord(context,form) !== context);
   if (!answer) return;
-  return {prompt:concealWord(context,answer),acceptedAnswers:[answer],explanation:item && primary ? item.explanation : `The context uses “${answer}”.`};
+  const prompt = concealWord(context, answer);
+  if (vocabularyInflectedPattern(entry.term, sense.pos).test(prompt)) return;
+  return {prompt,acceptedAnswers:[answer],explanation:item && primary ? item.explanation : `The context uses “${answer}”.`};
  }
  if (mode === 'definition' && item && primary) return {prompt:item.definition,acceptedAnswers:[entry.term],explanation:item.explanation};
 }

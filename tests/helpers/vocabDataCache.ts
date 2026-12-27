@@ -146,6 +146,7 @@ export function getVocabularyTeachingPayload(): Readonly<VocabularyTeachingData>
     const data = <T>(name: string): T => readJson<T>(`src/domain/vocabulary/${name}.json`);
     const payload: VocabularyTeachingData = {
       senseBaselines: {},
+      lessons: data('lessonRevisions'),
       curriculum: {
         common: data('groupCurriculumCommon'),
         topics: [
@@ -163,7 +164,10 @@ export function getVocabularyTeachingPayload(): Readonly<VocabularyTeachingData>
           ...data<VocabularyTeachingData['readiness']['core']>('readinessContent1'),
           ...data<VocabularyTeachingData['readiness']['core']>('readinessContent2'),
         ],
-        corrections: data('readinessCorrections'),
+        corrections: [
+          ...data<VocabularyTeachingData['readiness']['corrections']>('readinessCorrections'),
+          ...data<VocabularyTeachingData['readiness']['corrections']>('dictionaryDisplayRevisions'),
+        ],
         defaults: data('readinessDefaults'),
       },
       learning: data('learningSenseOverlay'),

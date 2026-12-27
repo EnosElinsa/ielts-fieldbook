@@ -106,3 +106,25 @@ test('word-class labels are sentence case for headings and fall back when the cl
   expect(vocabularyPartOfSpeechLabel('other', 'Meaning')).toBe('Meaning');
   expect(vocabularyPartOfSpeechLabel(undefined)).toBe('');
 });
+
+test('display keeps literal operators, keyboard shortcuts and tag names while removing formatting', () => {
+  const original = { ...sense, definition: 'The <=> operator and the <IMG> tag.',
+    example: 'If a < b and b > c, press <Ctrl>+<Alt>+<Del>.<br>Try <b>again</b>.' };
+  expect(vocabularySensePresentation(original)).toMatchObject({
+    definition: original.definition,
+    example: 'If a < b and b > c, press <Ctrl>+<Alt>+<Del>. Try again.',
+  });
+  expect(vocabularySensePresentation({ ...sense, example: 'An air\u00adline.' }).example).toBe('An airline.');
+});
+
+test('dictionary labels omit importer errors and keep personal or explanatory notes intact', () => {
+  const original = { ...sense, source: 'English Wiktionary via Kaikki.org',
+    usage: 'error-lua-exec', register: 'New-Zealand, alt-of, error-lua-exec, plural-only' };
+  expect(vocabularySensePresentation(original)).toMatchObject({
+    usage: '', register: 'New Zealand, alternative form, plural only',
+  });
+  expect(vocabularySensePresentation({ ...original, source: 'Personal note' }).usage).toBe(original.usage);
+  expect(vocabularySensePresentation({ ...original, usage: 'The label alt-of is technical.' }).usage).toBe('The label alt-of is technical.');
+  expect(vocabularySensePresentation({ ...original, example: 'Holonyms: vessel, vessel' }).relations)
+    .toEqual([{ label: 'Holonyms', values: ['vessel'] }]);
+});

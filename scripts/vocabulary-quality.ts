@@ -29,7 +29,7 @@ function stable(value: unknown): unknown {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).sort(([a], [b]) => compare(a, b)).map(([key, item]) => [key, stable(item)]));
   return value;
 }
-const displayHash = (sense: VocabularySense) => hash(stable(sense));
+export const displayHash = (sense: VocabularySense) => hash(stable(sense));
 const normalized = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 const populated = (values: string[] | undefined) => Boolean(values?.some(value => value.trim()));
 

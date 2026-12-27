@@ -87,6 +87,7 @@ export function practiceUrl(
   request: {
     bookId?: string;
     unitId?: string;
+    lesson?: 'default';
   },
   returnTo: string,
   mode?: string,

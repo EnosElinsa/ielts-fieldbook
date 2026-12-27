@@ -34,10 +34,36 @@ export function dictionaryDisplayText(value: string | undefined): string {
       (_, labels: string) => labels.replace(/\|/g, ", "),
     )
     .replace(/\{\{[^}]*\}\}/g, "")
-    .replace(/<[^>]*>/g, "")
+    // Strip only recognised markup. Comparisons, <=> and keyboard labels
+    // such as <Ctrl> are literal text in dictionary examples.
+    .replace(/<\/?(?:b|i|u|em|strong|span|small|div|p|sup|sub|ref|code|a)(?:\s[^<>]*?)?\s*\/?>/gi, "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/\u00ad/g, "")
     .replace(/'{2,}/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+// These are import codes in source dictionaries. Preserve personal prose and
+// format only complete comma-separated tags, never words inside explanations.
+const importLabels = new Map<string, string>([
+  ['error-lua-exec', ''], ['alt-of', 'alternative form'], ['form-of', 'word form'],
+  ['not-comparable', 'not normally used in comparative or superlative forms'], ['in-plural', 'used in the plural'],
+  ['plural-normally', 'usually plural'], ['plural-only', 'plural only'],
+  ['with-definite-article', 'used with the definite article'], ['in-compounds', 'used in compounds'],
+  ['pronunciation-spelling', 'spelling based on pronunciation'], ['noun-from-verb', 'noun derived from a verb'],
+  ['no-comparative', 'no comparative'], ['singular-only', 'singular only'], ['no-plural', 'no plural'],
+  ['no-past-participle', 'no past participle'], ['no-present-participle', 'no present participle'],
+]);
+
+function dictionaryLabels(sense: VocabularySense, text: string) {
+  if (!sense.source?.startsWith('English Wiktionary') || !text.includes('-')) return text;
+  const labels = text.split(', ').map(label => {
+    if (importLabels.has(label)) return importLabels.get(label)!;
+    return /^(?:with-(?:of|up|to|on|down|infinitive)|[A-Z][A-Za-z]+(?:-[A-Z][A-Za-z]+)+)$/.test(label)
+      ? label.replaceAll('-', ' ') : label;
+  }).filter(Boolean);
+  return [...new Set(labels)].join(', ');
 }
 
 export function vocabularySensePresentation(sense: VocabularySense): {
@@ -63,13 +89,13 @@ export function vocabularySensePresentation(sense: VocabularySense): {
     if (values.length) {
       relations.push({
         label: relation[1].replace(/^./, (c) => c.toUpperCase()),
-        values,
+        values: [...new Set(values)],
       });
     }
     return "";
   };
   const example = extract(sense.example);
-  const usage = extract(sense.usage);
+  const usage = dictionaryLabels(sense, extract(sense.usage));
   const selectionMetadata = sense.source !== 'Personal note' && sense.editorial && /^(?:Recommended learning meaning selected from the chapter topic;|Common learner sense selected in place of |Selected the .+ rather than )/.test(usage);
   return {
     definition: dictionaryDisplayText(sense.definition),
@@ -80,7 +106,7 @@ export function vocabularySensePresentation(sense: VocabularySense): {
       )
         ? ""
         : usage,
-    register: dictionaryDisplayText(sense.register),
+    register: dictionaryLabels(sense, dictionaryDisplayText(sense.register)),
     relations,
   };
 }

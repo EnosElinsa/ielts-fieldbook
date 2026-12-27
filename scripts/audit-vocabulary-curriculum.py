@@ -43,6 +43,10 @@ def audit():
     entry_ids = {e["id"] for e in catalog["entries"]}
     membership_keys = {READINESS.member_key(m) for m in catalog["memberships"]}
     structural = list(readiness["defects"])
+    # Inspect the effective row at each published identity. Historical overlays
+    # remain immutable and are independently addressable by older clients.
+    lessons = {(r.get("bookId"), r.get("unitId"), r["entryId"], r["previousSenses"][0]["id"]): r
+               for r in READINESS.read(READINESS.DOMAIN + "lessonRevisions.json")}
     overlay_candidates = []
     overlay_counts = {}
     for path in sorted(readiness["summary"]["curriculumRowsByFile"]):
@@ -55,6 +59,10 @@ def audit():
                 structural.append({"type": "duplicate-curriculum-binding", "file": path, "identity": key, "count": count})
         for row in rows:
             sense = row.get("sense", {})
+            if not global_sense_rows:
+                lesson = lessons.get((*READINESS.member_key(row), sense.get("id")))
+                if lesson:
+                    sense = lesson["sense"]
             context = {"file": path, "bookId": row.get("bookId"), "unitId": row.get("unitId"), "entryId": row["entryId"], "term": row.get("term"), "senseId": sense.get("id")}
             if row["entryId"] not in entry_ids or (not global_sense_rows and READINESS.member_key(row) not in membership_keys):
                 structural.append({**context, "type": "invalid-curriculum-membership"})
@@ -80,7 +88,7 @@ def audit():
                        "sourceMeaningVerifiedMemberships": sum(m["sourceMeaningVerified"] for m in ms),
                        "contentRepairCandidates": len(defects),
                        "selections": [{k: m[k] for k in ("membershipId", "entryId", "term", "senseId", "curriculumSenseIds", "curriculumBasis", "selectionSource", "sourceMeaningVerified")} for m in ms]})
-    summary = {"entries": len(readiness["entries"]), "memberships": len(memberships), "groups": len(groups),
+    summary = {"lessonRevisions": len(lessons), "entries": len(readiness["entries"]), "memberships": len(memberships), "groups": len(groups),
                "coveredMemberships": sum(g["coveredMemberships"] for g in groups),
                "groupsWithFullCoverage": sum(g["coveredMemberships"] == g["memberships"] for g in groups),
                "membershipBasisCounts": dict(sorted(Counter(m["curriculumBasis"] for m in memberships).items())),
@@ -107,7 +115,7 @@ def markdown(report):
     lines += ["", "| Authored file | Rows |", "|---|---:|"]
     for path, count in s["authoredRowsByFile"].items():
         lines.append(f"| {path} | {count:,} |")
-    lines += ["", f"Structural defects: **{s['structuralDefects']}**. Selected-content repair candidates: **{s['selectedContentRepairCandidates']} membership occurrences / {s['selectedUniqueRepairIdentities']} unique entry/sense/type identities**. Authored-row repair candidates: **{s['authoredContentRepairCandidates']}**.", "",
+    lines += ["", f"Checked the effective lesson after applying **{s['lessonRevisions']:,}** scoped revisions across defaults and groups. Structural defects: **{s['structuralDefects']}**. Selected-content repair candidates: **{s['selectedContentRepairCandidates']} membership occurrences / {s['selectedUniqueRepairIdentities']} unique entry/sense/type identities**. Authored-row repair candidates: **{s['authoredContentRepairCandidates']}**.", "",
               "Sentence heuristics flag fragments, pseudo dictionary relations and cross-reference definitions for inspection. These candidates are not a definitive linguistic defect count. Exact group membership selections, source hashes and complete candidates are in the JSON.", "",
               "| Book / group | Memberships | Covered | Basis | Repair candidates |", "|---|---:|---:|---|---:|"]
     for g in report["groups"]:

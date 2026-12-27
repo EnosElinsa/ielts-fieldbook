@@ -115,6 +115,11 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   expect(fightRow(release.manifest)).toMatchObject({ ...newFight, pos: 'verb' });
   expect(greyRow(unit.teachingResource!).sense).toMatchObject(newGrey);
   const currentFightPackUrl = release.manifest.entryTeachingResources[release.manifest.entryShards[fightId]];
+  const compactManifest = JSON.parse(release.resources.get('/vocabulary-resources/manifest.c5d5268a5217c70d.json')!);
+  const compactFight = compactManifest.entryTeachingResources[compactManifest.entryShards[fightId]];
+  const compactGrey = compactManifest.units.find((row: { id: string }) => row.id === unit.id)!.teachingResource!;
+  expect(fightRow(compactManifest)).toMatchObject(newFight);
+  expect(greyRow(compactGrey).sense).toMatchObject(newGrey);
   const postFixManifest = JSON.parse(release.resources.get('/vocabulary-resources/manifest.3ce90c4c5b58aa11.json')!);
   const postFixFightUrl = postFixManifest.entryTeachingResources[postFixManifest.entryShards[fightId]];
   const postFixGreyUrl = postFixManifest.units.find((row: { id: string }) => row.id === unit.id)!.teachingResource!;
@@ -122,10 +127,10 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   // Compare bytes: decoding the whole retained corpus into strings exhausts the heap.
   const packs = (prefix: string, excludeUrls: string[], ...needles: string[]) => [...release.resources.byteEntries()]
     .filter(([url, bytes]) => url.startsWith(prefix) && !excludeUrls.includes(url) && needles.every(needle => bytes.includes(needle)));
-  const previousFight = packs('/vocabulary-resources/teaching/entries/', [currentFightPackUrl, postFixFightUrl], JSON.stringify(oldFight.example), JSON.stringify(oldFight.definition));
+  const previousFight = packs('/vocabulary-resources/teaching/entries/', [currentFightPackUrl, postFixFightUrl, compactFight], JSON.stringify(oldFight.example), JSON.stringify(oldFight.definition));
   expect(previousFight.length).toBeGreaterThan(0);
   expect(previousFight.every(([, bytes]) => !bytes.includes(JSON.stringify(newFight.definition)))).toBe(true);
-  const previousGrey = packs('/vocabulary-resources/teaching/groups/', [unit.teachingResource!, postFixGreyUrl], JSON.stringify(oldGrey.example), JSON.stringify(oldGrey.definition));
+  const previousGrey = packs('/vocabulary-resources/teaching/groups/', [unit.teachingResource!, postFixGreyUrl, compactGrey], JSON.stringify(oldGrey.example), JSON.stringify(oldGrey.definition));
   expect(previousGrey.length).toBeGreaterThan(0);
   expect(previousGrey.every(([, bytes]) => !bytes.includes(JSON.stringify(newGrey.definition)))).toBe(true);
 });
@@ -330,5 +335,29 @@ test.skipIf(!process.env.LEGACY_VOCABULARY_RESOURCE_DIRECTORY)('all archived rel
     const absolute=path.join(item.parentPath,item.name);
     const url='/vocabulary-resources/'+path.relative(archive,absolute).split(path.sep).join('/');
     expect(generated.resources.get(url),url).toBe(readFileSync(absolute,'utf8'));
+  }
+});
+
+test('all 462 assets from the compact release before lesson revisions retain their exact bytes', () => {
+  const urls = new Set([
+    '/vocabulary-resources/manifest.c5d5268a5217c70d.json',
+    '/vocabulary-resources/manifest.4c9c8bed07f187b0.json',
+    '/vocabulary-resources/teaching-index.f838243802dcc425.json',
+  ]);
+  const manifest = JSON.parse(release.resources.get([...urls][0])!) as typeof release.manifest;
+  urls.add(manifest.termIndexUrl!);
+  for (const unit of manifest.units) {
+    if (unit.resource) urls.add(unit.resource);
+    if (unit.teachingResource) urls.add(unit.teachingResource);
+  }
+  for (const resource of [manifest.entryResources, manifest.entryTeachingResources]) {
+    for (const url of Object.values(resource)) urls.add(url);
+  }
+  expect(urls.size).toBe(462);
+  for (const url of urls) {
+    const bytes = release.resources.getBytes(url);
+    expect(bytes, url).toBeDefined();
+    const hash = createHash('sha256').update(bytes!).digest('hex').slice(0, 16);
+    expect(url.endsWith(`.${hash}.json`), url).toBe(true);
   }
 });

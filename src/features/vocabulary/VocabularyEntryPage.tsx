@@ -34,6 +34,7 @@ import {
   hasVocabularySenseEdits,
   publicVocabularyExample,
 } from '../../domain/vocabulary/content';
+import { publishedLessonSnapshot, vocabularyCurriculumBaselines } from '../../domain/vocabulary/curriculum';
 import { resolveVocabularyLearningContext } from '../../domain/vocabulary/context';
 import { currentGroupLearningRef } from '../../domain/vocabulary/learningMeaningUpdate';
 import {
@@ -253,6 +254,9 @@ export function VocabularyEntryPage() {
   const origin = location.pathname + location.search;
   const entry = resolved?.entry;
   const primary = resolved?.sense;
+  // Keep the default lesson distinct from a dictionary choice sharing its ID.
+  const practiceContext = !requestedSense && !validGroup && entry && primary && publishedLessonSnapshot(entry.id, primary)
+    ? { ...context, lesson: 'default' as const } : context;
   const spellingNote = entry && regionalSpellingNote(entry.term);
   const dictionaryPreview = Boolean(primary && !baseResolved?.sense);
   const nextPractice = useMemo(() => {
@@ -347,17 +351,17 @@ export function VocabularyEntryPage() {
       : referenceEntry;
     return resolveVocabularyLearningContext(reference, { ...context, senseId: sense.id }).sense;
   };
-  const referenceMeaning = primary ? publicMeaning(primary) : undefined;
-  const personalMeaning = Boolean(
-    primary &&
-    (primary.source === 'Personal note' ||
-      (saved &&
-        referenceMeaning &&
-        hasVocabularySenseEdits(primary, [
-          referenceMeaning,
-          ...publicSenses.filter((sense) => sense.id === primary.id),
-        ]))),
-  );
+  const isPersonal = (sense: VocabularySense) => {
+    if (sense.source === 'Personal note') return true;
+    if (!saved || !referenceEntry) return false;
+    const known = [
+      publicMeaning(sense),
+      ...vocabularyCurriculumBaselines(referenceEntry.id, sense.id),
+      ...publicSenses.filter(item => item.id === sense.id),
+    ];
+    return hasVocabularySenseEdits(sense, known);
+  };
+  const personalMeaning = Boolean(primary && isPersonal(primary));
   const groupMeaning =
     validGroup && referenceEntry
       ? resolveVocabularyLearningContext(referenceEntry, context).sense
@@ -546,10 +550,7 @@ export function VocabularyEntryPage() {
     else setSaveError('Vocabulary could not be archived. Try again.');
   };
   const renderSense = (sense: VocabularySense, main = false) => {
-    const publicSense = publicMeaning(sense);
-    const personalNotes =
-      sense.source === 'Personal note' ||
-      Boolean(saved && publicSense && hasVocabularySenseEdits(sense, [publicSense]));
+    const personalNotes = isPersonal(sense);
     const content = vocabularySensePresentation(sense);
     return (
       <section
@@ -675,7 +676,7 @@ export function VocabularyEntryPage() {
             savingPractice={savingPractice}
             practiceModes={practiceModes}
             suggestedMode={nextPractice?.mode}
-            context={context}
+            context={practiceContext}
             origin={origin}
             saveError={saveError}
             onEdit={() => {
@@ -800,7 +801,7 @@ export function VocabularyEntryPage() {
                 <VocabularyNextPractice
                   headingLevel={3}
                   recommendation={nextPractice}
-                  to={(mode) => practiceUrl(entry.id, primary.id, context, origin, mode)}
+                  to={(mode) => practiceUrl(entry.id, primary.id, practiceContext, origin, mode)}
                   onPractice={
                     dictionaryPreview ? (mode) => void practiseDictionaryMeaning(mode) : undefined
                   }
@@ -884,7 +885,7 @@ export function VocabularyEntryPage() {
                           ) : (
                             <Link
                               className="btn line"
-                              to={practiceUrl(entry.id, sense.id, context, origin, leechMode)}
+                              to={practiceUrl(entry.id, sense.id, practiceContext, origin, leechMode)}
                             >
                               {leechMode === 'distinction'
                                 ? 'Practice distinction'
