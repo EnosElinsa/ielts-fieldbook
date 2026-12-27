@@ -19,7 +19,10 @@ test('writing status belongs to the open draft while another answer is saving', 
     await page.goto(`/write?questionId=${questionId}`);
     await page.getByRole('textbox', { name: 'Writing answer' }).fill('A synthetic answer.');
     await expect.poll(() => saving).toBe(true);
-    await expect(page.locator('.draft-status')).toHaveText('Saving draft...');
+    await expect(page.locator('.draft-status')).toHaveText('Saving draft... Device copy written.');
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
+      .filter(key => key.startsWith('fieldbook-draft-editor-v1:'))
+      .some(key => JSON.parse(localStorage.getItem(key) || '{}').draft?.text === 'A synthetic answer.'))).toBe(true);
     await page.locator('a[href="/write/questions"]').first().click();
     const otherQuestion = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Funding for public art' }) });
     await otherQuestion.getByRole('button', { name: 'Write this' }).click();
