@@ -166,6 +166,16 @@ test('a synchronous SIGNED_OUT event still clears drafts before the lazy store r
   expect(m.discard).toHaveBeenCalledWith('account-a');
 });
 
+test('an auth error after SIGNED_OUT still clears an explicitly abandoned local copy', async () => {
+  m.authSignOut.mockImplementationOnce(async () => {
+    beginAccountLoad();
+    m.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    return { error: new Error('Remote logout failed') };
+  });
+  await expect(signOut('account-a')).rejects.toThrow('Remote logout failed');
+  expect(m.discard).toHaveBeenCalledWith('account-a');
+});
+
 test('unmounting after a successful sign-out still clears the original user’s draft storage', async () => {
   let mounted = true;
   m.authSignOut.mockImplementationOnce(async () => {

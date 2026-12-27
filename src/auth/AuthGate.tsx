@@ -570,9 +570,12 @@ export async function signOut(ownerFallback?: string | null, isCurrent: () => bo
   await checkSessionOwner(owner);
   if (!isCurrent() || scope.aborted || accountId() !== activeOwner) throw new AccountChangedError();
   const { error } = await requestTimeout(getSupabase().auth.signOut(), 15_000);
-  if (error) throw error;
-  // SIGNED_OUT also aborts the scope before lazy tab cleanup resets the store.
+  // The SDK may emit SIGNED_OUT even if remote revocation failed. Keep work
+  // when still signed in, but clear an explicitly abandoned copy on local exit.
+  if (error && (!scope.aborted || await signedBackIn(owner))) throw error;
+  // SIGNED_OUT aborts the scope before lazy tab cleanup resets the store.
   // Distinguish that event from a sign-in to the same account.
-  if (scope.aborted && accountId() === owner && await signedBackIn(owner)) return;
+  if (!error && scope.aborted && accountId() === owner && await signedBackIn(owner)) return;
   await clearAccountLocalState(owner);
+  if (error) throw error;
 }

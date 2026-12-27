@@ -27,6 +27,12 @@ export function navigateWithPracticeGuard(path: string, proceed: () => void): bo
 
 const DEFAULT_MESSAGE = 'Leave this practice session? Unsaved changes may be lost.';
 
+// A different tab cannot answer this tab's leave dialog or download its audio.
+let guardedPractices = 0;
+export function hasGuardedPractice() {
+  return guardedPractices > 0;
+}
+
 export function usePracticeNavigationGuard({
   active,
   message = DEFAULT_MESSAGE,
@@ -46,6 +52,12 @@ export function usePracticeNavigationGuard({
     state: typeof window !== 'undefined' ? window.history.state : null,
     url: typeof window !== 'undefined' ? window.location.pathname + window.location.search + window.location.hash : '/',
   });
+
+  useLayoutEffect(() => {
+    if (!active) return;
+    guardedPractices++;
+    return () => { guardedPractices--; };
+  }, [active]);
 
   useLayoutEffect(() => {
     if (typeof window === 'undefined' || restoringHistoryRef.current) return;
