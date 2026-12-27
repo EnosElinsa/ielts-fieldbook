@@ -5,27 +5,30 @@ import { VOCABULARY_CATALOG } from '../src/domain/vocabulary/catalog';
 import { hasVocabularySenseEdits, learningTask, publicVocabularyExample } from '../src/domain/vocabulary/content';
 import { resolveVocabularyLearningContext } from '../src/domain/vocabulary/context';
 import { isVocabularyPracticeReference, isVocabularyReadingNote, getVocabularyLearningPriority, supplementVocabularySense } from '../src/domain/vocabulary/readiness';
-import { registerVocabularyTeaching, type VocabularyTeachingData } from '../src/domain/vocabulary/runtimeData';
+import { LESSON_EDITORIAL_SOURCE, registerVocabularyTeaching, type LessonRevision, type VocabularyTeachingData } from '../src/domain/vocabulary/runtimeData';
 import { vocabularySensePresentation } from '../src/domain/vocabulary/dictionaryPresentation';
 import type { VocabularyEntry, VocabularySense } from '../src/domain/vocabulary/types';
 // @ts-expect-error This executable audit is shared with its existing CLI.
 import { inspectDictionaryReview } from './audit-vocabulary-dictionary.mjs';
-import { buildQualityReport, exportQualityWork, validateQualityCandidates, type QualityLesson, type QualityReport, type QualitySource, type Scope } from './vocabulary-quality';
+import { buildQualityReport, displayHash, exportQualityWork, validateQualityCandidates, type QualityLesson, type QualityReport, type QualitySource, type Scope } from './vocabulary-quality';
 
 const read = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const domain = 'src/domain/vocabulary/';
 const data = (name: string) => read(domain + name + '.json');
 const catalog = read('scripts/data/vocabulary-catalog.json');
 Object.assign(VOCABULARY_CATALOG, catalog);
+const corrections = [...data('readinessCorrections'), ...data('dictionaryDisplayRevisions')];
+const revisions: (LessonRevision & { beforeDisplayHash: string; sourceHash: string | null })[] = data('lessonRevisions');
 registerVocabularyTeaching({
   senseBaselines: {},
+  lessons: revisions,
   curriculum: { common: data('groupCurriculumCommon'), topics: [...data('groupCurriculumTopicsA'), ...data('groupCurriculumTopicsB'), ...data('groupCurriculumTopicsC')], source: data('groupCurriculumSource'), repairs: data('groupCurriculumRepairs'), modern: data('groupCurriculumModernDefaults') },
-  readiness: { core: [...data('readinessContent0'), ...data('readinessContent1'), ...data('readinessContent2')], corrections: data('readinessCorrections'), defaults: data('readinessDefaults') },
+  readiness: { core: [...data('readinessContent0'), ...data('readinessContent1'), ...data('readinessContent2')], corrections, defaults: data('readinessDefaults') },
   learning: data('learningSenseOverlay'), tasks: data('taskSenseBindings'), context: data('contextSenseOverlay'),
 } as VocabularyTeachingData);
 const index = read('public/dictionary/index.json');
 const dictionaries = Object.fromEntries(Object.entries(index).map(([term, file]) => [term, read('public/dictionary/' + file)]));
-const corrections = data('readinessCorrections'), records = data('dictionaryReviewLedger').records, restoredSources = data('dictionarySenseSources');
+const records = data('dictionaryReviewLedger').records, restoredSources = data('dictionarySenseSources');
 const audit = inspectDictionaryReview({ entries: catalog.entries, dictionaries, corrections, records, diagrams: data('senseDiagrams'), restoredSources });
 if (audit.errors.length) throw new Error('Existing editorial audit failed:\n' + audit.errors.join('\n'));
 const statuses = new Map(audit.inventory.map((row: { term: string; senseId: string; status: string }) => [JSON.stringify([row.term, row.senseId]), row.status]));
@@ -65,6 +68,29 @@ for (const member of catalog.memberships) {
   addLesson(entry, { kind: 'group', bookId: member.bookId, unitId: member.unitId });
 }
 const report = buildQualityReport({ sources, lessons, exampleReviews: data('exampleReviewDecisions') });
+// Check the input receipts independently of the resolver. A matching route alone
+// cannot establish that a corrected definition belongs to the original entry.
+const sourceHashes = new Map(report.work.filter(row => row.sourceHash)
+  .map(row => [JSON.stringify([row.entryId, row.senseId]), row.sourceHash]));
+const routeKey = (entryId: string, scope: { bookId?: string; unitId?: string }, senseId: string) =>
+  JSON.stringify([entryId, scope.bookId, scope.unitId, senseId]);
+const effective = new Map(lessons.map(row => [routeKey(row.entryId, row.scope, row.sense.id), row.sense]));
+const used = new Set<string>();
+for (const row of revisions) {
+  const [prior] = row.previousSenses;
+  const key = routeKey(row.entryId, row, row.sense.id);
+  const previousHash = sourceHashes.get(JSON.stringify([row.entryId, prior.id])) ?? null;
+  const changedSource = prior.id !== row.sense.id && !row.sense.id.startsWith('editorial:');
+  const current = effective.get(key);
+  if (used.has(key) || !current || displayHash(current) !== displayHash(row.sense) ||
+    !row.reason?.trim() || entries.get(row.entryId)?.term !== row.term ||
+    row.sense.editorial?.source !== LESSON_EDITORIAL_SOURCE ||
+    row.previousSenses.length !== 1 || displayHash(prior) !== row.beforeDisplayHash ||
+    previousHash !== row.sourceHash || (changedSource && !sourceHashes.has(JSON.stringify([row.entryId, row.sense.id])))) {
+    throw new Error('Invalid lesson revision or source binding: ' + key);
+  }
+  used.add(key);
+}
 if (report.summary.dictionarySenses !== audit.summary.senses || report.summary.reviewed !== audit.summary.reviewed) throw new Error('Full dictionary coverage differs from the editorial audit.');
 const snapshotFiles = ['scripts/data/vocabulary-catalog.json', 'public/dictionary/index.json', 'scripts/vocabulary-quality.ts', 'scripts/audit-vocabulary-quality.ts', 'scripts/audit-vocabulary-dictionary.mjs', ...fs.readdirSync(domain).filter(name => name.endsWith('.json') || ['content.ts', 'context.ts', 'curriculum.ts', 'readiness.ts', 'dictionaryPresentation.ts'].includes(name)).sort().map(name => domain + name), ...Object.values(index).map(file => 'public/dictionary/' + file)];
 const digest = createHash('sha256');

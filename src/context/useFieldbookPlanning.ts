@@ -1,3 +1,4 @@
+import type { createScheduleCandidateReader } from '../domain/vocabulary/planning';
 import {
   useCallback,
   useRef,
@@ -189,7 +190,7 @@ export function useFieldbookPlanning({
 
   const mutatePlans = useCallback(
     (
-      mutate: (draft: StudyState) => void | Promise<void>,
+      mutate: (draft: StudyState, before: StudyPlan[]) => void | Promise<void>,
       options?: Omit<SaveQueueOptions, 'collections' | 'submittedDraftId'>,
       readOnlyEvidence = false,
     ): Promise<boolean> => {
@@ -223,10 +224,19 @@ export function useFieldbookPlanning({
               before = structuredClone(current.plans);
               beforeActivePlanId = current.activePlanId;
               beforeActiveSkill = current.settings.activeSkill;
-              await mutate(current);
+              await mutate(current, before);
               if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
               // Evidence can change while a browser-friendly scan yields. Rebase before saving its proposals.
             } while (readOnlyEvidence && source !== stateRef.current);
+            if (
+              JSON.stringify(before) === JSON.stringify(current.plans) &&
+              beforeActivePlanId === current.activePlanId &&
+              beforeActiveSkill === current.settings.activeSkill
+            ) {
+              if (generation === saveGeneration.current) setSaveStatus('saved');
+              planningErrorCodeRef.current = null;
+              return true;
+            }
             const change = {
               owner,
               epoch,
@@ -238,15 +248,6 @@ export function useFieldbookPlanning({
               afterActiveSkill: current.settings.activeSkill,
               commitSeq: nextEnqueueSeq.current,
             };
-            if (
-              JSON.stringify(before) === JSON.stringify(change.after) &&
-              beforeActivePlanId === change.afterActivePlanId &&
-              beforeActiveSkill === change.afterActiveSkill
-            ) {
-              if (generation === saveGeneration.current) setSaveStatus('saved');
-              planningErrorCodeRef.current = null;
-              return true;
-            }
             const collections = readySaveCollections()?.filter(
               (key): key is AccountCollection => key === 'profile' || key === 'plans',
             );
@@ -361,31 +362,43 @@ export function useFieldbookPlanning({
     [ensureQuestionBank, loadVocabularyCatalog, stateRef],
   );
 
+  const scheduleReader = useRef<{
+    owner: string | null; epoch: number; read: ReturnType<typeof createScheduleCandidateReader>;
+  } | undefined>(undefined);
+
   const refreshUnifiedPlans = useCallback(
     async (
       options?: Omit<SaveQueueOptions, 'collections' | 'submittedDraftId'> & {
         onChanges?: (changes: ScheduleChange[]) => void;
       },
     ) => {
+      const owner = accountId(), epoch = loadEpoch.current;
+      const current = () => alive.current && accountId() === owner && loadEpoch.current === epoch;
       try {
         await Promise.all(
           (['planning', 'vocabularyCore'] as const).map(module =>
             ensureAccountModule(module, { entryIds: [] }),
           ),
         );
+        if (!current()) return false;
         if (stateRef.current.wordbookEnrollments?.length) await loadVocabularyCatalog();
       } catch (error) {
+        if (!current()) return false;
         planningErrorCodeRef.current = classifyError(error).code;
         throw error;
       }
       const { ensureUnifiedPlansAsync, describeScheduleChanges } = await import(
         '../lib/planTemplates'
       );
+      const { createScheduleCandidateReader } = await import('../domain/vocabulary/planning');
+      if (!current()) return false;
       let changes: ScheduleChange[] = [];
       const saved = await mutatePlans(
-        async draft => {
-          const before = structuredClone(draft.plans);
-          await ensureUnifiedPlansAsync(draft);
+        async (draft, before) => {
+          if (!scheduleReader.current || scheduleReader.current.owner !== owner || scheduleReader.current.epoch !== epoch) {
+            scheduleReader.current = { owner, epoch, read: createScheduleCandidateReader() };
+          }
+          await ensureUnifiedPlansAsync(draft, new Date(), scheduleReader.current.read);
           changes = describeScheduleChanges(before, draft.plans).filter(
             change =>
               change.changeType !== 'unchanged' &&
@@ -404,7 +417,7 @@ export function useFieldbookPlanning({
       if (saved && changes.length) options?.onChanges?.(changes);
       return saved;
     },
-    [ensureAccountModule, loadVocabularyCatalog, mutatePlans, stateRef],
+    [alive, ensureAccountModule, loadEpoch, loadVocabularyCatalog, mutatePlans, stateRef],
   );
 
   const changePlan = useCallback(
@@ -587,17 +600,15 @@ export function useFieldbookPlanning({
       const historyState = (window.history.state || null) as { idx?: number; key?: string } | null;
       const sourceHistoryIndex = historyState?.idx;
       const sourceHistoryKey = historyState?.key;
-      const openVocabularyTask = (path: string) => {
+      // A delayed start may finish after the learner leaves. Keep its saved progress,
+      // but do not open a desk or change drafts on an intervening browser entry.
+      const stillOnSource = () => {
         const currentHistory = (window.history.state || null) as { idx?: number; key?: string } | null;
-        // A delayed start may finish after the learner leaves. Keep its saved progress,
-        // but only navigate while the original router and browser entry are still owned.
-        if (
-          latestAccountLocation.current.key !== accountLocation.key ||
-          currentHistory?.idx !== sourceHistoryIndex ||
-          currentHistory?.key !== sourceHistoryKey
-        ) {
-          return;
-        }
+        return alive.current && accountId() === owner && loadEpoch.current === epoch &&
+          latestAccountLocation.current.key === accountLocation.key &&
+          currentHistory?.idx === sourceHistoryIndex && currentHistory?.key === sourceHistoryKey;
+      };
+      const openVocabularyTask = (path: string) => {
         // Back pops this owned source entry. Replace its hash before pushing practice,
         // so successful completion can still render the exact historical task.
         if (
@@ -642,14 +653,6 @@ export function useFieldbookPlanning({
                 ? 'vocabulary'
                 : 'writing');
       const openExamTask = (path: string) => {
-        const currentHistory = (window.history.state || null) as { idx?: number; key?: string } | null;
-        if (
-          latestAccountLocation.current.key !== accountLocation.key ||
-          currentHistory?.idx !== sourceHistoryIndex ||
-          currentHistory?.key !== sourceHistoryKey
-        ) {
-          return;
-        }
         const origin = safeExamReturn(studySourceUrl(accountLocation, sourceHash), `/${skill}`);
         const destination = new URL(withExamReturn(path, origin), 'https://fieldbook.local');
         destination.searchParams.set('planId', planId);
@@ -665,6 +668,7 @@ export function useFieldbookPlanning({
       };
       if (plan.status === 'skipped') throw new Error('Restore this task before starting it.');
       if (plan.status === 'completed') {
+        if (!stillOnSource()) return true;
         if (plan.kind === 'vocabulary' && plan.linkedSessionId) {
           openVocabularyTask(
             `/vocabulary/history/${encodeURIComponent(plan.linkedSessionId)}?${new URLSearchParams({
@@ -677,6 +681,8 @@ export function useFieldbookPlanning({
               ? receptivePlanPath(plan, skill)
               : `/${skill}/review/${encodeURIComponent(plan.linkedSessionId)}`,
           );
+        } else if (skill === 'writing' || skill === 'speaking') {
+          navigate(`/review?${new URLSearchParams({ skill, completedPlan: planId })}`);
         } else {
           legacyStartPlan(planId);
         }
@@ -688,6 +694,7 @@ export function useFieldbookPlanning({
           ensureQuestionBank('speaking', Boolean(options.force)),
         ]);
         if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return false;
+        if (!stillOnSource()) return false;
         if (!stateRef.current.stories.length) {
           navigate('/stories');
           return true;
@@ -1131,7 +1138,7 @@ export function useFieldbookPlanning({
         if (skill !== 'vocabulary') draft.settings.activeSkill = skill;
       }, options);
       if (!saved) return false;
-      if (noLongerDue) return true;
+      if (noLongerDue || !stillOnSource()) return true;
       setActiveDeskMode(inferredDeskMode(plan));
       if (skill === 'vocabulary' && target?.type === 'vocabulary') {
         const params = new URLSearchParams({

@@ -118,7 +118,7 @@ test('future mobile days unfold without losing task actions and linked tasks sta
   const {container}=mount();
   const day=container.querySelector('details.study-day')!;
   expect(day).not.toHaveAttribute('open');
-  expect(screen.getByRole('heading',{name:'Tomorrow task'})).not.toBeVisible();
+  expect(screen.queryByRole('heading',{name:'Tomorrow task'})).not.toBeInTheDocument();
   await userEvent.click(day.querySelector('summary')!);
   expect(await screen.findByRole('heading',{name:'Tomorrow task'})).toBeVisible();
   cleanup();

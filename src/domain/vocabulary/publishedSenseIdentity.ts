@@ -14,7 +14,7 @@ function publishedRows(entryId: string): PublishedRow[] {
     revision = vocabularyTeachingRevision;
     rowsByEntry.clear();
     const { common, topics, source, repairs, modern } = vocabularyTeaching.curriculum;
-    for (const rows of [common, topics, source, repairs, modern]) {
+    for (const rows of [common, topics, source, repairs, modern, vocabularyTeaching.lessons || []]) {
       for (const row of rows) {
         const list = rowsByEntry.get(row.entryId);
         if (list) list.push(row); else rowsByEntry.set(row.entryId, [row]);

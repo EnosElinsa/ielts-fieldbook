@@ -19,11 +19,11 @@ This measures fresh public content, not browser execution or exhaustive linguist
 | src/domain/vocabulary/groupCurriculumModernDefaults.json | 45 |
 | src/domain/vocabulary/groupCurriculumRepairs.json | 425 |
 | src/domain/vocabulary/groupCurriculumSource.json | 99 |
-| src/domain/vocabulary/groupCurriculumTopicsA.json | 469 |
-| src/domain/vocabulary/groupCurriculumTopicsB.json | 455 |
-| src/domain/vocabulary/groupCurriculumTopicsC.json | 465 |
+| src/domain/vocabulary/groupCurriculumTopicsA.json | 801 |
+| src/domain/vocabulary/groupCurriculumTopicsB.json | 634 |
+| src/domain/vocabulary/groupCurriculumTopicsC.json | 970 |
 
-Structural defects: **0**. Selected-content repair candidates: **6 membership occurrences / 6 unique entry/sense/type identities**. Authored-row repair candidates: **0**.
+Checked the effective lesson after applying **6,578** scoped revisions across defaults and groups. Structural defects: **0**. Selected-content repair candidates: **0 membership occurrences / 0 unique entry/sense/type identities**. Authored-row repair candidates: **0**.
 
 Sentence heuristics flag fragments, pseudo dictionary relations and cross-reference definitions for inspection. These candidates are not a definitive linguistic defect count. Exact group membership selections, source hashes and complete candidates are in the JSON.
 
@@ -83,10 +83,10 @@ Sentence heuristics flag fragments, pseudo dictionary relations and cross-refere
 | ielts-vocabulary / ielts-vocabulary-chapter-19-group-01 | 60 | 60 | theme | 0 |
 | ielts-vocabulary / ielts-vocabulary-chapter-19-group-02 | 60 | 60 | theme | 0 |
 | ielts-vocabulary / ielts-vocabulary-chapter-20-group-01 | 52 | 52 | theme | 0 |
-| ielts-vocabulary / ielts-vocabulary-chapter-20-group-02 | 53 | 53 | theme | 2 |
+| ielts-vocabulary / ielts-vocabulary-chapter-20-group-02 | 53 | 53 | theme | 0 |
 | ielts-vocabulary / ielts-vocabulary-chapter-20-group-03 | 55 | 55 | theme | 0 |
 | ielts-vocabulary / ielts-vocabulary-chapter-20-group-04 | 46 | 46 | theme | 0 |
-| ielts-vocabulary / ielts-vocabulary-chapter-20-group-05 | 61 | 61 | theme | 1 |
+| ielts-vocabulary / ielts-vocabulary-chapter-20-group-05 | 61 | 61 | theme | 0 |
 | ielts-vocabulary / ielts-vocabulary-chapter-21-group-01 | 53 | 53 | theme | 0 |
 | ielts-vocabulary / ielts-vocabulary-chapter-21-group-02 | 52 | 52 | theme | 0 |
 | ielts-vocabulary / ielts-vocabulary-chapter-21-group-03 | 52 | 52 | theme | 0 |
@@ -143,11 +143,11 @@ Sentence heuristics flag fragments, pseudo dictionary relations and cross-refere
 | ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-06 | 54 | 54 | common | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-07 | 22 | 22 | common | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-08 | 67 | 67 | common | 0 |
-| ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-09 | 44 | 44 | common | 1 |
+| ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-09 | 44 | 44 | common | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-10 | 48 | 48 | common | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-11 | 58 | 58 | common | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-12 | 25 | 25 | common | 0 |
-| ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-13 | 37 | 37 | common | 1 |
+| ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-13 | 37 | 37 | common | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-14 | 45 | 45 | common | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-15 | 25 | 25 | common | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-02-group-16 | 23 | 23 | common | 0 |
@@ -161,7 +161,7 @@ Sentence heuristics flag fragments, pseudo dictionary relations and cross-refere
 | ielts-listening-essentials / ielts-listening-essentials-chapter-04-group-01 | 36 | 36 | multiple | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-04-group-02 | 36 | 36 | multiple | 0 |
 | ielts-listening-essentials / ielts-listening-essentials-chapter-05-group-01 | 51 | 51 | common | 0 |
-| ielts-listening-essentials / ielts-listening-essentials-chapter-05-group-02 | 35 | 35 | common | 1 |
+| ielts-listening-essentials / ielts-listening-essentials-chapter-05-group-02 | 35 | 35 | common | 0 |
 | ielts-listening-practice-21 / ielts-listening-practice-21-chapter-01-group-01 | 15 | 15 | common, source | 0 |
 | ielts-listening-practice-21 / ielts-listening-practice-21-chapter-01-group-02 | 17 | 17 | common, source | 0 |
 | ielts-listening-practice-21 / ielts-listening-practice-21-chapter-01-group-03 | 15 | 15 | common | 0 |

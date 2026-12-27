@@ -589,3 +589,17 @@ test('Settings category tabs expose dirty and error status via descriptions with
   expect(scheduleTabAfterError).toHaveAccessibleDescription(/error/i);
   expect(scheduleTabAfterError.querySelector('.settings-tab-dot.is-error')).toHaveAttribute('aria-hidden', 'true');
 });
+
+test('vocabulary-only settings validate the minutes available after weekday overrides and rounding', async () => {
+  context.current.state.settings.skills = [];
+  context.current.state.settings.planning = { vocabularyMode: 'ratio', vocabularyPercent: 100, week: { 1: { minutes: 10 } } };
+  setup('vocabulary');
+  const percent = screen.getByLabelText('Vocabulary percent');
+  fireEvent.change(percent, { target: { value: '4' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('at least one minute');
+  expect(context.current.saveStudySettings).not.toHaveBeenCalled();
+  fireEvent.change(percent, { target: { value: '5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await waitFor(() => expect(context.current.saveStudySettings).toHaveBeenCalledTimes(1));
+});

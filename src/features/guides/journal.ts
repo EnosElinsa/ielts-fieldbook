@@ -118,7 +118,9 @@ export function suggest(lesson: Lesson, book: Book, now: number) {
   const fresh = lesson.items.slice(1).find(item => !book.entries.some(w => w.id === item.id));
   const last = Math.max(0, ...book.entries.map(w => w.finished ?? 0));
   const due = last && fresh ? last + DAY : undefined;
-  return { unfinished, fresh, due, ready: !!due && now >= due };
+  const marked = lesson.items.filter(item => book.entries.some(w =>
+    w.id === item.id && w.phase === 'done' && w.reflection === 'unsure'));
+  return { unfinished, fresh, due, ready: !!due && now >= due, marked };
 }
 
 // Use exposure time, never the submission date of a prompt already seen.

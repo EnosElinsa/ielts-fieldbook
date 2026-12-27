@@ -34,8 +34,14 @@ test.each([
  const general=released.memberships.find(row=>row.entryId===raw.id&&row.bookId!=='ielts-vocabulary'&&!row.bookId.startsWith('ielts-listening-practice'));
  for(const request of [{}, ...(general?[general]:[])]) {
   const resolved=resolveVocabularyLearningContext(raw,request);
-  expect(resolved.sense?.id).toBe(id);
-  expect(resolved.sense?.definition).toMatch(definition);
+  if (term === 'unit' && 'unitId' in request && request.unitId === 'ielts-listening-essentials-chapter-02-group-03') {
+   expect(resolved.sense?.id).toBe('kaikki:288abf3e6592023cf1');
+   expect(resolved.sense?.definition).toMatch(/home/);
+   expect(resolveVocabularyLearningContext(raw, { bookId: general!.bookId, unitId: general!.unitId, senseId: id }).sense?.definition).toMatch(definition);
+  } else {
+   expect(resolved.sense?.id).toBe(id);
+   expect(resolved.sense?.definition).toMatch(definition);
+  }
   expect(resolved.sense?.example.length).toBeLessThan(160);
   expect(resolved.entry.senses.some(s=>s.id===raw.senses[0].id)).toBe(true);
  }

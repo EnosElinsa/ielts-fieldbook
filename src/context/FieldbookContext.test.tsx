@@ -1080,6 +1080,31 @@ test('opening a completed Listening plan retains Planning as its results return 
   expect(destination.searchParams.get('returnTo')).toBe('/planning?view=history#task-done-listening');
 });
 
+test('vocabulary module corrections save only learning states and retain live drafts', async () => {
+  mocks.statuses = { profile: 'ready', plans: 'ready', drafts: 'ready', vocabulary: 'unloaded', vocabularyStates: 'unloaded' };
+  const remote = emptyState();
+  const entry = addWord(remote, { term: 'colour' });
+  recordVocabularyReview(remote, { entryId: entry.id, mode: 'dictation', result: 'failure', response: 'color' });
+  const pending = defer<ModuleReadResult>();
+  mocks.moduleRead.mockImplementationOnce(() => pending.promise);
+  await mount();
+  let request!: Promise<StudyState>;
+  await act(async () => { request = fieldbook.ensureAccountModule('vocabularyCore', { entryIds: [] }); });
+  await act(async () => { fieldbook.setWritingDraft('q1', 'Draft in progress'); });
+  await act(async () => {
+    mocks.statuses = { ...mocks.statuses, vocabulary: 'ready', vocabularyStates: 'ready' };
+    const { vocabulary, vocabularyStates, vocabularyReviews } = remote;
+    pending.resolve({ data: { vocabulary, vocabularyStates, vocabularyReviews }, statuses: {} });
+    await request;
+  });
+  await waitFor(() => expect(mocks.saveState).toHaveBeenCalledTimes(1));
+  expect(mocks.saveState.mock.calls[0][2]?.collections).toEqual(['vocabularyStates']);
+  expect(fieldbook.state.drafts.q1.text).toBe('Draft in progress');
+  expect(recoveredDraft('account-1', 'q1')?.text).toBe('Draft in progress');
+  expect(fieldbook.state.vocabularyStates[0].wrong.active).toBe(false);
+  expect(fieldbook.state.vocabularyReviews).toEqual(remote.vocabularyReviews);
+});
+
 test('hydration persists proven regional wrong corrections and keeps failed-save recovery', async () => {
   const entry = addWord(mocks.initial, { term: 'colour' });
   recordVocabularyReview(mocks.initial, { entryId: entry.id, mode: 'dictation', result: 'failure', response: 'color' });
@@ -3279,4 +3304,34 @@ test('Phase 4 M4: ensurePlansForSkill aborts without mutating or saving after ac
   });
   expect(fieldbook.stateRef.current.plans).toBe(initialPlans);
   expect(mocks.saveState).not.toHaveBeenCalled();
+});
+
+test.each(['writing','speaking'] as const)('a delayed %s plan preserves intervening navigation and drafts',async skill=>{
+ const speaking=skill==='speaking';
+ mocks.initial.settings.days=[];
+ mocks.initial.plans=[makePlan({id:'delayed-task',dateKey:'2099-01-01',kind:speaking?'speaking-p2':'1',skill,deskMode:'timed',status:'pending',origin:'manual',target:{type:'question',skill,questionId:speaking?'sp1':'q1',mode:'timed',...(speaking?{part:'2'}:{})}})];
+ render(<MemoryRouter initialEntries={['/today']}><FieldbookProvider><Probe/><DelayedStartNavigation/></FieldbookProvider></MemoryRouter>);
+ await waitFor(()=>expect(fieldbook.booted).toBe(true));
+ const blocked=defer(); mocks.saveState.mockClear();mocks.saveState.mockReturnValueOnce(blocked.promise);
+ let starting!: Promise<boolean>; await act(async()=>{starting=fieldbook.startPlan('delayed-task');});
+ await waitFor(()=>expect(mocks.saveState).toHaveBeenCalled());
+ fireEvent.click(screen.getByRole('button',{name:'Open intervening Planning'}));
+ const drafts=structuredClone(fieldbook.state.drafts);
+ expect(currentPath).toBe('/planning?view=intervening');
+ await act(async()=>{blocked.resolve(true); expect(await starting).toBe(true);});
+ expect(fieldbook.state.plans.find(plan=>plan.id==='delayed-task')).toMatchObject({status:'in_progress'});
+ expect(currentPath).toBe('/planning?view=intervening');
+ expect(fieldbook.state.drafts).toEqual(drafts);
+});
+
+test.each(['writing', 'speaking'] as const)('viewing a completed %s task opens its own review even when Reading is selected', async skill => {
+  mocks.initial.settings.activeSkill = 'reading';
+  mocks.initial.plans = [makePlan({
+    id: 'finished', kind: skill === 'writing' ? '1' : 'speaking-p2', skill, status: 'completed',
+    target: { type: 'question', skill, questionId: skill === 'writing' ? 'q1' : 'sp1', mode: 'full' },
+  })];
+  await mount('/planning');
+  await act(async () => { expect(await fieldbook.startPlan('finished')).toBe(true); });
+  expect(currentPath).toBe(`/review?skill=${skill}&completedPlan=finished`);
+  expect(fieldbook.state.settings.activeSkill).toBe('reading');
 });

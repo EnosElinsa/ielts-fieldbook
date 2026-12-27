@@ -12,9 +12,10 @@ import { VocabularyLink } from './VocabularyRouteLink';
 import { practiceUrl } from './vocabularyNavigation';
 import { VocabularySourceLinks } from './VocabularySourceLinks';
 import { getVocabularyPronunciation } from '../../domain/vocabulary/sensePronunciation';
-import { dictionaryDisplayText, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
+import { dictionaryDisplayText, isDictionaryExcerpt, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
 import { reviewedExampleForm } from '../../domain/vocabulary/content';
-import { isVocabularyReadingNote } from '../../domain/vocabulary/readiness';
+import { exactVocabularyContent, isVocabularyReadingNote } from '../../domain/vocabulary/readiness';
+import { lessonRevisions } from '../../domain/vocabulary/curriculum';
 import { VocabularyExampleText } from './VocabularyExampleText';
 import { closestAcceptedAnswer } from './answerDiff';
 import { VocabularyAnswerDiff } from './VocabularyAnswerDiff';
@@ -47,6 +48,16 @@ function confusionNotesForCard(card: ReviewCard): string[] {
     notes.push(explanation.trim());
   }
   return notes;
+}
+
+function remediationScope(card: ReviewCard) {
+  const { bookId, unitId } = card.context || {};
+  if (bookId && unitId) return { bookId, unitId };
+  const sense = card.entry.senses.find(item => item.id === card.senseId);
+  const lesson = sense && lessonRevisions(card.entryId).some(row =>
+    row.sense.source === sense.source && row.sense.editorial?.source === sense.editorial?.source &&
+    exactVocabularyContent(row.sense, sense));
+  return lesson ? { lesson: 'default' as const } : {};
 }
 
 function LeechPracticeCallout({
@@ -99,7 +110,7 @@ function LeechPracticeCallout({
               {hasRemediation ? (
                 <VocabularyLink
                   className="btn line"
-                  to={practiceUrl(card.entryId, card.senseId, {}, '/vocabulary', leechMode!)}
+                  to={practiceUrl(card.entryId, card.senseId, remediationScope(card), '/vocabulary', leechMode!)}
                 >
                   {actionLabel}
                 </VocabularyLink>
@@ -134,7 +145,7 @@ function renderPrompt(card: ReviewCard, currentMode: VocabularyPracticeMode, com
   if (currentMode === "cloze")
     return (
       <p className="practice-prompt-text">
-        {conceal(sense?.example || card.entry.example, card.entry.term)}
+        {conceal(sense?.example ?? card.entry.example, card.entry.term)}
       </p>
     );
   if (currentMode === "distinction")
@@ -781,6 +792,9 @@ export function VocabularyPracticeSession({ controller, session }: {
             {audioPresentation?.definition ||
               dictionaryDisplayText(audioCard?.entry.meaning)}
           </p>
+          {audioPresentation?.example && audioSense && (audioReadingNote || isDictionaryExcerpt(audioSense)) ? (
+            <small>{audioReadingNote ? 'Reading note' : 'Source excerpt'}</small>
+          ) : null}
           <p className="practice-audio-example">
             {audioPresentation?.example ? (
               <VocabularyExampleText

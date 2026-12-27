@@ -142,6 +142,8 @@ function PlanningCalendar(){
 
 function ScheduleDay({current,isMobile,forceOpen,heading,summary,className,children}:{current:boolean;isMobile:boolean;forceOpen:boolean;heading:ReactNode;summary:string;className:string;children:ReactNode}){
   const [expanded,setExpanded]=useState(()=>current||forceOpen||!isMobile);
+  // Once opened, retain controls and their state even when the day is folded.
+  const [visited,setVisited]=useState(expanded);
   const prevMobile=useRef(isMobile);
   useEffect(()=>{if(forceOpen)setExpanded(true);},[forceOpen]);
   useEffect(()=>{
@@ -151,7 +153,10 @@ function ScheduleDay({current,isMobile,forceOpen,heading,summary,className,child
     }
   },[current,forceOpen,isMobile]);
   if(current)return <section className={className}>{children}</section>;
-  return <details className={`${className} study-day-foldable`} open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}><summary className="study-day-toggle">{heading}<span>{summary}<ChevronDown size={17} aria-hidden="true"/></span></summary>{children}</details>;
+  return <details className={`${className} study-day-foldable`} open={expanded} onToggle={event=>{
+    setExpanded(event.currentTarget.open);
+    if (event.currentTarget.open) setVisited(true);
+  }}><summary className="study-day-toggle">{heading}<span>{summary}<ChevronDown size={17} aria-hidden="true"/></span></summary>{(expanded||visited||forceOpen)&&children}</details>;
 }
 
 function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}:{plan:StudyPlan;expanded?:boolean;todayFocus?:boolean;now?:Date}){

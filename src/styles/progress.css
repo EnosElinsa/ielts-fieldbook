@@ -29,3 +29,6 @@
 .local-writing > div { padding: 14px 0; margin-top: 12px; border-top: 1px solid var(--rule); }
 .local-writing a { display: inline-block; color: var(--teal); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .local-writing a + p { margin: 6px 0 2px; }
+@media (max-width: 740px), (pointer: coarse) {
+  .progress-score-table a, .local-writing a { display: inline-flex; align-items: center; min-height: 44px; }
+}

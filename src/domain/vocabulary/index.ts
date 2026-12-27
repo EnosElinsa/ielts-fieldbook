@@ -335,19 +335,29 @@ export function recordVocabularyReview(
   return learning;
 }
 
+// A supported question can use the generic prompt (no authored task).
+// Use false for unsupported modes so the queue only builds a task once.
+function reviewTask(entry: VocabularyEntry, sense: VocabularySense, mode: VocabularyMode) {
+  if (!sense.definition.trim() || isVocabularyPracticeReference(entry.id, sense)) return false;
+  const task = learningTask(entry, sense, mode);
+  if (task) return task;
+  if (mode === 'cloze' || mode === 'synonym') return false;
+  if (mode === 'distinction' && !(sense.source === 'Personal note' && sense.synonyms?.length && sense.distinctions?.length)) return false;
+  return undefined;
+}
+
 export function supportsMode(entry: VocabularyEntry, sense: VocabularySense, mode: VocabularyMode) {
-  if (!sense.definition.trim()) return false;
-  if (isVocabularyPracticeReference(entry.id, sense)) return false;
-  if (mode === 'definition') return Boolean(sense.definition);
-  if (mode === 'cloze' || mode === 'synonym') return Boolean(learningTask(entry, sense, mode));
-  if (mode === 'distinction') return Boolean(learningTask(entry, sense, mode) || (sense.source === 'Personal note' && sense.synonyms?.length && sense.distinctions?.length));
-  return true;
+  if (mode === 'definition') return Boolean(sense.definition.trim()) && !isVocabularyPracticeReference(entry.id, sense);
+  return reviewTask(entry, sense, mode) !== false;
 }
 
 export function getVocabularyReviewQueue(state: Partial<VocabularyStore>, filter: ReviewQueueFilter = {}): ReviewCard[] {
   const at = new Date(filter.now || new Date()).getTime(); const cards: ReviewCard[] = [];
   const index = createVocabularyMasteryIndex(state);
+  const modes = filter.mode ? [filter.mode] : filter.modes || VOCABULARY_MODES;
+  const needsSchedule = filter.scheduledOnly || filter.dueOnly === true;
   (state.vocabulary || []).filter(entry => !entry.tags.includes('archived') && (!filter.entryId || entry.id === filter.entryId)).forEach(raw => {
+    if (needsSchedule && !index.statesByEntryId.has(raw.id)) return;
     const resolved = resolveVocabularyLearningContext(raw, filter);
     const entry = resolved.entry;
     const selectedOnly = Boolean(filter.senseId || filter.bookId && filter.unitId);
@@ -358,10 +368,9 @@ export function getVocabularyReviewQueue(state: Partial<VocabularyStore>, filter
       const sources = entry.sources.filter(s => matchesVocabularySource(s, filter, sense.id));
       if ((filter.bookId || filter.unitId || filter.skill || filter.sourceType || filter.sourceId) && !sources.length) return;
       const learning = index.statesByKey.get(`${entry.id}\0${sense.id}`);
-      const modes = filter.mode ? [filter.mode] : filter.modes || VOCABULARY_MODES;
       modes.forEach(mode => {
-        if (!supportsMode(entry, sense, mode) || (filter.dimension && !modeDimensions[mode].includes(filter.dimension))) return;
-        if (filter.scheduledOnly || filter.dueOnly === true) {
+        if (filter.dimension && !modeDimensions[mode].includes(filter.dimension)) return;
+        if (needsSchedule) {
           // Legacy progress has no mode identity. Preserve it as history, but do
           // not invent schedules for every practice mode from that one date.
           const due = learning?.cards[mode]?.due;
@@ -369,10 +378,12 @@ export function getVocabularyReviewQueue(state: Partial<VocabularyStore>, filter
         }
         const dueAt = validTime(learning?.cards[mode]?.due || learning?.legacyProgress?.nextReviewAt || entry.createdAt);
         if (filter.dueOnly !== false && new Date(dueAt).getTime() > at) return;
+        const task = reviewTask(entry, sense, mode);
+        if (task === false) return;
         const cardContext = sense.id === resolved.sense?.id ? resolved.context : resolveVocabularyLearningContext(raw, { ...filter, senseId: sense.id }).context;
         const rawSchedule = learning?.cards[mode]?.due;
         const schedule = rawSchedule instanceof Date ? rawSchedule.toISOString() : typeof rawSchedule === 'string' ? rawSchedule : null;
-        cards.push({ id: `${entry.id}:${sense.id}:${mode}`, entryId: entry.id, senseId: sense.id, entry, mode, dimension: modeDimensions[mode][0], dueAt, scheduledDueAt: schedule && Number.isFinite(Date.parse(schedule)) ? schedule : null, sources, task: learningTask(entry, sense, mode), contentVersion: resolved.contentVersion, context: cardContext });
+        cards.push({ id: `${entry.id}:${sense.id}:${mode}`, entryId: entry.id, senseId: sense.id, entry, mode, dimension: modeDimensions[mode][0], dueAt, scheduledDueAt: schedule && Number.isFinite(Date.parse(schedule)) ? schedule : null, sources, task, contentVersion: resolved.contentVersion, context: cardContext });
       });
     });
   });
@@ -463,10 +474,65 @@ export function enrollWordbook(state: VocabularyStore, bookId: string) {
   ensureStore(state);
   const book = VOCABULARY_CATALOG.books.find(b => b.id === bookId); if (!book) return null;
   if (!state.wordbookEnrollments.some(row => row.bookId === bookId)) state.wordbookEnrollments.push({ id: `enroll-${bookId}`, bookId, updatedAt: nowIso() });
-  VOCABULARY_CATALOG.memberships.filter(m => m.bookId === bookId).forEach(membership => {
-    const entry = VOCABULARY_CATALOG.entries.find(e => e.id === membership.entryId); if (!entry) return;
-    addVocabularyItem(state, { ...(entry as unknown as VocabularyEntry), sources: [{ type: 'wordbook', id: `${bookId}:${membership.unitId}:${entry.id}`, bookId, unitId: membership.unitId, skill: book.skill as VocabularySource['skill'] }] });
-  });
+  // Whole-book enrolment can contain thousands of words. Index this operation
+  // locally so each addition avoids rescanning the catalog and the account.
+  const catalog = new Map(VOCABULARY_CATALOG.entries.map(entry => [entry.id, entry]));
+  const byTerm = new Map(state.vocabulary.map(entry => [vocabularyKey(entry.term), entry]));
+  const usedIds = new Set(state.vocabulary.map(entry => entry.id));
+  const stateKeys = new Set(state.vocabularyStates.map(row => JSON.stringify([row.entryId, row.senseId])));
+  const prepared = new Map<string, VocabularyEntry>();
+  for (const { bookId: memberBook, unitId, entryId } of VOCABULARY_CATALOG.memberships) {
+    if (memberBook !== bookId) continue;
+    const raw = catalog.get(entryId);
+    if (!raw) continue;
+    let item = prepared.get(entryId);
+    if (!item) {
+      const key = vocabularyKey(raw.term);
+      const saved = byTerm.get(key);
+      let id = saved?.id ?? raw.id;
+      if (!saved) {
+        let suffix = 1;
+        while (usedIds.has(id)) id = `${raw.id}-${suffix++}`;
+      }
+      // Use the same field sanitisation and initial learning records as a
+      // single addition. A private scope prevents any edits to saved senses.
+      const scratch: Partial<VocabularyStore> = {};
+      const { item: fresh } = addVocabularyItemRuntime(scratch, { ...raw, id, sources: [] }, undefined, () => raw as VocabularyEntry);
+      if (!fresh) continue;
+      fresh.sources = [];
+      if (!saved) {
+        item = fresh;
+        byTerm.set(key, item);
+        usedIds.add(id);
+        state.vocabulary.push(item);
+      } else {
+        item = saved;
+        // A shared ID may have a newer lesson or a deliberately cleared note.
+        // Only append genuinely absent meanings. Keep the learner's primary.
+        for (const sense of fresh.senses) {
+          if (!saved.senses.some(row => row.id === sense.id)) saved.senses.push(sense);
+        }
+        saved.tags = [...new Set([...saved.tags, ...fresh.tags])];
+        saved.enrichmentPending = saved.senses.every(sense => !sense.definition);
+        saved.updatedAt = fresh.updatedAt;
+      }
+      for (const row of scratch.vocabularyStates || []) {
+        const identity = JSON.stringify([row.entryId, row.senseId]);
+        if (stateKeys.has(identity)) continue;
+        stateKeys.add(identity);
+        state.vocabularyStates.push(row);
+      }
+      prepared.set(entryId, item);
+    }
+    // The membership is attached to the word. Its current group lesson may
+    // select a different sense than the catalogue's first dictionary meaning.
+    const source: VocabularySource = { type: 'wordbook', id: `${bookId}:${unitId}:${entryId}`, bookId, unitId, skill: book.skill };
+    if (!item.sources.some(row => row.type === 'wordbook' && row.bookId === bookId && row.unitId === unitId && !row.senseId)) {
+      item.sources.push(source);
+    }
+  }
+  touchVocabularySlice(state.vocabulary);
+  touchVocabularySlice(state.vocabularyStates);
   return book;
 }
 

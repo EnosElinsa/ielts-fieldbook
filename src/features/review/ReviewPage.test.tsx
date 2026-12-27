@@ -578,3 +578,34 @@ test('ReviewPage restores URL filter/pagination on mount, persists changes to UR
 
   view.unmount();
 });
+
+test('Mark review done addresses the active task in the displayed skill and keeps history references', async () => {
+  const fb = mockFieldbook.current;
+  fb.stateRef = { current: fb.state };
+  fb.completeReview = vi.fn(completeReview);
+  fb.state.errors[0].resolved = true;
+  const active = {
+    id: 'active', kind: 'review', skill: 'writing' as const, status: 'in_progress' as const,
+    startedAt: '2026-10-10T10:00:00Z', target: { type: 'error-review' as const, errorIds: ['e1'] },
+  };
+  fb.state.plans = [{ ...active, id: 'other', skill: 'speaking' }, { ...active, id: 'older' }, active];
+  fb.state.activePlanId = active.id;
+  fb.persistNow = vi.fn().mockResolvedValue(true);
+  mount();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Mark review done' }));
+  expect(fb.completeReview).toHaveBeenCalledWith(expect.any(Object), { planId: active.id });
+  const draft = fb.persistNow.mock.calls[0][0] as MockReviewState;
+  expect(draft.plans?.map(plan => plan.status)).toEqual(['in_progress', 'in_progress', 'completed']);
+  expect(draft.sessions).toBe(fb.state.sessions);
+  expect(draft.assessments).toBe(fb.state.assessments);
+  expect(fb.state.plans[2].status).toBe('in_progress');
+});
+
+test('an unrelated speaking review cannot be finished from Writing', () => {
+  mockFieldbook.current.state.plans = [{
+    id: 'speaking', kind: 'review', skill: 'speaking', status: 'in_progress',
+    target: { type: 'error-review', errorIds: ['e1'] },
+  }];
+  mount('/review?skill=writing');
+  expect(screen.queryByRole('button', { name: 'Mark review done' })).not.toBeInTheDocument();
+});

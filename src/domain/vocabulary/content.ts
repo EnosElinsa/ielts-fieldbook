@@ -1,15 +1,19 @@
-import { vocabularyTeaching } from './runtimeData';
+import { LESSON_EDITORIAL_SOURCE, contextRows, vocabularyTeaching } from './runtimeData';
 import { VOCABULARY_CATALOG } from './catalog';
-import { vocabularyCurriculumBaselines } from './curriculum';
+import { publishedLessonSnapshot, vocabularyCurriculumBaselines } from './curriculum';
 import type { VocabularyEntry, VocabularySense } from './types';
 import { applyVocabularyContentVariant, applyVocabularyReadiness, exactVocabularyContent, hasVocabularyReadinessContext, isVocabularyReadingNote, isVocabularyPracticeReference, supplementVocabularySense, vocabularyReadinessBaselines, VOCABULARY_READINESS_VERSION } from './readiness';
-import { vocabularySensePresentation } from './dictionaryPresentation';
+import { dictionaryExampleText, isDictionaryExcerpt, vocabularySensePresentation } from './dictionaryPresentation';
 import sentenceGapForms from './sentenceGapForms.json';
 import { regularWordForms } from './wordForms';
 export const VOCABULARY_CONTENT_VERSION = `reviewed-2026-10-18.2/${VOCABULARY_READINESS_VERSION}`;
 const learningSenses = vocabularyTeaching.learning;
 const taskSenseBindings = vocabularyTeaching.tasks;
-const contextSenses = vocabularyTeaching.context;
+function contextSenseRows(entryId: string, senseId: string) {
+ // Baseline and example fallback order differs from explicit sense selection.
+ return [...contextRows('bindings', entryId), ...contextRows('defaults', entryId)]
+  .filter(row => row.sense.id === senseId);
+}
 export type VocabularyLearningTask = { prompt: string; acceptedAnswers: string[]; explanation: string; options?: string[] };
 // These substitutions were reviewed in these specific contexts, never pooled across senses.
 const reviewed: Record<string, { definition: string; example: string; answers: string[]; explanation: string; forms?: string[] }> = {
@@ -28,7 +32,7 @@ const reviewed: Record<string, { definition: string; example: string; answers: s
  improve: {definition:'To make or become better.',example:'Regular practice improves pronunciation.',answers:['enhances'],explanation:'Enhances keeps the third-person singular form of improves and means makes pronunciation better.',forms:['improves']},
 };
 reviewed['abandon'] = {definition:'To leave a place or thing behind.',example:'They had to abandon the damaged ship.',answers:['leave'],explanation:'In this context, leave expresses the meaning of abandon.'};
-reviewed['accurate'] = {definition:'Correct and free from errors.',example:'The report provides accurate measurements.',answers:['precise'],explanation:'In this context, precise expresses the meaning of accurate.'};
+reviewed['accurate'] = {definition:'Correct and free from errors.',example:'The report gives an accurate account of the incident.',answers:['exact'],explanation:'An exact account correctly describes what happened.'};
 reviewed['achieve'] = {definition:'To succeed in doing something.',example:'The team worked hard to achieve its goal.',answers:['accomplish'],explanation:'In this context, accomplish expresses the meaning of achieve.'};
 reviewed['adequate'] = {definition:'Enough for a particular purpose.',example:'The building has adequate ventilation.',answers:['sufficient'],explanation:'In this context, sufficient expresses the meaning of adequate.'};
 reviewed['annual'] = {definition:'Happening once every year.',example:'The annual survey begins in March.',answers:['yearly'],explanation:'In this context, yearly expresses the meaning of annual.'};
@@ -45,7 +49,7 @@ reviewed['consume'] = {definition:'To use a resource.',example:'Modern appliance
 reviewed['decline'] = {definition:'To become smaller in amount.',example:'Sales continue to decline.',answers:['decrease'],explanation:'In this context, decrease expresses the meaning of decline.'};
 reviewed['demonstrate'] = {definition:'To show something clearly.',example:'These results demonstrate the need for change.',answers:['show'],explanation:'In this context, show expresses the meaning of demonstrate.'};
 reviewed['difficult'] = {definition:'Requiring effort or skill.',example:'The exam was difficult.',answers:['hard'],explanation:'In this context, hard expresses the meaning of difficult.'};
-reviewed['enormous'] = {definition:'Very large.',example:'The project has an enormous budget.',answers:['huge'],explanation:'In this context, huge expresses the meaning of enormous.'};
+reviewed['enormous'] = {definition:'Very large.',example:'The project required enormous investment.',answers:['huge'],explanation:'In this context, huge expresses the meaning of enormous.'};
 reviewed['essential'] = {definition:'Completely necessary.',example:'Clean water is essential for health.',answers:['necessary'],explanation:'In this context, necessary expresses the meaning of essential.'};
 reviewed['establish'] = {definition:'To create or start an organisation.',example:'The university plans to establish a research centre.',answers:['set up'],explanation:'In this context, set up expresses the meaning of establish.'};
 reviewed['expand'] = {definition:'To make something larger.',example:'The company plans to expand its warehouse.',answers:['enlarge'],explanation:'In this context, enlarge expresses the meaning of expand.'};
@@ -53,7 +57,7 @@ reviewed['expensive'] = {definition:'Costing a lot of money.',example:'Replacing
 reviewed['fundamental'] = {definition:'Forming a basic or necessary part.',example:'Access to water is a fundamental requirement.',answers:['basic'],explanation:'In this context, basic expresses the meaning of fundamental.'};
 reviewed['initial'] = {definition:'Happening at the beginning.',example:'The initial results were promising.',answers:['first'],explanation:'In this context, first expresses the meaning of initial.'};
 reviewed['maintain'] = {definition:'To keep something at the same level.',example:'We must maintain the quality of the service.',answers:['preserve'],explanation:'In this context, preserve expresses the meaning of maintain.'};
-reviewed['major'] = {definition:'Very important or serious.',example:'Air pollution is a major concern.',answers:['important'],explanation:'In this context, important expresses the meaning of major.'};
+reviewed['major'] = {definition:'Very important or serious.',example:'The council discussed several major concerns.',answers:['important'],explanation:'In this context, important expresses the meaning of major.'};
 reviewed['obtain'] = {definition:'To get something.',example:'Students can obtain a permit from reception.',answers:['acquire'],explanation:'In this context, acquire expresses the meaning of obtain.'};
 reviewed['occur'] = {definition:'To happen.',example:'Floods occur after heavy rain.',answers:['happen'],explanation:'In this context, happen expresses the meaning of occur.'};
 reviewed['permit'] = {definition:'To allow something.',example:'The rules permit visitors to take photographs.',answers:['allow'],explanation:'In this context, allow expresses the meaning of permit.'};
@@ -130,9 +134,22 @@ export function vocabularyInflectedPattern(word: string, pos?: string, ...altern
 export function concealWord(text: string, answer: string) { return text.replace(vocabularyWordPattern(answer), '_____'); }
 export function concealWordInflections(text: string, answer: string) { return text.replace(vocabularyInflectedPattern(answer), '_____'); }
 
+function lessonExercise(entryId: string, term: string, sense: VocabularySense) {
+ if (sense.editorial?.source !== LESSON_EDITORIAL_SOURCE || sense.source === 'Personal note') return;
+ const lesson = publishedLessonSnapshot(entryId, sense);
+ if (lesson?.term?.toLowerCase() === term.toLowerCase() && !lesson.readingNote) return lesson;
+}
+
+export function practiceExample(entryId: string, sense: VocabularySense) {
+ if (isVocabularyReadingNote(entryId, sense) || isDictionaryExcerpt(sense)) return '';
+ return dictionaryExampleText(sense.example);
+}
+
 /** A reviewed inflected form belongs to its original word, meaning and sentence. */
 export function reviewedExampleForm(entryId: string, term: string, sense: VocabularySense): string | undefined {
  if (sense.source === 'Personal note') return;
+ const form = lessonExercise(entryId, term, sense)?.form;
+ if (form) return form;
  return sentenceGapForms.find(row =>
   row.entryId === entryId && row.senseId === sense.id && row.term === term.toLowerCase() &&
   row.definition === sense.definition && row.pos === sense.pos && row.example === sense.example)?.form;
@@ -151,12 +168,18 @@ function comparableSenseValue(value: unknown): string {
 /** Provenance survives editing; compare actual learner-editable content to known baselines. */
 export function hasVocabularySenseEdits(sense: VocabularySense, baselines: (VocabularySense | undefined | null)[]): boolean {
  const known = baselines.filter((item): item is VocabularySense => Boolean(item));
+ // A blank in an edited lesson can match the original, incomplete import.
+ // Check it against the published lesson, before considering that import.
+ const published = sense.editorial?.source === LESSON_EDITORIAL_SOURCE
+  ? known.filter(item => item.id === sense.id && item.editorial?.source === LESSON_EDITORIAL_SOURCE)
+  : [];
+ const candidates = published.length ? published : known;
  // Older saved snapshots omit optional dictionary fields. Missing metadata is not a learner edit;
  // explicitly stored empty values require an explicit value in the same public snapshot.
  // A missing old public field cannot authorise refilling a learner's deliberate clear.
  // Match one complete public snapshot. Mixing fields from old and new snapshots
  // would mistake a deliberately cleared learning note for untouched source data.
- return sense.source === 'Personal note' || Boolean(known.length && !known.some(item =>
+ return sense.source === 'Personal note' || Boolean(candidates.length && !candidates.some(item =>
   editableSenseFields.every(field => sense[field] === undefined ||
    Object.hasOwn(item,field) && comparableSenseValue(item[field]) === comparableSenseValue(sense[field]))
  ));
@@ -227,7 +250,7 @@ function existingReviewedEntry(entry: VocabularyEntry): VocabularyEntry {
   if (primary && primary.id !== replacement.id) {
    const baselines = [...catalogVocabularySenses(entry.id).filter(sense => sense.id === primary.id),
     ...vocabularyReadinessBaselines(entry.id, primary.id), ...vocabularyCurriculumBaselines(entry.id, primary.id),
-    ...[...contextSenses.bindings, ...contextSenses.defaults].filter(row => row.entryId === entry.id && row.sense.id === primary.id).flatMap(row => [row.sense, ...(row.originalSense ? [row.originalSense] : [])])];
+    ...contextSenseRows(entry.id, primary.id).flatMap(row => [row.sense, ...(row.originalSense ? [row.originalSense] : [])])];
    if (hasVocabularySenseEdits(primary, [...baselines, ...baselines.map(sense => supplementVocabularySense(entry.id, sense, [sense], () => false, {kind:'default'}))])) return entry;
   }
   const found = entry.senses.find(sense => sense.id === replacement.id);
@@ -280,7 +303,7 @@ export function publicVocabularyExample(entryId: string, sense: VocabularySense)
  const candidates = [
   ...originals.map(row => supplementVocabularySense(entryId, row, originals, () => false, {kind:'default'})),
   ...vocabularyCurriculumBaselines(entryId, sense.id),
-  ...[...contextSenses.bindings, ...contextSenses.defaults].filter(row => row.entryId === entryId && row.sense.id === sense.id).map(row => row.sense),
+  ...contextSenseRows(entryId, sense.id).map(row => row.sense),
  ];
  for (const candidate of candidates) {
   const content = vocabularySensePresentation(candidate);
@@ -309,17 +332,19 @@ const confusion: Record<string, VocabularyLearningTask> = {
 };
 export function learningTask(entry: VocabularyEntry, sense: VocabularySense, mode: string): VocabularyLearningTask | undefined {
  if (mode === 'dictation' || mode === 'production') return;
+ const commonTask = reviewed[entry.term.toLowerCase()];
+ const lesson = mode === 'synonym' ? lessonExercise(entry.id, entry.term, sense) : undefined;
+ if (!commonTask && !lesson?.substitution && (mode === 'definition' || mode === 'synonym')) return;
  if (isVocabularyPracticeReference(entry.id, sense)) return;
  const eligible = entry.id.startsWith('vocab:') || entry.id.startsWith('guixue:') || entry.senses.some(sense => sense.source?.includes('Kaikki') || sense.source === 'Fieldbook editorial');
  const catalogEntry = catalogVocabularyEntry(entry.id);
  const originalSenses = catalogVocabularySenses(entry.id);
  const dictionarySense = (learningSenses as Record<string, VocabularySense>)[entry.term.toLowerCase()];
  const originalSense = originalSenses.find(item => item.id === sense.id) || (dictionarySense?.id === sense.id ? dictionarySense : undefined);
- const manifestSenses = [...contextSenses.bindings, ...contextSenses.defaults].filter(item => item.entryId === entry.id && item.sense.id === sense.id).flatMap(item => [item.sense, item.originalSense]) as unknown as (VocabularySense | null)[];
+ const manifestSenses = contextSenseRows(entry.id, sense.id).flatMap(item => [item.sense, item.originalSense]);
  const reviewedOriginal = originalSenses.length ? reviewedEntry(catalogEntry || {...entry,senses:originalSenses}).senses.find(item => item.id === sense.id) : undefined;
  const customContent = hasVocabularySenseEdits(sense, [originalSense, reviewedOriginal, ...manifestSenses, ...vocabularyCurriculumBaselines(entry.id,sense.id), ...vocabularyReadinessBaselines(entry.id,sense.id)]);
  const currentTeaching = hasVocabularyReadinessContext(entry.id, sense);
- const commonTask = reviewed[entry.term.toLowerCase()];
  // A stable ID preserves identity, not an old task's teaching context. Current
  // reviewed teaching takes precedence unless it explicitly retains that context.
  const item = eligible && !customContent && (!currentTeaching ||
@@ -330,24 +355,31 @@ export function learningTask(entry: VocabularyEntry, sense: VocabularySense, mod
  const boundTaskSense = catalogPrimary ? (taskSenseBindings.senseIds as Record<string, string>)[entry.term.toLowerCase()] : undefined;
  const primary = sense.id === (boundTaskSense || canonical?.id || catalogPrimary || entry.senses[0]?.id);
  if (mode === 'synonym') {
+  if (lesson?.substitution && !customContent) {
+   const { answers, explanation } = lesson.substitution;
+   return {prompt:`Replace “${lesson.form || entry.term}” with a synonym in this context: ${sense.example}`,acceptedAnswers:[...answers],explanation};
+  }
   if (!item || !primary || !item.answers.length) return;
   return {prompt:`Replace “${item.forms?.[0] || entry.term}” with a synonym in this context: ${item.example}`,acceptedAnswers:item.answers,explanation:item.explanation};
  }
  if (mode === 'distinction' && eligible && !customContent && !currentTeaching && primary && confusion[entry.term.toLowerCase()]) return confusion[entry.term.toLowerCase()];
  if (mode === 'distinction' && sense.distinctionTask) return {prompt:sense.distinctionTask.prompt,acceptedAnswers:[sense.distinctionTask.answer],options:sense.distinctionTask.options,explanation:sense.distinctionTask.explanation};
  if (mode === 'cloze') {
-  if (isVocabularyReadingNote(entry.id, sense)) return;
+  const example = practiceExample(entry.id, sense);
+  if (!example) return;
   // A form belongs to one reviewed sentence and meaning, never to every use of the headword.
   const authored = reviewedExampleForm(entry.id, entry.term, sense);
   if (authored) {
-   const prompt = concealWord(sense.example, authored);
-   if (prompt !== sense.example) return { prompt, acceptedAnswers: [authored], explanation: `The context uses “${authored}”.` };
+   const prompt = concealWord(example, authored);
+   if (prompt !== example && !vocabularyInflectedPattern(entry.term, sense.pos).test(prompt)) return { prompt, acceptedAnswers: [authored], explanation: `The context uses “${authored}”.` };
   }
-  const context = item && primary ? item.example : sense.example;
+  const context = item && primary ? item.example : example;
   const candidates = item && primary ? item.forms || [entry.term] : [entry.term];
   const answer = candidates.find(form => concealWord(context,form) !== context);
   if (!answer) return;
-  return {prompt:concealWord(context,answer),acceptedAnswers:[answer],explanation:item && primary ? item.explanation : `The context uses “${answer}”.`};
+  const prompt = concealWord(context, answer);
+  if (vocabularyInflectedPattern(entry.term, sense.pos).test(prompt)) return;
+  return {prompt,acceptedAnswers:[answer],explanation:item && primary ? item.explanation : `The context uses “${answer}”.`};
  }
  if (mode === 'definition' && item && primary) return {prompt:item.definition,acceptedAnswers:[entry.term],explanation:item.explanation};
 }

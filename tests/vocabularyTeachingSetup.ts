@@ -18,6 +18,7 @@ const baselineCatalog = {
 
 const baselineTeaching = {
   revision: vocabularyTeachingRevision,
+  lessons: vocabularyTeaching.lessons,
   commonLength: vocabularyTeaching.curriculum.common.length,
   topicsLength: vocabularyTeaching.curriculum.topics.length,
   sourceLength: vocabularyTeaching.curriculum.source.length,
@@ -51,6 +52,7 @@ function assertVocabularyGlobalsClean(phase: string): void {
   }
   if (
     vocabularyTeachingRevision !== baselineTeaching.revision
+    || vocabularyTeaching.lessons !== baselineTeaching.lessons
     || vocabularyTeaching.curriculum.common.length !== baselineTeaching.commonLength
     || vocabularyTeaching.curriculum.topics.length !== baselineTeaching.topicsLength
     || vocabularyTeaching.curriculum.source.length !== baselineTeaching.sourceLength

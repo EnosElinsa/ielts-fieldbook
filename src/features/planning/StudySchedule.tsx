@@ -21,11 +21,11 @@ export function useStudySchedule() {
   const clockRef = useRef(clock);
   clockRef.current = clock;
   const [changes, setChanges] = useState<ScheduleChangesList>([]);
-  const now = new Date(Math.max(clock.getTime(), Date.now()));
+  const now = clock;
   const settingsKey = useMemo(() => planningSettingsKey(fb.state.settings), [fb.state.settings]);
   const today = dateKey(now);
   const nextReviewAt = useMemo(() => {
-    const current = new Date(Math.max(clock.getTime(), Date.now()));
+    const current = clock;
     return Math.min(
       Infinity,
       ...((fb.state.plans || []) as StudyPlan[])
@@ -33,6 +33,17 @@ export function useStudySchedule() {
         .map(plan => upcomingReviewTime(plan, current)?.getTime() ?? Infinity),
     );
   }, [fb.state.plans, today, clock]);
+  const nextCardAt = useMemo(() => {
+    let next = Infinity;
+    for (const item of fb.state.vocabularyStates || []) {
+      for (const card of Object.values(item.cards || {})) {
+        if (!card?.due) continue;
+        const at = card.due instanceof Date ? card.due.getTime() : Date.parse(String(card.due));
+        if (at > clock.getTime()) next = Math.min(next, at);
+      }
+    }
+    return next;
+  }, [fb.state.vocabularyStates, clock]);
   const nextEvidenceReviewAt = useMemo(() => {
     const evidence = planningEvidenceView(fb.state);
     let next = Infinity;
@@ -86,7 +97,7 @@ export function useStudySchedule() {
   useEffect(() => { void refresh(true); }, [refresh, settingsKey, today, activityKey, revision]);
   useEffect(() => {
     const at = new Date(), midnight = new Date(at); midnight.setHours(24, 0, 0, 0);
-    const wakeAt = Math.min(nextReviewAt, nextEvidenceReviewAt, midnight.getTime());
+    const wakeAt = Math.min(nextReviewAt, nextEvidenceReviewAt, nextCardAt, midnight.getTime());
     const timer = setTimeout(() => {
       const current = new Date();
       setClock(current);
@@ -98,6 +109,7 @@ export function useStudySchedule() {
       const current = new Date(nowMs);
       const dayChanged = dateKey(current) !== today;
       const reviewBoundaryCrossed =
+        (nextCardAt <= nowMs && nextCardAt > lastForegroundAt.current) ||
         (nextReviewAt <= nowMs && nextReviewAt > lastForegroundAt.current) ||
         (nextEvidenceReviewAt <= nowMs && nextEvidenceReviewAt > lastForegroundAt.current);
       if (!dayChanged && !reviewBoundaryCrossed && nowMs - lastForegroundAt.current < FOREGROUND_COOLDOWN_MS) return;
@@ -109,7 +121,7 @@ export function useStudySchedule() {
     };
     window.addEventListener('focus', foreground); document.addEventListener('visibilitychange', foreground);
     return () => { clearTimeout(timer); window.removeEventListener('focus', foreground); document.removeEventListener('visibilitychange', foreground); };
-  }, [refresh, today, nextReviewAt, nextEvidenceReviewAt]);
+  }, [refresh, today, nextReviewAt, nextEvidenceReviewAt, nextCardAt]);
   return { saving, error, refresh, changes, now, clock };
 }
 

@@ -1,4 +1,4 @@
-import { vocabularyTeaching, vocabularyTeachingRevision } from './runtimeData';
+import { vocabularyTeaching, vocabularyTeachingRevision, type LessonRevision } from './runtimeData';
 import { VOCABULARY_CATALOG } from './catalog';
 import { normalizeVocabularyScope } from './identities';
 import type { VocabularyEntry, VocabularySense } from './types';
@@ -17,11 +17,23 @@ const repairRows=new Map<string,CurriculumRow>();
 const modernRows=new Map<string,CurriculumRow>();
 const commonRows = new Map<string,CurriculumRow[]>();
 const baselines = new Map<string,VocabularySense[]>();
+const lessons = new Map<string, LessonRevision[]>();
+const lessonSnapshots = new Map<string, LessonRevision[]>();
 let revision = -1;
 function ensureCurriculum() {
  if (revision === vocabularyTeachingRevision) return;
  revision = vocabularyTeachingRevision;
  topics.clear(); sources.clear(); repairRows.clear(); modernRows.clear(); commonRows.clear(); baselines.clear();
+ lessons.clear(); lessonSnapshots.clear();
+ for (const row of vocabularyTeaching.lessons || []) {
+   const snapshots = lessonSnapshots.get(row.entryId);
+   if (snapshots) snapshots.push(row);
+   else lessonSnapshots.set(row.entryId, [row]);
+   const scope = key(row.bookId || '', row.unitId || '', row.entryId);
+   const list = lessons.get(scope);
+   if (list) list.push(row);
+   else lessons.set(scope, [row]);
+ }
  const {common,topics:topicData,source,repairs,modern} = vocabularyTeaching.curriculum;
  for (const row of topicData) topics.set(key(row.bookId!,row.unitId!,row.entryId),row);
  for (const row of source) sources.set(key(row.bookId!,row.unitId!,row.entryId),row);
@@ -32,7 +44,7 @@ for (const row of common) {
   if(!rows.some(item=>item.sense.id===row.sense.id)) rows.push(row);
   commonRows.set(row.entryId,rows);
 }
-for (const row of [...topicData,...sources.values(),...repairRows.values(),...modernRows.values(),...common]) {
+for (const row of [...topicData,...sources.values(),...repairRows.values(),...modernRows.values(),...common,...(vocabularyTeaching.lessons || [])]) {
   for (const sense of [row.sense,row.originalSense,...(row.previousSenses || [])]) {
     if (!sense) continue;
     const id=JSON.stringify([row.entryId,sense.id]);
@@ -40,6 +52,20 @@ for (const row of [...topicData,...sources.values(),...repairRows.values(),...mo
   }
 }
 }
+// Cloned session snapshots have no WeakMap route. Match the complete
+// published teaching text, including the word class and source.
+export function publishedLessonSnapshot(entryId: string, sense: VocabularySense) {
+  ensureCurriculum();
+  return lessonSnapshots.get(entryId)?.find(row => row.sense.id === sense.id &&
+    row.sense.definition === sense.definition && row.sense.pos === sense.pos &&
+    row.sense.example === sense.example && row.sense.source === sense.source);
+}
+
+export function lessonRevisions(entryId: string, bookId = '', unitId = ''): readonly LessonRevision[] {
+  ensureCurriculum();
+  return lessons.get(key(bookId, unitId, entryId)) || [];
+}
+
 const unitIndexes=new WeakMap<object,Map<string,typeof VOCABULARY_CATALOG.units[number]>>();
 const membershipIndexes=new WeakMap<object,Set<string>>();
 
@@ -61,7 +87,21 @@ export function vocabularyCurriculum(entry:VocabularyEntry, request:{bookId?:str
   const theme=bookId==='ielts-vocabulary';
   const repair=fallback && repairRows.get(JSON.stringify([entry.id,fallback.id]));
   const modernRow=modernRows.get(entry.id);
-  const rows=sourceRow?[sourceRow]:topicRow?[topicRow]:!theme?multiple&&commonChoices.length?commonChoices:modernRow?[modernRow]:commonChoices.length?commonChoices:repair?[repair]:[]:[];
+  const originalRows=sourceRow?[sourceRow]:topicRow?[topicRow]:!theme?multiple&&commonChoices.length?commonChoices:modernRow?[modernRow]:commonChoices.length?commonChoices:repair?[repair]:[]:[];
+  // Keep attested passages and every position of a multiple-meaning unit.
+  // Earlier corrections remain eligible for an explicit, learner-initiated update.
+  const changes = sourceRow ? [] : lessonRevisions(entry.id, bookId, unitId);
+  const rows: CurriculumRow[] = changes.length
+    ? originalRows.length ? originalRows.map(row => {
+        const change = changes.find(item => item.previousSenses[0].id === row.sense.id);
+        if (!change) return row;
+        return {
+          ...change,
+          reason: change.sense.id === row.sense.id ? row.reason : change.reason,
+          previousSenses: [...(row.previousSenses || []), ...(row.originalSense ? [row.originalSense] : []), ...change.previousSenses],
+        };
+      }) : [...changes]
+    : originalRows;
   const basis=sourceRow?'source':multiple?'multiple':theme?'theme':'common';
   // An explicitly requested curriculum sense need not exist in an older saved
   // entry. Resolve the syllabus first; only an empty syllabus needs a fallback.

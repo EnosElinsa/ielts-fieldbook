@@ -43,3 +43,14 @@ test('a guided output followed by a later independent decision is counted once r
   const revised = { ...original, revisions: ['Draft B', 'Draft C'], draft: 'Draft C' };
   expect(ask([answer(-1), revised], time + day)).toMatchObject({ accurate: 1, independent: 1, delayed: 1 });
 });
+
+test('a recent response resets the spacing after an older example', () => {
+  const second = time + day * 2;
+  const justNow = answer(0, false, second - 300_000);
+  const guided = answer(-1, false, time);
+  expect(ask([guided, justNow, answer(1, false, second)], second)).toMatchObject({ accurate: 2, delayed: 1 });
+  expect(ask([guided, justNow, answer(1, false, second + day - 300_000)], second + day).delayed).toBe(2);
+  const after = answer(-1, false, second);
+  expect(ask([answer(0), after], second).action).toBe('wait');
+  expect(ask([answer(0), after], second + day).action).toBe('due');
+});

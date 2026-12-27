@@ -69,6 +69,18 @@ test('legacy dictation retry retains words with old sense-scoped membership sour
   expect(raw).toEqual(before);
 });
 
+test('legacy dictation flags distinct questions that collapse to one replacement sense', () => {
+  const { raw, record } = fixture();
+  delete record.cardSnapshots;
+  const second = { ...record.results[0], cardId: raw.id + ':older-sense:dictation', senseId: 'older-sense' };
+  record.results.push(second);
+  const before = structuredClone(record);
+  const retry = resolveVocabularyRetry({ vocabulary: [raw] }, record);
+  expect(retry.cards.map(card => card.senseId)).toEqual(['editorial:core:fruit-centre']);
+  expect(retry.unavailable).toEqual([second]);
+  expect(record).toEqual(before);
+});
+
 test('legacy non-dictation never switches to a current group sense or rewritten same-ID question',()=>{
   const {raw,record} = fixture(); delete record.cardSnapshots;
   record.mode='definition';

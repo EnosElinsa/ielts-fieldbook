@@ -1,5 +1,6 @@
 import { vocabularyTeaching, vocabularyTeachingRevision, type ReadinessSupplement as Supplement, type ReadinessDefault as Default, type VocabularyLearningPriority, type VocabularyContentScope, vocabularyEditableSenseFields } from './runtimeData';
-import { vocabularyCurriculumBaselines } from './curriculum';
+import { lessonRevisions, publishedLessonSnapshot, vocabularyCurriculumBaselines } from './curriculum';
+import { publishedCurriculumSenseIds } from './publishedSenseIdentity';
 import type { VocabularyEntry, VocabularySense } from './types';
 
 export const VOCABULARY_READINESS_VERSION = 'core-2026-10-21.11-defaults';
@@ -234,8 +235,9 @@ export function isRegisteredRestoredVocabularySense(entryId: string, sense: Voca
  ensureReadiness();
  const row = additions.get(identity(entryId,sense.id));
  if (!(row?.dictionaryParentSenseId || row?.dictionarySourceAnchorSenseId) || (row.dictionaryParentSenseId && row.dictionarySourceAnchorSenseId) || row.originalSense?.id !== sense.id || sense.source === 'Personal note') return false;
- return [row.originalSense, ...(row.previousSenses || []), { definition: row.definition, pos: row.pos || row.originalSense.pos }]
-  .some(baseline => baseline.definition === sense.definition && baseline.pos === sense.pos);
+ return publishedCurriculumSenseIds(entryId, sense).includes(sense.id) ||
+  [row.originalSense, ...(row.previousSenses || []), { definition: row.definition, pos: row.pos || row.originalSense.pos }]
+    .some(baseline => baseline.definition === sense.definition && baseline.pos === sense.pos);
 }
 
 export function vocabularyReadinessBaselines(entryId:string,senseId:string):VocabularySense[] {
@@ -251,8 +253,18 @@ export function hasVocabularyReadinessDefault(entryId: string): boolean {
  return preferred.has(entryId);
 }
 
+function matchingLesson(entryId: string, sense: VocabularySense) {
+ if (sense.source === 'Personal note') return;
+ const scope = senseScopes.get(sense);
+ if (!scope) return publishedLessonSnapshot(entryId, sense);
+ const revisions = scope?.kind === 'group' ? lessonRevisions(entryId, scope.bookId, scope.unitId) : lessonRevisions(entryId);
+ return revisions.find(row => row.sense.id === sense.id && row.sense.definition === sense.definition &&
+  row.sense.example === sense.example && row.sense.pos === sense.pos);
+}
+
 /** Exact public teaching can supersede common tasks even in a snapshot without optional notes. */
 export function hasVocabularyReadinessContext(entryId: string, sense: VocabularySense): boolean {
+ if (matchingLesson(entryId, sense)) return true;
  ensureReadiness();
  const row = metadataRow(entryId,sense);
  return Boolean(row && sense.source !== 'Personal note' && row.definition === sense.definition &&
@@ -270,6 +282,7 @@ export function hasVocabularyReadinessNotes(entryId: string, sense: VocabularySe
 
 /** Example type belongs to exact public text; a learner's replacement is independent. */
 export function isVocabularyReadingNote(entryId: string, sense: VocabularySense): boolean {
+ if (matchingLesson(entryId, sense)?.readingNote) return true;
  ensureReadiness();
  const row = metadataRow(entryId,sense);
  return Boolean(row?.exampleKind === 'reading-note' && sense.source !== 'Personal note' &&

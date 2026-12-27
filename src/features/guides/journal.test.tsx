@@ -70,3 +70,21 @@ test('unreadable, mismatched or duplicate entries are preserved, quota errors ar
   expect(persist('other', lesson, '', draft)).toBe('failed');
   expect(persist('other', lesson, '', draft)).toMatchObject({ book: draft });
 });
+
+test('every unresolved mark is discoverable without replacing a draft or a due check', () => {
+  function mark(item: typeof guide, draft: string) {
+    const compared = respond({ ...begin(lesson, item, 10), draft }, item, 11);
+    return finish({ ...compared, draft: 'Verify again' }, 'unsure', 12);
+  }
+  const first = mark(guide, 'False');
+  const second = mark(check, 'Not Given');
+  const book = updateBook(updateBook(initial, first, 12), second, 13);
+  expect(suggest(lesson, book, DAY + 12)).toMatchObject({ marked: [guide, check], ready: true, fresh: last });
+  const revisit = { ...first, phase: 'review' as const, draft: 'Confirmed from evidence' };
+  const editing = updateBook(book, revisit, 14);
+  expect(suggest(lesson, editing, 14)).toMatchObject({ marked: [check], unfinished: { id: first.id } });
+  const resolved = finish(revisit, 'checked', 15);
+  expect(resolved.finished).toEqual(first.finished);
+  expect(resolved.answers).toEqual(first.answers);
+  expect(suggest(lesson, updateBook(editing, resolved, 15), DAY + 12)).toMatchObject({ marked: [check], ready: true });
+});

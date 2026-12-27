@@ -57,7 +57,7 @@ export function VocabularyEntryHeader({
   savingPractice: boolean;
   practiceModes: VocabularyMode[];
   suggestedMode?: VocabularyMode;
-  context: { bookId?: string; unitId?: string };
+  context: { bookId?: string; unitId?: string; lesson?: 'default' };
   origin: string;
   saveError: string;
   onEdit: () => void;

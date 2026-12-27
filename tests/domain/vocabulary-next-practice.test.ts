@@ -180,3 +180,23 @@ test('active confirmed error takes priority ahead of leech remediation when both
     reason: 'error',
   });
 });
+
+test('an older result can carry the exact frozen primary example for a secondary sense with no example', () => {
+  const { store, entry } = fixture();
+  const second = { id: 'second', definition: 'A technical term.', example: '', pos: 'noun', source: 'Personal note' };
+  entry.senses.push(second);
+  const card = getVocabularyReviewQueue(store, { entryId: entry.id, mode: 'dictation', dueOnly: false, now })
+    .find(row => row.senseId === second.id)!;
+  const session = updateVocabularySessionAnswer(createVocabularySession([card], 'dictation', {}), card.id, 'nextwrd');
+  session.submittedAt = past;
+  const { state } = buildVocabularySessionCommit(store, session, [card]);
+  const saved = state.vocabularySessions![0];
+  expect(saved.results[0].example).toBe('');
+  const recommendation = () => getVocabularyNextPractice(state, state.vocabulary[0], { senseId: second.id, now });
+  expect(recommendation()?.reason).toBe('error');
+  saved.results[0].example = saved.cardSnapshots![0].entry.example;
+  expect(saved.results[0].example).toBe(entry.example);
+  expect(recommendation()?.reason).toBe('error');
+  saved.results[0].example = 'Unrelated text.';
+  expect(recommendation()?.reason).not.toBe('error');
+});

@@ -149,7 +149,14 @@ export function manualStudyTask(state: StudyState, action: ManualStudyTaskAction
   if (skill === 'writing' && practice !== 'recommended') {
     const kind = ['outline', 'body', 'task2-timed'].includes(practice) ? '2' : '1';
     const mode = practice.endsWith('-timed') ? 'timed' : practice;
-    task = { ...task, kind, title: option.label, deskMode: mode, target: { type: 'question', skill, questionId: null, mode } };
+    const directions: Record<string, string> = {
+      overview: 'Write the introduction and overview.',
+      compare: 'Write a body paragraph comparing at least two figures or trends.',
+      outline: 'State your position and plan two supporting points.',
+      body: 'Write one body paragraph with a supporting example.',
+      timed: 'Complete the response and save your attempt.',
+    };
+    task = { ...task, kind, title: option.label, description: directions[mode], deskMode: mode, target: { type: 'question', skill, questionId: null, mode } };
   } else if (skill === 'speaking' && practice !== 'recommended') {
     task = { ...task, kind: practice, title: option.label, target: { type: 'question', skill, questionId: null, mode: 'full', part: practice.slice(-1) } };
   } else if (practice === 'listening-intensive') {
@@ -158,6 +165,7 @@ export function manualStudyTask(state: StudyState, action: ManualStudyTaskAction
       ...task,
       kind: practice,
       title: 'Listening - Sentence intensive',
+      description: 'Listen, write the sentence, compare your answer and practise shadowing.',
       sectionId: action.sectionId,
       sentenceId: action.sentenceId,
       target: { type: 'intensive', skill: 'listening', sectionId: action.sectionId, sentenceId: action.sentenceId },

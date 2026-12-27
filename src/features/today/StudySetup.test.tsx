@@ -1,5 +1,6 @@
 import { selectChoice } from '../../../tests/selectChoice';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { beginAccountLoad } from '../../storage/accountIdentity';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -132,6 +133,26 @@ test('allows saving a vocabulary-only plan with 100% auto ratio, restores 20% wh
   expect(screen.getByText(new RegExp(`on or after ${today}`))).toBeInTheDocument();
   expect(examDateInput).toHaveValue('');
 });
+
+test.each(['account reload', 'catalogue failure'] as const)(
+  'setup cannot enrol the book or save the plan after %s',
+  async reason => {
+    const book = VOCABULARY_CATALOG.books.find(item => item.contentStatus !== 'coming-soon')!;
+    let finish!: (loaded: boolean) => void;
+    const pending = new Promise<boolean>(resolve => { finish = resolve; });
+    mock.loadVocabularyCatalog.mockReturnValueOnce(pending);
+    mount();
+    const user = userEvent.setup();
+    await selectChoice(screen.getByRole('combobox', { name: /Wordbook focus/i }), book.title);
+    await user.click(screen.getByRole('button', { name: 'Save study plan' }));
+    await waitFor(() => expect(mock.loadVocabularyCatalog).toHaveBeenCalledWith(book.id));
+    if (reason === 'account reload') beginAccountLoad();
+    await act(async () => { finish(reason !== 'catalogue failure'); await pending; });
+    expect(mock.persistNow).not.toHaveBeenCalled();
+    expect(mock.save).not.toHaveBeenCalled();
+    if (reason === 'catalogue failure') expect(screen.getByRole('alert')).toHaveTextContent('could not be loaded');
+  },
+);
 
 test('selecting a Wordbook focus enrolls and persists wordbook collections before saveStudySettings', async () => {
   const originalBooks = [...VOCABULARY_CATALOG.books];

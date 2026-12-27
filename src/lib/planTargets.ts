@@ -2,7 +2,6 @@ import { buildLearningBatch } from '../domain/vocabulary/learningBatch';
 import { vocabularyLearningSource } from '../domain/vocabulary/learningSource';
 import { bindSpeakingPlan, type StudyPlan, type StudySkill } from '../domain/plans';
 import type { ExamAttempt, ExamCatalog } from '../domain/exam/types';
-import type { StudyState } from '../domain/state';
 import type { SpeakingPrompt } from '../domain/speaking';
 import { VOCABULARY_PRACTICE_MODES, type VocabularyPracticeMode } from '../domain/vocabulary/preferences';
 import type { ReviewQueueFilter, VocabularyEntry, VocabularyState } from '../domain/vocabulary/types';
@@ -101,6 +100,10 @@ export function planTaskIdFromHash(hash: string): string {
 }
 
 export async function bindStudyPlanTargets(state: BindableState, sources: Sources, options: { planIds?: Set<string> } = {}) {
+  // A planning summary is sufficient to protect an attempt's exact scope.
+  // Never persist that projection into a full account collection.
+  const attempts = planningEvidenceView(state).examAttempts || [];
+  const linkedPlans = new Set(attempts.map(row => row.planId).filter(Boolean));
   const catalogs = new Map<string, ExamCatalog>();
   const banks = new Map<string, BankQuestionRow[]>();
   const reserved = new Set(state.plans.map(plan => plan.target?.type === 'section' ? plan.target.sectionId : null).filter((id): id is string => Boolean(id)));
@@ -124,12 +127,11 @@ export async function bindStudyPlanTargets(state: BindableState, sources: Source
       if (skill === 'speaking') bindSpeakingPlan(plan as StudyPlan, selected, target.part || (plan.kind || '').slice(-1), plan.targetPrompt, bankRows);
       plan.targetLabel = String(selected.name || selected.title || selected.topic || `Question ${selected.id}`);
       plan.quantity = skill === 'speaking' ? (plan.target.type === 'question' ? plan.target.prompts?.length || 1 : 1) : 1;
-    } else if (target.type === 'section' && !plan.startedAt && !plan.linkedSessionId && !(state.examAttempts || []).some(attempt => attempt.planId === plan.id) && (!target.sectionId || !target.questionIds?.length || target.questionScope !== 'full-section')) {
+    } else if (target.type === 'section' && !plan.startedAt && !plan.linkedSessionId && !linkedPlans.has(plan.id) && (!target.sectionId || !target.questionIds?.length || target.questionScope !== 'full-section')) {
       const skill: 'reading' | 'listening' = target.skill === 'listening' ? 'listening' : 'reading';
       if (!catalogs.has(skill)) catalogs.set(skill, await sources.catalog(skill));
       const catalog = catalogs.get(skill)!;
-      const evidenceState = planningEvidenceView(state as Partial<StudyState>);
-      const tried = new Set((evidenceState.examAttempts || []).filter(attempt => attempt.skill === skill && attempt.status === 'completed').flatMap(attempt => attempt.sectionIds || []));
+      const tried = new Set(attempts.filter(attempt => attempt.skill === skill && attempt.status === 'completed').flatMap(attempt => attempt.sectionIds || []));
       const candidates = catalog.sections.filter(section => section.skill === skill && section.status === 'ready').sort((a, b) => a.id.localeCompare(b.id));
       const fresh = candidates.filter(section => !tried.has(section.id) && !reserved.has(section.id));
       const choices = fresh.length ? fresh : candidates;
@@ -197,12 +199,23 @@ export function studyTargetSummary(plan: BindablePlan): string {
   const target = plan.target;
   if (!target) return '';
   if (target.type === 'question') {
+    if (!target.questionId && !plan.targetLabel) {
+      return target.skill === 'speaking' ? 'Topic selected when you start' : 'Question selected when you start';
+    }
     const count = plan.kind === 'speaking-mock' && plan.speakingGroups
       ? Object.values(plan.speakingGroups).reduce((sum, group) => sum + (group?.prompts?.length || 0), 0)
       : target.prompts?.length || 1;
     return `${displayName(plan.targetLabel || `Question ${target.questionId || ''}`)} · ${count} ${count === 1 ? 'response' : 'responses'}`;
   }
-  if (target.type === 'section') return `${plan.targetLabel || target.sectionId || ''} · ${target.questionScope === 'full-section' ? plan.quantity || target.questionIds?.length || 0 : target.questionIds?.length || plan.quantity || 0} questions`;
+  if (target.type === 'section') {
+    const material = plan.targetLabel || target.sectionId;
+    const count = target.questionScope === 'full-section'
+      ? plan.quantity || target.questionIds?.length
+      : target.questionIds?.length || plan.quantity;
+    const label = material || (target.skill === 'listening' ? 'Listening part' : 'Reading passage');
+    if (!count) return material || `${label} selected when you start`;
+    return `${label} · ${count} ${count === 1 ? 'question' : 'questions'}`;
+  }
   if (target.type === 'vocabulary') {
     const count = target.cards?.length || target.entryIds?.length || plan.quantity || target.batchSize || 0;
     if (target.mode === 'learning-batch' && !target.cards?.length && !target.entryIds?.length && !plan.quantity) return `Batch ${(target.batchIndex || 0) + 1} · Up to ${count} ${count === 1 ? 'word' : 'words'}`;

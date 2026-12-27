@@ -86,7 +86,7 @@ test('vocabularyResourcesPlugin serves current resources in dev mode and lazily 
     () => { historicNext = true; },
   );
   expect(historicNext).toBe(false);
-  expect(historicHeaders['Cache-Control']).toBe('public, max-age=31536000, immutable');
+  expect(historicHeaders['Cache-Control']).toBe('public, max-age=0, must-revalidate');
   expect(JSON.parse(historicBody!.toString('utf8')).version).toBe(1);
   expect(buildSpy).toHaveBeenCalledTimes(2);
   expect(buildSpy).toHaveBeenLastCalledWith(process.cwd(), { includeHistory: true });
@@ -136,7 +136,9 @@ test('vocabularyResourcesPlugin build emits only current active packs (< 600) by
   };
 
   const prevEnv = process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY;
+  const prevPages = process.env.CF_PAGES;
   try {
+    delete process.env.CF_PAGES;
     delete process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY;
     const defaultSpy = createBuildSpy();
     const defaultEmitted = runBuildPlugin(defaultSpy);
@@ -153,6 +155,15 @@ test('vocabularyResourcesPlugin build emits only current active packs (< 600) by
     expect(realDefaultFiles.length).toBeLessThan(600);
     expect(realDefaultFiles.some(item => item.fileName === historicUrl.slice(1))).toBe(false);
 
+    process.env.CF_PAGES = '1';
+    const pages = runBuildPlugin(createBuildSpy());
+    expect(pages.some(item => item.fileName === historicUrl.slice(1))).toBe(true);
+    const headers = pages.find(item => item.fileName === '_headers')!.source;
+    expect(headers).toContain('/vocabulary-resources/manifest.*\n  Cache-Control: public, max-age=0, must-revalidate');
+    expect(headers).toContain('/vocabulary-resources/teaching-index.*\n  Cache-Control: public, max-age=0, must-revalidate');
+    process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY = 'false';
+    expect(runBuildPlugin(createBuildSpy()).some(item => item.fileName === historicUrl.slice(1))).toBe(false);
+    delete process.env.CF_PAGES;
     process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY = 'true';
     const historySpy = createBuildSpy();
     const historyEmitted = runBuildPlugin(historySpy);
@@ -161,6 +172,8 @@ test('vocabularyResourcesPlugin build emits only current active packs (< 600) by
     expect(historyResourceFiles.some(item => item.fileName === historicUrl.slice(1))).toBe(true);
     expect(historyResourceFiles.length).toBe(currentOnly.resources.size + 1);
   } finally {
+    if (prevPages === undefined) delete process.env.CF_PAGES;
+    else process.env.CF_PAGES = prevPages;
     if (prevEnv === undefined) delete process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY;
     else process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY = prevEnv;
   }

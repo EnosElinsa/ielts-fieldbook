@@ -5,6 +5,7 @@ import type { VocabularyPracticeSession } from '../../domain/vocabulary/session'
 import type { ReviewCard } from '../../domain/vocabulary/types';
 import { createVocabularyPlayback } from './playback';
 import { playbackMessage } from './playbackMessages';
+import { practiceExample } from '../../domain/vocabulary/content';
 import { senseFor } from './practicePresentation';
 
 export type PracticeAudioCallbacks = {
@@ -79,6 +80,9 @@ export function usePracticeAudioLoop({
   ) {
     const card = cardsRef.current[index];
     if (!card || !owned()) return false;
+    const sense = senseFor(card);
+    const example = options.example && sense ? practiceExample(card.entryId, sense) : '';
+    if (options.example && !example) return false;
     const p = preferencesRef.current;
     if (p.volume === 0) {
       setAudioStatus('Audio is muted');
@@ -92,7 +96,7 @@ export function usePracticeAudioLoop({
     setAudioStatus('Playing audio');
     const outcome = await playback.current!.play(card.entry, {
       accent: options.accent || p.accent,
-      sense: senseFor(card),
+      sense,
       pronunciation: card.pronunciation ?? 'legacy',
       deviceOnly: options.deviceOnly,
       ...(options.recording ? { recording: options.recording } : {}),
@@ -101,7 +105,7 @@ export function usePracticeAudioLoop({
       repeatCount: p.repeatCount,
       repeatGapMs: p.repeatGapMs,
       ...(options.example
-        ? { example: true, text: senseFor(card)?.example || card.entry.example }
+        ? { example: true, text: example }
         : {}),
     });
     if (!owned() || generation !== audioGeneration.current) return false;
@@ -164,10 +168,9 @@ export function usePracticeAudioLoop({
         completed = false;
         break;
       }
-      if (
-        preferencesRef.current.audioExamples &&
-        senseFor(cardsRef.current[cursor])?.example
-      ) {
+      const card = cardsRef.current[cursor];
+      const sense = card && senseFor(card);
+      if (preferencesRef.current.audioExamples && sense && practiceExample(card.entryId, sense)) {
         const exampleOk = await playCardRef.current(cursor, { example: true });
         if (!exampleOk || generation !== loopGeneration.current) {
           completed = false;

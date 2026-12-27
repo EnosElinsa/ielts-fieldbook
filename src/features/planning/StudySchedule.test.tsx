@@ -108,3 +108,18 @@ test('Phase 4 M4: focus and visibility return respects 30s cooldown when no day 
  await act(async()=>{fireEvent.focus(window);});
  expect(mocks.refresh).toHaveBeenCalledTimes(3);
 });
+
+test('unrelated renders keep a stable time and a card becoming due wakes the count without saving plans', async () => {
+  vi.setSystemTime(new Date(2026, 9, 19, 12));
+  const due = new Date(Date.now() + 501);
+  mocks.state.vocabularyStates = [{ cards: { definition: { due } } } as StudyState['vocabularyStates'][number]];
+  const view = renderHook(() => useStudySchedule());
+  await act(async () => {});
+  const at = view.result.current.now;
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  view.rerender();
+  expect(view.result.current.now).toBe(at);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(view.result.current.now).toEqual(due);
+  expect(mocks.refresh).toHaveBeenCalledTimes(1);
+});

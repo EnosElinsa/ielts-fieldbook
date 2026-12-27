@@ -1,7 +1,7 @@
-import { vocabularyTeaching, vocabularyTeachingRevision, type VocabularyContentScope } from './runtimeData';
+import { LESSON_EDITORIAL_SOURCE, contextRows, vocabularyTeaching, vocabularyTeachingRevision, type ContextBinding, type VocabularyContentScope } from './runtimeData';
 import { catalogVocabularyEntry, catalogVocabularySenses, hasVocabularyLearningEdits, hasVocabularySenseEdits, restoreVocabularyPublicImport, reviewedEntry, VOCABULARY_CONTENT_VERSION } from './content';
-import { applyVocabularyContentVariant, hasVocabularyContentVariant, hasVocabularyReadinessDefault, markVocabularyContentScope, supplementVocabularySense, vocabularyReadinessBaselines } from './readiness';
-import { vocabularyCurriculum, vocabularyCurriculumBaselines, type VocabularyCurriculum } from './curriculum';
+import { exactVocabularyContent, applyVocabularyContentVariant, hasVocabularyContentVariant, hasVocabularyReadinessDefault, markVocabularyContentScope, supplementVocabularySense, vocabularyReadinessBaselines } from './readiness';
+import { lessonRevisions, vocabularyCurriculum, vocabularyCurriculumBaselines, type VocabularyCurriculum } from './curriculum';
 import type { VocabularyEntry, VocabularySense } from './types';
 import { normalizeVocabularyScope } from './identities';
 import {
@@ -12,7 +12,7 @@ import {
 export { isVocabularyLearningContext, type VocabularyContextStatus, type VocabularyLearningContext };
 
 const supplements = vocabularyTeaching.context;
-export const VOCABULARY_CONTEXT_VERSION = `${supplements.version}/curriculum-2026-11-12.1`;
+export const VOCABULARY_CONTEXT_VERSION = `${supplements.version}/curriculum-2026-12-27.1`;
 export type VocabularyContextRequest = { bookId?: string; unitId?: string; senseId?: string };
 export type ResolvedVocabularyLearningContext = {
   entry: VocabularyEntry; sense: VocabularySense | undefined; reviewed: boolean;
@@ -21,15 +21,14 @@ export type ResolvedVocabularyLearningContext = {
   curriculum?: VocabularyCurriculum;
   curriculumCurrent?: boolean;
 };
-type Binding = { bookId: string; unitId: string; entryId: string; sense: VocabularySense; originalSense?: VocabularySense | null; status: VocabularyContextStatus; contentReviewed: boolean };
-const bindings = new Map<string,Binding>();
+const bindings = new Map<string, ContextBinding>();
 const unresolved = new Set<string>();
 let revision = -1;
 function ensureContexts() {
   if (revision === vocabularyTeachingRevision) return;
   revision = vocabularyTeachingRevision;
   bindings.clear(); unresolved.clear();
-  for (const binding of supplements.bindings) bindings.set(key(binding), binding as Binding);
+  for (const binding of supplements.bindings) bindings.set(key(binding), binding);
   for (const row of supplements.unresolved) unresolved.add(key(row));
 }
 function key(value: { bookId?: string; unitId?: string; entryId: string }) {
@@ -43,7 +42,7 @@ export function resolveVocabularyLearningContext(entry: VocabularyEntry, request
   ensureContexts();
   const membershipKey = key({ ...request, entryId: entry.id });
   const membershipBinding = bindings.get(membershipKey);
-  const binding = membershipBinding || (!hasVocabularyReadinessDefault(entry.id) ? supplements.defaults.find(item => item.entryId === entry.id) : undefined) as unknown as Binding | undefined;
+  const binding = membershipBinding || (!hasVocabularyReadinessDefault(entry.id) ? contextRows('defaults', entry.id)[0] : undefined);
   const fallback = reviewedEntry(entry);
   const publicSenses = catalogVocabularySenses(entry.id);
   const route: VocabularyContentScope = request.bookId && request.unitId
@@ -53,10 +52,11 @@ export function resolveVocabularyLearningContext(entry: VocabularyEntry, request
       : { kind: 'default' };
   const selectedBinding = binding && (!request.senseId || Boolean(membershipBinding) && request.senseId === binding.sense.id) ? binding : undefined;
   // A requested group may consult only its own binding and common defaults, never another book's binding.
-  const supplementPool = request.bookId && request.unitId
-    ? [...(membershipBinding ? [membershipBinding] : []), ...supplements.defaults]
-    : [...supplements.defaults, ...supplements.bindings];
-  const explicitSupplement = request.senseId ? supplementPool.find(item => item.entryId === entry.id && item.sense.id === request.senseId) : undefined;
+  const inGroup = request.bookId && request.unitId;
+  const explicitSupplement = !request.senseId ? undefined
+    : inGroup && membershipBinding?.sense.id === request.senseId ? membershipBinding
+    : contextRows('defaults', entry.id).find(item => item.sense.id === request.senseId)
+      ?? (inGroup ? undefined : contextRows('bindings', entry.id).find(item => item.sense.id === request.senseId));
   const existing = selectedBinding && entry.senses.find(item => item.id === selectedBinding.sense.id);
   const catalogSense = selectedBinding && publicSenses.find(item => item.id === selectedBinding.sense.id);
   const userOverride = existing && hasVocabularyLearningEdits(entry.id, existing, [selectedBinding?.originalSense, catalogSense, selectedBinding?.sense, ...vocabularyReadinessBaselines(entry.id, existing.id), ...vocabularyCurriculumBaselines(entry.id, existing.id)]);
@@ -113,14 +113,52 @@ export function resolveVocabularyLearningContext(entry: VocabularyEntry, request
     const known=[...publicSenses.filter(item=>item.id===sense!.id),...contextBaselines,...vocabularyCurriculumBaselines(entry.id,sense.id),...vocabularyReadinessBaselines(entry.id,sense.id)];
     sense=applyVocabularyContentVariant(entry.id,uneditedDefaultFallback?sense:selectedPublic,sense,known,hasVocabularySenseEdits,contentScope);
   }
-  if(sense) markVocabularyContentScope(sense,contentScope);
+  // A new recommendation is scoped to this lesson. An explicit old ID still
+  // opens its earlier text, even if the catalogue happens to share that ID.
+  const changes = lessonRevisions(entry.id, request.bookId, request.unitId);
+  // A dictionary lookup pins the chosen source text. A group pins its teaching
+  // scope. Only an exact saved lesson can reopen that lesson outside a group.
+  const explicitLesson = explicitSaved && changes.find(row => row.sense.id === request.senseId &&
+    explicitSaved.source !== 'Personal note' && exactVocabularyContent(explicitSaved, row.sense));
+  const retired = request.senseId && inGroup && changes.find(row =>
+    row.previousSenses[0].id === request.senseId && row.sense.id !== request.senseId);
+  if (retired && !curricular) {
+    const old = retired.previousSenses[0];
+    const saved = entry.senses.find(item => item.id === old.id);
+    const known = [...publicSenses.filter(item => item.id === old.id),
+      ...vocabularyCurriculumBaselines(entry.id, old.id), ...vocabularyReadinessBaselines(entry.id, old.id)];
+    sense = structuredClone(saved && hasVocabularyLearningEdits(entry.id, saved, known) ? saved : old);
+  }
+  const lesson = !request.bookId && !request.unitId ? changes[0] : undefined;
+  const matchesDefault = lesson && (request.senseId ?
+    Boolean(explicitLesson || (uneditedDefaultFallback || contentScope.kind === 'default') &&
+      request.senseId === lesson.sense.id && sense && exactVocabularyContent(lesson.previousSenses[0], sense)) :
+    (sense?.id === lesson.previousSenses[0].id || sense?.id === lesson.sense.id) && !learnerEdited && !userOverride);
+  let currentDefault = false;
+  if (matchesDefault) {
+    const candidate = lesson.sense;
+    const saved = entry.senses.find(item => item.id === candidate.id);
+    const known = [...publicSenses.filter(item => item.id === candidate.id),
+      ...vocabularyCurriculumBaselines(entry.id, candidate.id), ...vocabularyReadinessBaselines(entry.id, candidate.id)];
+    const edited = saved && hasVocabularyLearningEdits(entry.id, saved, known);
+    sense = structuredClone(edited ? saved : candidate);
+    currentDefault = !edited;
+  }
+  // An explicitly cleared lesson example can otherwise be filled by an earlier
+  // dictionary supplement. Compare against every published scope for this ID.
+  if (explicitSaved?.editorial?.source === LESSON_EDITORIAL_SOURCE &&
+      hasVocabularySenseEdits(explicitSaved, vocabularyCurriculumBaselines(entry.id, explicitSaved.id))) {
+    sense = structuredClone(explicitSaved);
+    currentDefault = false;
+  }
+  if(sense) markVocabularyContentScope(sense, currentDefault ? { kind: 'default' } : contentScope);
   const selectedCurriculumRow=plan?.rows.find(row=>row.sense.id===sense?.id);
   const curriculumEdited=Boolean(selectedCurriculumRow && sense && hasVocabularySenseEdits(sense,[selectedCurriculumRow.sense,...(publicChoices?.filter(item=>item.id===sense!.id)||[])]));
   const sourceConfirmed=Boolean(selectedCurriculumRow?.sectionId && selectedCurriculumRow.sentenceIds?.length && !curriculumEdited && !learnerEdited);
   const status: VocabularyContextStatus = sourceConfirmed ? 'reviewed' : selectedBinding && sense?.id===selectedBinding.sense.id && !userOverride && !learnerEdited && !curriculumEdited && (membershipBinding || !request.bookId) ? selectedBinding.status : unresolved.has(membershipKey) ? 'unresolved' : 'unreviewed';
-  const resolved = sense ? { ...fallback, senses: [sense, ...(choices || []).filter(item=>item.id!==sense.id), ...fallback.senses.filter(item => item.id !== sense.id && !choices?.some(candidate=>candidate.id===item.id))] } : fallback;
+  const resolved = sense ? { ...fallback, meaning: sense.definition, example: sense.example, senses: [sense, ...(choices || []).filter(item=>item.id!==sense.id), ...fallback.senses.filter(item => item.id !== sense.id && !choices?.some(candidate=>candidate.id===item.id))] } : fallback;
   return {
-    entry: resolved, sense, reviewed: status === 'reviewed', contentReviewed: Boolean((selectedBinding?.contentReviewed && sense?.id===selectedBinding.sense.id && !userOverride && !learnerEdited && !curriculumEdited) || curricular && selectedCurriculumRow && !curriculumEdited), status,
+    entry: resolved, sense, reviewed: status === 'reviewed', contentReviewed: Boolean(currentDefault || (selectedBinding?.contentReviewed && sense?.id===selectedBinding.sense.id && !userOverride && !learnerEdited && !curriculumEdited) || curricular && selectedCurriculumRow && !curriculumEdited), status,
     ...(plan?{curriculum:{...plan.curriculum,senses:choices || plan.curriculum.senses}}:{}),
     ...(plan?{curriculumCurrent:Boolean(sense && plan.curriculum.senses.some(candidate=>candidate.id===sense.id) && !hasVocabularySenseEdits(sense,[...plan.curriculum.senses.filter(candidate=>candidate.id===sense.id),...(publicChoices?.filter(candidate=>candidate.id===sense.id)||[])]))}:{}),
     context: sense ? { entryId: entry.id, senseId: sense.id, ...(request.bookId ? { bookId: request.bookId } : {}), ...(request.unitId ? { unitId: request.unitId } : {}), version: VOCABULARY_CONTEXT_VERSION, status } : undefined,

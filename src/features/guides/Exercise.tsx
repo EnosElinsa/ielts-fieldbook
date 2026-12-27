@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { CheckCircle2, Lightbulb } from 'lucide-react';
 import { assist, delayed, finish, matches, openResponse, respond, type Book, type Work } from './journal';
 import { Listen } from './Listen';
-import { Rehearsal } from './Rehearsal';
+import { Rehearsal, type RecordingGuard } from './Rehearsal';
 import type { Area, Item, Lesson } from './types';
 
 export const itemName = (lesson: Lesson, item: Item) => ['Guided practice', 'Check 1', 'Check 2'][lesson.items.indexOf(item)];
@@ -59,7 +59,7 @@ function Feedback({ item, work, save }: { item: Item; work: Work; save: (value: 
   </>;
 }
 
-export function Exercise({ area, owner, lesson, item, book, work, save }: {
+export function Exercise({ area, owner, lesson, item, book, work, save, stopRecording, setRecording }: RecordingGuard & {
   area: Area; owner: string | null; lesson: Lesson; item: Item; book: Book; work: Work; save: (value: Work) => boolean;
 }) {
   const target = useRef<HTMLDivElement>(null);
@@ -88,7 +88,7 @@ export function Exercise({ area, owner, lesson, item, book, work, save }: {
     {item.visual && <SourceTable rows={item.visual} />}
     <p className="sg-prompt">{item.prompt}</p>
     {listening && <Listen work={work} item={item} save={save} />}
-    {speaking && <Rehearsal owner={owner} work={work} lesson={lesson} save={save} />}
+    {speaking && <Rehearsal stopRecording={stopRecording} setRecording={setRecording} owner={owner} work={work} lesson={lesson} save={save} />}
     <div className="sg-task" ref={focus} tabIndex={-1}>
       {pending ? <>
         {retry && <div role="status" className="sg-note"><strong>Try again · {work.answers[0].text}</strong><p>{item.retry}</p></div>}

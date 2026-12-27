@@ -10,6 +10,7 @@ import { buildLearningBatch, type LearningBatch } from '../../domain/vocabulary/
 import { boundVocabularyAssessment } from '../../domain/vocabulary/plannedAssessment';
 import { normalizeVocabularyPreferences, type VocabularyPracticeMode } from '../../domain/vocabulary/preferences';
 import { getLearnedVocabularyIds } from '../../domain/vocabulary/progress';
+import { entryForGroupPractice } from '../../domain/vocabulary/nextPractice';
 import { isVocabularyPracticeReference } from '../../domain/vocabulary/readiness';
 import { oneQuestionPerWord, orderReviewCards } from '../../domain/vocabulary/reviewOrder';
 import { vocabularyReviewTeaching } from '../../domain/vocabulary/reviewTeaching';
@@ -319,6 +320,7 @@ export function usePracticeQueueSelection({
     ],
   );
   const explicitEntry = Boolean(filterEntryId);
+  const fromDefaultLesson = params.get('lesson') === 'default' && !filter.bookId && !filter.unitId && !params.has('planId');
   const explicitVocabulary = useMemo(() => {
     void catalogStatus;
     void vocabularyCatalogRevision;
@@ -328,31 +330,16 @@ export function usePracticeQueueSelection({
       (VOCABULARY_CATALOG.entries as unknown as VocabularyEntry[]).find(
         (entry) => entry.id === filter.entryId,
       );
-    const member =
-      raw &&
-      filter.bookId &&
-      filter.unitId &&
-      VOCABULARY_CATALOG.memberships.some(
-        (item) =>
-          item.entryId === raw.id && item.bookId === filter.bookId && item.unitId === filter.unitId,
-      );
-    return raw &&
-      member &&
-      !raw.sources.some((source) => source.bookId === filter.bookId && source.unitId === filter.unitId)
-      ? {
-          ...raw,
-          sources: [
-            ...raw.sources,
-            {
-              type: 'wordbook' as const,
-              id: `${filter.bookId}:${filter.unitId}:${raw.id}`,
-              bookId: filter.bookId,
-              unitId: filter.unitId,
-            },
-          ],
-        }
-      : raw;
-  }, [stateVocabulary, filter.entryId, filter.bookId, filter.unitId, catalogStatus, vocabularyCatalogRevision]);
+    if (raw && fromDefaultLesson && filter.senseId) {
+      const lesson = resolveVocabularyLearningContext(raw);
+      if (lesson.sense?.id === filter.senseId) return lesson.entry;
+    }
+    return raw && entryForGroupPractice(raw, {
+      bookId: filter.bookId,
+      unitId: filter.unitId,
+      senseId: filter.senseId,
+    });
+  }, [stateVocabulary, filter.entryId, filter.bookId, filter.unitId, filter.senseId, fromDefaultLesson, catalogStatus, vocabularyCatalogRevision]);
 
   // A mode or schedule can have no cards even though the selected meaning exists.
   const focusedPractice = useMemo(() => {

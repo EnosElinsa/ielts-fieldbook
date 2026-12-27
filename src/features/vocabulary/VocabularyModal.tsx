@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Save } from "lucide-react";
 import { useCoreFieldbook } from "../../context/useCoreFieldbook";
-import { useModal, type VocabularySeed } from "../../context/ModalContext";
+import { useModal } from "../../context/ModalContext";
 import { useToast } from "../../context/ToastContext";
 import { cloneCollections } from "../../lib/cloneCollections";
 import { accountId } from "../../storage/remote";
@@ -14,7 +14,6 @@ import {
   type VocabularyEntry,
   type VocabularySense,
   type VocabularySkill,
-  type VocabularySource,
 } from "../../domain/vocabulary";
 import "../../styles/vocabulary.css";
 import { VocabularyCollectionDialog } from './VocabularyCollectionDialog';
@@ -34,15 +33,6 @@ type VocabularyFormState = {
 };
 
 const VALID_SKILLS: readonly VocabularySkill[] = ['writing', 'speaking', 'listening', 'reading'];
-const VALID_SOURCE_TYPES: readonly VocabularySource['type'][] = [
-  'personal',
-  'wordbook',
-  'assessment',
-  'writing',
-  'speaking',
-  'listening',
-  'reading',
-];
 
 function formatSenseTerms(values: unknown): string {
   if (!Array.isArray(values)) return '';
@@ -58,201 +48,127 @@ function formatSenseTerms(values: unknown): string {
     .join('; ');
 }
 
-/** The meaning the learner chose to edit is the one displayed, which is not always senses[0]. */
-function editedSenseOf(
-  editing: VocabularyEntry | undefined,
-  seed: VocabularySeed | null | undefined,
-): VocabularySense | undefined {
-  const displayed = editing && seed?.id === editing.id ? seed.editSense : undefined;
-  return displayed?.id ? displayed : editing?.senses?.[0];
+const split = (value: string) => value.split(';').map(item => item.trim()).filter(Boolean);
+
+function initialForm(entry: VocabularyEntry, sense?: VocabularySense): VocabularyFormState {
+  return {
+    term: entry.term,
+    category: entry.category,
+    meaning: sense?.definition ?? entry.meaning ?? '',
+    example: sense?.example ?? entry.example ?? '',
+    tags: (entry.tags || []).join('; '),
+    skill: entry.sources?.find(source => source.skill)?.skill || '',
+    pos: sense?.pos || '',
+    collocations: (sense?.collocations || []).join('; '),
+    usage: Array.isArray(sense?.usage) ? sense.usage.join('; ') : sense?.usage || '',
+    synonyms: formatSenseTerms(sense?.synonyms),
+    antonyms: formatSenseTerms(sense?.antonyms),
+  };
+}
+
+// Displayed teaching can differ from storage even when the sense ID matches.
+// Only explicit edits to the displayed fields belong in the learner's note.
+function changedSenseFields(initial: VocabularyFormState, form: VocabularyFormState) {
+  const changes: Partial<VocabularySense> = {};
+  if (initial.meaning.trim() !== form.meaning.trim()) changes.definition = form.meaning.trim();
+  for (const key of ['example', 'pos', 'usage'] as const) {
+    if (initial[key].trim() !== form[key].trim()) changes[key] = form[key].trim();
+  }
+  for (const key of ['collocations', 'synonyms', 'antonyms'] as const) {
+    const next = split(form[key]);
+    if (JSON.stringify(split(initial[key])) !== JSON.stringify(next)) changes[key] = next;
+  }
+  return changes;
 }
 
 export function VocabularyModal() {
+  const fb = useCoreFieldbook();
+  const { modal, editingVocabularyId, vocabularySeed } = useModal();
+  const open = modal === 'vocabulary';
+  const editing = fb.state.vocabulary?.find(item => item.id === editingVocabularyId);
+  if (!editing) return <VocabularyCollectionDialog open={open} seed={vocabularySeed} />;
+  if (!open) return null;
+  const displayed = vocabularySeed?.id === editing.id ? vocabularySeed.editSense : undefined;
+  const sense = displayed?.id ? displayed : editing.senses?.[0];
+  return <VocabularyEditor key={JSON.stringify([accountId(), editing.id, sense?.id])} entry={editing} sense={sense} />;
+}
+
+function VocabularyEditor({ entry, sense }: { entry: VocabularyEntry; sense?: VocabularySense }) {
   const modalId = useId();
   const fb = useCoreFieldbook();
-  const { modal, editingVocabularyId, vocabularySeed, setEditingVocabularyId, setVocabularySeed, closeModal } = useModal();
+  const { setEditingVocabularyId, setVocabularySeed, closeModal } = useModal();
   const { toast } = useToast();
-  const open = modal === "vocabulary";
-  const [form, setForm] = useState<VocabularyFormState>({
-    term: "",
-    category: "word",
-    meaning: "",
-    example: "",
-    tags: "",
-    skill: "",
-    pos: "",
-    collocations: "",
-    usage: "",
-    synonyms: "",
-    antonyms: "",
-  });
+  const [initial] = useState(() => ({
+    owner: accountId(),
+    form: initialForm(entry, sense),
+    target: sense,
+    stored: entry.senses.some(item => item.id === sense?.id),
+  }));
+  const [form, setForm] = useState(initial.form);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [initialSnapshot, setInitialSnapshot] = useState<{ key: string; json: string } | null>(null);
   const lock = useRef(false);
   const mounted = useRef(true);
-  const { confirm, dialog } = useConfirmationDialog(`${accountId()}:${editingVocabularyId || "edit"}:vocabulary`);
+  const { confirm, dialog } = useConfirmationDialog(`${initial.owner}:${entry.id}:vocabulary`);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  const editing = (fb.state.vocabulary || []).find(
-    (item) => item.id === editingVocabularyId,
-  );
-  const editingRef = useRef(editing);
-  editingRef.current = editing;
-  const sourceQuote = (editing || vocabularySeed)?.sources
+  const sourceQuote = entry.sources
     ?.filter((source) => Boolean(source.exam?.quote))
     .map((source) => source.exam?.quote)
     .filter((quote): quote is string => Boolean(quote))
     .join(' ');
-  useEffect(() => {
-    if (!open) return;
-    const currentEditing = editingRef.current;
-    const item: Partial<Omit<VocabularyEntry, 'tags'>> & Partial<VocabularySeed> = currentEditing || vocabularySeed || {};
-    const sense: Partial<VocabularySense> =
-      (currentEditing ? editedSenseOf(currentEditing, vocabularySeed) : item.senses?.[0]) || {};
-    const nextForm: VocabularyFormState = {
-      term: item.term || "",
-      category: item.category || "word",
-      meaning: sense.definition || item.meaning || "",
-      example: sense.example || item.example || "",
-      tags: Array.isArray(item.tags) ? item.tags.join("; ") : item.tags || "",
-      skill:
-        item.sources?.find((source) => source.skill)?.skill || item.skill || "",
-      pos: sense.pos || "",
-      collocations: (sense.collocations || []).join("; "),
-      usage: Array.isArray(sense.usage)
-        ? sense.usage.join("; ")
-        : sense.usage || "",
-      synonyms: formatSenseTerms(sense.synonyms),
-      antonyms: formatSenseTerms(sense.antonyms),
-    };
-    setForm(nextForm);
-    setInitialSnapshot({ key: `${editingVocabularyId || ""}:${open}`, json: JSON.stringify(nextForm) });
-    setError("");
-    lock.current = false;
-    setSaving(false);
-  }, [open, editingVocabularyId, vocabularySeed]);
   const change = <K extends keyof VocabularyFormState>(key: K, value: VocabularyFormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
-  const split = (value: string) =>
-    value
-      .split(";")
-      .map((item) => item.trim())
-      .filter(Boolean);
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (lock.current || saving) return;
+    if (lock.current || saving || accountId() !== initial.owner) return;
     if (!form.term.trim()) {
       setError("Enter a word, phrase, or sentence pattern.");
+      return;
+    }
+    const draft = cloneCollections(fb.stateRef.current, ['vocabulary', 'vocabularyStates', 'vocabularyEvidence', 'wordbookProgress']);
+    const current = draft.vocabulary.find(item => item.id === entry.id);
+    const stored = current?.senses.find(item => item.id === initial.target?.id);
+    const changes = changedSenseFields(initial.form, form);
+    const contentChanged = Object.keys(changes).length > 0;
+    if (!current || (contentChanged && initial.stored && !stored)) {
+      setError("This entry has changed. Reopen it before saving.");
       return;
     }
     lock.current = true;
     setSaving(true);
     setError("");
-    const saveOwner = accountId();
-    const draft = cloneCollections(fb.stateRef.current, ['vocabulary', 'vocabularyStates', 'vocabularyEvidence', 'wordbookProgress']);
-    const original: Partial<Omit<VocabularyEntry, 'tags'>> & Partial<VocabularySeed> = editing || vocabularySeed || {};
-    const target = editing ? editedSenseOf(editing, vocabularySeed) : undefined;
-    const storedTarget = target ? (original.senses || []).find((sense) => sense.id === target.id) : undefined;
-    // A displayed meaning absent from the saved entry is added under its own id.
-    const addDisplayed = Boolean(target && !storedTarget);
-    const editsFirst = !target || (original.senses || [])[0]?.id === target.id;
-    const firstSense: Partial<VocabularySense> = (editing ? storedTarget || target : original.senses?.[0]) || {};
-    const sourceSkill = form.skill;
-    const validSkill = VALID_SKILLS.includes(sourceSkill as VocabularySkill)
-      ? (sourceSkill as VocabularySkill)
-      : undefined;
-    const rawSourceType = original.sourceType || sourceSkill || "personal";
-    const sourceType: VocabularySource['type'] = VALID_SOURCE_TYPES.includes(rawSourceType as VocabularySource['type'])
-      ? (rawSourceType as VocabularySource['type'])
-      : 'personal';
-    const normalizedCollocations = split(form.collocations);
-    const normalizedSynonyms = split(form.synonyms);
-    const normalizedAntonyms = split(form.antonyms);
-    const normalizedUsage = form.usage.trim();
-    const existingUsage = Array.isArray(firstSense.usage) ? firstSense.usage.join('; ') : firstSense.usage || '';
-    const existingSynonyms = (firstSense.synonyms || []).map((v) => (typeof v === 'string' ? v : (v as { term: string }).term));
-    const existingAntonyms = (firstSense.antonyms || []).map((v) => (typeof v === 'string' ? v : (v as { term: string }).term));
-    const contentChanged = Boolean(
-      editing && (
-        form.meaning.trim() !== (firstSense.definition || '').trim() ||
-        form.example.trim() !== (firstSense.example || '').trim() ||
-        form.pos !== (firstSense.pos || '') ||
-        (normalizedCollocations.length > 0 || firstSense.collocations !== undefined) && JSON.stringify(normalizedCollocations) !== JSON.stringify(firstSense.collocations || []) ||
-        (normalizedUsage.length > 0 || firstSense.usage !== undefined) && normalizedUsage !== existingUsage.trim() ||
-        (normalizedSynonyms.length > 0 || firstSense.synonyms !== undefined) && JSON.stringify(normalizedSynonyms) !== JSON.stringify(existingSynonyms) ||
-        (normalizedAntonyms.length > 0 || firstSense.antonyms !== undefined) && JSON.stringify(normalizedAntonyms) !== JSON.stringify(existingAntonyms)
-      )
-    );
-    const editedSense: VocabularySense = {
-      id: firstSense.id || '',
-      ...firstSense,
-      definition: form.meaning.trim(),
-      example: form.example.trim(),
-      pos: form.pos,
-      ...(firstSense.collocations !== undefined || normalizedCollocations.length ? { collocations: normalizedCollocations } : {}),
-      ...(firstSense.usage !== undefined || normalizedUsage ? { usage: normalizedUsage } : {}),
-      ...(firstSense.synonyms !== undefined || normalizedSynonyms.length ? { synonyms: normalizedSynonyms } : {}),
-      ...(firstSense.antonyms !== undefined || normalizedAntonyms.length ? { antonyms: normalizedAntonyms } : {}),
-      ...(contentChanged ? { source: 'Personal note' } : {}),
-    };
-    const sources: VocabularySource[] = original.sources?.length
-      ? original.sources
-      : [
-          {
-            type: sourceType,
-            id: original.sourceId || original.source || "manual",
-            ...(validSkill ? { skill: validSkill } : {}),
-            ...(original.context ? { context: original.context } : {}),
-          },
-        ];
-    const commonInput = {
-      term: form.term.trim(),
-      category: form.category,
-      // Top-level meaning/example mirror senses[0]; never send them for another meaning.
-      meaning: editsFirst ? form.meaning.trim() : undefined,
-      example: editsFirst ? form.example.trim() : undefined,
-      tags: split(form.tags),
-      senses: addDisplayed
-        ? undefined
-        : editsFirst
-          ? [editedSense, ...(original.senses || []).slice(1)]
-          : [editedSense],
-      sources,
-    };
-    const updated = editingVocabularyId
-      ? updateVocabularyItem(draft, editingVocabularyId, {
-          ...commonInput,
-          skill: validSkill ?? '',
+    const saveOwner = initial.owner;
+    const validSkill = VALID_SKILLS.find(skill => skill === form.skill);
+    const editedSense: VocabularySense | undefined = contentChanged ? {
+      id: '', definition: '', example: '', pos: '',
+      ...(stored || initial.target),
+      ...changes,
+      source: 'Personal note',
+    } : undefined;
+    const updated = updateVocabularyItem(draft, entry.id, {
+      ...(form.term !== initial.form.term ? { term: form.term.trim() } : {}),
+      ...(form.category !== initial.form.category ? { category: form.category } : {}),
+      ...(form.tags !== initial.form.tags ? { tags: split(form.tags) } : {}),
+      ...(form.skill !== initial.form.skill ? { skill: validSkill ?? '' } : {}),
+      ...(editedSense && stored ? { senses: [editedSense] } : {}),
+      ...(editedSense && stored && stored === current.senses[0]
+        ? { meaning: editedSense.definition, example: editedSense.example }
+        : {}),
+    });
+    const addResult = updated && editedSense && !stored
+      ? addVocabularyItem(draft, {
+          term: updated.term,
+          category: updated.category,
+          senses: [editedSense],
+          sources: updated.sources,
         })
       : null;
-    let addResult = editingVocabularyId
-      ? null
-      : addVocabularyItem(draft, {
-          id: original.id,
-          pronunciation: original.pronunciation,
-          enrichmentPending: original.enrichmentPending,
-          createdAt: original.createdAt,
-          updatedAt: original.updatedAt,
-          ...commonInput,
-          skill: validSkill,
-          source: original.source,
-          sourceId: original.sourceId,
-          sourceType,
-        });
-    if (updated && addDisplayed) {
-      addResult = addVocabularyItem(draft, {
-        term: form.term.trim(),
-        category: form.category,
-        senses: [editedSense],
-        sources: updated.sources || original.sources,
-      });
-    }
-    if ((editingVocabularyId ? !updated || Boolean(addResult?.invalid) : !addResult || addResult.invalid)) {
+    if (!updated || addResult?.invalid) {
       setError(
         addResult?.reason ||
           "This entry could not be saved. Check the word and definition.",
@@ -303,8 +219,7 @@ export function VocabularyModal() {
     synonyms: "resilient; adaptable",
     antonyms: "fragile; rigid",
   };
-  const openKey = `${editingVocabularyId || ""}:${open}`;
-  const isDirty = Boolean(open && initialSnapshot?.key === openKey && JSON.stringify(form) !== initialSnapshot.json);
+  const isDirty = JSON.stringify(form) !== JSON.stringify(initial.form);
   const requestClose = async () => {
     if (saving || lock.current) return;
     if (isDirty) {
@@ -319,19 +234,18 @@ export function VocabularyModal() {
     }
     closeModal();
   };
-  if (!editing) return <VocabularyCollectionDialog open={open} seed={vocabularySeed} />;
   return (
     <>
     <ModalFrame
-      open={open}
+      open
       busy={saving}
-      title={editing ? "Edit vocabulary" : "Add vocabulary"}
+      title="Edit vocabulary"
       onClose={() => {
         void requestClose();
       }}
     >
       <form className="modal vocabulary-modal" onSubmit={save}>
-        <h3>{editing ? "Edit vocabulary" : "Add vocabulary"}</h3>
+        <h3>Edit vocabulary</h3>
         {sourceQuote && <div className="vocabulary-capture-context"><strong>Original selection</strong><blockquote>{sourceQuote}</blockquote><p>You can edit the term to its dictionary form. The original wording and source link are kept.</p></div>}
         <div className="form">
           <div className="field">

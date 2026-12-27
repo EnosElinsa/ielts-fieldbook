@@ -1,3 +1,4 @@
+import { vocabularyLearningSource } from '../../src/domain/vocabulary/learningSource';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { isVocabularySessionSelection } from '../../src/domain/vocabulary/selection';
@@ -61,4 +62,15 @@ test('submitted batches accumulate whole-group progress without including unansw
   const unanswered = createVocabularySession(cards, 'dictation', {}, {}, batch(1));
   const missingLast = buildVocabularySessionCommit(state(), unanswered, cards).state;
   expect(vocabularyGroupProgress(missingLast, group)).toBe('Not started');
+});
+
+test('partially loaded memberships never promote later entries ahead of the published batch order', () => {
+  const members = VOCABULARY_CATALOG.memberships;
+  for (const loaded of [[], members.slice(-2), members]) {
+    VOCABULARY_CATALOG.memberships = loaded;
+    const source = vocabularyLearningSource(state(), 'book', 'group');
+    expect(source.entryIds).toEqual(entries.map(row => row.id));
+    expect(source.membersLoaded).toBe(loaded === members);
+    expect(source.entries.map(row => row.id)).toEqual(source.entryIds);
+  }
 });

@@ -11,6 +11,7 @@ type Catalog = { entries: VocabularyEntry[]; books: { id: string }[]; units: Uni
 type RowSelector<T> = (ids: Set<string>) => T[];
 type SliceCacheEntry<T> = { tableRef: unknown; value: T };
 type ScopeTeachingCache = {
+  lessons?: SliceCacheEntry<NonNullable<VocabularyTeachingData['lessons']>>;
   curriculumCommon?: SliceCacheEntry<VocabularyTeachingData['curriculum']['common']>;
   curriculumTopics?: SliceCacheEntry<VocabularyTeachingData['curriculum']['topics']>;
   curriculumSource?: SliceCacheEntry<VocabularyTeachingData['curriculum']['source']>;
@@ -130,6 +131,17 @@ function compactBaselineRow<T extends { originalSense?: unknown; previousSenses?
   return compacted as T;
 }
 
+function compactCorrections(corrections: VocabularyTeachingData['readiness']['corrections']) {
+  return corrections.map(row => {
+    const compacted = compactBaselineRow(row, true);
+    if (compacted.contentVariant) {
+      const { sourceView, beforeContent, afterContent, scopes } = compacted.contentVariant;
+      return { ...compacted, contentVariant: { sourceView, beforeContent, afterContent, scopes } as typeof compacted.contentVariant };
+    }
+    return compacted;
+  });
+}
+
 function compactTeaching(teaching: VocabularyTeachingData): VocabularyTeachingData {
   return {
     senseBaselines: teaching.senseBaselines,
@@ -142,14 +154,7 @@ function compactTeaching(teaching: VocabularyTeachingData): VocabularyTeachingDa
     },
     readiness: {
       core: teaching.readiness.core.map(row => compactBaselineRow(row)),
-      corrections: teaching.readiness.corrections.map(row => {
-        const compacted = compactBaselineRow(row, true);
-        if (compacted.contentVariant) {
-          const { sourceView, beforeContent, afterContent, scopes } = compacted.contentVariant;
-          return { ...compacted, contentVariant: { sourceView, beforeContent, afterContent, scopes } as typeof compacted.contentVariant };
-        }
-        return compacted;
-      }),
+      corrections: compactCorrections(teaching.readiness.corrections),
       defaults: teaching.readiness.defaults.map(row => compactBaselineRow(row)),
     },
     learning: teaching.learning,
@@ -185,6 +190,8 @@ export function vocabularyResourceHeaders(manifestUrl: string, teachingIndexUrl:
     [manifestUrl, REVALIDATE],
     ...(previousManifestUrl && previousManifestUrl !== manifestUrl ? [[previousManifestUrl, REVALIDATE] as [string, string]] : []),
     [teachingIndexUrl, REVALIDATE],
+    ['/vocabulary-resources/manifest.*', REVALIDATE],
+    ['/vocabulary-resources/teaching-index.*', REVALIDATE],
     ['/vocabulary-resources/groups/*', IMMUTABLE],
     ['/vocabulary-resources/entries/*', IMMUTABLE],
     ['/vocabulary-resources/teaching/*', IMMUTABLE],
@@ -225,8 +232,24 @@ export function buildVocabularyResources(
   const resources = new VocabularyResourceFiles();
   // Reconstruct both manifest forms. Open clients may retain the newer manifest
   // containing termIndexUrl as well as the earlier manifest without it.
-  const generated = buildResourceCatalog(source, compactTeaching(teaching), cache, resources, true);
+  const base = compactTeaching(teaching);
+  const lessons: NonNullable<VocabularyTeachingData['lessons']> = data('lessonRevisions');
+  // Evidence hashes and unchanged-ID rationales belong to the source audit.
+  // Preserve the entire earlier text and provenance for frozen targets.
+  const current = lessons.map(row => {
+    const fields = Object.entries(row).filter(([key]) =>
+      !['beforeDisplayHash', 'sourceHash'].includes(key) &&
+      (key !== 'term' || row.form || row.substitution) &&
+      (key !== 'reason' || row.sense.id !== row.previousSenses[0].id));
+    return Object.fromEntries(fields) as typeof row;
+  });
+  // Keep recent dictionary-only revisions out of every historical catalogue.
+  const additions = compactCorrections(data('dictionaryDisplayRevisions'));
+  const readiness = { ...base.readiness, corrections: [...base.readiness.corrections, ...additions] };
+  const generated = buildResourceCatalog(source, { ...base, readiness, lessons: current }, cache, resources, true);
   if (!includeHistory) return generated;
+  // Release 52 already used compact packs. Older snapshots predate compaction.
+  buildResourceCatalog(source, base, cache, resources, true);
   // Reverse each published correction batch in order to preserve its exact URLs and bytes.
   // Merge directly into the shared resource store so historical catalog objects can be collected.
   let beforeDictionaryExpansion = teaching;
@@ -362,7 +385,8 @@ function teachingJSON(scoped: VocabularyTeachingData, cache: WeakMap<object, str
     context = `{${versionPart}"bindings":${stringifyCached(scoped.context.bindings, cache)},"defaults":${stringifyCached(scoped.context.defaults, cache)},"unresolved":${stringifyCached(scoped.context.unresolved, cache)}}`;
     cache.set(scoped.context, context);
   }
-  const text = `{"senseBaselines":${stringifyCached(scoped.senseBaselines, cache)},"curriculum":${curriculum},"readiness":${readiness},"learning":${stringifyCached(scoped.learning, cache)},"tasks":${stringifyCached(scoped.tasks, cache)},"context":${context}}`;
+  const lessons = scoped.lessons ? `,"lessons":${stringifyCached(scoped.lessons, cache)}` : '';
+  const text = `{"senseBaselines":${stringifyCached(scoped.senseBaselines, cache)},"curriculum":${curriculum},"readiness":${readiness},"learning":${stringifyCached(scoped.learning, cache)},"tasks":${stringifyCached(scoped.tasks, cache)},"context":${context}${lessons}}`;
   cache.set(scoped, text);
   return text;
 }
@@ -492,6 +516,7 @@ function buildResourceCatalog(source: Catalog, teaching: VocabularyTeachingData,
     }
     return selector;
   };
+  const lessons = teaching.lessons && byEntry(teaching.lessons);
   const curriculum = {
     common: byEntry(teaching.curriculum.common),
     topics: byEntry(teaching.curriculum.topics),
@@ -532,6 +557,10 @@ function buildResourceCatalog(source: Catalog, teaching: VocabularyTeachingData,
     terms: Set<string>,
     scopeCache: ScopeTeachingCache,
   ): VocabularyTeachingData => {
+    scopeCache.lessons = teaching.lessons && lessons
+      ? selectArraySlice(scopeCache.lessons, teaching.lessons, lessons, ids)
+      : undefined;
+    const selectedLessons = scopeCache.lessons?.value.length ? scopeCache.lessons.value : undefined;
     scopeCache.curriculumCommon = selectArraySlice(scopeCache.curriculumCommon, teaching.curriculum.common, curriculum.common, ids);
     scopeCache.curriculumTopics = selectArraySlice(scopeCache.curriculumTopics, teaching.curriculum.topics, curriculum.topics, ids);
     scopeCache.curriculumSource = selectArraySlice(scopeCache.curriculumSource, teaching.curriculum.source, curriculum.source, ids);
@@ -604,6 +633,7 @@ function buildResourceCatalog(source: Catalog, teaching: VocabularyTeachingData,
       && prevScoped.learning === scopeCache.learning.value
       && prevScoped.tasks === scopeCache.tasks.value
       && prevScoped.context === nextContext
+      && prevScoped.lessons === selectedLessons
     ) {
       return prevScoped;
     }
@@ -614,6 +644,7 @@ function buildResourceCatalog(source: Catalog, teaching: VocabularyTeachingData,
       learning: scopeCache.learning.value,
       tasks: scopeCache.tasks.value,
       context: nextContext,
+      ...(selectedLessons ? { lessons: selectedLessons } : {}),
     };
     scopeCache.scoped = nextScoped;
     return nextScoped;
@@ -672,7 +703,10 @@ export function vocabularyResourcesPlugin(
   let generated: ReturnType<typeof buildVocabularyResources> | undefined;
   let generatedIncludesHistory = false;
   let serveMode = false;
-  const shouldIncludeHistory = () => !serveMode && process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY === 'true';
+  // Pages must serve old tabs until an offload bucket has been verified.
+  // Local builds and inventory collection can still request the active set alone.
+  const shouldIncludeHistory = () => !serveMode && (process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY === 'true' ||
+    process.env.CF_PAGES === '1' && process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY !== 'false');
   const ensure = (includeHistory = shouldIncludeHistory()) => {
     if (!generated || (includeHistory && !generatedIncludesHistory)) {
       generated = buildResources(root, { includeHistory });
@@ -702,7 +736,7 @@ export function vocabularyResourcesPlugin(
           bytes = current.resources.getBytes(pathname);
         }
         if (bytes === undefined) return next();
-        res.setHeader('Cache-Control', pathname === current.manifestUrl || pathname === current.teachingIndexUrl || pathname === current.previousManifestUrl ? REVALIDATE : IMMUTABLE);
+        res.setHeader('Cache-Control', /^\/vocabulary-resources\/(?:manifest|teaching-index)\./.test(pathname) ? REVALIDATE : IMMUTABLE);
         res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(bytes);
       });
     },

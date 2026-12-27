@@ -8,6 +8,7 @@
   .title{font-size:22px;white-space:normal}
   .top .kicker{font-size:11px}
   .actions{justify-content:flex-start;max-width:none;margin-top:0;gap:2px;flex-wrap:nowrap}
+  .top-compact > .actions:only-child { justify-content: flex-end; }
   .import-score{width:42px;min-width:42px;height:42px;padding:10px;font-size:0;gap:0}
   .import-score svg{width:18px;height:18px}
   .account-menu-trigger,.icon-button{min-width:44px;min-height:44px}

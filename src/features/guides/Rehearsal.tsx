@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Mic, Square, Timer } from 'lucide-react';
 import { accountId, accountSignal } from '../../storage/accountIdentity';
 import type { Work } from './journal';
 import type { Lesson } from './types';
+
+export type RecordingGuard = {
+  stopRecording: RefObject<(() => void) | undefined>;
+  setRecording: (hasAudio: boolean) => void;
+};
 
 type Take = { url: string; ext: string };
 type Recording = { recorder: MediaRecorder; stream: MediaStream };
@@ -13,7 +18,7 @@ function release(live?: Recording) {
   finally { live.stream.getTracks().forEach(t => t.stop()); }
 }
 
-export function Rehearsal({ owner, lesson, work, save }: {
+export function Rehearsal({ owner, lesson, work, save, stopRecording, setRecording }: RecordingGuard & {
   owner: string | null; lesson: Lesson; work: Work; save: (value: Work) => boolean;
 }) {
   const long = lesson.group === 'Part 2';
@@ -21,6 +26,8 @@ export function Rehearsal({ owner, lesson, work, save }: {
   const [remaining, setRemaining] = useState<number>();
   const [status, setStatus] = useState<'off' | 'asking' | 'on' | 'failed'>('off');
   const [takes, setTakes] = useState<Take[]>([]);
+  // MediaRecorder delivers the last data after stop(). Keep the guard through that gap.
+  const [capturing, setCapturing] = useState(0);
   const live = useRef<Recording | undefined>(undefined);
   const urls = useRef<string[]>([]);
   const request = useRef(0);
@@ -33,6 +40,16 @@ export function Rehearsal({ owner, lesson, work, save }: {
     release(active);
     setStatus('off');
   }
+
+  useLayoutEffect(() => {
+    stopRecording.current = stop;
+    return () => { stopRecording.current = undefined; };
+  }, [stopRecording]);
+  const hasAudio = capturing > 0 || takes.length > 0;
+  useLayoutEffect(() => {
+    setRecording(hasAudio);
+    return () => setRecording(false);
+  }, [hasAudio, setRecording]);
 
   function startTimer(seconds: number) {
     window.clearInterval(countdown.current);
@@ -98,6 +115,7 @@ export function Rehearsal({ owner, lesson, work, save }: {
       recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       recorder.onstop = () => {
         if (urls.current !== bucket || signal.aborted || accountId() !== owner) return;
+        setCapturing(count => Math.max(0, count - 1));
         if (live.current?.recorder === recorder) stop();
         if (!chunks.length) { if (!live.current) setStatus('failed'); return; }
         const type = recorder.mimeType || chunks[0].type;
@@ -108,6 +126,7 @@ export function Rehearsal({ owner, lesson, work, save }: {
       recorder.onerror = () => { if (current()) { stop(); setStatus('failed'); } };
       live.current = { stream, recorder };
       recorder.start();
+      setCapturing(count => count + 1);
       setStatus('on');
     } catch {
       stream?.getTracks().forEach(t => t.stop());
