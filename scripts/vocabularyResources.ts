@@ -190,6 +190,8 @@ export function vocabularyResourceHeaders(manifestUrl: string, teachingIndexUrl:
     [manifestUrl, REVALIDATE],
     ...(previousManifestUrl && previousManifestUrl !== manifestUrl ? [[previousManifestUrl, REVALIDATE] as [string, string]] : []),
     [teachingIndexUrl, REVALIDATE],
+    ['/vocabulary-resources/manifest.*', REVALIDATE],
+    ['/vocabulary-resources/teaching-index.*', REVALIDATE],
     ['/vocabulary-resources/groups/*', IMMUTABLE],
     ['/vocabulary-resources/entries/*', IMMUTABLE],
     ['/vocabulary-resources/teaching/*', IMMUTABLE],
@@ -701,7 +703,10 @@ export function vocabularyResourcesPlugin(
   let generated: ReturnType<typeof buildVocabularyResources> | undefined;
   let generatedIncludesHistory = false;
   let serveMode = false;
-  const shouldIncludeHistory = () => !serveMode && process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY === 'true';
+  // Pages must serve old tabs until an offload bucket has been verified.
+  // Local builds and inventory collection can still request the active set alone.
+  const shouldIncludeHistory = () => !serveMode && (process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY === 'true' ||
+    process.env.CF_PAGES === '1' && process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY !== 'false');
   const ensure = (includeHistory = shouldIncludeHistory()) => {
     if (!generated || (includeHistory && !generatedIncludesHistory)) {
       generated = buildResources(root, { includeHistory });
@@ -731,7 +736,7 @@ export function vocabularyResourcesPlugin(
           bytes = current.resources.getBytes(pathname);
         }
         if (bytes === undefined) return next();
-        res.setHeader('Cache-Control', pathname === current.manifestUrl || pathname === current.teachingIndexUrl || pathname === current.previousManifestUrl ? REVALIDATE : IMMUTABLE);
+        res.setHeader('Cache-Control', /^\/vocabulary-resources\/(?:manifest|teaching-index)\./.test(pathname) ? REVALIDATE : IMMUTABLE);
         res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(bytes);
       });
     },
