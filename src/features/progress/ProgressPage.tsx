@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { accountId } from '../../storage/accountIdentity';
 import { readExamRecoveries } from '../../storage/examRecovery';
 import { shortPath } from '../writing/transfer/links';
+import { NextPractice } from '../guides/NextPractice';
 import { ProgressPlansPanel } from './ProgressPlansPanel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-react';
@@ -248,10 +249,29 @@ export function ProgressPage() {
                   ? ` (Task 1 × 1/3: ${readiness.writingBreakdown.task1Band?.toFixed(1) ?? '—'}, Task 2 × 2/3: ${readiness.writingBreakdown.task2Band?.toFixed(1) ?? '—'})`
                   : ''}
               </span>
+              {info.sources.map(source => <Link key={source.id} to={source.link}>
+                {source.label} · {formatDate(source.date, true)}
+              </Link>)}
+              {!info.sources.length && <Link to={info.path}>{info.action}</Link>}
             </div>
           ))}
         </div>
+        <p className="rule-note">{readiness.overallBand === null
+          ? 'A combined estimate needs all four skills. Practice marks stay in your history.'
+          : 'App estimate across separate mocks. Raw thresholds vary by paper. Speaking averages the three assessed parts.'}</p>
+        {readinessSkills.some(s => s.info.practice.length) && <details className="measurement-trail">
+          <summary>Why some results are separate</summary>
+          <p>Up to five recent results per skill. Open the original for details.</p>
+          {readinessSkills.map(({key, label, info}) => info.practice.map(row => <p key={key + row.id}>
+            <Link to={row.link}>{label} · {row.label} · {row.date ? formatDate(row.date, true) : 'Date unknown'}</Link>
+            {' · '}{row.track === 'academic' ? 'Academic' : row.track === 'general-training' ? 'General Training' : 'Category unknown'}
+            {' · '}{row.reason || 'An earlier measurement.'}
+          </p>))}
+        </details>}
       </section>
+      {skill !== 'writing' && !fb.state.plans?.some(p => p.kind?.endsWith('-mock') && p.status === 'in_progress') &&
+        !fb.state.examAttempts?.some(e => e.mode === 'mock' && ['active','paused'].includes(e.status)) &&
+        <NextPractice key={owner + skill} from="progress" category={skill} attempts={fb.state.examAttempts} />}
       <div className="toolbar">
         <FilterMenu label="Progress skill" value={skill} onChange={selectCategory} options={[{ value: 'listening', label: 'Listening' }, { value: 'reading', label: 'Reading' }, { value: 'writing', label: 'Writing' }, { value: 'speaking', label: 'Speaking' }, { value: 'vocabulary', label: 'Vocabulary' }]} />
         <FilterMenu label="Time range" value={range} onChange={value => update('range', value)} options={[{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'all', label: 'All time' }]} />

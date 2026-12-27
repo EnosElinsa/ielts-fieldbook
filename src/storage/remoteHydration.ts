@@ -1,6 +1,7 @@
 import { emptyState, migrateState, migrateStateAsync, STATE_VERSION, type StudyState } from '../domain/state';
 import { dateKey } from '../domain/utils';
 import { PLANNING_FIELDS, type PlanningEvidence, type PlanningEvidenceKey } from '../domain/planningEvidence';
+import type { BoundPlanningEvidence } from '../lib/planningCompletion';
 import { ensureLegacyVocabularyIdentities, normalizeVocabularyIdentities } from '../domain/vocabulary/identities';
 import type { VocabularyStore } from '../domain/vocabulary/types';
 import { getSupabase, supabaseConfigured } from '../lib/supabase';
@@ -120,6 +121,100 @@ async function readPlanningVocabularyEvidence(plans: StudyState['plans'], genera
   return [{ id: 'vocabularySessions', rows: normalizeVocabularyIdentities({ vocabularySessions: rows }).vocabularySessions as Record<string, unknown>[] }];
 }
 
+// A plan may outlive its summary or a fully loaded practice page in this tab.
+// Keep this second read narrow and detached from every writable snapshot.
+const completionFields = {
+  sessions: ['planId', 'skill', 'date', 'questionId', 'practiceMode', 'type', 'part', 'promptKey'],
+  examAttempts: ['planId', 'reviewBindings', 'skill', 'mode', 'status', 'sectionIds', 'questionIds', 'pendingQuestionIds', 'unansweredQuestionIds', 'results', 'responses', 'errorReasons', 'evidence', 'completedAt', 'updatedAt', 'retryOfAttemptId', 'answerRevealed', 'checkedQuestionIds'],
+  intensiveSessions: ['planId', 'sectionId', 'sentenceId', 'stage', 'completedAt', 'listeningReviews'],
+  errors: ['resolved', 'lastReviewedAt'],
+} as const;
+
+export async function readBoundPlanningEvidence(plans: StudyState['plans']): Promise<BoundPlanningEvidence | undefined> {
+  const generation = accountGeneration(), owner = accountId(), scope = accountSignal();
+  if (!remoteStore.accountReady || !owner) return;
+  const started = plans.filter(plan => plan.status === 'in_progress' && plan.startedAt && plan.target);
+  if (!started.length) return;
+  async function read(key: keyof typeof completionFields, column: string, values: string[]) {
+    const ids = [...new Set(values.filter(Boolean))];
+    const projection = ['id', ...completionFields[key].map(field => `${field}:payload->${field}`)].join(',');
+    const rows: Record<string, unknown>[] = [];
+    for (let start = 0; start < ids.length; start += 40) {
+      const batch = ids.slice(start, start + 40);
+      for (let offset = 0; ; offset += PAGE) {
+        const { data, error } = await accountRead(signal => getSupabase().from(USER_TABLES[key])
+          .select(projection).in(column, batch).order('id', { ascending: true })
+          .abortSignal(signal).range(offset, offset + PAGE - 1), scope);
+        assertAccount(generation, owner);
+        if (error) throw error;
+        const page = (data || []) as unknown as Record<string, unknown>[];
+        rows.push(...page.map(row => Object.fromEntries(Object.entries(row).filter(([, value]) => value != null))));
+        if (page.length < PAGE) break;
+      }
+    }
+    return rows;
+  }
+  const [sessions, sections, reviews, intensiveSessions, errors, vocabulary] = await Promise.all([
+    read('sessions', 'payload->>planId', started.flatMap(({ id, target, kind }) =>
+      target?.type === 'question' && !kind?.endsWith('-mock') ? [id] : [])),
+    read('examAttempts', 'payload->>planId', started.flatMap(({ id, target }) =>
+      target?.type === 'section' ? [id] : [])),
+    // The attempt retains its original practice plan, even after a later review.
+    read('examAttempts', 'id', started.flatMap(({ target }) =>
+      target?.type === 'exam-review' && target.attemptId ? [target.attemptId] : [])),
+    // A later listening check binds the review inside the original sentence row.
+    read('intensiveSessions', 'payload->>sentenceId', started.flatMap(({ target }) =>
+      target?.type === 'intensive' && target.sentenceId ? [target.sentenceId] : [])),
+    read('errors', 'id', started.flatMap(({ target }) => target?.type === 'error-review' ? target.errorIds : [])),
+    readPlanningVocabularyEvidence(started, generation, owner),
+  ]);
+  assertAccount(generation, owner);
+  // The two projections may overlap. Prefer the newer durable record if a
+  // review was saved between the two reads. Never combine fields across edits.
+  const byAttempt = new Map(sections.map(row => [row.id, row]));
+  for (const row of reviews) {
+    const previous = byAttempt.get(row.id);
+    if (!previous || !(Date.parse(String(previous.updatedAt)) > Date.parse(String(row.updatedAt)))) byAttempt.set(row.id, row);
+  }
+  const examAttempts = [...byAttempt.values()];
+  // Older JSONB rows have no ordered ID vector. Read just the frozen IDs
+  // (and slot counts for pooled choices) from the relevant submitted rows.
+  // One additional index detects a longer snapshot than the task requested.
+  const lengths = new Map(started.flatMap(plan => plan.target?.type === 'section'
+    ? [[plan.id, plan.target.questionIds?.length || 0] as const] : []));
+  const expectedLength = (row: Record<string, unknown>) => lengths.get(String(row.planId)) ||
+    Object.keys(row.results || {}).length + (Array.isArray(row.pendingQuestionIds) ? row.pendingQuestionIds.length : 0);
+  const legacy = examAttempts.filter(row => row.status === 'completed' && !row.questionIds && !row.retryOfAttemptId && !row.answerRevealed &&
+    lengths.has(String(row.planId)) && (expectedLength(row) > 1 || Object.values(row.responses || {}).some(Array.isArray)));
+  for (let from = 0; from < legacy.length; from += 40) {
+    const batch = legacy.slice(from, from + 40);
+    const count = Math.min(40, Math.max(...batch.map(expectedLength)));
+    const indexes = Array.from({ length: count + 1 }, (_, i) => i);
+    const projection = ['id', ...indexes.flatMap(i => [`q${i}:payload->questionSnapshot->${i}->>id`, `p${i}:payload->questionSnapshot->${i}->>points`])].join(',');
+    const { data, error } = await accountRead(signal => getSupabase().from('exam_attempts').select(projection)
+      .in('id', batch.map(row => String(row.id))).abortSignal(signal).range(0, 39), scope);
+    assertAccount(generation, owner);
+    if (error) throw error;
+    for (const row of batch) {
+      const frozen = (data as unknown as Record<string, unknown>[] | null)?.find(item => item.id === row.id);
+      if (!frozen) continue;
+      const expected = expectedLength(row);
+      const ids = indexes.slice(0, expected).map(i => frozen['q' + i]);
+      if (expected > count || frozen['q' + expected] != null || !ids.every((id): id is string => typeof id === 'string')) continue;
+      row.questionIds = ids;
+      const responses = row.responses as Record<string, unknown> | undefined;
+      row.unansweredQuestionIds = ids.filter((id, i) => {
+        const response = responses?.[id];
+        const points = Number(frozen['p' + i]);
+        if (!Array.isArray(response)) return points > 1;
+        return !Number.isInteger(points) || points < 1 ||
+          new Set(response.filter(choice => typeof choice === 'string' && choice.trim())).size < points;
+      });
+    }
+  }
+  return { sessions, examAttempts, intensiveSessions, errors, vocabularySessions: vocabulary[0]?.rows || [] };
+}
+
 async function readVocabularyGroupAttempts(generation: number, id: string | null): Promise<VocabularyStore['vocabularyGroupAttempts']> {
   const scope = accountSignal();
   const attempts: unknown[] = [];
@@ -199,6 +294,9 @@ export async function ensureAccountModule(module: AccountModule): Promise<Accoun
         await yieldForLargeData({ [key]: raw[key] }); assertAccount(generation, id);
       }
       if (module === 'productive') {
+        // Normalization supplies editor defaults. Compare against the original
+        // JSONB row so an older, sparse draft remains editable after upgrade.
+        remoteStore.draftBaselines = new Map(rows[collections.indexOf('drafts')].map(row => [row.id, structuredClone(row.payload)]));
         remoteStore.accountState.drafts = normalized.drafts || {};
         activeSnapshot.drafts = structuredClone(remoteStore.accountState.drafts);
       }
@@ -394,6 +492,7 @@ export async function hydrateState(options?: { modules?: AccountModule[]; prefet
   remoteStore.accountReady = false;
   remoteStore.planStamp = null;
   remoteStore.planBaselines.clear();
+  remoteStore.draftBaselines.clear();
   if (!supabaseConfigured()) {
     setAccountIdentity(null);
     remoteStore.accountReady = false;

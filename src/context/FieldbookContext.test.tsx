@@ -286,6 +286,22 @@ test('a locally handled exam save excludes vocabulary migrations and has one err
   expect(onError).toHaveBeenCalledWith('The account server took too long to save. Retry.');
   expect(fieldbook.saveFailed).toBe(false);
 });
+test('only a confirmed exam submission appears in progress, even during a pending write', async () => {
+  await mount('/reading');
+  let finish!: (value: boolean) => void;
+  mocks.saveState.mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve; }));
+  const draft = structuredClone(fieldbook.stateRef.current);
+  draft.examAttempts = [makeExamAttempt({ id: 'pending-paper', status: 'completed', score: 40, total: 40 })];
+  let saving!: Promise<boolean>;
+  await act(async () => { saving = fieldbook.persistNow(draft, { collections: ['examAttempts', 'plans'] }); });
+  expect(fieldbook.state.examAttempts.find(row => row.id === 'pending-paper')).toBeUndefined();
+  await act(async () => { finish(false); expect(await saving).toBe(false); });
+  expect(fieldbook.stateRef.current.examAttempts.find(row => row.id === 'pending-paper')).toBeUndefined();
+  mocks.saveState.mockResolvedValueOnce(true);
+  await act(async () => { expect(await fieldbook.persistNow(draft, { collections: ['examAttempts', 'plans'] })).toBe(true); });
+  expect(fieldbook.state.examAttempts.find(row => row.id === 'pending-paper')).toMatchObject({ status: 'completed', score: 40 });
+});
+
 let currentPath = '';
 test('a successful scoped exam save keeps recovery for unrelated unsaved writing', async () => {
   await mount('/reading');
@@ -1018,6 +1034,8 @@ test('reading and due listening plans open their own workspaces and save linked 
   await act(async () => {
     const draft = structuredClone(fieldbook.stateRef.current);
     draft.examAttempts.push(makeExamAttempt({ id: 'exam', planId:'reading-plan', skill: 'reading', mode:'practice', status: 'completed', startedAt: now, completedAt: now, sectionIds: ['part'],responses:{q:'answer'},questionSnapshot:[makeExamQuestion({id:'q'})] }));
+    // A real submission also has a grade or an explicit pending-key entry.
+    draft.examAttempts.at(-1)!.results = { q: false };
     await fieldbook.persistNow(draft);
   });
   expect(fieldbook.state.plans.find(plan => plan.id === 'reading-plan')).toMatchObject({ status: 'completed', linkedSessionId: 'exam' });
@@ -1250,6 +1268,36 @@ test('restoring a recovery draft increments the visible draft revision signal', 
   expect(fieldbook.state.drafts.q1.text).toBe('Restored answer.');
 });
 
+test('an acknowledged new edit preserves both unresolved offers across a reload and explicit choices', async () => {
+  const older = normalizeDraft({ text: 'Older unresolved version.' });
+  const latest = normalizeDraft({ text: 'Newer unresolved version.' });
+  writeRecovery('account-1', { q1: older });
+  localStorage.setItem('fieldbook-draft-entry-v1:account-1:q1', JSON.stringify({
+    draft: latest, savedAt: '2026-11-20T00:00:00Z', revision: 'old-branch',
+  }));
+  await mount();
+  expect(fieldbook.recoveryDrafts).toEqual({ q1: latest });
+  mocks.saveState.mockImplementationOnce(async (_state, _feedback, options) => {
+    options?.onDraftsCommitted?.(['q1']);
+    return true;
+  });
+  await act(async () => {
+    fieldbook.setWritingDraft('q1', 'Save a separate version.');
+    expect(await fieldbook.persistNow()).toBe(true);
+  });
+  expect(recoveredDraft('account-1', 'q1')).toEqual(latest);
+  expect(readDraftRecovery('account-2')).toBeNull();
+  mocks.initial.drafts.q1 = normalizeDraft({ text: 'Save a separate version.' });
+  cleanup();
+  await mount();
+  expect(fieldbook.recoveryDrafts).toEqual({ q1: latest });
+  await act(async () => { expect(await fieldbook.resolveDraftRecovery(false)).toBe(true); });
+  expect(fieldbook.recoveryDrafts).toEqual({ q1: older });
+  await act(async () => { expect(await fieldbook.resolveDraftRecovery(true)).toBe(true); });
+  expect(fieldbook.state.drafts.q1.text).toBe(older.text);
+  expect(readDraftRecovery('account-1')).toBeNull();
+});
+
 test('keeping cloud drafts discards only the recovery shown before another tab edited', async () => {
   const shown = normalizeDraft({ text: 'Draft shown when the workspace loaded.' });
   const newer = normalizeDraft({ text: 'Draft edited later in another tab.' });
@@ -1299,8 +1347,9 @@ test('a delayed commit cannot clear a later recovery revision with identical con
     saving = fieldbook.persistNow();
   });
   expect(mocks.saveState).toHaveBeenCalledOnce();
-  const entry = 'fieldbook-draft-entry-v1:account-1:q1';
+  const entry = Object.keys(localStorage).find(key => key.startsWith('fieldbook-draft-editor-v1:account-1:') && key.endsWith(':q1'))!;
   const recovered = JSON.parse(localStorage.getItem(entry) || 'null');
+  expect(recovered.draft.text).toBe('Text used in both revisions');
   const newer = { ...recovered, revision: 'another-tab', savedAt: '2026-11-20T00:00:00.000Z' };
   localStorage.setItem(entry, JSON.stringify(newer));
   await act(async () => { pending.resolve(true); await saving; });

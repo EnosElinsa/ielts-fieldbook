@@ -2,6 +2,7 @@ import { dueErrors, isProtectedPlan, isReplannableLearningPlan, practiceFromWeak
 import type { StudySettings, StudyState } from '../domain/state';
 import { dateKey } from '../domain/utils';
 import { dueIntensive } from '../domain/exam/store';
+import { schedulableMistakes } from '../domain/exam/questionRevisions';
 import { dayBudget, normalizePlanning, type PlanningSkill } from '../domain/planningPreferences';
 import { planningEvidenceView } from '../domain/planningEvidence';
 import { buildLearningBatch } from '../domain/vocabulary/learningBatch';
@@ -11,7 +12,7 @@ import { VOCABULARY_CATALOG } from '../domain/vocabulary/catalog';
 import { getLearnedVocabularyIds, vocabularyGroupProgress } from '../domain/vocabulary/progress';
 import { calendarDays, compareStudyPlans, planMatchesSkill, planningSettingsKey, planSkill, selectedStudySkills, studyBudget } from './planCatalog';
 import { isListeningCheckPlan, receptivePlanTemplates, retireInactiveSentenceReviews } from './receptivePlans';
-import { recoverCompletedPlans } from './planningCompletion';
+import { recoverCompletedPlans, type BoundPlanningEvidence } from './planningCompletion';
 import { isAssessedReviewMode, vocabularyReviewTask } from './vocabularyReviewTask';
 
 type VocabularyTarget = Extract<StudyPlan['target'], { type: 'vocabulary' }>;
@@ -164,7 +165,8 @@ function reviewTask(state: StudyState, skills: readonly PlanningSkill[], now: Da
     };
   }
   const attempt = (state.examAttempts || [])
-    .filter(row => skills.includes(row.skill) && row.status === 'completed' && Object.values(row.results || {}).some(value => !value) && Object.entries(row.results || {}).some(([id, correct]) => !correct && (!row.errorReasons?.[id] || (row.skill === 'reading' && !row.evidence?.[id]))))
+    .filter(row => skills.includes(row.skill) && row.status === 'completed' && schedulableMistakes(row)
+      .some(id => !row.errorReasons?.[id]?.trim() || (row.skill === 'reading' && !row.evidence?.[id]?.trim())))
     .sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt)))[0];
   if (attempt) {
     return {
@@ -598,13 +600,14 @@ export async function ensureUnifiedPlansAsync(
   state: StudyState,
   now = new Date(),
   readCandidates: (state: StudyState, now: Date, mode: Parameters<typeof getVocabularyPlanningCandidatesAsync>[2], through: Date) => Promise<ScheduleCandidate[]> = getVocabularyPlanningCandidatesAsync,
+  completionEvidence?: BoundPlanningEvidence,
 ): Promise<StudyPlan[]> {
   const days = calendarDays(now);
   const preferredMode = state.settings.vocabulary?.mode === 'audio' ? undefined : state.settings.vocabulary?.mode;
   const candidates = hasVocabularyBudget(state, now)
     ? await readCandidates(state, now, preferredMode, endOfStudyDay(days[days.length - 1]))
     : [];
-  return ensureUnifiedPlans(state, undefined, now, undefined, candidates);
+  return ensureUnifiedPlans(state, undefined, now, undefined, candidates, completionEvidence);
 }
 
 export function ensureUnifiedPlans(
@@ -613,11 +616,14 @@ export function ensureUnifiedPlans(
   now = new Date(),
   recoveryIds?: ReadonlySet<string>,
   preparedCandidates?: ScheduleCandidate[],
+  completionEvidence?: BoundPlanningEvidence,
 ): StudyPlan[] {
   const writable = state;
   state = planningEvidenceView(state);
   const before = persistIfChanged && JSON.stringify(state.plans);
-  recoverCompletedPlans(state);
+  const recovery = completionEvidence ? { ...state, ...completionEvidence } : state;
+  recoverCompletedPlans(recovery);
+  state.activePlanId = recovery.activePlanId;
   retireInactiveSentenceReviews(state, now);
   const previous = (state.plans || []).slice();
   const previousById = new Map(previous.map(plan => [plan.id, { ...plan }]));

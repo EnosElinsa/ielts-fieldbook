@@ -3,6 +3,8 @@ import { dateKey } from '../domain/utils';
 import { isProtectedPlan, type StudyPlan, type StudySkill } from '../domain/plans';
 import { dueIntensive } from '../domain/exam/store';
 import { intensiveReviewEnabled } from '../domain/exam/intensive';
+import { reviewableMistakes, schedulableMistakes } from '../domain/exam/questionRevisions';
+import { isQuestionAnswered } from '../domain/exam/questionSlots';
 
 export type ReceptivePlanTarget = {
   type: string;
@@ -111,7 +113,7 @@ export function ensureReceptivePlans(state: ReceptiveState, skill: ExamSkill, ch
   const templates = receptivePlanTemplates[skill];
   const due = dueIntensive((state.intensiveSessions || []) as IntensiveSession[])[0];
   const latest = (state.examAttempts || [])
-    .filter(a => a.skill === skill && a.status === 'completed' && Object.values(a.results || {}).some(v => !v))
+    .filter(a => a.skill === skill && a.status === 'completed' && schedulableMistakes(a).length > 0)
     .sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')))[0];
   for (let day = 0; day < 35 && generated.length < Math.max(1, state.settings.days.length); day++, cursor.setDate(cursor.getDate() + 1)) {
     if (!state.settings.days.includes(cursor.getDay() || 7)) continue;
@@ -253,29 +255,61 @@ function completeBoundReceptivePlan<T extends CompletionPlan>(
     }
   } else if (plan.kind.endsWith('-review')) {
     const targetAttemptId = (plan.target?.type === 'exam-review' ? plan.target.attemptId : undefined) || (typeof plan.attemptId === 'string' ? plan.attemptId : undefined);
+    if (plan.target && (plan.target.type !== 'exam-review' || plan.target.skill !== skill || !targetAttemptId)) return null;
+    let reviewedAt: string | undefined;
     linked = state.examAttempts?.find(row => {
-      if (row.skill !== skill || row.status !== 'completed' || (targetAttemptId && row.id !== targetAttemptId) || !exactPlan(row) || (plan.target && !afterStart(row.updatedAt))) return false;
+      if (row.skill !== skill || row.status !== 'completed' || (targetAttemptId && row.id !== targetAttemptId)) return false;
+      const binding = Array.isArray(row.reviewBindings) && row.reviewBindings.find(item =>
+        item?.planId === plan.id && afterStart(item.reviewedAt) && Array.isArray(item.questionIds) && item.questionIds.length &&
+        new Set(item.questionIds).size === item.questionIds.length && item.questionIds.every(id => row.results?.[id] === false));
+      if (binding && plan.target) {
+        // A saved diagnosis has its own time and scope. Later edits to the
+        // working notes cannot create, extend or undo this receipt.
+        const ids = reviewableMistakes(row);
+        if (row.questionSnapshot && (ids.length !== binding.questionIds.length || ids.some(id => !binding.questionIds.includes(id)))) return false;
+        reviewedAt = binding.reviewedAt;
+        return true;
+      }
+      if (!exactPlan(row) || (plan.target && !afterStart(row.updatedAt))) return false;
       const before = previous?.examAttempts?.find(prior => prior.id === row.id);
       if (!before && !(recoverSaved && plan.target?.type === 'exam-review')) return false;
-      const wrong = Object.entries(row.results || {}).filter(([, correct]) => !correct).map(([id]) => id);
+      const wrong = reviewableMistakes(row);
       const diagnosed = wrong.length > 0 && wrong.every(id => Boolean(row.errorReasons?.[id]?.trim()) && (skill !== 'reading' || Boolean(row.evidence?.[id]?.trim())));
       const changed = recoverSaved || (before && JSON.stringify([row.evidence, row.errorReasons, row.keywords]) !== JSON.stringify([before.evidence, before.errorReasons, before.keywords]));
       return diagnosed && changed;
     });
+    if (linked && reviewedAt) linked = { ...linked, updatedAt: reviewedAt };
   } else {
     linked = state.examAttempts?.find(row => {
       if (row.skill !== skill || row.status !== 'completed' || !exactPlan(row) || !afterStart(row.completedAt) || (plan.sectionId && !row.sectionIds?.includes(plan.sectionId))) return false;
+      if (row.retryOfAttemptId || row.answerRevealed || row.checkedQuestionIds?.length || row.unansweredQuestionIds?.length) return false;
       if (!plan.target) return true;
-      if (plan.target.type !== 'section') return false;
+      if (plan.target.type !== 'section' || plan.target.skill !== skill) return false;
       if (row.mode !== plan.target.mode || row.sectionIds?.length !== 1 || row.sectionIds[0] !== plan.target.sectionId) return false;
       const ids: string[] | undefined = plan.target.questionIds;
-      // Grading stores a result for every frozen question, including unanswered ones.
-      // Its keys let cold planning verify the exact scope without loading question content.
-      const actualIds = row.questionSnapshot?.map(question => question.id) || (recoverSaved ? Object.keys(row.results || {}) : []);
-      return !ids || (ids.length > 0 && JSON.stringify(ids.slice().sort()) === JSON.stringify(actualIds.sort()) && ids.every(id => {
+      // JSONB object keys have no presentation order. A pending key still
+      // identifies a submitted question, even when it has no grade yet.
+      if (row.pendingQuestionIds != null && !Array.isArray(row.pendingQuestionIds)) return false;
+      if (row.questionIds != null && !Array.isArray(row.questionIds)) return false;
+      if (row.questionSnapshot != null && !Array.isArray(row.questionSnapshot)) return false;
+      if (row.results != null && (typeof row.results !== 'object' || Array.isArray(row.results) ||
+        Object.values(row.results).some(value => typeof value !== 'boolean'))) return false;
+      const submitted = [...Object.keys(row.results || {}), ...(row.pendingQuestionIds || [])];
+      if (!submitted.length || new Set(submitted).size !== submitted.length) return false;
+      const frozen = row.questionSnapshot?.map(question => question.id);
+      if (row.questionIds && frozen && JSON.stringify(frozen) !== JSON.stringify(row.questionIds)) return false;
+      const actualIds = frozen || row.questionIds || (submitted.length === 1 ? submitted : []);
+      if (submitted.length !== actualIds.length || submitted.some(id => !actualIds.includes(id))) return false;
+      if (ids && JSON.stringify(ids) !== JSON.stringify(actualIds)) return false;
+      if (!actualIds.every(id => {
         const value = row.responses?.[id];
-        return Array.isArray(value) ? value.length > 0 && value.every(item => String(item).trim()) : Boolean(String(value || '').trim());
-      }));
+        if (!Array.isArray(value)) return typeof value === 'string' && value.trim().length > 0;
+        // A pooled answer needs either the original slot count or the
+        // completeness check saved at submission. Never guess from length.
+        return Boolean(frozen || Array.isArray(row.unansweredQuestionIds)) && value.length > 0 &&
+          value.every(item => typeof item === 'string' && item.trim()) && new Set(value).size === value.length;
+      })) return false;
+      return !row.questionSnapshot?.some(question => !isQuestionAnswered(question, row.responses?.[question.id]));
     });
   }
   if (!linked) return null;

@@ -1,14 +1,19 @@
 import { inspectExamRecovery, invalidRecovery, writeExamRecovery } from '../../../storage/examRecovery';
-import { skills } from './materials';
+import { skills, v1Skills } from './materials';
+import { optionId, questionId } from '../../practiceEdition';
 import type { Decision, Material, Skill } from './types';
 
 export type Entry = {
   id: string;
   opened: number;
+  supportAt?: Partial<Record<'hint' | 'model' | 'familiar', number>>;
+  order?: { question: string; options: string[] }[];
+  imported?: boolean;
   phase: 'decision' | 'write' | 'review' | 'revise' | 'done';
   draft: string;
   first?: string;
   submitted?: number;
+  interruptedAt?: number;
   revisions: string[];
   choices: number[][];
   hint: boolean;
@@ -17,15 +22,23 @@ export type Entry = {
   reflection?: 'checked' | 'unsure';
   completed?: number;
 };
-export type Journal = { stamp: string; current: string; entries: Entry[]; damaged?: boolean };
+export type Journal = { edition?: 1 | 2; stamp: string; current: string; entries: Entry[]; damaged?: boolean };
 export const journalKey = (lesson: string) => 'writing:skills:v1:' + lesson;
-const empty = (): Journal => ({ stamp: '', current: '', entries: [] });
+const empty = (): Journal => ({ edition: 2, stamp: '', current: '', entries: [] });
 const validTime = (time: unknown) => typeof time === 'number' && Number.isFinite(time) && time > 0;
 const phases = ['decision', 'write', 'review', 'revise', 'done'];
+
+export const editionSkill = (lesson: string, journal: Journal) =>
+  (journal.edition === 2 ? skills : v1Skills)[lesson];
+
+const displayOrder = (item: Material) => decisions(item).map((d, step) => ({
+  question: questionId(item.id, step), options: d.options.map(text => optionId(item.id, step, text)),
+}));
 
 function validEntry(entry: Entry, skill: Skill) {
   const material = [skill.practice, ...skill.checks].find(m => m.id === entry?.id);
   if (!material) return false;
+  if (entry.order && JSON.stringify(entry.order) !== JSON.stringify(displayOrder(material))) return false;
   const keys = decisions(material);
   const finished = ['review', 'done', 'revise'].includes(entry.phase);
   const guided = material === skill.practice;
@@ -45,12 +58,18 @@ function validEntry(entry: Entry, skill: Skill) {
       && keys.every((key, i) => entry.choices[i].at(-1) === key.correct) : entry.completed === undefined);
 }
 
+export function validJournal(raw: Journal, lesson: string) {
+  const skill = editionSkill(lesson, raw);
+  return !!skill && [undefined, 1, 2].includes(raw.edition) && typeof raw.stamp === 'string' && !!raw.stamp &&
+    Array.isArray(raw.entries) && raw.entries.length <= 3 &&
+    raw.entries.every(entry => entry && (raw.edition !== 2 || Array.isArray(entry.order)) && validEntry(entry, skill)) &&
+    raw.entries.some(e => e.id === raw.current) && new Set(raw.entries.map(e => e.id)).size === raw.entries.length;
+}
+
 export function readJournal(owner: string | null, lesson: string): Journal {
   const raw = inspectExamRecovery<Journal>(owner, journalKey(lesson));
   if (raw === null) return empty();
-  if (raw === invalidRecovery || !skills[lesson] || typeof raw.stamp !== 'string' || !raw.stamp || !Array.isArray(raw.entries)
-    || !raw.entries.every(entry => validEntry(entry, skills[lesson])) || !raw.entries.some(e => e.id === raw.current)
-    || new Set(raw.entries.map(e => e.id)).size !== raw.entries.length) return { ...empty(), damaged: true };
+  if (raw === invalidRecovery || !validJournal(raw, lesson)) return { ...empty(), damaged: true };
   return raw;
 }
 
@@ -62,7 +81,7 @@ export function persistJournal(owner: string | null, lesson: string, base: strin
 }
 
 export function begin(item: Material, guided: boolean, now: number): Entry {
-  return { id: item.id, opened: now, phase: guided ? 'decision' : 'write', draft: '', revisions: [],
+  return { id: item.id, opened: now, order: displayOrder(item), supportAt: guided ? { model: now, familiar: now } : {}, phase: guided ? 'decision' : 'write', draft: '', revisions: [],
     choices: [[], []], hint: false, model: guided, familiar: guided };
 }
 
@@ -73,14 +92,14 @@ export function decisions(item: Material): Decision[] {
 export function result(entry: Entry, skill: Skill) {
   const item = [skill.practice, ...skill.checks].find(m => m.id === entry.id);
   if (!item || !entry.first || !entry.completed || !validEntry(entry, skill)) return 'pending';
-  if (entry.model || entry.hint || entry.familiar || item === skill.practice) return 'supported';
+  if (entry.imported || entry.model || entry.hint || entry.familiar || item === skill.practice) return 'supported';
   const keys = decisions(item);
   if (keys.some((key, i) => !key.options[entry.choices[i][0]])) return 'pending';
   return keys.every((key, i) => key.correct === entry.choices[i][0]) ? 'accurate' : 'missed';
 }
 
-export function unused(skill: Skill, journal: Journal) {
-  return skill.checks.find(m => !journal.entries.some(e => e.id === m.id));
+export function unused(skill: Skill, journal: Journal, seen?:Set<string>) {
+  return skill.checks.find(m => !seen?.has(m.id) && !journal.entries.some(e => e.id === m.id));
 }
 
 export function recordChoice(entry: Entry, index: number, value: number): Entry {
@@ -96,5 +115,5 @@ export function submit(entry: Entry, item: Material, now: number): Entry {
 }
 
 export function journalText(lesson: string, journal: Journal) {
-  return JSON.stringify({ lesson, contentVersion: 1, ...journal }, null, 2);
+  return JSON.stringify({ lesson, contentVersion: journal.edition ?? 1, ...journal }, null, 2);
 }

@@ -283,8 +283,8 @@ function AvailableWritingDesk() {
     const accepted = await confirm({
       title: 'Leave writing practice?',
       description: runningRef.current
-        ? 'Your writing timer is running. Your draft will stay saved if you leave now.'
-        : 'Your latest draft changes could not be saved yet.',
+        ? 'Your writing timer is running. Leaving pauses it. Check the save status before closing this tab.'
+        : 'Your latest draft changes have not synced. Cancel to retry or copy the text.',
       confirmLabel: 'Leave practice',
     });
     if (!accepted || !mountedRef.current || scopeRef.current !== scope || owner !== accountId()) return false;

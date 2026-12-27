@@ -3,8 +3,8 @@ import { rawScoreToBand, roundOverallBand, weightedWritingBand } from '../../src
 import { computeIeltsReadiness } from '../../src/domain/readiness';
 import { emptyState } from '../../src/domain/state';
 
-describe('official IELTS raw score to band conversion', () => {
-  test('listening lookup table matches official 0-40 bands for Academic and General Training', () => {
+describe('application raw score to band conversion', () => {
+  test('listening lookup table matches app 0-40 bands for Academic and General Training', () => {
     const cases: [number, number][] = [
       [40, 9.0], [39, 9.0], [38, 8.5], [37, 8.5], [36, 8.0], [35, 8.0],
       [34, 7.5], [32, 7.5], [31, 7.0], [30, 7.0], [29, 6.5], [26, 6.5],
@@ -18,7 +18,7 @@ describe('official IELTS raw score to band conversion', () => {
     }
   });
 
-  test('Academic Reading vs General Training Reading lookup tables apply distinct official cutoffs', () => {
+  test('Academic Reading vs General Training Reading lookup tables apply distinct app cutoffs', () => {
     const academicCases: [number, number][] = [
       [40, 9.0], [39, 9.0], [37, 8.5], [35, 8.0], [33, 7.5], [30, 7.0],
       [27, 6.5], [23, 6.0], [19, 5.5], [15, 5.0], [13, 4.5], [10, 4.0],
@@ -72,7 +72,7 @@ describe('official IELTS overall rounding and Writing weighting', () => {
 });
 
 describe('computeIeltsReadiness', () => {
-  test('aggregates 4 skills, prefers unassisted receptive attempts, and computes target gap + countdown', () => {
+  test('legacy exercises cannot establish readiness but keep the target and countdown', () => {
     const state = emptyState() as Record<string, unknown> & { settings: ReturnType<typeof emptyState>['settings'] };
     state.settings = { ...state.settings, examTrack: 'general-training', targetBand: '7.5', examDate: '2026-10-24' };
     state.examAttempts = [
@@ -93,27 +93,23 @@ describe('computeIeltsReadiness', () => {
 
     const readiness = computeIeltsReadiness(state, new Date('2026-10-14T08:00:00Z'));
     expect(readiness.track).toBe('general-training');
-    expect(readiness.skills.listening.band).toBe(7.0); // unassisted 30/40, not assisted 40/40
-    expect(readiness.skills.listening.estimated).toBe(false);
-    expect(readiness.skills.reading.band).toBe(7.0); // GT Reading 34/40 -> 7.0
-    expect(readiness.skills.writing.band).toBe(7.0); // 1/3*6.0 + 2/3*7.5 = 7.0
-    expect(readiness.skills.speaking.band).toBe(6.5);
-    // (7.0 + 7.0 + 7.0 + 6.5) / 4 = 6.875 -> 7.0
-    expect(readiness.overallBand).toBe(7.0);
+    // These legacy rows have no complete paper snapshots, task binding or audio evidence.
+    for (const item of Object.values(readiness.skills)) expect(item.band).toBeNull();
+    expect(readiness.overallBand).toBeNull();
     expect(readiness.targetBand).toBe(7.5);
-    expect(readiness.gap).toBe(-0.5);
+    expect(readiness.gap).toBeNull();
     expect(readiness.daysUntilExam).toBe(10);
   });
 
-  test('falls back to answer-supported receptive attempts flagged estimated: true when no unassisted attempts exist', () => {
+  test('retains answer-supported practice without a band or gap', () => {
     const state = emptyState() as Record<string, unknown>;
     state.examAttempts = [
       { id: 'r-assisted', skill: 'reading', mode: 'practice', status: 'completed', answerRevealed: true, score: 35, total: 40, completedAt: '2026-10-14T10:00:00Z' },
     ];
     const readiness = computeIeltsReadiness(state, new Date('2026-10-14T08:00:00Z'));
-    expect(readiness.skills.reading.band).toBe(8.0);
-    expect(readiness.skills.reading.estimated).toBe(true);
-    expect(readiness.overallBand).toBe(8.0);
+    expect(readiness.skills.reading.band).toBeNull();
+    expect(readiness.skills.reading.practice[0].label).toBe('35/40');
+    expect(readiness.overallBand).toBeNull();
   });
 
   test('exhaustive 0..40 raw-to-band tables and exact rational 0.25/0.75/0.125/0.625 rounding', () => {

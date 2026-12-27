@@ -5,7 +5,7 @@ export const PLANNING_FIELDS = {
   assessments: ['sessionId','skill','date','criteria','overall','practiceMode','questionId','part','task','nextExercise','inventedPronunciation','audioAssessed'],
   errors: ['code','text','resolved','nextReviewAt','sourceSessionId','sourceAssessmentId','lastReviewedAt','reviewCount'],
   stories: ['topicIds'],
-  examAttempts: ['skill','status','sectionIds','results','responses','errorReasons','evidence','completedAt','mode','sourceId','planId','retryOfAttemptId','updatedAt','startedAt','elapsedSeconds','timeLimitSeconds','score','total','answerRevealed'],
+  examAttempts: ['skill','status','sectionIds','questionIds','pendingQuestionIds','unansweredQuestionIds','results','responses','errorReasons','evidence','completedAt','mode','sourceId','planId','reviewBindings','retryOfAttemptId','updatedAt','startedAt','elapsedSeconds','timeLimitSeconds','score','total','answerRevealed','checkedQuestionIds'],
   intensiveSessions: ['nextReviewAt','sectionId','sentenceId','stage','completedAt','dictationResult','reviewEnabled','planId','listeningReviews','graduated'],
   vocabularySessions: ['planId','mode','status','startedAt','submittedAt','selection','results'],
 } as const;

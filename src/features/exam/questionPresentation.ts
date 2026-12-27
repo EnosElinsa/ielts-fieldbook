@@ -1,3 +1,4 @@
+import { answerLimit } from '../../domain/exam/answerRules';
 import type { ExamQuestion } from '../../domain/exam/types';
 
 // Both formats occur in the imported catalogue. Only numbered blank markers
@@ -57,6 +58,7 @@ export function questionPresentation(questions: ExamQuestion[]) {
       groupCache.set(start, meta);
     }
     const { group, normalizedText, gapNumbers, hasMaterial, hasRichStructure } = meta;
+    const limit = answerLimit(question);
     const hasSourceGap = gapNumbers.has(question.number);
     const scaffold = question.prompt === `Question ${question.number} · Complete the marked gap in the ${question.type === 'map' ? 'map' : 'text above'}.`;
     const instructions = normalize(question.instructions || '');
@@ -68,7 +70,10 @@ export function questionPresentation(questions: ExamQuestion[]) {
       showPrompt: !(scaffold && hasSourceGap),
       showInstructions: Boolean(instructions) && !normalizedText.includes(instructions) && !questions.slice(start, index).some(row => normalize(row.instructions || '') === instructions),
       sharedType: group.length > 1 && group.every(row => row.type === question.type),
-      sharedLimit: group.length > 1 && Boolean(question.maxWords) && group.every(row => row.maxWords === question.maxWords),
+      sharedLimit: group.length > 1 && limit.maxWords !== undefined && !limit.ambiguous && group.every(row => {
+        const other = answerLimit(row);
+        return !other.ambiguous && other.maxWords === limit.maxWords && other.permitsNumber === limit.permitsNumber && other.exclusive === limit.exclusive;
+      }),
     };
   });
 }

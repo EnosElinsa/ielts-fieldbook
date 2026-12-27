@@ -2,6 +2,8 @@
 /** Read-only content audit. Never reads account tables or writes remote data. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { gradeAttempt, questionKeyAudit } from '../src/domain/exam/scoring.ts';
+import { reviewedQuestion, disputedQuestionIds } from '../src/domain/exam/questionRevisions.ts';
 import { validateCatalog } from './lib/exam-import.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { readPrivateExamImage, verifyImageBytes } from './lib/exam-images.mjs';
@@ -36,7 +38,36 @@ if (options.published) {
   }));
 }
 const slots=question=>question.type==='multiple'&&Number.isInteger(question.points)&&question.points>0?question.points:1;
-const validation=validateCatalog(catalog);
+const rawValidation = validateCatalog(catalog);
+const original = catalog.questions;
+catalog.questions = original.map(reviewedQuestion);
+const validation = validateCatalog(catalog);
+const pending = new Set(disputedQuestionIds({ questionSnapshot: catalog.questions }));
+const byQuestion = catalog.questions.map((q, i) => {
+  const before = questionKeyAudit(original[i]);
+  const audit = questionKeyAudit(q);
+  const trials = audit.multiple ? [q.answer] : [...(Array.isArray(q.answer) ? q.answer : [q.answer]), ...(q.alternatives || [])];
+  const crossCheck = trials.every((answer, index) => {
+    const attempt = gradeAttempt({ skill: q.skill, status: 'active', sectionIds: [q.sectionId], responses: { [q.id]: answer } }, [q]);
+    if (attempt.pendingQuestionIds?.length) return pending.has(q.id) && attempt.results[q.id] === undefined;
+    return attempt.results[q.id] === audit.accepted[index];
+  });
+  if (!crossCheck) validation.errors.push('Inconsistent key decision ' + q.id);
+  const action = pending.has(q.id) ? 'pending' : q !== original[i] ? 'revised' : 'retained';
+  return { id: q.id, before, after: audit, action, crossCheck };
+});
+function totals(version) {
+  const rows = byQuestion.map(q => q[version]);
+  return { trials:rows.reduce((count,q)=>count+q.accepted.length,0), skipped:0,
+    single:rows.filter(q=>!q.multiple).length, multiple:rows.filter(q=>q.multiple).length,
+    invalidSets:rows.filter(q=>q.multiple && q.allRejected).length,
+    rejectedPrimary:rows.filter(q=>q.primaryRejected).length,
+    rejectedAlternative:rows.filter(q=>q.alternativeRejected).length,
+    allRejected:rows.filter(q=>q.allRejected).length,
+    affected:rows.filter(q=>q.pending).length };
+}
+const keys = { before: totals('before'), after: totals('after'), revised: byQuestion.filter(q=>q.action==='revised').length, pending: pending.size };
+
 let verifiedImages=0;
 if (bucket) for (const asset of catalog.assets.filter(row=>row.kind==='image')) {
   try {
@@ -51,10 +82,14 @@ for(const paper of catalog.papers)for(const skill of ['reading','listening']) {
   const sections=catalog.sections.filter(section=>section.paperId===paper.id&&section.skill===skill);
   if(!sections.length)continue;
   const answerSlots=catalog.questions.filter(question=>sections.some(section=>section.id===question.sectionId)).reduce((sum,question)=>sum+slots(question),0);
+  const numbers = catalog.questions.filter(q=>sections.some(s=>s.id === q.sectionId)).flatMap(q=>Array.from({length:slots(q)},(_,i)=>q.number+i));
+  const missing = Array.from({length:40}, (_,i)=>i+1).filter(n=>!numbers.includes(n));
+  if (missing.length) validation.warnings.push('Missing paper slots '+paper.id+' '+skill+' '+missing.join(', '));
   const expectedSections=skill==='reading'?3:4;
   if(sections.length!==expectedSections||answerSlots!==40)paperIssues.push({paperId:paper.id,skill,sections:sections.length,expectedSections,answerSlots,expectedAnswerSlots:40});
 }
 const report={
+  keys, rawWarnings:rawValidation.warnings,
   ...(options.published?{verifiedImages}:{}),
   counts:{papers:catalog.papers.length,readingSections:catalog.sections.filter(section=>section.skill==='reading').length,listeningSections:catalog.sections.filter(section=>section.skill==='listening').length,questionRows:catalog.questions.length,answerSlots:catalog.questions.reduce((sum,question)=>sum+slots(question),0)},
   sectionCountMismatches:validation.errors.filter(error=>error.startsWith('Question-count mismatch')),
@@ -62,6 +97,6 @@ const report={
   paperIssues,
   ...validation,
 };
-if(options.out){await fs.mkdir(path.dirname(options.out),{recursive:true});await fs.writeFile(options.out,JSON.stringify(report,null,2)+'\n');}
+if(options.out){await fs.mkdir(path.dirname(options.out),{recursive:true});await fs.writeFile(options.out,JSON.stringify({...report,byQuestion},null,2)+'\n');}
 console.log(JSON.stringify({...report,warnings:report.warnings.length,sourceNumberWarnings:report.sourceNumberWarnings},null,2));
 if(report.errors.length||paperIssues.length)process.exitCode=1;

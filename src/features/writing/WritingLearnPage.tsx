@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowLeft, ArrowRight, Check, CircleCheck, Lightbulb, ListChecks, PencilLine, RotateCcw } from 'lucide-react';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
-import { navigateWithPracticeGuard } from '../../lib/practiceNavigation';
+import { navigateWithPracticeGuard, usePracticeNavigationGuard } from '../../lib/practiceNavigation';
+import { accountSignal } from '../../storage/accountIdentity';
 import { wordCount } from '../../domain/utils';
 import { accountId } from '../../storage/remote';
 import { readExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
@@ -46,7 +47,7 @@ function WritingLessons({ owner }: { owner: string | null }) {
     next.set('lesson', course.id);
     if (open) next.set('skill', '1');
     else next.delete('skill');
-    setParams(next, { replace: true });
+    navigateWithPracticeGuard('/write/learn?' + next, () => setParams(next, { replace: true }));
   };
   const guided = support === 'guided';
   const nextCourse = tracks[task][tracks[task].indexOf(course) + 1];
@@ -63,6 +64,18 @@ function WritingLessons({ owner }: { owner: string | null }) {
   const limit = availableStep(course, answers);
   const { complete, words, minimum } = reviewProgress(course, book);
   const { confirm, dialog } = useConfirmationDialog(JSON.stringify([owner, course.id, support]));
+  const scope = accountSignal();
+  usePracticeNavigationGuard({
+    active: Boolean(failed[course.id]),
+    onConfirmLeave: proceed => {
+      void confirm({
+        title: 'Leave this unsaved lesson?',
+        description: 'Your latest changes are only in this tab. Cancel to retry or download your work. Leaving may lose these edits.',
+        confirmLabel: 'Leave without saving',
+        destructive: true,
+      }).then(ok => { if (ok && !scope.aborted && accountId() === owner) proceed(); });
+    },
+  });
   const heading = useRef<HTMLHeadingElement>(null);
   const previous = useRef({ course, step });
   const page = useRef<HTMLElement>(null);
@@ -93,7 +106,7 @@ function WritingLessons({ owner }: { owner: string | null }) {
   }, [course, step]);
 
   const update = (patch: Partial<LessonProgress>) => {
-    if (accountId() !== owner) return;
+    if (scope.aborted || accountId() !== owner) return;
     setProgress(current => ({ ...current, [course.id]: { ...current[course.id], ...patch } }));
     const pending = store.save(course, patch);
     if (pending || failed[course.id]) setFailed(current => ({ ...current, [course.id]: pending }));
@@ -199,8 +212,8 @@ function WritingLessons({ owner }: { owner: string | null }) {
         {(!timed || rewrite.phase === 'review' || failed[course.id]) && <DownloadWork course={course} book={book} rewrite={rewrite} />}
         {!timed && <button type="button" className="wl-link" onClick={restart}><RotateCcw size={14} aria-hidden="true" /> Restart lesson</button>}
       </div>
-      {dialog}
       </>}
+      {dialog}
     </section>
   );
 }

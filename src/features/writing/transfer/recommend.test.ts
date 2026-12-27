@@ -54,3 +54,9 @@ test('a recent response resets the spacing after an older example', () => {
   expect(ask([answer(0), after], second).action).toBe('wait');
   expect(ask([answer(0), after], second + day).action).toBe('due');
 });
+
+test('a separate imported copy preserves both exposures and excludes duplicate first decisions', () => {
+  const entry = answer(0);
+  const plan = recommend(skill,{stamp:'s',current:entry.id,entries:[entry]},time+day,new Set(skill.checks.map(c=>c.id)));
+  expect(plan).toMatchObject({accurate:0,independent:0,remaining:false});
+});

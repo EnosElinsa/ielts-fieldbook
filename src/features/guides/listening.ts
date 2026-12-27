@@ -697,3 +697,5 @@ export const listening: Lesson[] = [
     ],
   },
 ];
+
+export const v1Listening = listening;

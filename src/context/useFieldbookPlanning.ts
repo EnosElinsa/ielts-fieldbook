@@ -37,6 +37,7 @@ import { getCollectionStatuses, saveState } from '../storage';
 import { ACCOUNT_MODULES, type AccountCollection } from '../storage/accountModules';
 import { loadExamCatalog, loadExamSections } from '../storage/examCatalog';
 import { accountId } from '../storage/remote';
+import { readBoundPlanningEvidence } from '../storage/remoteHydration';
 import { FALLBACK_QUESTIONS } from './useFieldbookModules';
 import {
   inferredDeskMode,
@@ -302,6 +303,7 @@ export function useFieldbookPlanning({
           }
         })
         .catch(error => {
+          if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return false;
           planningErrorCodeRef.current = classifyError(error).code;
           if (
             alive.current &&
@@ -393,12 +395,22 @@ export function useFieldbookPlanning({
       const { createScheduleCandidateReader } = await import('../domain/vocabulary/planning');
       if (!current()) return false;
       let changes: ScheduleChange[] = [];
+      let evidence: Awaited<ReturnType<typeof readBoundPlanningEvidence>>;
+      let evidenceKey: string | undefined;
       const saved = await mutatePlans(
         async (draft, before) => {
           if (!scheduleReader.current || scheduleReader.current.owner !== owner || scheduleReader.current.epoch !== epoch) {
             scheduleReader.current = { owner, epoch, read: createScheduleCandidateReader() };
           }
-          await ensureUnifiedPlansAsync(draft, new Date(), scheduleReader.current.read);
+          // A concurrent draft edit can restart this scan. Reuse the projection
+          // only within this queued operation and only for identical tasks.
+          const key = JSON.stringify(before.filter(plan => plan.status === 'in_progress'));
+          if (key !== evidenceKey) {
+            evidence = await readBoundPlanningEvidence(draft.plans);
+            evidenceKey = key;
+          }
+          if (!current()) return;
+          await ensureUnifiedPlansAsync(draft, new Date(), scheduleReader.current.read, evidence);
           changes = describeScheduleChanges(before, draft.plans).filter(
             change =>
               change.changeType !== 'unchanged' &&
@@ -443,7 +455,8 @@ export function useFieldbookPlanning({
     ) =>
       mutatePlans(async draft => {
         const { applyBacklogPreview } = await import('../lib/planTemplates');
-        applyBacklogPreview(draft, preview);
+        const evidence = preview.action.type === 'replan' ? await readBoundPlanningEvidence(draft.plans) : undefined;
+        applyBacklogPreview(draft, preview, new Date(), evidence);
       }, options),
     [mutatePlans],
   );
@@ -1304,9 +1317,10 @@ export function useFieldbookPlanning({
               const previousPlans = structuredClone(current.plans);
               const { ensureUnifiedPlansAsync } = await import('../lib/planTemplates');
               if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
-              await ensureUnifiedPlansAsync(current);
-              if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
               try {
+                const evidence = await readBoundPlanningEvidence(current.plans);
+                await ensureUnifiedPlansAsync(current, new Date(), undefined, evidence);
+                if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
                 await bindCurrentPlanTargets(current);
               } catch (error) {
                 if (

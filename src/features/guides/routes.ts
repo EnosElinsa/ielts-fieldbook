@@ -24,7 +24,11 @@ const byReason: Record<'reading' | 'listening', Map<string, string>> = {
   ]),
 };
 
+export function reasonLesson(area: 'reading' | 'listening', reason: string) {
+  return byReason[area]?.get(reason);
+}
+
 export function reviewLesson(area: 'reading' | 'listening', type: string, reason = '') {
-  const lesson = byReason[area].get(reason) ?? byType[area]?.[type];
+  const lesson = reasonLesson(area,reason) ?? byType[area]?.[type];
   return learnRoutes[area] + (lesson ? '?lesson=' + lesson : '');
 }

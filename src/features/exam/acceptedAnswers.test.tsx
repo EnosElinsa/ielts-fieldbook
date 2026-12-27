@@ -68,12 +68,22 @@ test('nonmultiple array answers and alternatives are all acceptable variants', (
 });
 
 test('multiple-choice answers remain a required set and ignore alternatives excluded by grading', () => {
-  review({ ...question, type: 'multiple', answer: ['A', 'C', 'a'], alternatives: ['B'] }, ['A']);
+  review({ ...question, type: 'multiple', answer: ['A', 'C'], alternatives: ['B'] }, ['A']);
 
   expect(answerValue('Correct choices')).toHaveTextContent(/^A · C \(all required\)$/);
   expect(answerValue('Your response')).toHaveTextContent(/^A$/);
   expect(screen.getByText('Review this answer')).toBeInTheDocument();
   expect(screen.queryByText('Accepted answers', { selector: 'dt' })).not.toBeInTheDocument();
+});
+
+test('a duplicate reference choice retains the original mark but cannot establish the required set', () => {
+  review({ ...question, type: 'multiple', answer: ['A', 'C', 'a'], alternatives: ['B'] }, ['A']);
+  expect(answerValue('Your response')).toHaveTextContent(/^A$/);
+  expect(answerValue('Source check')).toHaveTextContent('Originally marked incorrect.');
+  expect(screen.getByText('Source review pending')).toBeInTheDocument();
+  expect(screen.getByLabelText('Attempt score')).toHaveTextContent('0 / 1');
+  expect(screen.queryByText('Correct choices', { selector: 'dt' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Retry wrong answers')).not.toBeInTheDocument();
 });
 
 test('a single explicit answer does not acquire an inferred plural', () => {

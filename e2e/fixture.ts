@@ -1,4 +1,4 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type BrowserContext } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -51,11 +51,7 @@ function buildDevDocumentHeaders(responseHeaders: Record<string, string>, html: 
   return headers;
 }
 
-export const test = base.extend({
-  page: async ({ page, context }, use) => {
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.clock.setFixedTime(new Date('2026-11-17T19:00:00Z'));
+export async function installSyntheticAccount(context: BrowserContext) {
     await context.addInitScript(({ session }) => localStorage.setItem('sb-fieldbook-audit-auth-token', JSON.stringify(session)), { session });
     const profile = { id: user.id, settings: { activeSkill: 'writing', skillMix: 'mixed', dailyMinutes: 30, days: [1, 2, 3, 4, 5], skills: ['listening', 'reading', 'writing', 'speaking'] }, active_plan_id: null, reviewed_at: null };
     const tables: Record<string, unknown[]> = { profiles: [profile], writing_questions: rowify(questions), speaking_topics: rowify(speaking.topics || speaking) };
@@ -89,6 +85,14 @@ export const test = base.extend({
       else return route.abort('blockedbyclient');
       await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Content-Range', 'content-range': count ? `0-${count - 1}/${count}` : '*/0' }, body: JSON.stringify(data) });
     });
+}
+
+export const test = base.extend({
+  page: async ({ page, context }, use) => {
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.clock.setFixedTime(new Date('2026-11-17T19:00:00Z'));
+    await installSyntheticAccount(context);
     await use(page);
     expect(errors, 'Unexpected browser runtime errors').toEqual([]);
   },

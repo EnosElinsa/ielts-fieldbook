@@ -44,6 +44,17 @@ beforeEach(() => {
   mocks.loadSections.mockReset().mockImplementation(async (ids: string[]) => ({ ...mocks.catalog, sections: mocks.catalog.sections.filter((row) => ids.includes(row.id)) }));
 });
 afterEach(cleanup);
+test('a disputed historical mark remains accessible without being presented as a mistake', async () => {
+  const attempt = mocks.state.examAttempts[0];
+  attempt.questionSnapshot = [{ id: 'q2', type: 'gap', number: 2, instructions: 'ONE WORD ONLY', answer: 'two words' } as ExamQuestion];
+  render(<MemoryRouter><ExamReviewQueuePage skill="reading" /></MemoryRouter>);
+  expect(screen.getByRole('button', { name: 'With mistakes (0)' })).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'View all attempts' }));
+  expect(await screen.findByText('Garden')).toBeInTheDocument();
+  expect(screen.getByText(/1 \/ 2 marks · pending review/)).toBeInTheDocument();
+  expect(screen.queryByText('Missed paraphrase')).not.toBeInTheDocument();
+  expect(attempt.results).toEqual({ q1: true, q2: false });
+});
 test('reading review queue presents only reading attempts with retained wrong reasons', async () => { render(<MemoryRouter><ExamReviewQueuePage skill="reading" /></MemoryRouter>); expect(await screen.findByText('Garden')).toBeInTheDocument(); expect(screen.getByText('Missed paraphrase')).toBeInTheDocument(); expect(screen.getByRole('link', { name: /Review attempt/ })).toHaveAttribute('href', '/reading/review/wrong'); expect(screen.queryByRole('link', { name: /listen/ })).not.toBeInTheDocument(); });
 
 test('no wrong answers offers a direct path to completed attempts including mocks', async () => {

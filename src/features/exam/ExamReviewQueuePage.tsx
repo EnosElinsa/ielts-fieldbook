@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Headphones, RotateCcw } from 'lucide-react';
 import type { ExamAttempt, ExamSkill, IntensiveSession } from '../../domain/exam/types';
 import { dueIntensive } from '../../domain/exam/store';
+import { disputedQuestionIds, reviewableMistakes } from '../../domain/exam/questionRevisions';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useExamCatalog } from './useExamCatalog';
 import { ExamStudyLink } from './ExamNavigation';
@@ -67,7 +68,7 @@ export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
   const completed = ((fb.state.examAttempts || []) as ExamAttempt[])
     .filter(attempt => attempt.skill === skill && attempt.status === 'completed')
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const withMistakes = completed.filter(attempt => Object.values(attempt.results || {}).some(correct => !correct));
+  const withMistakes = completed.filter(attempt => reviewableMistakes(attempt).length);
   const attempts = filter === 'all' ? completed : withMistakes;
   const attemptPages = Math.max(1, Math.ceil(attempts.length / ATTEMPTS_PAGE_SIZE));
   const safeAttemptPage = Math.min(attemptPage, attemptPages);
@@ -127,12 +128,14 @@ export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
       </div>
       {attempts.length ? <><div className="exam-review-list">{pagedAttempts.map(attempt => {
         const results = Object.values(attempt.results || {});
-        const wrong = results.filter(correct => !correct).length;
+        const disputed = disputedQuestionIds(attempt);
+        const mistakes = reviewableMistakes(attempt, disputed);
+        const wrong = mistakes.length;
         const hasScore = typeof attempt.score === 'number' && typeof attempt.total === 'number' && attempt.total > 0;
-        const allCorrect = hasScore ? attempt.score === attempt.total : results.length > 0 && wrong === 0;
+        const allCorrect = !disputed.length && (hasScore ? attempt.score === attempt.total : results.length > 0 && wrong === 0);
         const section = catalog.sections.find(row => row.id === attempt.sectionIds[0]);
         const paper = catalog.papers.find(row => row.id === (attempt.mode === 'mock' ? attempt.sourceId : section?.paperId));
-        const reasons = [...new Set(Object.values(attempt.errorReasons || {}).filter(Boolean))];
+        const reasons = [...new Set(mistakes.map(id => attempt.errorReasons?.[id]).filter(Boolean))];
         const attemptDate = new Date(attempt.completedAt || attempt.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
         const attemptTitle = attempt.mode === 'mock' ? paper?.title || 'Full mock' : section?.title || `Saved ${skill === 'reading' ? 'passage' : 'part'} practice`;
         const reviewAriaLabel = `Review attempt: ${attemptTitle}${paper && attempt.mode !== 'mock' ? ` · Cambridge ${paper.book} / Test ${paper.test}` : ''} · ${attemptDate}`;
@@ -142,7 +145,7 @@ export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
             <h4>{attemptTitle}</h4>
             <div className="exam-queue-meta">
               <span className="pill">{attempt.mode === 'mock' ? 'Full mock' : 'Practice'}</span>
-              {hasScore && <span>{attempt.score} / {attempt.total} marks</span>}
+              {hasScore && <span>{attempt.score} / {attempt.total} marks{disputed.length ? ' · pending review' : ''}</span>}
               <span className={`pill${wrong ? ' red' : allCorrect ? ' green' : ''}`}>{wrong ? `${wrong} to revisit` : allCorrect ? 'All correct' : results.length || hasScore ? 'Review answers' : 'Results unavailable'}</span>
             </div>
             {reasons.length > 0 && <div className="exam-reason-pills">{reasons.map(reason => <span className="pill" key={reason}>{reason}</span>)}</div>}

@@ -1,3 +1,4 @@
+import { reviseSkill } from './secondEdition';
 import type { Skill } from './types';
 import { discussion } from './discussion';
 import { essays } from './essays';
@@ -83,4 +84,8 @@ const line: Skill = {
   }],
 };
 
-export const skills: Record<string, Skill> = { line, ...reports, discussion, ...essays };
+export const v1Skills: Record<string, Skill> = { line, ...reports, discussion, ...essays };
+
+export const skills: Record<string, Skill> = Object.fromEntries(
+  Object.entries(v1Skills).map(([lesson, skill]) => [lesson, reviseSkill(skill)]),
+);

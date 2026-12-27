@@ -39,7 +39,7 @@ import { speakingKinds } from '../lib/format';
 import { navigateWithPracticeGuard } from '../lib/practiceNavigation';
 import { downloadFile } from '../storage';
 import { deletePendingAudio } from '../storage/pendingAudio';
-import { writeDraftRecoveryEntry } from '../storage/recovery';
+import { accountSignal } from '../storage/accountIdentity';
 import { accountId } from '../storage/remote';
 import type { ModalName, PendingAttempt } from './ModalContext';
 import type { FeedbackRetry } from './commitAssessment';
@@ -216,8 +216,10 @@ export function useFieldbookDraftsAndAttempts({
     return (activePlan ? inferredDeskMode(activePlan) : null) || activeDeskMode || 'full';
   }, [standaloneWriting, activePlan, activeDeskMode]);
 
+  const editingScope = accountSignal();
   const setWritingDraft = useCallback(
     (id: string, text: string, extra?: object) => {
+      if (!alive.current || editingScope.aborted) return false;
       const current = normalizeDraft(stateRef.current.drafts[id]);
       const patch = Object.assign({}, extra || {}) as Record<string, unknown>;
       if (Object.prototype.hasOwnProperty.call(patch, 'sections') && patch.sections != null) {
@@ -238,7 +240,6 @@ export function useFieldbookDraftsAndAttempts({
       };
       markDraftEdited(id, current, next);
       saveGeneration.current += 1;
-      writeDraftRecoveryEntry(accountId(), id, next);
       setSaveStatus('saving');
       setState(prev => ({
         ...prev,
@@ -249,11 +250,12 @@ export function useFieldbookDraftsAndAttempts({
       }));
       return true;
     },
-    [markDraftEdited, saveGeneration, setSaveStatus, setState, stateRef],
+    [alive, editingScope, markDraftEdited, saveGeneration, setSaveStatus, setState, stateRef],
   );
 
   const setSpeakingDraft = useCallback(
     (topicId: string, patch: object) => {
+      if (!alive.current || editingScope.aborted) return false;
       const current = normalizeDraft(stateRef.current.drafts[topicId]);
       const next = updateSpeakingResponse(current, patch as Partial<Draft>);
       if (JSON.stringify(current) === JSON.stringify(next)) return false;
@@ -266,12 +268,11 @@ export function useFieldbookDraftsAndAttempts({
       };
       markDraftEdited(topicId, current, next);
       saveGeneration.current += 1;
-      writeDraftRecoveryEntry(accountId(), topicId, next);
       setSaveStatus('saving');
       setState(prev => ({ ...prev, drafts: { ...prev.drafts, [topicId]: next } }));
       return true;
     },
-    [markDraftEdited, saveGeneration, setSaveStatus, setState, stateRef],
+    [alive, editingScope, markDraftEdited, saveGeneration, setSaveStatus, setState, stateRef],
   );
 
   const chooseQuestion = useCallback(
@@ -332,7 +333,6 @@ export function useFieldbookDraftsAndAttempts({
           nextState.drafts[topic.id] = nextDraft;
           markDraftEdited(topic.id, currentDraft, nextDraft);
           saveGeneration.current += 1;
-          writeDraftRecoveryEntry(owner, topic.id, nextDraft);
           void persistNow(nextState, { collections: ['stories', 'drafts'] });
         }
       }

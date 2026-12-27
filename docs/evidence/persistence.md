@@ -1,0 +1,51 @@
+# Draft and planning investigation
+
+Local investigation on 27 December 2026 at 6d61aabc. The browser probes use the intercepted synthetic account, Chromium, Phoenix time fixed at 17 November and a local Vite server. Assertions observe request contents and mounted controls. They do not depend on a fixed typing delay.
+
+## Baseline experiments
+
+| Trigger | Observed failure | Control |
+| --- | --- | --- |
+| Enter a distinctive sentence on /write without starting the timer. Immediately choose Sign out from the account menu. Wait for Sign in and check the recovery keys. | Logout was the only matching request. No recovery remained. | Wait for a commit containing the sentence. Commit preceded logout. |
+| Write the line lesson introduction, reload, replace it while writes to writing:lessons:v1 throw QuotaExceededError. Open Question bank. Wait for Question layout and removal of the original field. Go back. | The introductory sentence reverted to the first version. | With writable storage the replacement survived. |
+| Return PT409 on automatic schedule writes until load_planning_workspace runs twice. | Today retried the stale version. The probe counted one read and three attempted writes. | Planning → Refresh plan fetched again. Two reads and two writes. |
+| Use PGlite with the registered workspace function and two batches based on the same missing draft. Release the newer edit first and the older one second. | Both commits succeeded. The older text won even with an extra drafts object under baseline. | Reverse release order. The newer text won. |
+
+The draft timer, local recovery and cloud receipt are three different signals. Both productive editors update memory synchronously. A 1.5 s debounce usually follows. The desk only guards failure or a running timer. The sign-out path verifies the account but never waits for the draft queue. The workbook store holds failed patches in memory and checks envelope revisions. A footer warning alone cannot protect an unmount. A workspace advisory lock serializes commits but does not validate the draft version they edited. The current refresh reads targeted vocabulary evidence only. Loaded full histories override every summary, including stale rows with the same ID.
+
+## Proposed transitions and boundaries
+
+1. Keep owner and account scope, per-response edit generation, local persistence and cloud acknowledgement separate. Before voluntary sign-out block further interaction, drain outstanding edits through the existing queue and check the current generation again immediately before logout. Bound the wait. On failure stay signed in and offer retry, cancellation, an export from memory and an explicit destructive exit. Offer a separate file for device-only lessons. Never promote downloads to receipts. On forced invalidation abort the operation and unmount the old workspace. Native unload is best effort. An OS kill can omit it entirely.
+2. For failed workbook writes use the existing practice guard on links, task switches, Back, Forward and reload. Keep the latest book and timed response available in the existing download. Do not treat a conflict as permission to overwrite another tab.
+3. Route both plan pages through one retry operation. A transport error can retry the save. A stale stamp needs a fresh workspace and comparison before rebuilding automatic changes. Keep manual editor state and concurrent drafts. Limit completion reads to projections keyed by started plans or their exact review targets. Reconcile those durable rows only in a temporary planning view before carryover. Never replace a full collection with a projection, replay productive mocks or save histories during schedule repair.
+4. Check per-draft baselines in an additive SQL entry point under the same owner lock. Protect inserts, updates, deletes and mixed transactions. Respect receipt replay. A mismatch keeps the server copy and the local recovery copy. A refreshed session can compare them before choosing. Reject unguarded fallback on an older server. Rolling back the UI must retain the new function and all local recovery while newer tabs may still depend on them. Legacy clients remain last-writer-wins and need a coordinated upgrade before concurrent editing is safe.
+
+## Acceptance gates
+
+Repeat each control. Hold an older acknowledgement through another edit. Verify the downloaded bytes, rejected saves, late callbacks after an owner switch and repeated clicks. Check that cancel leaves the same textbox editable. Return a second plan conflict and a failed refresh without creating a retry loop. Exercise both response orders in isolated SQL, stale deletes, mixed rollback, unrelated drafts, idempotent replay and owners A and B. Check exact completion for reading, listening, writing, speaking, vocabulary and intensive review against same-material wrong-plan and partial-work controls. Inspect the emitted collection names as well as the rendered result.
+
+## Results of the local checks
+
+All browser scenarios below use synthetic accounts and intercepted requests. PGlite runs in isolation. No remote workspace, database or configuration was used.
+
+| Probe | Observed result after the change |
+| --- | --- |
+| `e2e/draft-protection.spec.ts` | Immediate sign-out and the delayed control waited for the submitted text. An earlier receipt could not release the next edit. Cancellation kept the editor open. Failed writes left the latest text available for download. A workbook quota failure held navigation until the learner dealt with the pending introduction. |
+| `e2e/plan-concurrency.spec.ts` | Today and Planning both reread the workspace after PT409. An interrupted read and a second conflict required separate user actions. Repeated clicks shared the same operation. Two browser contexts racing the same draft retained the accepted version and a recoverable rejected version in both release orders. |
+| Cross-device schedule probe in the same spec | One browser submitted a writing response through the desk. The fixture supplied durable reading, listening review, speaking, intensive review, vocabulary and mistake review rows during the same interval. The stale browser used either summaries or previously loaded histories. It recovered exactly seven bound tasks on their original day and retained the manually changed duration. The captured request contained plans only in its list changes and no drafts. Partial answers, another plan on the same material and productive mock stages stayed unfinished. |
+| `src/features/planning/PlanningPage.test.tsx` and `src/lib/backlogRecovery.test.ts` | The editor kept its local duration through a failed refresh and a different saved target. An incompatible edit could not be applied. A stale start required a refresh and another deliberate start. A waiting-list preview was rebuilt for review. Completion arriving after preview invalidated an automatic move. |
+| `node tests/storage/workspace-commit-sql.cjs` | The first guarded writer won in both orders. A later writer using the old payload received PT409. A stale deletion and a mixed batch left the server copy intact. Replay, different owners and unrelated drafts remained independent. |
+
+### Counterexamples found during review
+
+An unresolved recovery offer could disappear when a later edit reached the server. The earlier key was reused, then cleared on receipt. Each workspace load now writes into its own account-scoped editor slot. Receipts remove only the exact captured revision. Reads still understand both earlier formats. They offer the latest differing copy for each question, retain remaining copies through reload and offer them in turn after explicit choices. The download includes the prior recovery, last confirmed cloud copy, any different live input and additional local copies. A successful download has no effect on save state. Storage exhaustion can still prevent a new local write. In that case keep the tab open until a receipt arrives or download the latest work. Native browser termination or loss of the device cannot guarantee recovery of memory-only input.
+
+A result object cannot establish presentation order, and a pending key has no boolean result. The app now records ordered question IDs and unanswered IDs separately at submission. Restoring a section requires a matching response and a grade or explicit pending key for each question. The pending key remains ungraded. Retries, revealed answers and checked questions cannot complete a section. When old rows lack the ordered list, a scoped read retrieves frozen IDs and slot counts only. Unknown order or insufficient evidence leaves the task open. No frozen content or completed record is rewritten. See `tests/domain/planning-completion-recovery.test.ts` and `tests/storage/remote.test.ts`.
+
+### Compatibility and rollback
+
+The state schema remains v13. There is one proposed additive migration, `20261227120000_guard_workspace_drafts.sql`. Existing registered migrations are unchanged. The two-argument function compares each raw draft baseline under the existing owner transaction lock and delegates the write and receipt to the original function. A content comparison permits a return to exactly the same stored value. It cannot distinguish two intervening edits that cancel each other.
+
+After separate release authorization, apply the overload first and verify that the API schema cache exposes both signatures. Then release the UI. Old clients can still save through the original signature and can still overwrite a newer draft. Require a coordinated client refresh before relying on cross-device protection. New clients on an older server keep local recovery and block draft-changing saves without retrying the unguarded signature. Unrelated saves continue through the existing function. Verify owner isolation, receipt replay and both race orders in an authorized test environment before any production rollout.
+
+For rollback, retain the overload and the new editor-slot reader, even if the rest of the UI is rolled back. Older builds cannot discover the additional slots. Users with unconfirmed work need the compatible review and download flow before any downgrade or device cleanup. Do not delete recovery keys, roll back saved histories, or remove the overload while newer tabs may still depend on it.

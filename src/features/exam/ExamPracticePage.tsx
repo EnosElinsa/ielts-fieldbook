@@ -9,7 +9,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { Play, Send, NotebookPen, Map as MapIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatDateTime, plural } from '../../lib/format';
 import type { ExamAsset, ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
-import { exceedsWordLimit, permitsAnswerNumber } from '../../domain/exam/scoring';
+import { answerLimit, exceedsWordLimit, disputedQuestionIds } from '../../domain/exam/scoring';
 import { isQuestionAnswered, questionAnsweredSlots, questionEndNumber, questionLabel, questionNumberLabel, questionSlotCount, selectedExamChoices } from '../../domain/exam/questionSlots';
 import { examVocabularySeed } from './vocabularyCapture';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
@@ -134,12 +134,16 @@ export function hasVisualStimulus(question: Pick<ExamQuestion, 'type' | 'stimulu
 }
 const visualName = (question: Pick<ExamQuestion, 'type'>) => question.type === 'map' ? 'map' : 'diagram';
 export function examWordLimitLabel(question: Pick<ExamQuestion, 'maxWords' | 'instructions'>) {
-  if (!question.maxWords) return '';
-  return `Maximum ${question.maxWords} ${question.maxWords === 1 ? 'word' : 'words'}${permitsAnswerNumber(question) ? ' and/or a number' : ''}`;
+  const { maxWords, permitsNumber, exclusive, ambiguous } = answerLimit(question);
+  if (ambiguous) return 'Check the source instructions. This item needs review.';
+  if (maxWords === 0 && permitsNumber) return 'One number only';
+  if (!maxWords) return '';
+  return `Maximum ${maxWords} ${maxWords === 1 ? 'word' : 'words'}${permitsNumber ? exclusive ? ' or a number' : ' and/or a number' : ''}`;
 }
 /** A wrong-answer retry lists only the parts that had mistakes (all parts when the old attempt has no question snapshot). */
 export function sectionsWithMistakes(attempt: Pick<ExamAttempt, 'sectionIds' | 'results' | 'questionSnapshot'>): string[] {
-  const wrong = new Set(Object.entries(attempt.results || {}).filter(([, correct]) => !correct).map(([id]) => id));
+  const pending = new Set(disputedQuestionIds(attempt));
+  const wrong = new Set(Object.entries(attempt.results || {}).filter(([id, correct]) => !correct && !pending.has(id)).map(([id]) => id));
   const rows = attempt.questionSnapshot;
   if (!rows) return attempt.sectionIds;
   const matched = attempt.sectionIds.filter(id => rows.some(question => question.sectionId === id && wrong.has(question.id)));
@@ -221,8 +225,9 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     return recoveredExamSessions(owner, skill, fb.state.examAttempts || []);
   }, [owner, skill, fb.state.examAttempts, attemptParam, retryId, newParam]);
   const retryAttempt = sessionRows.find(attempt => attempt.id === retryId);
+  const retryDisputes = new Set(retryAttempt ? disputedQuestionIds(retryAttempt) : []);
   const retryQuestionIdsKey = retryAttempt
-    ? JSON.stringify(Object.entries(retryAttempt.results || {}).filter(([, correct]) => !correct).map(([id]) => id))
+    ? JSON.stringify(Object.entries(retryAttempt.results || {}).filter(([id, correct]) => !correct && !retryDisputes.has(id)).map(([id]) => id))
     : 'none';
   const retryQuestionIds = useMemo(
     () => (retryQuestionIdsKey === 'none' ? null : new Set(JSON.parse(retryQuestionIdsKey) as string[])),
@@ -236,7 +241,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     ? JSON.stringify(target.questionIds)
     : 'none';
   const plannedQuestionIds = useMemo(
-    () => (plannedQuestionIdsKey === 'none' ? null : new Set(JSON.parse(plannedQuestionIdsKey) as string[])),
+    () => (plannedQuestionIdsKey === 'none' ? null : new Map((JSON.parse(plannedQuestionIdsKey) as string[]).map((id, index) => [id, index]))),
     [plannedQuestionIdsKey],
   );
   const singleSectionId = mode === 'practice' && !retryAttempt && sectionId ? sectionId : '';
@@ -260,10 +265,12 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     })
     : catalog.questions, [requestedAttempt?.questionSnapshot, catalog.questions]);
   const questions = useMemo(
-    () => questionRows.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill && (!retryQuestionIds || retryQuestionIds.has(question.id)) && (!plannedQuestionIds || plannedQuestionIds.has(question.id))).sort((a, b) => a.number - b.number),
+    () => questionRows.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill && (!retryQuestionIds || retryQuestionIds.has(question.id)) && (!plannedQuestionIds || plannedQuestionIds.has(question.id)))
+      .sort((a, b) => plannedQuestionIds ? plannedQuestionIds.get(a.id)! - plannedQuestionIds.get(b.id)! : a.number - b.number),
     [questionRows, selectedIds, skill, retryQuestionIds, plannedQuestionIds],
   );
-  const valid = sections.length > 0 && sections.every(section => section.status === 'ready' && catalog.questions.filter(question => question.sectionId === section.id).length > 0 && (skill === 'reading' ? catalog.passages.some(passage => passage.sectionId === section.id) : catalog.assets.some(asset => asset.kind === 'audio' && (asset.id === section.assetId || asset.sectionId === section.id || !asset.sectionId)))) && (mode !== 'mock' || (sections.length === (skill === 'reading' ? 3 : 4) && (skill !== 'listening' || catalog.assets.filter(asset => asset.kind === 'audio').every(asset => !!asset.duration))));
+  const valid = (!plannedQuestionIds || plannedQuestionIds.size === questions.length) &&
+    sections.length > 0 && sections.every(section => section.status === 'ready' && catalog.questions.filter(question => question.sectionId === section.id).length > 0 && (skill === 'reading' ? catalog.passages.some(passage => passage.sectionId === section.id) : catalog.assets.some(asset => asset.kind === 'audio' && (asset.id === section.assetId || asset.sectionId === section.id || !asset.sectionId)))) && (mode !== 'mock' || (sections.length === (skill === 'reading' ? 3 : 4) && (skill !== 'listening' || catalog.assets.filter(asset => asset.kind === 'audio').every(asset => !!asset.duration))));
   const questionsKey = questions.map(question => question.id).join('|');
   const sectionsRef = useRef(sections);
   sectionsRef.current = sections;
@@ -555,7 +562,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     const info = presentation[currentQuestions.indexOf(question)];
     const exceeded = exceedsWordLimit(question, value);
     const errorId = `exam-inline-limit-error-${question.id}`;
-    return <span id={`exam-inline-${question.id}`} className="exam-inline-answer" onFocus={() => setFocusedQuestion(question.id)}><span className="exam-inline-number">{number}</span><span className="exam-inline-field"><ExamAnswerInput question={question} value={value} disabled={disabled} compactOptions={Boolean(question.options?.length)} describedBy={`${limitId(question)}${exceeded ? ` ${errorId}` : ''}`} onChange={value => response(question, value)} />{question.maxWords && !info.sharedLimit && <span id={limitId(question)} className="exam-word-limit">{wordLimit(question)}</span>}{exceeded && <span id={errorId} className="exam-word-limit exam-word-limit-error" role="alert">Question {number} · word limit exceeded</span>}</span>{mode === 'practice' && attempt && <button id={`exam-inline-notes-toggle-${question.id}`} type="button" className="exam-notes-toggle exam-inline-notes-button" aria-label={`Evidence & paraphrase for ${questionLabel(question).toLowerCase()}`} aria-expanded={inlineNotesId === question.id} aria-controls={`exam-notes-${question.id}`} title={`Notes for ${questionLabel(question).toLowerCase()}${noteAdded(question) ? ' · Notes added' : ''}`} onClick={() => inlineNotesId === question.id ? closeInlineNotes() : selectInlineNotes(question.id, true)}><NotebookPen size={16} aria-hidden="true" />{noteAdded(question) && <span className="exam-note-dot" role="img" aria-label="Notes added" />}</button>}</span>;
+    return <span id={`exam-inline-${question.id}`} className="exam-inline-answer" onFocus={() => setFocusedQuestion(question.id)}><span className="exam-inline-number">{number}</span><span className="exam-inline-field"><ExamAnswerInput question={question} value={value} disabled={disabled} compactOptions={Boolean(question.options?.length)} describedBy={`${limitId(question)}${exceeded ? ` ${errorId}` : ''}`} onChange={value => response(question, value)} />{wordLimit(question) && !info.sharedLimit && <span id={limitId(question)} className="exam-word-limit">{wordLimit(question)}</span>}{exceeded && <span id={errorId} className="exam-word-limit exam-word-limit-error" role="alert">Question {number} · word limit exceeded</span>}</span>{mode === 'practice' && attempt && <button id={`exam-inline-notes-toggle-${question.id}`} type="button" className="exam-notes-toggle exam-inline-notes-button" aria-label={`Evidence & paraphrase for ${questionLabel(question).toLowerCase()}`} aria-expanded={inlineNotesId === question.id} aria-controls={`exam-notes-${question.id}`} title={`Notes for ${questionLabel(question).toLowerCase()}${noteAdded(question) ? ' · Notes added' : ''}`} onClick={() => inlineNotesId === question.id ? closeInlineNotes() : selectInlineNotes(question.id, true)}><NotebookPen size={16} aria-hidden="true" />{noteAdded(question) && <span className="exam-note-dot" role="img" aria-label="Notes added" />}</button>}</span>;
   };
   const headingPrompt = (question: ExamQuestion) => readingQuestionPrompt(question, catalog.questions, passages.flatMap(passage => passage.paragraphs));
   const headingList = (question: ExamQuestion) => <HeadingList question={question} />;
@@ -588,7 +595,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
         {layout === 'integrated' && <>{info.showPrompt && <p className="exam-prompt"><AnnotatedText blockId={`question:${question.id}`} text={headingPrompt(question)} hiddenPrefixLength={questionNumberPrefixLength(headingPrompt(question), question.number, questionEndNumber(question))} version={question.provenance.contentHash || question.provenance.sourceVersion} /></p>}<ExamImage asset={catalog.assets.find(asset => asset.id === question.assetId && asset.kind === 'image')} label={`${questionLabel(question)} diagram`} /></>}
         {!inlineQuestions.has(question.id) && <ExamAnswerInput question={question} value={value} disabled={disabled} compactOptions={grouped} describedBy={limitId(question)} onChange={value => response(question, value)} />}
         {grouped && visual && <button type="button" className="exam-notes-toggle exam-map-toggle" aria-label={`View ${visualName(question)} for ${questionLabel(question).toLowerCase()}`} title={`View ${visualName(question)}`} onClick={event => { mapTrigger.current = event.currentTarget; setMapPreview(question); }}><MapIcon size={16} aria-hidden="true" /></button>}
-        {question.maxWords && !info.sharedLimit && !inlineQuestions.has(question.id) && <span id={limitId(question)} className="exam-word-limit">{wordLimit(question)}</span>}
+        {wordLimit(question) && !info.sharedLimit && !inlineQuestions.has(question.id) && <span id={limitId(question)} className="exam-word-limit">{wordLimit(question)}</span>}
         {exceeded && !inlineQuestions.has(question.id) && <span className="exam-word-limit exam-word-limit-error" role="alert">Question {question.number} · word limit exceeded</span>}
         {mode === 'practice' && attempt && !inlineQuestions.has(question.id) && notesOpen && <QuestionNotes question={question} skill={skill} disabled={disabled} evidence={attempt.evidence[question.id] || ''} keywords={attempt.keywords[question.id] || ''} onEvidence={value => update({ evidence: { ...attempt.evidence, [question.id]: value } })} onKeywords={value => update({ keywords: { ...attempt.keywords, [question.id]: value } })} />}
 
@@ -686,9 +693,10 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
       </SourceAnnotations>
       </section>
       <footer className="exam-submit"><span className="exam-submit-progress" role="status">{answered} / {answerSlots} answered</span><p>Submit this session to check answers and locate source evidence.</p><button type="button" className="btn primary" disabled={controller.saving} onClick={requestSubmit}><Send size={15} aria-hidden="true" />{controller.saving ? 'Saving…' : attempt?.status === 'completed' ? 'Retry submission' : 'Submit answers'}</button></footer>
-      {sessionRows.some(row => row.mode === mode && row.sourceId === sourceId && row.id !== attempt?.id) && <section className="exam-previous-sessions" aria-labelledby="exam-previous-sessions-title"><h3 id="exam-previous-sessions-title">Previous sessions</h3><ExamSessionHistory sessions={sessionRows.filter(row => row.mode === mode && row.sourceId === sourceId)} currentId={attempt?.id} /></section>}
+      {(mode !== 'mock' || !attempt) && sessionRows.some(row => row.mode === mode && row.sourceId === sourceId && row.id !== attempt?.id) && <section className="exam-previous-sessions" aria-labelledby="exam-previous-sessions-title"><h3 id="exam-previous-sessions-title">Previous sessions</h3><ExamSessionHistory sessions={sessionRows.filter(row => row.mode === mode && row.sourceId === sourceId)} currentId={attempt?.id} /></section>}
     </>}
     {sessionDialog}
+    {controller.error && attempt && <button type="button" className="btn line" onClick={controller.downloadAnswers}>Download my answers</button>}
     {controller.leaveDialog}
     <ModalFrame open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} title="Keyboard shortcuts" description="Tab moves between controls and arrow keys select choices. Shortcuts pause while a dialog is open."><ul className="exam-shortcut-list"><li><span><kbd>Enter</kbd> / <kbd>Shift + Enter</kbd></span>Next / previous text answer</li><li><span><kbd>Alt + →</kbd> / <kbd>Alt + ←</kbd></span>Next / previous question</li><li><span><kbd>Alt + U</kbd></span>First unanswered question</li><li><span><kbd>Ctrl / ⌘ + Enter</kbd></span>Submit answers</li>{skill === 'listening' && mode === 'practice' && <><li><span><kbd>Alt + P</kbd></span>Play / pause recording</li><li><span><kbd>Alt + [</kbd> / <kbd>Alt + ]</kbd></span>Skip back / forward 5 seconds</li></>}</ul></ModalFrame>
     <ModalFrame open={confirmSubmit} onClose={() => setConfirmSubmit(false)} title="Submit with unanswered questions?" header="Check before submitting" description={`${answerSlots - answered} answer${answerSlots - answered === 1 ? '' : 's'} still missing. Missing answers receive no marks; your current selections are kept.`} footer={<><button type="button" className="btn line" onClick={goToUnanswered}>Return to unanswered</button><button type="button" className="btn primary" disabled={controller.saving} onClick={() => { setConfirmSubmit(false); void controller.submit(); }}>Submit anyway</button></>}><p>Unanswered: {unanswered.map(question => `${questionNumberLabel(question)}${questionSlotCount(question) > 1 ? ` (${questionSlotCount(question) - questionAnsweredSlots(question, attempt?.responses[question.id])} more selection${questionSlotCount(question) - questionAnsweredSlots(question, attempt?.responses[question.id]) === 1 ? '' : 's'} needed)` : ''}`).join(', ')}</p></ModalFrame>

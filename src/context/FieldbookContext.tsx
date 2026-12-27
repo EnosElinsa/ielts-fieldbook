@@ -29,6 +29,7 @@ import { sessionSkill } from '../lib/format';
 import { downloadFile, loadState } from '../storage';
 import { accountId } from '../storage/remote';
 import { DraftStatusContext, useDraftStatus } from './DraftStatusContext';
+import { SignOutGuard } from './SignOutGuard';
 import {
   ModalContext,
   useModal,
@@ -282,6 +283,7 @@ function useFieldbookValue() {
   const {
     loadError,
     recoveryDrafts,
+    getRecoveryVersions,
     retryLoad,
     resolveDraftRecovery,
     persist,
@@ -369,6 +371,7 @@ function useFieldbookValue() {
       getPlanningErrorCode,
       loadError,
       recoveryDrafts,
+      getRecoveryVersions,
       retryLoad,
       resolveDraftRecovery,
       importFeedback,
@@ -507,6 +510,7 @@ function useFieldbookValue() {
       plansRevision,
       questionIndex,
       recoveryDrafts,
+      getRecoveryVersions,
       refreshPlanningState,
       refreshUnifiedPlans,
       resolveDraftRecovery,
@@ -623,6 +627,7 @@ function useFieldbookValue() {
     syncStatusValue,
     combinedValue,
     confirmationDialog,
+    confirmDrafts: persistence.confirmDrafts,
   };
 }
 
@@ -635,6 +640,7 @@ export function FieldbookProvider({ children }: { children: ReactNode }) {
     syncStatusValue,
     combinedValue,
     confirmationDialog,
+    confirmDrafts,
   } = useFieldbookValue();
   return (
     <FieldbookCoreContext.Provider value={coreValue}>
@@ -643,7 +649,9 @@ export function FieldbookProvider({ children }: { children: ReactNode }) {
           <DraftStatusContext.Provider value={draftStatusValue}>
             <SyncStatusContext.Provider value={syncStatusValue}>
               <FieldbookContext.Provider value={combinedValue}>
-                {children}
+                <SignOutGuard confirmDrafts={confirmDrafts} drafts={() => coreValue.stateRef.current.drafts}>
+                  {children}
+                </SignOutGuard>
                 {confirmationDialog}
               </FieldbookContext.Provider>
             </SyncStatusContext.Provider>

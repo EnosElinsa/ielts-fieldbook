@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { signOut } from '../../auth/AuthGate';
+import { useSafeSignOut } from '../../context/SignOutGuard';
 import { emailsMatch } from '../../auth/email';
 import { authError } from '../../auth/errors';
 import { useAuthUser } from '../../auth/useAuthUser';
@@ -32,6 +32,7 @@ export function AccountPage() {
 
 function AccountForms({ user, scope }: { user: AccountUser; scope: AbortSignal }) {
   const owner = user?.id;
+  const signOut = useSafeSignOut();
   const navigate = useNavigate();
   const mounted = useRef(false);
   useLayoutEffect(() => {
@@ -166,8 +167,7 @@ function AccountForms({ user, scope }: { user: AccountUser; scope: AbortSignal }
     setBusy('out');
     setSignOutError('');
     try {
-      await signOut(owner, isCurrent);
-      if (isCurrent()) navigate('/');
+      if (await signOut(owner ?? null, isCurrent) && isCurrent()) navigate('/');
     } catch {
       if (isCurrent()) setSignOutError('Could not sign out. Try again.');
     } finally {

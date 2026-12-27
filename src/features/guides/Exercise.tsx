@@ -16,7 +16,7 @@ function SourceTable({ rows }: { rows: string[][] }) {
   </table>;
 }
 
-function Feedback({ item, work, save }: { item: Item; work: Work; save: (value: Work) => boolean }) {
+function Feedback({ item, work, familiar, save }: { familiar?: boolean; item: Item; work: Work; save: (value: Work) => boolean }) {
   const open = openResponse(item);
   const done = work.phase === 'done';
   const original = work.answers[0];
@@ -30,7 +30,7 @@ function Feedback({ item, work, save }: { item: Item; work: Work; save: (value: 
   return <>
     <div className="sg-feedback">
       <h3>{heading}</h3>
-      <small>{support.length ? 'First try with support · ' + support.join(', ') : 'No help used here before the first try'}
+      <small>{work.imported || familiar ? 'Restored work · prior exposure unknown' : support.length ? 'First try with support · ' + support.join(', ') : 'No help used here before the first try'}
         {open ? ' · Self-review only' : ''}</small>
       {work.answers.map((a, i) => <div key={i}><strong>{i ? 'Second try' : 'First response'}</strong><p>{a.text}</p></div>)}
       {work.followUp && <div><strong>{item.follow}</strong><p>{work.followUp}</p></div>}
@@ -59,8 +59,8 @@ function Feedback({ item, work, save }: { item: Item; work: Work; save: (value: 
   </>;
 }
 
-export function Exercise({ area, owner, lesson, item, book, work, save, stopRecording, setRecording }: RecordingGuard & {
-  area: Area; owner: string | null; lesson: Lesson; item: Item; book: Book; work: Work; save: (value: Work) => boolean;
+export function Exercise({ area, owner, lesson, item, book, work, familiar, save, stopRecording, setRecording }: RecordingGuard & {
+  familiar?: boolean; area: Area; owner: string | null; lesson: Lesson; item: Item; book: Book; work: Work; save: (value: Work) => boolean;
 }) {
   const target = useRef<HTMLDivElement>(null);
   const focus = useRef<HTMLDivElement>(null);
@@ -80,7 +80,7 @@ export function Exercise({ area, owner, lesson, item, book, work, save, stopReco
   }, [pending, retry, follow, work.phase]);
   return <div className="sg-task" ref={target} tabIndex={-1}>
     <div className="sg-row sg-kicker">
-      {itemName(lesson, item)}{delayed(work, book) ? ' · After a day or more' : ''}
+      {itemName(lesson, item)}{!familiar && delayed(work, book) ? ' · After a day or more' : ''}
       {!guided && pending && work.support.length > 0 && <small>Help used · {work.support.join(', ')}</small>}
     </div>
     {guided && pending && <aside className="sg-note"><strong>Worked example</strong><p>{lesson.demo}</p></aside>}
@@ -112,7 +112,7 @@ export function Exercise({ area, owner, lesson, item, book, work, save, stopReco
           {!guided && !work.answers.length && !work.support.includes('familiar') &&
             <button className="sg-link" onClick={() => save(assist(work, 'familiar'))}>I know this prompt</button>}
         </div>
-      </> : <Feedback item={item} work={work} save={save} />}
+      </> : <Feedback familiar={familiar} item={item} work={work} save={save} />}
     </div>
   </div>;
 }

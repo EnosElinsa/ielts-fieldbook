@@ -56,14 +56,18 @@ test('today retains wrong-only retry scope when resuming an existing part', () =
   expect(screen.getByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/reading/s?attempt=retry&retry=original&returnTo=%2F%23exam-attempt-retry');
 });
 
-test('progress defaults View to all unassisted attempts and supports switching between practice, answers checked, and mock', async () => {
+test('progress defaults to all attempts and separates known independent, unknown and checked histories', async () => {
   const data = state();
   const base = { skill: 'reading' as const, sectionIds: ['s'], status: 'completed' as const, startedAt: stamp, completedAt: stamp, updatedAt: stamp, total: 2, elapsedSeconds: 120, errorReasons: {}, results: {}, earnedPoints: {}, questionTypes: {} };
-  data.examAttempts = [{ ...base, id: 'practice', mode: 'practice', score: 1 }, { ...base, id: 'supported', mode: 'practice', answerRevealed: true, score: 2 }, { ...base, id: 'mock', mode: 'mock', score: 0 }];
+  data.examAttempts = [{ ...base, id: 'legacy', mode: 'practice', score: 1 }, { ...base, id: 'practice', mode: 'practice', score: 1, answerRevealed: false, hintsEnabled: false, checkedQuestionIds: [] }, { ...base, id: 'supported', mode: 'practice', answerRevealed: true, score: 2 }, { ...base, id: 'mock', mode: 'mock', score: 0, answerRevealed: false, hintsEnabled: false, checkedQuestionIds: [] }];
   render(<MemoryRouter initialEntries={['/progress?category=reading']}><ProgressPage /></MemoryRouter>);
   expect(screen.getByRole('combobox', { name: 'View' })).toHaveTextContent('All attempts');
   expect(screen.getAllByText('1 / 2').length).toBeGreaterThanOrEqual(1);
   expect(screen.getAllByText('0 / 2').length).toBeGreaterThanOrEqual(1);
+  expect(screen.getByText('2 / 2')).toBeInTheDocument();
+  expect(screen.getByText(/help unknown/)).toBeInTheDocument();
+  await selectChoice(screen.getByRole('combobox', { name: 'Answer support' }), 'Unassisted');
+  expect(screen.queryByText(/help unknown/)).not.toBeInTheDocument();
   expect(screen.queryByText('2 / 2')).not.toBeInTheDocument();
   await selectChoice(screen.getByRole('combobox', { name: 'View' }), 'Practice only');
   expect(screen.getAllByText('1 / 2')).toHaveLength(2);

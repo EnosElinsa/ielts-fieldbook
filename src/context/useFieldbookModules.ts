@@ -31,7 +31,7 @@ import {
   type QuestionBankRow,
 } from '../storage';
 import { ACCOUNT_MODULES, type AccountModule } from '../storage/accountModules';
-import { differentDrafts, readDraftRecovery } from '../storage/recovery';
+import { readDraftRecovery } from '../storage/recovery';
 import {
   accountId,
   loadPlanningHistoryPage as readPlanningHistoryPage,
@@ -461,10 +461,9 @@ export function useFieldbookModules({
             if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) {
               throw new Error('Account load superseded');
             }
-            const recovery = readDraftRecovery(owner);
+            const recovery = readDraftRecovery(owner, next.drafts);
             recoveryOfferVersions.current = recovery?.versions;
-            const changed = recovery ? differentDrafts(recovery.drafts, next.drafts) : {};
-            setRecoveryDrafts(Object.keys(changed).length ? changed : null);
+            setRecoveryDrafts(recovery?.drafts || null);
           }
           if (vocabularyModule) {
             const corrected = vocabularyModule.resolveRegionalSpellingWrongWords(next);
@@ -997,10 +996,9 @@ export function useFieldbookModules({
           ? (await import('./fieldbookVocabulary')).resolveRegionalSpellingWrongWords(draft)
           : [];
       if (cancelled) return;
-      const recovery = !statuses || statuses.drafts === 'ready' ? readDraftRecovery(accountId()) : null;
+      const recovery = !statuses || statuses.drafts === 'ready' ? readDraftRecovery(accountId(), draft.drafts) : null;
       recoveryOfferVersions.current = recovery?.versions;
-      const changedDrafts = recovery ? differentDrafts(recovery.drafts, draft.drafts) : {};
-      if (Object.keys(changedDrafts).length) setRecoveryDrafts(changedDrafts);
+      if (recovery) setRecoveryDrafts(recovery.drafts);
       if (!statuses) {
         await repairAssessments(draft);
         if (cancelled) return;

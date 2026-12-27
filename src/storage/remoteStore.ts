@@ -57,6 +57,7 @@ export const remoteStore = {
   snapshot: null as Snapshot | null,
   profileBaseline: null as unknown,
   planBaselines: new Map<string, unknown>(),
+  draftBaselines: new Map<string, unknown>(),
   planStamp: null as string | null,
   accountReady: false,
   planningLoaded: false,
@@ -75,6 +76,7 @@ export function resetAccountStore() {
   remoteStore.planningLoaded = false;
   remoteStore.profileBaseline = null;
   remoteStore.planBaselines.clear();
+  remoteStore.draftBaselines.clear();
   remoteStore.planStamp = null;
   resetAccountIdentity();
   remoteStore.snapshot = null;

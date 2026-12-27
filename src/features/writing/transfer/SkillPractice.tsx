@@ -4,10 +4,12 @@ import { ArrowRight, BookOpen, Download, RotateCcw } from 'lucide-react';
 import { changedSpan } from '../../../components/changedSpan';
 import { useConfirmationDialog } from '../../../components/useConfirmationDialog';
 import { usePracticeNavigationGuard, navigateWithPracticeGuard } from '../../../lib/practiceNavigation';
+import { accountSignal } from '../../../storage/accountIdentity';
 import { accountId } from '../../../storage/remote';
 import { downloadFile } from '../../../storage/downloadFile';
 import type { WritingCourse } from '../lessons/course';
-import { skills } from './materials';
+import { useExposure } from '../../practiceExposure';
+import { editionSkill } from './journal';
 import { recommend } from './recommend';
 import { returnPath } from './links';
 import { begin, decisions, journalText, persistJournal, readJournal, recordChoice, result, submit, unused,
@@ -23,8 +25,10 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
   onClose: () => void;
 }) {
   const id = course.id;
-  const skill = skills[id];
+  const seen = useExposure(owner).get('writing:skills:v1:' + id);
+  const [scope] = useState(accountSignal);
   const [journal, setJournal] = useState(() => readJournal(owner, id));
+  const skill = editionSkill(id, journal);
   const stamp = useRef(journal.stamp);
   const [status, setStatus] = useState<'failed' | 'saved' | 'conflict'>('saved');
   const [opening, setOpening] = useState<Material>();
@@ -35,7 +39,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
     active: unsaved,
     onConfirmLeave: proceed => {
       void confirm({ title: 'Leave unsaved work?', description: 'Download a copy or retry saving before you leave to keep your changes.',
-        confirmLabel: 'Leave anyway', destructive: true }).then(ok => { if (ok && accountId() === owner) {
+        confirmLabel: 'Leave anyway', destructive: true }).then(ok => { if (ok && !scope.aborted && accountId() === owner) {
           const saved = readJournal(owner, id);
           pending.current = undefined;
           stamp.current = saved.stamp;
@@ -45,7 +49,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
         } });
     },
   });
-  const next = skill && unused(skill, journal);
+  const next = skill && unused(skill, journal, seen);
   const active = source.get('skill') === '1';
   const current = journal.entries.find(e => e.id === journal.current);
   const item = skill && [skill.practice, ...skill.checks].find(m => m.id === current?.id);
@@ -62,7 +66,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
 
   if (!skill) return null;
   const save = (value: Journal, start?: Material) => {
-    if (accountId() !== owner || !owner) return;
+    if (scope.aborted || accountId() !== owner || !owner) return;
     const updated = { ...value, stamp: crypto.randomUUID() };
     const state = persistJournal(owner, id, stamp.current, updated);
     if (state === 'saved') stamp.current = updated.stamp;
@@ -72,12 +76,18 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
     // Keep the text editable. Each new edit supersedes any pending action.
     const entry = value.entries.find(e => e.id === current?.id);
     const editing = entry && entry.phase === current?.phase && entry.draft !== current.draft;
+    if (!start && state !== 'saved' && current && entry?.first && !current.first) {
+      const interruptedAt = current.interruptedAt ?? Math.max(Date.now(),current.opened);
+      const mark = (e:Entry) => e.id === current.id ? {...e,interruptedAt} : e;
+      updated.entries = updated.entries.map(mark);
+      setJournal({...journal,entries:journal.entries.map(mark)});
+    }
     pending.current = !start && !editing && state === 'failed' ? updated : undefined;
     if (state === 'saved' || (!start && editing)) setJournal(updated);
     return state === 'saved';
   };
   const select = (material: Material) => {
-    if (accountId() !== owner || unsaved) return;
+    if (scope.aborted || accountId() !== owner || unsaved) return;
     const existing = journal.entries.some(entry => entry.id === material.id);
     const opened = save({ ...journal, current: material.id, entries: existing ? journal.entries :
       [...journal.entries, begin(material, material === skill.practice, Date.now())] }, material);
@@ -85,12 +95,12 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
   };
   const report = source.get('report');
   const back = returnPath(source);
-  const advice = recommend(skill, journal, Date.now());
+  const advice = recommend(skill, journal, Date.now(),seen);
   const resumeItem = advice.action === 'resume'
     ? [skill.practice, ...skill.checks].find(m => m.id === advice.item) : undefined;
   const bank = '/write/questions?task=' + course.task + '&lesson=' + id;
   const exportWork = () => {
-    if (accountId() === owner) downloadFile(id + '-practice.json', journalText(id, journal), 'application/json');
+    if (!scope.aborted && accountId() === owner) downloadFile(id + '-practice.json', journalText(id, journal), 'application/json');
   };
   const resume = () => {
     if (resumeItem && resumeItem.id !== item?.id) select(resumeItem);
@@ -122,6 +132,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
         {report && <p>From your feedback. Try the same skill on a different topic, or choose another lesson.</p>}
       </div>
       <div className="ws-buttons">
+        {!!seen?.size && <p>Prompts in separate copies count as familiar. Review them in Settings.</p>}
         {warning}{dialog}
         {!opening && (journal.damaged || (current && !item) ? <p role="alert">This practice record is from another version or could not be read. Your lesson is still available.</p> : controls)}
         {active && <button type="button" className="wl-link" onClick={onClose}>Full lesson</button>}
@@ -130,9 +141,14 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
     </section>
   );
 
-  const change = (entry: Entry) => save({ ...journal, entries: journal.entries.map(e => e.id === entry.id ? entry : e) });
+  const change = (entry: Entry) => {
+    const supportAt = { ...entry.supportAt };
+    for (const kind of ['hint', 'model', 'familiar'] as const)
+      if (entry[kind] && !current[kind]) supportAt[kind] = Math.max(entry.opened, Date.now());
+    return save({ ...journal, entries: journal.entries.map(e => e.id === entry.id ? { ...entry, supportAt } : e) });
+  };
   const guided = item === skill.practice;
-  const outcome = result(current, skill);
+  const outcome = result(seen?.has(current.id) ? {...current,imported:true} : current, skill);
   const reviewing = ['review', 'done', 'revise'].includes(current.phase);
   const canEdit = status !== 'conflict';
   return <section className="ws-session" aria-label="Short writing practice">
@@ -147,7 +163,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
     <div className="wl-book">
       <div className="wl-spread">
         <div className="wl-source">
-          <p className="ws-label">Original practice · {guided ? 'With guidance' : current.familiar ? 'Familiar prompt' : 'First visit recorded in this browser'}</p>
+          <p className="ws-label">Original practice · {journal.edition === 2 ? 'Edition 2' : 'Original edition'} · {current.imported || seen?.has(item.id) ? 'Restored work · prior exposure unknown' : guided ? 'With guidance' : current.familiar ? 'Familiar prompt' : 'First visit recorded in this browser'}</p>
           <h2 tabIndex={-1} ref={heading}>{skill.title}</h2>
           {guided && <div className="ws-demo"><strong>Worked example</strong><p>{skill.demonstration}</p></div>}
           <button type="button" className="wl-link wl-jump" onClick={() => exercise.current?.focus()}>Go to exercise</button>
@@ -165,6 +181,13 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
             <h3>Check one thing</h3>
             <p className="wl-guide">{item.check}</p>
             <Versions entry={current} />
+            <details className="ws-answers"><summary>Review my decisions</summary>
+              {decisions(item).map((step, i) => <div key={i}><strong>{step.question}</strong>
+                <ol>{step.options.map((text, index) => <li key={text}>{text}
+                  {index === current.choices[i][0] && ' · First choice'}{index === step.correct && ' · Correct'}</li>)}</ol>
+                <p>{step.why}</p></div>)}
+              {current.imported && <p>Restored work. Previous exposure is unknown.</p>}
+            </details>
             <details className="ws-answers">
               <summary>Compare two possible answers</summary>
               <p>{item.example}</p><p>{item.alternative}</p>

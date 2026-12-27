@@ -5,7 +5,7 @@ import type { Area, Lesson } from './types';
 function learnerWork(work: Work) {
   const { id, opened, updated, support, plays, playedThrough, notes, draft, answers, followUp,
     phase, revisions, reflection, finished } = work;
-  return { id, opened, updated, support, plays, playedThrough, notes, draft,
+  return { id, opened, updated, support, plays, playedThrough, notes, draft, interruptedAt: work.interruptedAt, helpAt: work.helpAt, playback: work.playback, imported: work.imported,
     answers: answers.map(({ text, at, support }) => ({ text, at, support })),
     followUp, phase, revisions, reflection, finished } satisfies Work;
 }
@@ -40,5 +40,5 @@ export function exportNotes(lesson: Lesson, book: Book, area: Area) {
       } : undefined,
     };
   });
-  return JSON.stringify({ version: 1, lesson: lesson.id, title: lesson.title, entries }, null, 2);
+  return JSON.stringify({ version: 1, edition: book.edition ?? 1, lesson: lesson.id, title: lesson.title, entries }, null, 2);
 }

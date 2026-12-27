@@ -157,6 +157,8 @@ test('leaving a recorded prompt gives time to save the take locally', async ({ p
       tone.connect(output);
       tone.start();
       await audio.resume();
+      const tracks = (window as Window & {testTracks?:MediaStreamTrack[]}).testTracks ??= [];
+      tracks.push(...output.stream.getTracks());
       return output.stream;
     } });
   });
@@ -171,6 +173,19 @@ test('leaving a recorded prompt gives time to save the take locally', async ({ p
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(panel.getByText('Download take 1')).toBeVisible();
+  await panel.getByText('Record another take').click();
+  await expect(panel.getByText('Stop recording')).toBeVisible();
+  await page.waitForTimeout(650);
+  await panel.getByText('Stop recording').click();
+  await expect(panel.getByText('Download take 2')).toBeVisible();
+  expect(await page.evaluate(() => (window as Window & {testTracks?:MediaStreamTrack[]}).testTracks?.map(t => t.readyState))).toEqual(['ended','ended']);
+  const played = await panel.locator('audio').first().evaluate(async (node: HTMLAudioElement) => {
+    const end = new Promise<void>(resolve => node.addEventListener('ended', () => resolve(), {once:true}));
+    await node.play();
+    await end;
+    return node.currentTime;
+  });
+  expect(played).toBeGreaterThan(0);
   await panel.getByText('Back to lesson').click();
   await dialog.getByRole('button', { name: 'Leave anyway' }).click();
   await expect(panel.getByText('Resume check 1')).toBeVisible();

@@ -363,3 +363,5 @@ export const speaking: Lesson[] = [
     ],
   },
 ];
+
+export const v1Speaking = speaking;

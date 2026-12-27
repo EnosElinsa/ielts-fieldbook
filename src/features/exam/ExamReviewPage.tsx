@@ -9,8 +9,8 @@ import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'reac
 import { RotateCcw, Bookmark, Check, Headphones, Save, LocateFixed } from 'lucide-react';
 import type { ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
 import type { StudyPlan } from '../../domain/plans';
-import { gradeQuestion } from '../../domain/exam';
-import { rawScoreToBand } from '../../domain/exam/scoring';
+import { disputedQuestionIds } from '../../domain/exam';
+import { examEvidence } from '../../domain/readiness';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
@@ -18,6 +18,8 @@ import { cloneCollections } from '../../lib/cloneCollections';
 import { useExamCatalog, QUESTION_TYPE_NAMES } from './useExamCatalog';
 import { ExamImage, ExamStimulus } from './ExamStimulus';
 import { accountId } from '../../storage/remote';
+import { accountSignal } from '../../storage/accountIdentity';
+import { downloadFile } from '../../storage/downloadFile';
 import { clearExamRecovery, readExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
 import '../../styles/exam.css';
 import { useWorkspacePageState } from '../../lib/workspacePageState';
@@ -113,21 +115,31 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const [savedThisVisit, setSavedThisVisit] = useState(false);
   const { confirm: confirmLeave, dialog: leaveDialog } = useConfirmationDialog(`${owner}:${attemptId}:leave`);
   const dirty = Boolean(attempt && attempt.status === 'completed' && Object.keys(annotations).length > 0);
+  const scope = accountSignal();
+  const [deviceFailed, setDeviceFailed] = useState(false);
   usePracticeNavigationGuard({
-    active: dirty && !saving,
+    active: dirty,
     message: 'You have unsaved review notes. Leave without saving?',
-    isBlockedPath: (path) => !path.startsWith('/listening/intensive/'),
-    onConfirmLeave: (proceed) => {
+    onConfirmLeave: (proceed, path) => {
+      const written = flushRecoveryWrite();
+      if (written && path?.startsWith('/listening/intensive/')) {
+        proceed();
+        return;
+      }
+      const discard = path === '/sign-out' || !written;
       void confirmLeave({
         title: 'Leave without saving?',
-        description: 'Your unsaved review notes stay in this browser, but have not synced to your account.',
-        confirmLabel: 'Leave review',
+        description: discard
+          ? 'You may lose your latest notes. Cancel to save or download them. Signing out clears this device.'
+          : 'Your unsaved review notes stay in this browser until sign-out. Account sync is unconfirmed.',
+        confirmLabel: discard ? 'Leave without saving' : 'Leave review',
+        destructive: discard,
       }).then(accepted => {
-        if (accepted && mounted.current && accountId() === owner && currentIdentity.current === identity) proceed();
+        if (accepted && !scope.aborted && mounted.current && accountId() === owner && currentIdentity.current === identity) proceed();
       });
     },
   });
-  const pendingRecoveryWrite = useRef<{ owner: string | null; key: string; value: Record<string, { evidence: string; keywords: string; reason: string }> } | null>(null);
+  const pendingRecoveryWrite = useRef<{ owner: string | null; scope: AbortSignal; key: string; value: Record<string, { evidence: string; keywords: string; reason: string }> } | null>(null);
   const recoveryTimer = useRef<number | null>(null);
   const flushRecoveryWrite = useCallback(() => {
     if (recoveryTimer.current !== null) {
@@ -135,9 +147,12 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
       recoveryTimer.current = null;
     }
     const pending = pendingRecoveryWrite.current;
-    if (!pending) return;
-    pendingRecoveryWrite.current = null;
-    writeExamRecovery(pending.owner, pending.key, pending.value);
+    if (!pending) return true;
+    if (pending.scope.aborted || pending.owner !== accountId()) return false;
+    const written = Boolean(writeExamRecovery(pending.owner, pending.key, pending.value));
+    if (written) pendingRecoveryWrite.current = null;
+    if (mounted.current) setDeviceFailed(!written);
+    return written;
   }, []);
   useEffect(() => {
     const handleVisibility = () => { if (document.visibilityState === 'hidden') flushRecoveryWrite(); };
@@ -153,6 +168,8 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   }, [flushRecoveryWrite]);
   useEffect(() => {
     flushRecoveryWrite();
+    pendingRecoveryWrite.current = null;
+    setDeviceFailed(false);
     generation.current += 1;
     setAnnotations(readExamRecovery<Record<string, { evidence: string; keywords: string; reason: string }>>(owner, recoveryKey) || {});
     setSaving(false); setSaveError(''); setSavedThisVisit(false);
@@ -168,22 +185,26 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
       : catalog.questions.filter(question => attempt.questionTypes ? !!attempt.questionTypes[question.id] : attempt.sectionIds.includes(question.sectionId));
     return rows.sort((a, b) => a.number - b.number);
   }, [catalog.questions, attempt]);
+  const disputed = useMemo(() => new Set(attempt ? disputedQuestionIds(attempt) : []), [attempt]);
+  const anchor = useMemo(() => {
+    try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; }
+  }, [location.hash]);
   const restoredAnchor = useRef('');
   useEffect(() => {
-    const anchorKey = `${identity}:${location.hash}`;
-    if (!location.hash) { restoredAnchor.current = ''; return; }
+    const anchorKey = `${identity}:${anchor}`;
+    if (!anchor) { restoredAnchor.current = ''; return; }
     if (restoredAnchor.current === anchorKey || !attempt) return;
-    const target = questions.find(question => `#exam-review-${question.id}` === location.hash);
+    const target = questions.find(question => `exam-review-${question.id}` === anchor);
     if (!target) return;
     restoredAnchor.current = anchorKey;
     setSelectedSection(target.sectionId);
-    if (attempt.results?.[target.id] ?? gradeQuestion(target, attempt.responses[target.id] || '')) setFilter('all');
-  }, [identity, location.hash, questions, attempt, setFilter, setSelectedSection]);
+    if (disputed.has(target.id) || attempt.results?.[target.id] !== false) setFilter('all');
+  }, [identity, anchor, questions, attempt, disputed, setFilter, setSelectedSection]);
   useEffect(() => {
-    if (!location.hash || loading) return;
-    const target = document.getElementById(location.hash.slice(1));
+    if (!anchor.startsWith('exam-review-') || loading) return;
+    const target = document.getElementById(anchor);
     target?.scrollIntoView?.({ block: 'center' }); target?.focus({ preventScroll: true });
-  }, [location.hash, loading, catalog, selectedSection, filter]);
+  }, [anchor, loading, catalog, selectedSection, filter, questions]);
   const questionRows = useMemo(
     () =>
       !attempt
@@ -196,9 +217,10 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const score = attempt?.score ?? Object.values(attempt?.results || {}).filter(Boolean).length;
   const total = attempt?.total ?? questionRows.length;
   const wrong = useMemo(
-    () => (attempt ? questionRows.filter(question => !(attempt.results?.[question.id] ?? gradeQuestion(question, attempt.responses[question.id] || ''))) : []),
-    [attempt, questionRows],
+    () => (attempt ? questionRows.filter(question => !disputed.has(question.id) && attempt.results?.[question.id] === false) : []),
+    [attempt, questionRows, disputed],
   );
+  const incompleteMarks = Boolean(attempt && questionRows.some(question => attempt.results?.[question.id] === undefined));
   const sectionId = attempt ? (attempt.sectionIds.includes(selectedSection) ? selectedSection : attempt.sectionIds[0]) : '';
   const partRows = useMemo(() => questionRows.filter(question => question.sectionId === sectionId), [questionRows, sectionId]);
   const partWrong = useMemo(() => wrong.filter(question => question.sectionId === sectionId), [wrong, sectionId]);
@@ -228,7 +250,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const hasSavedNotes = savedThisVisit || [attempt.evidence, attempt.keywords, attempt.errorReasons].some(fields => Object.values(fields || {}).some(value => value.trim()));
   const showSaved = !dirty && !saving && hasSavedNotes;
   const track = fb.state.settings?.examTrack || 'academic';
-  const bandInfo = total > 0 ? rawScoreToBand(score, skill, track, total) : null;
+  const bandInfo = examEvidence(fb.state.examAttempts || [], skill, track).find(row => row.id === attempt.id);
   const baseReasons = attempt.skill === 'listening' ? LISTENING_ERROR_REASONS : READING_ERROR_REASONS;
   const reviewPlanId = params.get('planId') || attempt.planId;
   const reviewPlan = ((fb.state.plans || []) as StudyPlan[]).find(plan => {
@@ -241,9 +263,9 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
   const completionDescription = reviewPlan?.status === 'completed' ? 'Review task complete.' : reviewPlan ? skill === 'reading' ? 'Save passage evidence and an error reason for each wrong answer.' : 'Save an error reason for each wrong answer.' : '';
   const notes = (questionId: string) => annotations[questionId] || { evidence: attempt.evidence?.[questionId] || '', keywords: attempt.keywords?.[questionId] || '', reason: attempt.errorReasons?.[questionId] || '' };
   const setNote = (questionId: string, change: Partial<{ evidence: string; keywords: string; reason: string }>) => {
-    if (accountId() !== owner) return;
+    if (scope.aborted || accountId() !== owner) return;
     const next = { ...annotations, [questionId]: { ...notes(questionId), ...change } };
-    pendingRecoveryWrite.current = { owner, key: recoveryKey, value: next };
+    pendingRecoveryWrite.current = { owner, scope, key: recoveryKey, value: next };
     if (recoveryTimer.current !== null) window.clearTimeout(recoveryTimer.current);
     recoveryTimer.current = window.setTimeout(() => {
       recoveryTimer.current = null;
@@ -252,7 +274,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
     setAnnotations(next);
   };
   const saveNotes = async () => {
-    if (accountId() !== owner || saving || !dirty) return;
+    if (scope.aborted || accountId() !== owner || saving || !dirty) return;
     flushRecoveryWrite();
     const requestGeneration = generation.current;
     const snapshot = JSON.stringify(annotations);
@@ -264,13 +286,20 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
     if (row) {
       row.updatedAt = pendingSave.current.at;
       const plan = ((draft.plans || []) as StudyPlan[]).find(item => item.id === params.get('planId') && item.status === 'in_progress' && item.target?.type === 'exam-review' && item.target.attemptId === row.id && item.target.skill === skill);
-      if (plan) row.planId = plan.id;
       Object.entries(annotations).forEach(([id, annotation]) => { row.evidence[id] = annotation.evidence; row.keywords[id] = annotation.keywords; row.errorReasons[id] = annotation.reason; });
+      if (plan && wrong.length && wrong.every(({ id }) => row.errorReasons[id]?.trim() && (skill !== 'reading' || row.evidence[id]?.trim()))) {
+        const bindings = row.reviewBindings || [];
+        const since = Math.max(Date.parse(plan.startedAt || '') || 0, Date.parse(plan.restoredAt || '') || 0);
+        if (!bindings.some(item => item.planId === plan.id && Date.parse(item.reviewedAt) >= since)) {
+          row.reviewBindings = [...bindings, { planId: plan.id, reviewedAt: row.updatedAt, questionIds: wrong.map(q => q.id) }];
+        }
+      }
     }
     let saved: boolean;
     let feedback = '';
     const beforeAttempt = structuredClone(((fb.stateRef.current.examAttempts || []) as ExamAttempt[]).find(current => current.id === attempt.id));
     try { saved = await fb.persistNow(draft, { collections: ['examAttempts', 'plans'], onError: (message: string) => { feedback = message; } }); } catch { saved = false; }
+    if (scope.aborted) return;
     if (!saved && beforeAttempt && accountId() === owner) {
       // Unsaved notes stay in the editor for retry; they must not look saved in the loaded attempt.
       const live = fb.stateRef.current;
@@ -280,7 +309,14 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
     if (!mounted.current || accountId() !== owner || currentIdentity.current !== identity || generation.current !== requestGeneration) return;
     setSaving(false);
     if (!saved) setSaveError(`${feedback || 'Could not save review notes.'} Your edits remain here; retry saving.`);
-    else { pendingSave.current = null; if (JSON.stringify(readExamRecovery(owner, recoveryKey)) === snapshot) clearExamRecovery(owner, recoveryKey); setAnnotations({}); setSavedThisVisit(true); }
+    else {
+      pendingSave.current = null;
+      pendingRecoveryWrite.current = null;
+      setDeviceFailed(false);
+      if (JSON.stringify(readExamRecovery(owner, recoveryKey)) === snapshot) clearExamRecovery(owner, recoveryKey);
+      setAnnotations({});
+      setSavedThisVisit(true);
+    }
   };
   const catalogStatus = attempt.questionSnapshot ? { loading, error, onRetry: reload } : undefined;
   // Start in the first part that actually has mistakes, not always Part 1.
@@ -298,13 +334,20 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 <div className="exam-score">
 <strong aria-label="Attempt score">{score} <small>/ {total}</small>
 </strong>
-<span>{total ? Math.round(score / total * 100) : 0}% correct</span>
-{bandInfo ? <span className="pill blue">Band {bandInfo.band.toFixed(1)}{bandInfo.estimated ? ' (estimated)' : ''}</span> : null}
+<span>{disputed.size ? (attempt.pendingQuestionIds?.length ? 'Confirmed marks only' : 'Original marks retained') : incompleteMarks ? 'Incomplete record' : Math.round(score / (total || 1) * 100) + '% correct'}</span>
+{bandInfo?.band != null && !disputed.size && !incompleteMarks
+  ? <span className="pill blue">Band {bandInfo.band.toFixed(1)} (app estimate)</span>
+  : <span>Practice only · {attempt.pendingQuestionIds?.length ? 'Answer key under review. The total includes every question.' : bandInfo?.reason || 'Check the original marks.'}</span>}
 </div>
 </div>
+{disputed.size > 0 && <p className="exam-notice" role="status">Source review pending for {disputed.size} {disputed.size === 1 ? 'question' : 'questions'}. All slots are included. This attempt cannot count towards a band estimate. Choose All answers to see the affected items.</p>}
 <div className={`exam-review-actions${dirty ? ' is-sticky' : ''}`}>
-<div className="exam-review-summary"><p>{wrong.length ? `${wrong.length} ${hasPooled ? 'answer group' : 'question'}${wrong.length === 1 ? '' : 's'} to review` : 'All answers correct'}</p>{completionDescription && <p>{completionDescription}</p>}</div>
+<div className="exam-review-summary"><p>{wrong.length ? `${wrong.length} ${hasPooled ? 'answer group' : 'question'}${wrong.length === 1 ? '' : 's'} to review` : disputed.size || incompleteMarks ? 'See all answers for the recorded responses' : 'All answers correct'}</p>{completionDescription && <p>{completionDescription}</p>}</div>
 <div className="exam-review-save">
+  {deviceFailed && <span role="alert">No device copy. Save or download your notes before leaving.</span>}
+  {dirty && <button type="button" className="btn line" onClick={() => {
+    if (!scope.aborted && accountId() === owner) downloadFile('review-notes.json', JSON.stringify({ attemptId, annotations }, null, 2), 'application/json');
+  }}>Download review notes</button>}
   <button type="button" className={dirty ? 'btn primary' : 'btn line'} data-saved={showSaved || undefined} disabled={saving || !dirty} onClick={() => void saveNotes()}>
     {showSaved ? <Check size={15} aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}
     {saving ? 'Saving…' : showSaved ? 'Review notes saved' : 'Save review notes'}
@@ -335,11 +378,11 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 <ExamStimulus html={question.stimulusHtml!} assets={catalog.assets} status={catalogStatus} />
 <ReferenceChoices question={question} />
 </details>)}</aside>}
-    <div className="exam-review-list">{visibleRows.map(question => { const prompt = readingQuestionPrompt(question, questionRows, catalog.passages.filter(p => p.sectionId === question.sectionId).flatMap(p => p.paragraphs)); const review = questionReviewContent(question); const response = attempt.responses[question.id] || ''; const correct = attempt.results?.[question.id] ?? gradeQuestion(question, response); const annotation = notes(question.id); const sentenceId = skill === 'listening' ? evidenceSentenceId(question, catalog.sections.find(section => section.id === question.sectionId)) : undefined; return <article id={`exam-review-${question.id}`} tabIndex={-1} className={`exam-review-card ${correct ? 'is-correct' : 'is-wrong'}`} key={question.id}>
+    <div className="exam-review-list">{visibleRows.map(question => { const prompt = readingQuestionPrompt(question, questionRows, catalog.passages.filter(p => p.sectionId === question.sectionId).flatMap(p => p.paragraphs)); const review = questionReviewContent(question); const response = attempt.responses[question.id] || ''; const pending = disputed.has(question.id); const correct = attempt.results?.[question.id]; const annotation = notes(question.id); const sentenceId = skill === 'listening' ? evidenceSentenceId(question, catalog.sections.find(section => section.id === question.sectionId)) : undefined; return <article id={`exam-review-${question.id}`} tabIndex={-1} className={`exam-review-card ${pending || correct === undefined ? '' : correct ? 'is-correct' : 'is-wrong'}`} key={question.id}>
 <header>
 <span className={`exam-number${questionSlotCount(question) > 1 ? " is-range" : ""}`}>{question.number ? questionNumberLabel(question) : '—'}</span>
 <span className="exam-eyebrow">{QUESTION_TYPE_NAMES[question.type]}</span>
-<strong>{correct ? 'Correct' : 'Review this answer'}{question.points && question.points > 1 ? ` · ${attempt.earnedPoints?.[question.id] || 0}/${question.points} points` : ''}</strong>
+<strong>{pending ? 'Source review pending' : correct === undefined ? 'Mark unavailable' : correct ? 'Correct' : 'Review this answer'}{!pending && correct !== undefined && question.points && question.points > 1 ? ` · ${attempt.earnedPoints?.[question.id] || 0}/${question.points} points` : ''}</strong>
 </header>
 <h3>{prompt.slice(questionNumberPrefixLength(prompt, question.number, questionEndNumber(question))).replace(/in the text above/i, "in the question reference")}</h3>
 <ExamImage asset={catalog.assets.find(asset => asset.id === question.assetId && asset.kind === 'image')} label={`${questionLabel(question)} diagram`} status={catalogStatus} expected={Boolean(question.assetId)} />
@@ -348,13 +391,13 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 <dt>Your response</dt>
 <dd>{Array.isArray(response) ? response.join(' · ') || 'No answer' : response.trim() || 'No answer'}</dd>
 </div>
-<ExamAcceptedAnswer question={question} />
+{pending && question.answer ? <div><dt>Source check</dt><dd>The key, instructions or numbering need review. {correct === undefined ? 'No verdict recorded.' : correct ? 'Originally marked correct.' : 'Originally marked incorrect.'}</dd></div> : <ExamAcceptedAnswer question={question} />}
 </dl>
-<section className="exam-review-explanation" aria-label={'Answer explanation for ' + questionLabel(question).toLowerCase()}>
+{!pending && <section className="exam-review-explanation" aria-label={'Answer explanation for ' + questionLabel(question).toLowerCase()}>
 <h4>{review.title}</h4><p className="exam-explanation">{review.explanation}</p>{review.evidence && <blockquote>
 <Bookmark size={14} aria-hidden="true" />
 <span>{review.evidence}</span>
-</blockquote>}</section>
+</blockquote>}</section>}
 <button type="button" className="btn line" aria-expanded={skill === 'reading' ? sourceOpen && sourceQuestion?.id === question.id : evidenceId === question.id} aria-controls={`exam-evidence-${question.id}`} onClick={event => { evidenceTrigger.current = event.currentTarget; setSourceDismissed(false); setSourceOpen(true); setEvidenceId(id => skill === 'reading' ? question.id : id === question.id ? '' : question.id); }}>
 <LocateFixed size={15} aria-hidden="true" />{question.evidence?.text || question.evidence?.paragraphId || sentenceId ? 'Locate evidence' : 'Read original text'}</button>{skill !== 'reading' && evidenceId === question.id && <QuestionEvidence question={question} response={response} passages={catalog.passages} section={catalog.sections.find(row => row.id === question.sectionId)} loading={loading} error={error} onRetry={reload} onClose={() => { setEvidenceId(''); evidenceTrigger.current?.focus(); }} />}<ReviewNotes hasNotes={Boolean(annotation.evidence.trim() || annotation.keywords.trim() || annotation.reason)}>
 <div className="exam-annotations">
@@ -362,11 +405,11 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 </label>
 <label>Keywords & synonyms for {questionLabel(question).toLowerCase()}<input disabled={saving} value={annotation.keywords} onChange={event => setNote(question.id, { keywords: event.target.value })} placeholder="question wording → source wording" />
 </label>
-</div>{!correct && <div className="exam-error-tag">
+</div>{!pending && correct === false && <div className="exam-error-tag">
 <label>Error reason for {questionLabel(question).toLowerCase()}<SelectField disabled={saving} value={annotation.reason} onChange={event => setNote(question.id, { reason: event.target.value })}>
 <option value="">Choose a reason</option>{(annotation.reason && !baseReasons.includes(annotation.reason) ? [...baseReasons, annotation.reason] : baseReasons).map(reason => <option key={reason} value={reason}>{reason}</option>)}</SelectField>
 </label>
-</div>}</ReviewNotes>{!correct && !dirty && !saving && <ExamStudyLink className="btn text" to={reviewLesson(skill, question.type, annotation.reason)} returnHash={`#exam-review-${question.id}`}>Practise a related skill</ExamStudyLink>}{skill === 'listening' && <ExamStudyLink className="btn line" to={`/listening/intensive/${question.sectionId}${sentenceId ? `?sentence=${encodeURIComponent(sentenceId)}` : ''}`} returnHash={`#exam-review-${question.id}`}>
+</div>}</ReviewNotes>{!pending && correct === false && !dirty && !saving && <ExamStudyLink className="btn text" to={reviewLesson(skill, question.type, annotation.reason)} returnHash={`#exam-review-${question.id}`}>Practise a related skill</ExamStudyLink>}{skill === 'listening' && <ExamStudyLink className="btn line" to={`/listening/intensive/${question.sectionId}${sentenceId ? `?sentence=${encodeURIComponent(sentenceId)}` : ''}`} returnHash={`#exam-review-${question.id}`}>
 <Headphones size={15} aria-hidden="true" />{sentenceId ? 'Practise this sentence' : 'Practise this listening part'}</ExamStudyLink>}</article>; })}</div>
 </div>
 {leaveDialog}

@@ -67,6 +67,9 @@ export async function clearAccountLocalState(owner: string | null) {
     import('./vocabularySessionDrafts'),
     import('../features/vocabulary/vocabularyLearningSync'),
   ]);
+  // A same-owner sign-in can finish while the cleanup modules load. A cleanup
+  // for a previous tab generation must never erase that session's new work.
+  if (generation !== accountGeneration() && accountId() === owner) return;
   discardDraftRecovery(owner);
   clearVocabularyDraft(owner);
   clearAccountExamRecovery(owner);

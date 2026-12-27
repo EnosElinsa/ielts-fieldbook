@@ -14,6 +14,9 @@ import { SelectField } from '../../components/SelectField';
 import { CheckCircle2, ListFilter } from 'lucide-react';
 import { InlineLoadingState, PanelLoadingState } from '../../components/AsyncState';
 import { ScheduleChanges, scheduleChangeReason, scheduleChangeWhen } from './ScheduleChanges';
+import { staleSchedule } from './StudySchedule';
+import { accountSignal } from '../../storage/accountIdentity';
+import { readBoundPlanningEvidence } from '../../storage/remoteHydration';
 
 const PAGE_SIZE=20;
 const SYSTEM_REASONS=['merged-review','no-longer-due','replanned-learning'];
@@ -26,6 +29,7 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
   const [includeStarted,setIncludeStarted]=useState(false),[selected,setSelected]=useState<string[]>([]);
   const [page,setPage]=useState(0),[preview,setPreview]=useState<ReturnType<typeof previewBacklogChange>|null>(null),[saving,setSaving]=useState(false),[error,setError]=useState('');
   const [scheduleDate,setScheduleDate]=useState(dateKey(new Date()));
+  const [stale, setStale] = useState(false);
   const [pending,setPending]=useState<{type:string;ids:string[];extra:Record<string,unknown>}|null>(null),[savedChanges,setSavedChanges]=useState<ReturnType<typeof previewBacklogChange>['changes']>([]);
   const server=kind==='history'&&Boolean(fb.loadPlanningHistoryPage);
   const [remote,setRemote]=useState({plans:[] as StudyPlan[],total:0,offset:0}),[loading,setLoading]=useState(server),[reload,setReload]=useState(0),[preparing,setPreparing]=useState(false);
@@ -79,10 +83,69 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
   const eligible=(plan:StudyPlan)=>kind==='history'||includeStarted||!(plan.status==='in_progress'||plan.startedAt);
   const selection=server?selected:selected.filter(id=>filtered.some(plan=>plan.id===id&&eligible(plan)));
   function filter(key:string,value:string){setFilters(current=>({...current,[key]:value}));setPage(0);setSelected([]);}
-  async function prepare(type:string,ids=selection,extra={}){setError('');setPreparing(true);setSavedChanges([]);try{const state=server?await fb.ensurePlanningRows(ids):fb.state;if(ids.some(id=>!state.plans.some((plan:StudyPlan)=>plan.id===id)))throw new Error('Some tasks are unavailable. Refresh planning before changing them.');setPending({type,ids,extra});setPreview(previewBacklogChange(state,{type,ids,includeStarted,...extra}));}catch(cause){setError(cause instanceof Error?cause.message:'The selected change is unavailable.');}finally{setPreparing(false);}}
+  async function prepare(type: string, ids = selection, extra = {}) {
+    if (saving || preparing) return;
+    const scope = accountSignal();
+    setError(''); setPreparing(true); setSavedChanges([]);
+    try {
+      const latest = stale ? await fb.refreshPlanningState() : undefined;
+      if (scope.aborted) return;
+      const state = server ? await fb.ensurePlanningRows(ids) : latest ? { ...fb.state, ...latest } : fb.state;
+      if (scope.aborted) return;
+      if (ids.some(id => !state.plans.some(plan => plan.id === id))) {
+        throw new Error('Some tasks are unavailable. Return to the selection and check the updated list.');
+      }
+      const evidence = type === 'replan' ? await readBoundPlanningEvidence(state.plans) : undefined;
+      if (scope.aborted) return;
+      const next = previewBacklogChange(state, { type, ids, includeStarted, ...extra }, new Date(), evidence);
+      if (stale && preview) {
+        if (ids.some(id => {
+          const original = preview.plans.find(plan => plan.id === id);
+          const updated = next.plans.find(plan => plan.id === id);
+          return original?.kind !== updated?.kind || JSON.stringify(original?.target) !== JSON.stringify(updated?.target);
+        })) throw new Error('The selected tasks changed. Return to the selection and check the latest requirements.');
+        setError('Latest plan loaded. Review the updated changes before saving.');
+      }
+      setStale(false);
+      setPending({ type, ids, extra });
+      setPreview(next);
+    } catch (cause) {
+      if (!scope.aborted) setError(cause instanceof Error ? cause.message : 'The selected change is unavailable.');
+    } finally {
+      if (!scope.aborted) setPreparing(false);
+    }
+  }
   async function selectAll(){setError('');if(!server){setSelected(filtered.filter(eligible).map(plan=>plan.id));return;}setPreparing(true);try{const result=await readHistory({...filters,allIds:true});setSelected(result.ids||[]);}catch(cause){setError(cause instanceof Error?cause.message:'Selection could not load.');}finally{setPreparing(false);}}
   async function archiveSkipped(){if(!server){void prepare('archive',filtered.filter(plan=>plan.status==='skipped'&&!plan.archivedAt).map(plan=>plan.id));return;}setPreparing(true);setError('');try{const result=await readHistory({...filters,allIds:true,skippedOnly:true});if(!result.ids?.length)throw new Error('No skipped tasks match these filters.');await prepare('archive',result.ids);}catch(cause){setError(cause instanceof Error?cause.message:'Skipped tasks could not load.');}finally{setPreparing(false);}}
-  async function save(){if(!preview)return;setSaving(true);setError('');let message='';const revAtSaveStart=plansRevisionRef.current;savingBacklogRef.current=true;try{if(await fb.saveBacklogPreview(preview,{onError:(value:string)=>{message=value;}})){setSavedChanges(preview.changes);setPreview(null);setPending(null);setSelected([]);if(typeof revAtSaveStart==='number'&&plansRevisionRef.current===revAtSaveStart){suppressNextPlansRevisionRef.current=revAtSaveStart+1;}setReload(value=>value+1);}else setError(message||'Changes could not be saved. Your selection is retained for retry.');}catch(cause){setError(cause instanceof Error?cause.message:'Changes could not be saved.');}finally{savingBacklogRef.current=false;setSaving(false);}}
+  async function save() {
+    if (!preview || saving || preparing || stale) return;
+    const scope = accountSignal();
+    setSaving(true); setError('');
+    let message = '';
+    const revAtSaveStart = plansRevisionRef.current;
+    savingBacklogRef.current = true;
+    try {
+      const saved = await fb.saveBacklogPreview(preview, { onError: text => { message = text; } });
+      if (scope.aborted) return;
+      if (!saved) {
+        setStale(staleSchedule(fb.getPlanningErrorCode?.()));
+        setError(message || 'Changes could not be saved. Your selection is retained for retry.');
+        return;
+      }
+      setSavedChanges(preview.changes); setPreview(null); setPending(null); setSelected([]);
+      if (typeof revAtSaveStart === 'number' && plansRevisionRef.current === revAtSaveStart) {
+        suppressNextPlansRevisionRef.current = revAtSaveStart + 1;
+      }
+      setReload(value => value + 1);
+    } catch (cause) {
+      if (scope.aborted) return;
+      setStale(staleSchedule(fb.getPlanningErrorCode?.()));
+      setError(cause instanceof Error ? cause.message : 'Changes could not be saved.');
+    } finally {
+      savingBacklogRef.current = false;
+      if (!scope.aborted) setSaving(false);
+    }
+  }
   const filtersActive=Object.entries(DEFAULT_FILTERS).some(([key,value])=>filters[key as keyof typeof filters]!==value);
   const showFilters=kind==='history'||filtersActive||total>0||loading||Boolean(error);
   const controlsDisabled=saving||preparing;
@@ -151,11 +214,13 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
       onClose={() => setPreview(null)}
       title="Review task changes"
       description={preview ? `${preview.changes.filter(change => change.selected).length} selected tasks · ${preview.changes.filter(change => !change.selected).length} related schedule changes. Tasks that cannot fit remain waiting. Unarchiving restores visibility; choose a date separately to run a skipped task again.` : undefined}
-      busy={saving}
+      busy={controlsDisabled}
       size="md"
       footer={<>
-        <button type="button" className="btn line" disabled={saving} onClick={() => setPreview(null)}>Back to selection</button>
-        <button type="button" className="btn primary" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save task changes'}</button>
+        <button type="button" className="btn line" disabled={controlsDisabled} onClick={() => setPreview(null)}>Back to selection</button>
+        {stale && pending
+          ? <button type="button" className="btn primary" disabled={controlsDisabled} onClick={() => void prepare(pending.type, pending.ids, pending.extra)}>Refresh preview</button>
+          : <button type="button" className="btn primary" disabled={controlsDisabled} onClick={() => void save()}>{saving ? 'Saving…' : 'Save task changes'}</button>}
       </>}
     >
       <div className="study-backlog-preview">

@@ -12,10 +12,14 @@ export type PlanningCompletionState = {
   vocabularySessions?: Partial<VocabularySessionRecord>[];
   examAttempts?: Partial<ExamAttempt>[];
   intensiveSessions?: Partial<IntensiveSession>[];
-  errors?: ErrorItem[];
+  errors?: Partial<ErrorItem>[];
   questions?: StudyState['questions'];
   speakingTopics?: StudyState['speakingTopics'];
 };
+
+/** Used only for one recovery pass. Never merge these projections into account history. */
+export type BoundPlanningEvidence = Pick<PlanningCompletionState,
+  'sessions' | 'examAttempts' | 'intensiveSessions' | 'errors' | 'vocabularySessions'>;
 
 const planStatusOf = (plan: StudyPlan): StudyPlan['status'] => plan.status;
 
@@ -34,6 +38,13 @@ export function recoverCompletedPlans(state: PlanningCompletionState) {
   const sessions = byPlan(state.sessions);
   const vocabulary = byPlan(state.vocabularySessions);
   const exams = byPlan(state.examAttempts);
+  for (const row of state.examAttempts || []) {
+    for (const review of Array.isArray(row.reviewBindings) ? row.reviewBindings : []) {
+      if (!review?.planId || review.planId === row.planId) continue;
+      if (!exams.has(review.planId)) exams.set(review.planId, []);
+      exams.get(review.planId)!.push(row);
+    }
+  }
   const intensive = new Map<string, Partial<IntensiveSession>[]>();
   for (const row of state.intensiveSessions || []) {
     const ids = new Set<string>([row.planId, ...(row.listeningReviews || []).map(review => review.planId)].filter((id): id is string => Boolean(id)));
@@ -47,6 +58,7 @@ export function recoverCompletedPlans(state: PlanningCompletionState) {
     const owned = {
       ...state,
       plans: [plan],
+      errors: undefined,
       examAttempts: exams.get(plan.id) || [],
       intensiveSessions: intensive.get(plan.id) || [],
     };

@@ -312,6 +312,42 @@ test('planned task retains a stable focus anchor for practice returns',async()=>
   expect(view.container.querySelector('#task-task')).toHaveAttribute('tabindex','-1');
 });
 
+test('a stale task start requires refreshing and a separate decision to start', async () => {
+  const user = userEvent.setup();
+  mocks.start.mockResolvedValueOnce(false);
+  mocks.errorCode.mockReturnValueOnce('PLANNING_CONFLICT');
+  mocks.refresh.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(mocks.state);
+  mount();
+  await user.click(await screen.findByRole('button', { name: 'Start' }));
+  await user.click(await screen.findByRole('button', { name: 'Refresh plan' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Refresh failed');
+  await user.click(screen.getByRole('button', { name: 'Refresh plan' }));
+  expect(mocks.start).toHaveBeenCalledTimes(1);
+  await user.click(await screen.findByRole('button', { name: 'Start' }));
+  expect(mocks.start).toHaveBeenCalledTimes(2);
+});
+
+test('waiting list preserves a stale selection, refreshes and re-previews before saving', async () => {
+  const user = userEvent.setup();
+  const old = makePlan({id:'old',dateKey:'2020-01-01',title:'Old pending'});
+  mocks.state.plans.push(old);
+  mocks.bulk.mockResolvedValueOnce(false);
+  mocks.errorCode.mockReturnValueOnce('PLANNING_CONFLICT');
+  mocks.refresh.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...mocks.state, plans: [{ ...old, estimatedMinutes: 18, title: 'Saved update' }] });
+  mount();
+  await user.click(screen.getByRole('button',{name:/Waiting ·/}));
+  await user.click(screen.getByRole('checkbox',{name:'Select Old pending'}));
+  await user.click(screen.getByRole('button',{name:'Preview skip'}));
+  await user.click(await screen.findByRole('button',{name:'Save task changes'}));
+  await user.click(await screen.findByRole('button',{name:'Refresh preview'}));
+  expect(screen.getByRole('dialog')).toHaveTextContent('Old pending');
+  await user.click(screen.getByRole('button',{name:'Refresh preview'}));
+  expect(screen.getByRole('dialog')).toHaveTextContent('Saved update');
+  expect(mocks.bulk).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button',{name:'Save task changes'}));
+  expect(mocks.bulk.mock.calls[1][0].plans[0]).toMatchObject({id:'old',estimatedMinutes:18,status:'skipped'});
+});
+
 test('waiting selection protects started tasks and keeps failed bulk saves retryable',async()=>{
  mocks.state.plans.push(makePlan({id:'old',dateKey:'2020-01-01',status:'pending',skill:'writing',kind:'1',title:'Old pending',estimatedMinutes:20}),makePlan({id:'started',dateKey:'2020-01-02',status:'in_progress',startedAt:'2020-01-02',skill:'writing',kind:'1',title:'Old started',estimatedMinutes:20}));
  mount();await userEvent.click(screen.getByRole('button',{name:/Waiting ·/}));
@@ -523,6 +559,30 @@ test('typed PLANNING_CONFLICT error triggers refresh recovery while OFFLINE hide
   render(<MemoryRouter><PlanningPage /></MemoryRouter>);
   await screen.findByRole('button', { name: 'Retry plan' });
   expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+test('a conflicting edit survives a changed date and duration and cannot overwrite a different target', async () => {
+  const user = userEvent.setup();
+  mocks.change.mockResolvedValueOnce(false);
+  mocks.errorCode.mockReturnValueOnce('PLANNING_CONFLICT');
+  mocks.refresh.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async () => {
+    const task = mocks.state.plans[0];
+    mocks.state = { ...mocks.state, plans: [{ ...task, dateKey:'2026-10-18', estimatedMinutes: 30, title: 'Changed', target: { ...task.target, questionId: 'q2' } as StudyPlan['target'] }] };
+    return mocks.state;
+  });
+  mount();
+  await user.click(screen.getByRole('button', { name: 'Task actions: Chart' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit duration' }));
+  const minutes = screen.getByRole('spinbutton', { name: 'Task minutes' });
+  fireEvent.change(minutes, { target: { value: '12' } });
+  await user.click(screen.getByRole('button', { name: 'Save duration' }));
+  await user.click(await screen.findByRole('button', { name: 'Refresh plan' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Refresh failed');
+  await user.click(screen.getByRole('button', { name: 'Refresh plan' }));
+  expect(await screen.findByText(/Saved task · Changed/)).toHaveTextContent('2026-10-18 · 30 min');
+  expect(minutes).toHaveValue(12);
+  expect(screen.getByRole('button', { name: 'Save duration' })).toBeDisabled();
+  expect(mocks.change).toHaveBeenCalledTimes(1);
 });
 
 test('skipping an in_progress task requires confirmation and successful skip offers Undo toast that restores or reports failure', async () => {

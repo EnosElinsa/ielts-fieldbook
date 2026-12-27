@@ -185,6 +185,7 @@ export type VocabularyTargetRef = {
 };
 
 export type Attempt = {
+  mockEvidence?: { stage: string; track: ExamTrack; promptKeys?: string[] };
   id: string;
   date: string;
   planDate: string;
@@ -603,6 +604,14 @@ function migrateNormalizedState(source: Record<string, unknown>): StudyState {
   return state;
 }
 
+function academicWritingSource(source: WritingQuestion) {
+  try {
+    const url = new URL(source.source || '');
+    return url.hostname === 'www.ieltscb.com' && url.pathname === '/WriteQuestion/getPartWriteInfo' &&
+      url.searchParams.get('chapters_id') === String(source.id);
+  } catch { return false; }
+}
+
 export function createAttempt(state: StudyState, input: CreateAttemptInput, deps?: CreateAttemptDeps): Attempt {
   const services = Object.assign({ id: () => makeId('session'), now: nowIso }, deps || {});
   const attempt: Attempt = {
@@ -632,6 +641,25 @@ export function createAttempt(state: StudyState, input: CreateAttemptInput, deps
       ? input.targetErrorIds.map(value => String(value)).filter(Boolean)
       : [],
   };
+  // Capture the exact active stage before the plan advances. Never infer it on hydration.
+  const plan = attempt.planId && state.plans.find(p => p.id === attempt.planId);
+  if (plan && plan.status === 'in_progress' && plan.startedAt && Date.parse(plan.startedAt) <= Date.parse(attempt.date) &&
+      plan.kind === attempt.skill + '-mock' && plan.target?.type === 'question' &&
+      plan.target.questionId === attempt.questionId && plan.target.skill === attempt.skill &&
+      attempt.practiceMode === 'timed' && !attempt.parentSessionId) {
+    if (attempt.skill === 'speaking' && attempt.promptKey && (plan.stage || 'p1') === 'p' + attempt.part && plan.target.part === attempt.part) {
+      const promptKeys = plan.target.prompts?.map(prompt => prompt.promptKey);
+      if (promptKeys?.includes(attempt.promptKey))
+        attempt.mockEvidence = { stage: attempt.part, track: state.settings.examTrack ?? 'academic', promptKeys };
+    } else if (attempt.skill === 'writing' && (plan.stage || 'task1') === 'task' + attempt.type) {
+      const source = state.questions.find(q => String(q.id) === attempt.questionId && String(q.type) === attempt.type);
+      // The built-in report and essay bank is Academic. A settings change cannot reclassify it.
+      if (source && !source.incomplete && (source.examTrack === 'general-training' || source.examTrack === 'academic' ||
+          academicWritingSource(source))) {
+        attempt.mockEvidence = { stage: attempt.type, track: source.examTrack === 'general-training' ? 'general-training' : 'academic' };
+      }
+    }
+  }
   state.sessions.push(attempt);
   collectVocabularyProduction(state, attempt);
   return attempt;

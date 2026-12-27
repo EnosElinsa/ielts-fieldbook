@@ -327,7 +327,7 @@ test('all-tasks view provides a Show criterion bands toggle that toggles criteri
   await waitFor(() => expect(mock.lineProps.some(p => ['TA', 'TR', 'CC', 'LR', 'GRA'].includes(String(p.dataKey)))).toBe(false));
 });
 
-test('renders unified IELTS Readiness card with 4 skill tiles, weighted Writing, overall band, target gap, and countdown', () => {
+test('keeps legacy attempts accessible with a countdown but hides unsupported estimates', () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-14T12:00:00Z'));
   mock.state = {
@@ -358,10 +358,10 @@ test('renders unified IELTS Readiness card with 4 skill tiles, weighted Writing,
   expect(card).toHaveTextContent('Reading');
   expect(card).toHaveTextContent('Writing');
   expect(card).toHaveTextContent('Speaking');
-  expect(card).toHaveTextContent('7.0');
-  expect(card).toHaveTextContent('6.5');
+  expect(card).toHaveTextContent('30/40');
+  expect(card).toHaveTextContent('A combined estimate needs all four skills');
   expect(card).toHaveTextContent(/10\s*days?/i);
-  expect(card).toHaveTextContent(/-0\.5|0\.5\s*below/i);
+  expect(card).not.toHaveTextContent(/below target|above target|on target/i);
 });
 
 test('progress.css styles .readiness-card, .readiness-overall, and scoped --chart-* dark-mode tokens', async () => {
