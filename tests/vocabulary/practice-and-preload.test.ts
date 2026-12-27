@@ -496,6 +496,88 @@ describe('VocabularyPracticeSession & controller interactions', () => {
 });
 
 describe('VocabularyModal and VocabularyImportModal concurrency + skill persistence', () => {
+  async function saveVocabularyDraft(): Promise<PracticeTestState> {
+    fireEvent.click(screen.getByRole('button', { name: 'Save vocabulary' }));
+    await waitFor(() => expect(mocks.fb.closeModal).toHaveBeenCalledTimes(1));
+    return mocks.fb.persistNow.mock.calls[0][0];
+  }
+
+  test.each(['sense-0', 'new-lesson'])('VocabularyModal saves only tags when the lesson displays %s', async id => {
+    const entry = mocks.fb.state.vocabulary[0];
+    entry.enrichmentPending = false;
+    entry.sources.push({ id: 'listening', type: 'listening', skill: 'listening' });
+    const editSense = { ...entry.senses[0], id, definition: 'Able to recover.', example: 'The team proved resilient.', synonyms: ['tough'] };
+    mocks.fb.vocabularySeed = { ...entry, editSense };
+    const before = structuredClone(mocks.fb.state);
+    render(h(VocabularyModal));
+    expect(screen.getByLabelText('Example sentence')).toHaveValue(editSense.example);
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'academic; development' } });
+    const draft = await saveVocabularyDraft();
+    expect(draft.vocabulary[0]).toEqual({
+      ...before.vocabulary[0], tags: ['academic', 'development'], updatedAt: expect.any(String),
+    });
+    expect(draft.vocabularyStates).toEqual(before.vocabularyStates);
+    expect(mocks.fb.state).toEqual(before);
+  });
+
+  test('VocabularyModal keeps a secondary example blank and edits only that meaning after switching senses', async () => {
+    const entry = mocks.fb.state.vocabulary[0];
+    const secondary = { id: 'second', definition: 'Able to regain its shape.', example: '', pos: 'adjective' };
+    entry.senses.push(secondary);
+    const view = render(h(VocabularyModal));
+    expect(screen.getByLabelText('Example sentence')).toHaveValue(entry.example);
+    mocks.fb.vocabularySeed = { ...entry, editSense: secondary };
+    view.rerender(h(VocabularyModal));
+    expect(screen.getByLabelText('Example sentence')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Usage notes'), { target: { value: 'Used for materials.' } });
+    const draft = await saveVocabularyDraft();
+    expect(draft.vocabulary[0]).toMatchObject({
+      meaning: entry.meaning, example: entry.example,
+      senses: [entry.senses[0], { ...secondary, usage: 'Used for materials.', source: 'Personal note' }],
+    });
+  });
+
+  test('VocabularyModal preserves intentional clears and untouched saved fields through a refresh', async () => {
+    const entry = mocks.fb.state.vocabulary[0];
+    const editSense = { ...entry.senses[0], definition: 'Able to recover.', synonyms: ['tough'] };
+    mocks.fb.vocabularySeed = { ...entry, editSense };
+    const view = render(h(VocabularyModal));
+    fireEvent.change(screen.getByLabelText('Example sentence'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Synonyms'), { target: { value: '' } });
+    const latest = structuredClone(mocks.fb.state);
+    latest.vocabulary[0].senses[0].usage = 'My earlier note.';
+    mocks.fb.state = mocks.fb.stateRef.current = latest;
+    mocks.fb.vocabularySeed = { ...latest.vocabulary[0], editSense: { ...editSense } };
+    view.rerender(h(VocabularyModal));
+    const draft = await saveVocabularyDraft();
+    expect(draft.vocabulary[0]).toMatchObject({
+      meaning: entry.meaning, example: '',
+      senses: [{ ...latest.vocabulary[0].senses[0], example: '', synonyms: [], source: 'Personal note' }],
+    });
+  });
+
+  test('VocabularyModal adds an unsaved lesson under its own ID when its example is edited', async () => {
+    const entry = mocks.fb.state.vocabulary[0];
+    const editSense = { id: 'new-lesson', definition: 'Able to regain its shape.', example: '', pos: 'adjective' };
+    mocks.fb.vocabularySeed = { ...entry, editSense };
+    render(h(VocabularyModal));
+    const example = 'The rubber is resilient.';
+    fireEvent.change(screen.getByLabelText('Example sentence'), { target: { value: example } });
+    const draft = await saveVocabularyDraft();
+    expect(draft.vocabulary[0]).toMatchObject({
+      meaning: entry.meaning, example: entry.example,
+      senses: [entry.senses[0], { ...editSense, example, source: 'Personal note' }],
+    });
+  });
+
+  test('VocabularyModal cannot submit a draft opened for another account', () => {
+    render(h(VocabularyModal));
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'private' } });
+    mocks.owner = 'owner-2';
+    fireEvent.click(screen.getByRole('button', { name: 'Save vocabulary' }));
+    expect(mocks.fb.persistNow).not.toHaveBeenCalled();
+  });
+
   test('VocabularyModal associates Type and Source skill labels with FilterMenu combobox ids', () => {
     render(h(VocabularyModal));
     const typeLabel = screen.getByText('Type', { selector: 'label' });
@@ -513,6 +595,8 @@ describe('VocabularyModal and VocabularyImportModal concurrency + skill persiste
     let finishPersist!: (ok: boolean) => void;
     mocks.fb.persistNow.mockImplementation(() => new Promise<boolean>(resolve => { finishPersist = resolve; }));
     const user = userEvent.setup();
+    const entry = mocks.fb.state.vocabulary[0];
+    mocks.fb.vocabularySeed = { ...entry, editSense: { ...entry.senses[0], example: 'The team proved resilient.' } };
     render(h(VocabularyModal));
 
     await user.click(screen.getByRole('combobox', { name: 'Source skill' }));
@@ -524,6 +608,7 @@ describe('VocabularyModal and VocabularyImportModal concurrency + skill persiste
     expect(mocks.fb.persistNow).toHaveBeenCalledTimes(1);
     const savedDraft = mocks.fb.persistNow.mock.calls[0][0];
     expect(savedDraft.vocabulary[0].sources[0].skill).toBe('speaking');
+    expect(savedDraft.vocabulary[0].senses).toEqual(entry.senses);
 
     mocks.owner = 'owner-2';
     await act(async () => { finishPersist(true); });
