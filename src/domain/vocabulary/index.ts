@@ -474,10 +474,65 @@ export function enrollWordbook(state: VocabularyStore, bookId: string) {
   ensureStore(state);
   const book = VOCABULARY_CATALOG.books.find(b => b.id === bookId); if (!book) return null;
   if (!state.wordbookEnrollments.some(row => row.bookId === bookId)) state.wordbookEnrollments.push({ id: `enroll-${bookId}`, bookId, updatedAt: nowIso() });
-  VOCABULARY_CATALOG.memberships.filter(m => m.bookId === bookId).forEach(membership => {
-    const entry = VOCABULARY_CATALOG.entries.find(e => e.id === membership.entryId); if (!entry) return;
-    addVocabularyItem(state, { ...(entry as unknown as VocabularyEntry), sources: [{ type: 'wordbook', id: `${bookId}:${membership.unitId}:${entry.id}`, bookId, unitId: membership.unitId, skill: book.skill as VocabularySource['skill'] }] });
-  });
+  // Whole-book enrolment can contain thousands of words. Index this operation
+  // locally so each addition avoids rescanning the catalog and the account.
+  const catalog = new Map(VOCABULARY_CATALOG.entries.map(entry => [entry.id, entry]));
+  const byTerm = new Map(state.vocabulary.map(entry => [vocabularyKey(entry.term), entry]));
+  const usedIds = new Set(state.vocabulary.map(entry => entry.id));
+  const stateKeys = new Set(state.vocabularyStates.map(row => JSON.stringify([row.entryId, row.senseId])));
+  const prepared = new Map<string, VocabularyEntry>();
+  for (const { bookId: memberBook, unitId, entryId } of VOCABULARY_CATALOG.memberships) {
+    if (memberBook !== bookId) continue;
+    const raw = catalog.get(entryId);
+    if (!raw) continue;
+    let item = prepared.get(entryId);
+    if (!item) {
+      const key = vocabularyKey(raw.term);
+      const saved = byTerm.get(key);
+      let id = saved?.id ?? raw.id;
+      if (!saved) {
+        let suffix = 1;
+        while (usedIds.has(id)) id = `${raw.id}-${suffix++}`;
+      }
+      // Use the same field sanitisation and initial learning records as a
+      // single addition. A private scope prevents any edits to saved senses.
+      const scratch: Partial<VocabularyStore> = {};
+      const { item: fresh } = addVocabularyItemRuntime(scratch, { ...raw, id, sources: [] }, undefined, () => raw as VocabularyEntry);
+      if (!fresh) continue;
+      fresh.sources = [];
+      if (!saved) {
+        item = fresh;
+        byTerm.set(key, item);
+        usedIds.add(id);
+        state.vocabulary.push(item);
+      } else {
+        item = saved;
+        // A shared ID may have a newer lesson or a deliberately cleared note.
+        // Only append genuinely absent meanings. Keep the learner's primary.
+        for (const sense of fresh.senses) {
+          if (!saved.senses.some(row => row.id === sense.id)) saved.senses.push(sense);
+        }
+        saved.tags = [...new Set([...saved.tags, ...fresh.tags])];
+        saved.enrichmentPending = saved.senses.every(sense => !sense.definition);
+        saved.updatedAt = fresh.updatedAt;
+      }
+      for (const row of scratch.vocabularyStates || []) {
+        const identity = JSON.stringify([row.entryId, row.senseId]);
+        if (stateKeys.has(identity)) continue;
+        stateKeys.add(identity);
+        state.vocabularyStates.push(row);
+      }
+      prepared.set(entryId, item);
+    }
+    // The membership is attached to the word. Its current group lesson may
+    // select a different sense than the catalogue's first dictionary meaning.
+    const source: VocabularySource = { type: 'wordbook', id: `${bookId}:${unitId}:${entryId}`, bookId, unitId, skill: book.skill };
+    if (!item.sources.some(row => row.type === 'wordbook' && row.bookId === bookId && row.unitId === unitId && !row.senseId)) {
+      item.sources.push(source);
+    }
+  }
+  touchVocabularySlice(state.vocabulary);
+  touchVocabularySlice(state.vocabularyStates);
   return book;
 }
 

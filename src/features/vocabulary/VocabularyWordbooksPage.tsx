@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, ChevronDown, Plus } from 'lucide-react';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
@@ -6,6 +6,7 @@ import { useToast } from '../../context/ToastContext';
 import { PanelLoadingState, StateMessage } from '../../components/AsyncState';
 import { cloneCollections } from '../../lib/cloneCollections';
 import { accountId } from '../../storage/remote';
+import { accountSignal } from '../../storage/accountIdentity';
 import { enrollWordbook } from '../../domain/vocabulary';
 import { normalizeVocabularyScope } from '../../domain/vocabulary/identities';
 import { createVocabularyMasteryIndex } from '../../domain/vocabulary/mastery';
@@ -47,13 +48,21 @@ export function VocabularyWordbooksPage() {
   loadRef.current = fb.loadVocabularyCatalog;
   const request = useRef(0);
   const mounted = useRef(true);
-  useEffect(() => {
+  const owner = accountId();
+  const scope = accountSignal();
+  const current = useCallback(
+    () => mounted.current && !scope.aborted && owner === accountId(),
+    [owner, scope],
+  );
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      request.current += 1;
     };
   }, []);
   const loadCatalog = useCallback(async (id: string) => {
+    if (!current()) return false;
     if (!loadRef.current) return true;
     const generation = ++request.current;
     setCatalogBusy(true);
@@ -63,7 +72,7 @@ export function VocabularyWordbooksPage() {
         | boolean
         | { error?: string | { message?: string } }
         | void;
-      if (!mounted.current || generation !== request.current) return false;
+      if (!current() || generation !== request.current) return false;
       if (
         result === false ||
         (result && typeof result === 'object' && 'error' in result && result.error)
@@ -78,7 +87,7 @@ export function VocabularyWordbooksPage() {
       }
       return true;
     } catch (failure) {
-      if (mounted.current && generation === request.current) {
+      if (current() && generation === request.current) {
         setCatalogError(
           failure instanceof Error
             ? failure.message
@@ -87,9 +96,9 @@ export function VocabularyWordbooksPage() {
       }
       return false;
     } finally {
-      if (mounted.current && generation === request.current) setCatalogBusy(false);
+      if (current() && generation === request.current) setCatalogBusy(false);
     }
-  }, []);
+  }, [current]);
   useEffect(() => {
     void loadCatalog(selectedBook);
   }, [selectedBook, loadCatalog]);
@@ -121,22 +130,25 @@ export function VocabularyWordbooksPage() {
   const enrolled = (id: string) =>
     (fb.state.wordbookEnrollments || []).some((item) => item.bookId === id);
   const join = async (id: string) => {
-    if (joining) return;
+    if (joining || !current()) return;
     setJoining(id);
     try {
-      await loadCatalog(id);
-      const draft = cloneCollections(fb.stateRef.current, [
-        'wordbookEnrollments',
-        'vocabulary',
-        'vocabularyStates',
-      ]);
-      enrollWordbook(draft, id);
-      if (await fb.persistNow(draft)) toast('Wordbook added.');
+      // A failed or superseded read must never enrol from a partial catalogue.
+      if (!(await loadCatalog(id)) || !current()) return;
+      const collections = ['wordbookEnrollments', 'vocabulary', 'vocabularyStates'] as const;
+      const draft = cloneCollections(fb.stateRef.current, collections);
+      if (!enrollWordbook(draft, id)) {
+        setCatalogError('This wordbook is unavailable. Retry loading the catalog.');
+        return;
+      }
+      const saved = await fb.persistNow(draft, { collections: [...collections] });
+      if (!current()) return;
+      if (saved) toast('Wordbook added.');
       else setCatalogError('Wordbook could not be saved. Retry adding it.');
     } catch {
-      setCatalogError('Wordbook could not be saved. Retry adding it.');
+      if (current()) setCatalogError('Wordbook could not be saved. Retry adding it.');
     } finally {
-      setJoining('');
+      if (mounted.current) setJoining('');
     }
   };
   const masteryIndex = useMemo(() => {
@@ -338,9 +350,6 @@ export function VocabularyWordbooksPage() {
       </details>
     );
   };
-
-  const currentOwner = accountId();
-  void currentOwner;
 
   return (
     <VocabularyLayout ready={!catalogBusy}>

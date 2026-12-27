@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Clock3, Save } from 'lucide-react';
 import { DEFAULT_SETTINGS, type Draft, type StudySettings, type StudyState } from '../../domain/state';
 import { dateKey } from '../../domain/utils';
@@ -10,6 +10,7 @@ import { DateField } from '../../components/ui';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { cloneCollections } from '../../lib/cloneCollections';
 import { accountId } from '../../storage/remote';
+import { accountSignal } from '../../storage/accountIdentity';
 import { settingsChanges, settingsDraft } from '../settings/settingsDraft';
 
 const SETUP_ACTIVITY_KEYS = [
@@ -52,11 +53,13 @@ export function StudySetup() {
   const [completed, setCompleted] = useState(false);
   const busy = useRef(false);
   const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const scope = accountSignal();
+  const current = () => alive.current && !scope.aborted && owner === accountId();
+  useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   if (completed) return null;
   const update = (patch: Partial<typeof draft>) => { setDraft(current => ({ ...current, ...patch })); setError(''); };
   async function save(useCurrent = false) {
-    if (busy.current) return;
+    if (busy.current || !current()) return;
     if (!useCurrent) {
       if (!draft.days.length) { setError('Select at least one study day.'); return; }
       if (!Number.isInteger(draft.dailyMinutes) || draft.dailyMinutes < 10 || draft.dailyMinutes > 180) { setError('Use a daily study time from 10 to 180 minutes.'); return; }
@@ -68,15 +71,22 @@ export function StudySetup() {
       let effectiveDraft = draft;
       if (!useCurrent && selectedBookId) {
         await fb.ensureAccountModule('vocabularyCore');
-        if (!alive.current || owner !== accountId()) return;
-        await fb.loadVocabularyCatalog(selectedBookId);
-        if (!alive.current || owner !== accountId()) return;
+        if (!current()) return;
+        const loaded = await fb.loadVocabularyCatalog(selectedBookId);
+        if (!current()) return;
+        if (!loaded) {
+          setError('Your selected wordbook could not be loaded. Retry saving.');
+          return;
+        }
         const vocabDraft = cloneCollections(fb.stateRef.current, ['wordbookEnrollments', 'vocabulary', 'vocabularyStates']);
-        enrollWordbook(vocabDraft, selectedBookId);
+        if (!enrollWordbook(vocabDraft, selectedBookId)) {
+          setError('Your selected wordbook is unavailable. Choose another wordbook.');
+          return;
+        }
         const enrolled = await fb.persistNow(vocabDraft, {
           collections: ['wordbookEnrollments', 'vocabulary', 'vocabularyStates'],
         });
-        if (!alive.current || owner !== accountId()) return;
+        if (!current()) return;
         if (!enrolled) {
           setError('Your selected wordbook could not be enrolled. Your choices are still here. Retry saving.');
           return;
@@ -98,10 +108,10 @@ export function StudySetup() {
       }
       const changes = useCurrent ? {} : settingsChanges(effectiveDraft, baseline.current);
       const saved = await fb.saveStudySettings({ ...changes, studySetupCompletedAt: new Date().toISOString() });
-      if (!alive.current || owner !== accountId()) return;
+      if (!current()) return;
       if (saved) setCompleted(true);
       else setError(fb.getStudySettingsError?.() || 'Your study plan could not be saved. Your choices are still here. Retry saving.');
-    } catch { if (alive.current && owner === accountId()) setError('Your study plan could not be saved. Your choices are still here. Retry saving.'); }
+    } catch { if (current()) setError('Your study plan could not be saved. Your choices are still here. Retry saving.'); }
     finally { busy.current = false; if (alive.current) setSaving(false); }
   }
   return <form className="study-setup" aria-label="First study setup" noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
