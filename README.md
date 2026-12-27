@@ -4,6 +4,8 @@ An English-only IELTS study workspace for writing, speaking, reading, listening 
 
 [Open the app](https://ielts-fieldbook.pages.dev) · [Report an issue](https://github.com/EnosElinsa/ielts-fieldbook/issues/new)
 
+See the [evidence and recovery work log](docs/evidence/plan.md) for current estimate rules, practice editions and local verification. Review [rollout conditions](docs/evidence/release.md) before upgrading clients or deploying draft changes.
+
 ## Study Workflow
 
 1. Set an exam date, target band, study days and daily time.
