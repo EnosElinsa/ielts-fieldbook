@@ -35,11 +35,15 @@ export function normalizeExamStore(input: unknown): ExamStore {
   const intensive = Array.isArray(source.intensiveSessions) ? source.intensiveSessions : [];
   const examAttempts = attempts.filter(row => row && typeof row === 'object' && typeof row.id === 'string' && ['reading', 'listening'].includes(row.skill)).map(row => {
     const responses = Object.fromEntries(Object.entries(object(row.responses)).filter(([, value]) => typeof value === 'string' || Array.isArray(value) && value.every(item => typeof item === 'string')));
+    // Updated time can keep a legacy timer usable, but cannot prove when the paper opened.
+    const hasStart = typeof row.startedAt === 'string' && Number.isFinite(Date.parse(row.startedAt));
+    const startedAt = hasStart ? row.startedAt : typeof row.updatedAt === 'string' ? row.updatedAt : '';
+    const practice = row.mode === 'practice' && (row.status === 'active' || row.status === 'paused');
     return { ...row, sectionIds: strings(row.sectionIds), sourceId: String(row.sourceId || ''), mode: row.mode === 'mock' ? 'mock' : 'practice',
       status: ['active', 'paused', 'completed', 'discarded'].includes(row.status) ? row.status : 'active', responses,
       evidence: stringMap(row.evidence), keywords: stringMap(row.keywords), errorReasons: stringMap(row.errorReasons),
-      startedAt: row.startedAt || row.updatedAt || '', updatedAt: row.updatedAt || row.startedAt || '',
-      hintsEnabled: typeof row.hintsEnabled === 'boolean' ? row.hintsEnabled : row.mode !== 'mock', elapsedSeconds: Math.max(0, number(row.elapsedSeconds)),
+      startedAt, ...(!hasStart ? { startedAtEstimated: true } : {}), updatedAt: row.updatedAt || startedAt,
+      hintsEnabled: typeof row.hintsEnabled === 'boolean' ? row.hintsEnabled : practice ? true : undefined, elapsedSeconds: Math.max(0, number(row.elapsedSeconds)),
     } as ExamAttempt;
   });
   const intensiveSessions = intensive.filter(row => row && typeof row === 'object' && typeof row.id === 'string' && typeof row.sectionId === 'string' && typeof row.sentenceId === 'string').map(row => {

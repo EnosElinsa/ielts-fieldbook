@@ -248,9 +248,25 @@ export function ProgressPage() {
                   ? ` (Task 1 × 1/3: ${readiness.writingBreakdown.task1Band?.toFixed(1) ?? '—'}, Task 2 × 2/3: ${readiness.writingBreakdown.task2Band?.toFixed(1) ?? '—'})`
                   : ''}
               </span>
+              {info.sources.map(source => <Link key={source.id} to={source.link}>
+                {source.label} · {formatDate(source.date, true)}
+              </Link>)}
+              {!info.sources.length && <Link to={info.path}>{info.action}</Link>}
             </div>
           ))}
         </div>
+        <p className="rule-note">{readiness.overallBand === null
+          ? 'A combined estimate needs all four skills. Practice marks stay in your history.'
+          : 'App estimate across separate mocks. Raw thresholds vary by paper. Speaking averages the three assessed parts.'}</p>
+        {readinessSkills.some(s => s.info.practice.length) && <details className="measurement-trail">
+          <summary>Why some results are separate</summary>
+          <p>Up to five recent results per skill. Open the original for details.</p>
+          {readinessSkills.map(({key, label, info}) => info.practice.map(row => <p key={key + row.id}>
+            <Link to={row.link}>{label} · {row.label} · {row.date ? formatDate(row.date, true) : 'Date unknown'}</Link>
+            {' · '}{row.track === 'academic' ? 'Academic' : row.track === 'general-training' ? 'General Training' : 'Category unknown'}
+            {' · '}{row.reason || 'An earlier measurement.'}
+          </p>))}
+        </details>}
       </section>
       <div className="toolbar">
         <FilterMenu label="Progress skill" value={skill} onChange={selectCategory} options={[{ value: 'listening', label: 'Listening' }, { value: 'reading', label: 'Reading' }, { value: 'writing', label: 'Writing' }, { value: 'speaking', label: 'Speaking' }, { value: 'vocabulary', label: 'Vocabulary' }]} />

@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
-import { createExamAttempt, gradeQuestion, gradeAttempt, exceedsWordLimit } from '../../src/domain/exam';
+import { createExamAttempt, gradeQuestion, gradeAttempt, exceedsWordLimit, normalizeExamStore } from '../../src/domain/exam';
 import { reviewedQuestion, disputedQuestionIds } from '../../src/domain/exam/questionRevisions';
 import type { ExamQuestion, ExamSection } from '../../src/domain/exam/types';
+import { examEvidence } from '../../src/domain/readiness';
+import { fullMock } from './measurement';
 // @ts-expect-error Node ingestion module exercised with disposable inputs.
 import { validateCatalog } from '../../scripts/lib/exam-import.mjs';
 
@@ -75,6 +77,27 @@ test('new attempts keep the source category separate from the user preference', 
   const current = createExamAttempt([academic], [{ ...question, paperId: academic.paperId }], 'mock');
   expect(current).toMatchObject({ examTrack: 'academic', hintsEnabled: false, answerRevealed: false, checkedQuestionIds: [] });
   expect(createExamAttempt([section], [question], 'mock')).not.toHaveProperty('examTrack');
+});
+
+test('hydration preserves explicit mock support and cannot invent missing help or start evidence', () => {
+  const original = fullMock('reading', 'synthetic');
+  const hydrate = (patch: Record<string, unknown>) => {
+    const raw = { ...original, updatedAt: original.completedAt, ...patch };
+    const before = JSON.stringify(raw);
+    const first = normalizeExamStore({ examAttempts: [raw] });
+    const again = normalizeExamStore(JSON.parse(JSON.stringify(first)));
+    expect(JSON.stringify(raw)).toBe(before);
+    expect(again.examAttempts[0].questionSnapshot).toEqual(original.questionSnapshot);
+    return examEvidence(again.examAttempts, 'reading', 'academic')[0];
+  };
+  expect(hydrate({})).toMatchObject({ band: 7, support: 'independent' });
+  expect(hydrate({ hintsEnabled: true })).toMatchObject({ band: null, support: 'checked' });
+  for (const hintsEnabled of [undefined, null, 0, 'false']) {
+    expect(hydrate({ hintsEnabled })).toMatchObject({ band: null, support: 'unknown' });
+  }
+  for (const startedAt of [undefined, null, '', 1, false, 'not a date']) {
+    expect(hydrate({ startedAt })).toMatchObject({ band: null, label: '30/40' });
+  }
 });
 
 test('a reviewed rule is limited to a particular source edition and never changes a saved draft', () => {

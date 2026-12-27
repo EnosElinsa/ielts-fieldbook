@@ -88,7 +88,7 @@ test('reading history labels passages and keeps unavailable grades distinct from
   expect(screen.getByRole('link', { name: 'Review attempt' })).toHaveAccessibleDescription(/13 Oct/);
 });
 
-test('attempt history renders official IELTS Band equivalents using the active exam track', () => {
+test('attempt history preserves raw marks without assuming the current track', () => {
   mock.state = {
     ...mock.state,
     settings: { examTrack: 'academic' },
@@ -98,8 +98,9 @@ test('attempt history renders official IELTS Band equivalents using the active e
     ],
   };
   const view = render(<MemoryRouter><ExamProgressPanel skill="reading" /></MemoryRouter>);
-  expect(screen.getAllByText(/Band 7\.0/).length).toBeGreaterThanOrEqual(2);
-  expect(screen.getByText(/Band 7\.0.*estimated/i)).toBeInTheDocument();
+  expect(screen.getByText('30 / 40')).toBeInTheDocument();
+  expect(screen.getByText('10 / 13')).toBeInTheDocument();
+  expect(screen.queryByText(/Band 7\.0/)).toBeNull();
   view.unmount();
 
   mock.state = {
@@ -110,5 +111,5 @@ test('attempt history renders official IELTS Band equivalents using the active e
     ],
   };
   render(<MemoryRouter><ExamProgressPanel skill="reading" /></MemoryRouter>);
-  expect(screen.getByText(/Band 6\.0/)).toBeInTheDocument();
+  expect(screen.queryByText(/Band 6\.0/)).toBeNull();
 });

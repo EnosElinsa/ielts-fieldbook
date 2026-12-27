@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ArrowRight, CheckCheck, Clock3, Target, RotateCcw } from 'lucide-react';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { dueIntensive, examStats } from '../../domain/exam';
-import { rawScoreToBand } from '../../domain/exam/scoring';
+import { examEvidence } from '../../domain/readiness';
 import type { ExamAttempt, ExamSkill, IntensiveSession, QuestionType } from '../../domain/exam/types';
 import { QUESTION_TYPE_NAMES, useExamCatalog } from './useExamCatalog';
 import { Empty } from '../../components/ui';
@@ -22,10 +22,11 @@ const date = (value: string) => new Date(value).toLocaleDateString('en-GB', { da
 export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; since?: number }) {
   const fb = useCoreFieldbook();
   const [mode, setMode] = useState<'all' | 'practice' | 'mock'>('all');
-  const [support, setSupport] = useState<'all' | 'unassisted' | 'supported'>('unassisted');
+  const [support, setSupport] = useState<'all' | 'unassisted' | 'supported'>('all');
   const track = fb.state.settings?.examTrack || 'academic';
+  const measurements = new Map(examEvidence(fb.state.examAttempts || [], skill, track).map(row => [row.id, row]));
   const now = new Date();
-  const attempts = ((fb.state.examAttempts || []) as ExamAttempt[]).filter(attempt => attempt.skill === skill && (mode === 'all' || attempt.mode === mode) && (support === 'all' || (support === 'supported') === Boolean(attempt.answerRevealed)) && activityInRange(attempt.completedAt || attempt.startedAt, since, now));
+  const attempts = ((fb.state.examAttempts || []) as ExamAttempt[]).filter(attempt => attempt.skill === skill && (mode === 'all' || attempt.mode === mode) && (support === 'all' || measurements.get(attempt.id)?.support === (support === 'supported' ? 'checked' : 'independent')) && activityInRange(attempt.completedAt || attempt.startedAt, since, now));
   const completed = attempts.filter(attempt => attempt.status === 'completed').sort((left, right) => left.startedAt.localeCompare(right.startedAt));
   const stats = examStats(completed);
   const intensive = ((fb.state.intensiveSessions || []) as IntensiveSession[]).filter(session => activityInRange(session.completedAt || session.updatedAt, since, now));
@@ -46,6 +47,7 @@ export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; sinc
   const weeks = activity.buckets.map(bucket => ({ ...bucket, stats: examStats(completed.filter(attempt => activityInRange(attempt.completedAt || attempt.startedAt, bucket.start, new Date(bucket.end)))) }));
   return <div className="exam-progress-panel">
     <div className="section-head"><div><h2>{skill === 'reading' ? 'Reading' : 'Listening'} accuracy</h2><p>Accuracy, study time and results by question type.</p></div><div className="page-tools exam-progress-filters"><div className="exam-progress-filter"><label htmlFor="exam-progress-mode">View</label><SelectField id="exam-progress-mode" value={mode} onChange={event => setMode(event.target.value as typeof mode)}><option value="practice">Practice only</option><option value="mock">Mocks only</option><option value="all">All attempts</option></SelectField></div><div className="exam-progress-filter"><label htmlFor="exam-progress-support">Answer support</label><SelectField id="exam-progress-support" value={support} onChange={event => setSupport(event.target.value as typeof support)}><option value="unassisted">Unassisted</option><option value="supported">Answers checked</option><option value="all">Any support</option></SelectField></div></div></div>
+    {completed.some(row => row.pendingQuestionIds?.length) && <p role="status">Some answers need review. Totals include all questions. Only confirmed marks are shown, so accuracy is provisional.</p>}
     <div className="progress-metrics">{[
       { label: 'Completed attempts', value: stats.completed, icon: CheckCheck },
       { label: 'Marks earned', value: `${stats.correct} / ${stats.total}`, icon: Target },
@@ -71,8 +73,8 @@ export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; sinc
     </div>
     <section className="progress-section"><h3>Attempt history</h3>{completed.length ? <div className="progress-score-table" tabIndex={0} role="region" aria-label="Attempt history"><table><caption className="sr-only">Attempt history</caption><thead><tr><th scope="col">Date</th><th scope="col">Practice</th><th scope="col">Marks</th><th scope="col">Time</th><th scope="col">Review</th></tr></thead><tbody>{completed.slice().reverse().map(attempt => {
       const hasScore = typeof attempt.score === 'number' && typeof attempt.total === 'number' && attempt.total > 0;
-      const bandInfo = hasScore ? rawScoreToBand(attempt.score!, skill, track, attempt.total!) : null;
-      return <tr key={attempt.id}><td id={`attempt-date-${attempt.id}`}>{date(attempt.completedAt || attempt.startedAt)}</td><td>{attempt.mode === 'mock' ? 'Full mock' : attempt.retryOfAttemptId ? 'Retry' : skill === 'reading' ? 'Passage practice' : 'Part practice'}{attempt.answerRevealed ? ' · supported' : ''}</td><td>{hasScore && bandInfo ? <><span>{attempt.score} / {attempt.total}</span> <small>Band {bandInfo.band.toFixed(1)}{bandInfo.estimated ? ' (estimated)' : ''}</small></> : '—'}</td><td>{studyMinutes(attempt.elapsedSeconds)}</td><td><Link to={`/${skill}/review/${attempt.id}`} aria-describedby={`attempt-date-${attempt.id}`}>Review attempt</Link></td></tr>;
+      const bandInfo = measurements.get(attempt.id);
+      return <tr key={attempt.id}><td id={`attempt-date-${attempt.id}`}>{date(attempt.completedAt || attempt.startedAt)}</td><td>{attempt.retryOfAttemptId ? 'Retry' : attempt.mode === 'mock' ? 'Mock' : skill === 'reading' ? 'Passage practice' : 'Part practice'}{bandInfo?.support === 'checked' ? ' · supported' : bandInfo?.support === 'unknown' ? ' · help unknown' : ''}</td><td>{hasScore && bandInfo ? <><span>{attempt.score} / {attempt.total}</span> <small>{bandInfo.band === null ? bandInfo.reason : 'Band ' + bandInfo.band.toFixed(1) + ' (app estimate)'}</small></> : '—'}</td><td>{studyMinutes(attempt.elapsedSeconds)}</td><td><Link to={`/${skill}/review/${attempt.id}`} aria-describedby={`attempt-date-${attempt.id}`}>Review attempt</Link></td></tr>;
     })}</tbody></table></div> : <Empty message="No completed attempts in this range." />}</section>
     {skill === 'listening' && <section className="progress-section">
       <div className="section-head"><h3>Intensive listening</h3></div>

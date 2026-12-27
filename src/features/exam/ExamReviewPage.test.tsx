@@ -102,27 +102,27 @@ function renderReview(skill: 'reading' | 'listening', attemptId: string) {
   );
 }
 
-test('displays official Band badge using active examTrack and marks partial sets as estimated', () => {
+test('keeps partial and legacy records separate across track changes', () => {
   mocks.fb.state.examAttempts = [
     makeAttempt('reading', { id: 'r-full', score: 30, total: 40 }),
     makeAttempt('reading', { id: 'r-part', score: 10, total: 13 }),
   ];
 
-  // Academic: 30/40 -> Band 7.0
+  // No verified source category in the saved record.
   const academicView = renderReview('reading', 'r-full');
-  expect(screen.getByText(/Band 7\.0/)).toBeInTheDocument();
+  expect(screen.getByText(/Practice only ·/)).toBeInTheDocument();
   expect(screen.queryByText(/estimated/i)).not.toBeInTheDocument();
   academicView.unmount();
 
-  // General Training: 30/40 -> Band 6.0
+  // Changing settings cannot supply provenance.
   mocks.fb.state.settings.examTrack = 'general-training';
   const gtView = renderReview('reading', 'r-full');
-  expect(screen.getByText(/Band 6\.0/)).toBeInTheDocument();
+  expect(screen.queryByText(/Band 6\.0/)).toBeNull();
   gtView.unmount();
 
-  // Partial section: 10/13 -> estimated
+  // No extrapolation from 10/13.
   renderReview('reading', 'r-part');
-  expect(screen.getByText(/Band.*estimated/i)).toBeInTheDocument();
+  expect(screen.getByText(/Practice only ·/)).toBeInTheDocument();
 });
 
 test('uses split Listening vs Reading error taxonomy and preserves legacy saved reasons', async () => {
