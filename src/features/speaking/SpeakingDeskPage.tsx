@@ -39,7 +39,7 @@ export function SpeakingDeskPage() {
   const fb = useCoreFieldbook();
   const { toast } = useToast();
   const { openModal, setPendingAttempt, setViewedSession } = useModal();
-  const { draftRevision, draftSaveStatus } = useDraftStatus();
+  const { draftRevision, draftSaveStatus, draftStatuses } = useDraftStatus();
   const topic = fb.selectedTopic;
   const sampleStatus = useSpeakingSample(topic?.id);
   const part = String(fb.deskPart);
@@ -87,6 +87,7 @@ export function SpeakingDeskPage() {
 
   const draft = topic ? fb.speakingDraft(topic.id, promptKey) : { transcript: '', notes: '', targetErrorIds: [] as string[] };
   const saveStatus = topic ? draftSaveStatus?.(topic.id, promptKey) || 'saved' : 'saved';
+  const device = topic ? draftStatuses?.[JSON.stringify([owner, topic.id, promptKey || ''])]?.deviceSaved : undefined;
   const [transcript, setTranscript] = useState(draft.transcript || '');
   const [notes, setNotes] = useState(draft.notes || '');
   const [noteSeconds, setNoteSeconds] = useWorkspacePageState(
@@ -269,8 +270,8 @@ export function SpeakingDeskPage() {
       void confirm({
         title: 'Leave speaking practice?',
         description: hasUnsavedAudio
-          ? 'Your recording will stay available for this question.'
-          : 'Your unsaved transcript or notes will be kept locally.',
+          ? 'Download your recording before signing out. Unsaved audio may be lost.'
+          : 'Your transcript or notes have not synced yet. Cancel to retry or copy your work.',
         confirmLabel: 'Leave practice',
       }).then((accepted) => {
         if (!accepted || scopeRef.current !== scope || owner !== accountId()) return;
@@ -1061,8 +1062,9 @@ export function SpeakingDeskPage() {
                       : saveStatus === 'saving'
                         ? 'Saving draft...'
                         : saveStatus === 'saved'
-                          ? 'Draft saved.'
+                          ? 'Draft saved. Synced to your account.'
                           : 'Autosave enabled.'}{' '}
+              {saveStatus !== 'saved' && (device === false ? 'No device copy. Keep this tab open. ' : device ? 'Device copy written. ' : '')}
               {audioBlob && !audioSaved
                 ? 'Recording has not been uploaded.'
                 : audioSaved

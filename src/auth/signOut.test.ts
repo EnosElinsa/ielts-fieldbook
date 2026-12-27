@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { signOut } from './AuthGate';
 import { beginAccountLoad } from '../storage/accountIdentity';
-import { clearAccountTabState } from '../storage/accountCleanup';
+import { clearAccountLocalState, clearAccountTabState } from '../storage/accountCleanup';
 const m = vi.hoisted(() => ({ owner: 'account-a', authSignOut: vi.fn(), getSession: vi.fn(), reset: vi.fn(), discard: vi.fn(), vocabulary: vi.fn(), exam: vi.fn(), audio: vi.fn().mockResolvedValue(true), sessionDrafts: vi.fn().mockResolvedValue(true) }));
 vi.mock('../lib/supabase', () => ({ supabaseConfigured: () => true, getSupabase: () => ({ auth: { signOut: m.authSignOut, getSession: m.getSession } }) }));
 vi.mock('../storage/remote', () => ({ accountId: () => m.owner, resetAccountStore: m.reset }));
@@ -140,6 +140,19 @@ test('a same-owner sign-in before sign-out returns keeps the new session’s dra
   });
   await signOut('account-a');
   expect(m.discard).not.toHaveBeenCalled();
+  expect(m.reset).not.toHaveBeenCalled();
+});
+
+test('a delayed cleanup cannot erase the same owner after A → B → A', async () => {
+  const previous = clearAccountLocalState('account-a');
+  m.owner = 'account-b';
+  beginAccountLoad();
+  m.owner = 'account-a';
+  beginAccountLoad();
+  await previous;
+  expect(m.discard).not.toHaveBeenCalled();
+  expect(m.exam).not.toHaveBeenCalled();
+  expect(m.audio).not.toHaveBeenCalled();
   expect(m.reset).not.toHaveBeenCalled();
 });
 

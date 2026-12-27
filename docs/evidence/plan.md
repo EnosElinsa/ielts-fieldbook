@@ -5,7 +5,7 @@ Branch feat/evidence-and-recovery. Clean start on master at 6d61aabc6b0313253d62
 | Stage and owner | Dependency | Failure or control → deliverable | Gate | State |
 | --- | --- | --- | --- | --- |
 | 0 Lead with three independent reviewers | #53 | Reproduce, read sources, freeze assets → design and inventory | Isolated Vite Pages build, synthetic Chromium, PGlite | Baseline recorded |
-| 1 Persistence | 0 | Immediate exit and full quota vs delayed save → destination receipts and loss guard | Targeted persistence and browser tests | Pending |
+| 1 Persistence | 0 | Immediate exit and full quota vs delayed save → destination receipts and loss guard | Targeted persistence and browser tests | Five Chromium controls passed and 15 targeted checks passed. Shared review UI follows in stages 2–3. |
 | 2 Exams | 0 | Rejected supplied keys vs valid alternatives, absent private bank → shared rules and safe dry run | Golden, complete local replay and memory adapter | Pending |
 | 3 Lead | 2 interface | 1/1 replaces 30/40 → evidence selector and review links | npx vitest run tests/domain/readiness.test.ts and Progress tests | Pending |
 | 4 Persistence | 1 | PT409 vs successful reread and reversed releases → conflict resolution | npm run test:sql and plan regressions | Pending |

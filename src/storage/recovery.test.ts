@@ -3,6 +3,19 @@ import { differentDrafts, discardDraftRecovery, readDraftRecovery, writeDraftRec
 import { normalizeDraft } from '../domain/state';
 afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 
+test('device confirmation distinguishes quota failure and an intervening tab write', () => {
+  const write = Storage.prototype.setItem;
+  const writer = vi.spyOn(Storage.prototype, 'setItem');
+  writer.mockImplementationOnce(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+  expect(writeDraftRecoveryEntry('a', 'q', { text: 'one' })).toBe(false);
+  writer.mockImplementationOnce(function(this: Storage, key) {
+    write.call(this, key, JSON.stringify({ draft: { text: 'another tab' }, savedAt: '2026-12-27' }));
+  });
+  expect(writeDraftRecoveryEntry('a', 'q', { text: 'two' })).toBe(false);
+  expect(readDraftRecovery('a')?.drafts.q).toEqual({ text: 'another tab' });
+  expect(writeDraftRecoveryEntry('a', 'q', { text: 'three' })).toBe(true);
+});
+
 test('editing one draft preserves unloaded recovery without rewriting every other draft', () => {
   writeDraftRecovery('account-a', { old: { text: 'Keep a long old draft' } });
   const writes = vi.spyOn(Storage.prototype, 'setItem');

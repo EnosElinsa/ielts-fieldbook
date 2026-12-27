@@ -6,7 +6,7 @@ import { useTheme, type Theme } from '../context/ThemeContext';
 import { useCoreFieldbook } from '../context/useCoreFieldbook';
 import { useToast } from '../context/ToastContext';
 import { AccountMark } from '../features/account/AccountMark';
-import { signOut } from '../auth/AuthGate';
+import { useSafeSignOut } from '../context/SignOutGuard';
 import { navigateWithPracticeGuard } from '../lib/practiceNavigation';
 import { moduleFor, workspaceModules } from './workspaceNavigation';
 import { preloadRoute } from '../routePreload';
@@ -18,6 +18,7 @@ type IconComponent = ComponentType<{ size?: number; 'aria-hidden'?: boolean | 't
 
 export function AccountMenu({ user, onImportBackup, onExportBackup, onLegal }: { user: { id?: string; email?: string; user_metadata?: { display_name?: string } } | null; onImportBackup: () => void; onExportBackup: () => void; onLegal: (view: string) => void }) {
   const { toast } = useToast();
+  const signOut = useSafeSignOut();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const themeOptions: [Theme, IconComponent, string][] = [

@@ -10,6 +10,7 @@ export type DraftScopeEntry = {
   stamp: string;
   generation: number;
   queued?: boolean;
+  deviceSaved?: boolean;
 };
 
 export type DraftStatusContextValue = {

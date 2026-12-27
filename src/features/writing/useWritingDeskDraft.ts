@@ -32,7 +32,7 @@ export function useWritingDeskDraft({
   mountedRef: MutableRefObject<boolean>;
 }) {
   const fb = useCoreFieldbook();
-  const { draftRevision, draftSaveStatus } = useDraftStatus();
+  const { draftRevision, draftSaveStatus, draftStatuses } = useDraftStatus();
 
   const [essay, setEssay] = useState(() => fb.writingDraft(selected.id));
   const [sections, setSections] = useState<Record<string, string>>(() => {
@@ -95,7 +95,10 @@ export function useWritingDeskDraft({
   const composed = fragment ? composeEssay(mode, sections, essay) : essay;
   const words = fb.wordCount(composed);
   const draftStatus = draftSaveStatus(selected.id);
-  const draftStatusLabel = DRAFT_STATUS_LABELS[draftStatus] || (words ? 'Draft saved' : 'Autosave enabled');
+  const device = draftStatuses?.[JSON.stringify([owner, selected.id, ''])]?.deviceSaved;
+  const draftStatusLabel = DRAFT_STATUS_LABELS[draftStatus]
+    ? DRAFT_STATUS_LABELS[draftStatus] + (device === false ? ' No device copy. Keep this tab open.' : device ? ' Device copy written.' : '')
+    : words ? 'Draft saved to your account' : 'Autosave enabled';
   const paragraphs = String(composed || '')
     .split(/\n\s*\n/)
     .map((part) => part.trim())

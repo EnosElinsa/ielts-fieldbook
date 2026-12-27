@@ -23,9 +23,13 @@ export function captureDraftRecovery(accountId: string | null): DraftRecoveryVer
 
 /** Keep each keystroke durable while serializing only the edited draft. */
 export function writeDraftRecoveryEntry(accountId: string | null, id: string, draft: unknown) {
-  if (!accountId || !id) return;
-  try { localStorage.setItem(`${entryPrefix(accountId)}${encodeURIComponent(id)}`, JSON.stringify({ draft, savedAt: new Date().toISOString(), revision: crypto.randomUUID() })); }
-  catch { /* Cloud saves remain available if local storage is full. */ }
+  if (!accountId || !id) return false;
+  try {
+    const key = `${entryPrefix(accountId)}${encodeURIComponent(id)}`;
+    const value = JSON.stringify({ draft, savedAt: new Date().toISOString(), revision: crypto.randomUUID() });
+    localStorage.setItem(key, value);
+    return localStorage.getItem(key) === value;
+  } catch { return false; }
 }
 
 export function writeDraftRecovery(accountId: string | null, drafts: Drafts) {

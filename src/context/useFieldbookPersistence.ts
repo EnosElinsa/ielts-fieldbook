@@ -27,6 +27,7 @@ import {
   discardDraftRecovery,
   readDraftRecovery,
   writeDraftRecovery,
+  writeDraftRecoveryEntry,
   type DraftRecoveryVersions,
 } from '../storage/recovery';
 import * as remoteModule from '../storage/remote';
@@ -603,6 +604,7 @@ export function useFieldbookPersistence({
         if (current !== scope.stamp || (updated[scope.key]?.generation || 0) !== scope.generation) return;
         if (status === 'pending' && updated[scope.key]?.status === 'saving') return;
         updated[scope.key] = {
+          ...updated[scope.key],
           status,
           stamp: scope.stamp,
           generation: scope.generation,
@@ -617,12 +619,13 @@ export function useFieldbookPersistence({
 
   const markDraftEdited = useCallback(
     (id: string, before: Draft, after: Draft) => {
+      const deviceSaved = writeDraftRecoveryEntry(accountId(), id, after);
       const scopes = changedDraftScopes({ drafts: { [id]: after } }, { drafts: { [id]: before } }, accountId(), false);
       const updated = { ...draftStatusesRef.current };
       let statusChanged = false;
       scopes.forEach(scope => {
         const prev = updated[scope.key];
-        if (!prev || prev.status !== 'unsaved') statusChanged = true;
+        if (!prev || prev.status !== 'unsaved' || prev.deviceSaved !== deviceSaved) statusChanged = true;
         updated[scope.key] = {
           id: scope.id,
           promptKey: scope.promptKey,
@@ -630,6 +633,7 @@ export function useFieldbookPersistence({
           status: 'unsaved',
           stamp: scope.stamp,
           generation: scope.generation + 1,
+          deviceSaved,
         };
       });
       draftStatusesRef.current = updated;
@@ -1306,9 +1310,35 @@ export function useFieldbookPersistence({
     return persistNow(undefined, { collections: ['drafts'] });
   }, [persistNow]);
 
+  const confirmDrafts = useCallback(async () => {
+    const owner = accountId(), epoch = loadEpoch.current;
+    const current = () => alive.current && owner === accountId() && epoch === loadEpoch.current;
+    if (!owner || !current() || completingAttempt.current) return false;
+    const dirty = changedDraftScopes(stateRef.current);
+    if (!dirty.length) return true;
+    const ready = readySaveCollections();
+    if (ready && !ready.includes('drafts')) return false;
+    if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    draftTimer.current = null;
+    // Drain first. Enqueuing a duplicate snapshot now would create a recovery
+    // revision that the in-flight request is deliberately unable to remove.
+    const sameEdit = () => current() && dirty.every(scope =>
+      (draftStatusesRef.current[scope.key]?.generation ?? 0) === scope.generation);
+    await saveQueue.current.catch(() => false);
+    if (!sameEdit()) return false;
+    if (changedDraftScopes(stateRef.current).length &&
+        !await queueSave(stateRef.current, false, false, { collections: ['drafts'] })) return false;
+    return sameEdit() && !changedDraftScopes(stateRef.current).length;
+  }, [alive, changedDraftScopes, completingAttempt, loadEpoch, queueSave, readySaveCollections, stateRef]);
+
   useEffect(() => {
-    const onUnload = () => {
+    const onUnload = (event: BeforeUnloadEvent) => {
+      const atRisk = Object.values(draftStatusesRef.current).some(row => row.status !== 'saved' && !row.deviceSaved);
       void flushDraftPersist();
+      if (atRisk) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
     };
     window.addEventListener('beforeunload', onUnload);
     return () => window.removeEventListener('beforeunload', onUnload);
@@ -1570,6 +1600,7 @@ export function useFieldbookPersistence({
     commitExamSectionExpansion,
     scheduleDraftPersist,
     flushDraftPersist,
+    confirmDrafts,
     resolveDraftRecovery,
     retryLoad,
     retryPendingSave,
