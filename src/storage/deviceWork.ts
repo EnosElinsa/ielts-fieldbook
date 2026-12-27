@@ -27,6 +27,7 @@ export function deviceFile(owner: string) {
     if (!snapshot || snapshot === invalidRecovery) throw new Error('A device record could not be read. Keep this tab open.');
     return { key, data: snapshot.data };
   });
+  if (records.length > 512) throw new Error('Over 512 records. Download individual lessons instead.');
   const file = JSON.stringify({ format: deviceFormat, version: 1, owner, records });
   if (new Blob([file]).size > deviceLimit) throw new Error('This file exceeds 6 MiB. Download individual lessons instead.');
   return file;

@@ -100,6 +100,19 @@ test('hydration preserves explicit mock support and cannot invent missing help o
   }
 });
 
+test('an incomplete recovered clock keeps its fallback without qualifying the final mock', () => {
+  const example = fullMock('listening', 'synthetic');
+  const row = { ...example, status: 'paused', startedAt: undefined, updatedAt: example.startedAt, hintsEnabled: undefined };
+  const [saved] = normalizeExamStore({ examAttempts: [row] }).examAttempts;
+  expect(saved.startedAt).toBe(example.startedAt);
+  expect(saved.startedAtEstimated).toBe(true);
+  expect(saved.hintsEnabled).toBeUndefined();
+  const reload = normalizeExamStore({ examAttempts: [{ ...saved, status: 'completed', hintsEnabled: false, updatedAt: example.completedAt }] });
+  expect(reload.examAttempts[0].startedAt).toBe(example.startedAt);
+  expect(examEvidence(reload.examAttempts, 'listening', 'academic')[0]).toMatchObject({ band: null, support: 'independent' });
+  expect(normalizeExamStore({ examAttempts: [{ ...row, mode: 'practice' }] }).examAttempts[0].hintsEnabled).toBe(true);
+});
+
 test('a reviewed rule is limited to a particular source edition and never changes a saved draft', () => {
   const old: ExamQuestion = {
     ...question, id: 'question:10053', number: 5, answer: 'green room', maxWords: 1, instructions: combined,

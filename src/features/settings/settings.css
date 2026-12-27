@@ -205,3 +205,4 @@
   .settings-template-row { grid-template-columns: 36px minmax(0, 1fr); gap: 8px 9px; }
   .settings-template-row > :nth-child(n+3) { grid-column: 1 / -1; }
 }
+.device-copy { margin-top: 1rem; overflow-wrap: anywhere; } .device-copy pre { white-space: pre-wrap; max-height: 18rem; overflow: auto; }
