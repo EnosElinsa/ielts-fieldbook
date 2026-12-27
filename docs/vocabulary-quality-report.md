@@ -2,7 +2,7 @@
 
 Generated with `npm run vocabulary:quality` from checked-in public data and the actual learning-context and exercise resolvers. No account data or external services are read.
 
-Source snapshot: `d1983cd74cfc3c0f9efafdfa21e0b93c06d510889a41a242fc5c0300e3609f01`.
+Source snapshot: `da67cd8aa7e5b4866c606c900ede2c39d8a1649b56c93e3475e398f1dd5ed949`.
 
 ## Coverage
 
@@ -35,15 +35,15 @@ Learning variants preserve exact content and provenance. A word can have a defau
 | --- | --- | ---: | ---: | ---: |
 | missing-definition | content-review | 0 | 0 | 0 |
 | missing-pos | content-review | 0 | 0 | 0 |
-| missing-example | content-review | 0 | 0 | 15159 |
+| missing-example | content-review | 0 | 0 | 15149 |
 | source-markup | content-review | 0 | 0 | 0 |
-| relation-example | content-review | 0 | 0 | 206 |
+| relation-example | content-review | 0 | 0 | 205 |
 | reference-example | content-review | 0 | 0 | 18 |
 | truncated-example | content-review | 0 | 0 | 2036 |
 | archaic-example | content-review | 0 | 0 | 1324 |
 | example-fragment-signal | content-review | 0 | 1 | 3594 |
-| missing-collocations | enrichment | 5506 | 5506 | 42761 |
-| missing-distinctions | enrichment | 8867 | 8867 | 42935 |
+| missing-collocations | enrichment | 5506 | 5506 | 42752 |
+| missing-distinctions | enrichment | 8867 | 8867 | 42926 |
 | duplicate-gloss | content-review | 0 | 0 | 24 |
 | no-cloze-task | enrichment | 719 | 719 | Not scanned |
 | no-distinction-task | enrichment | 10216 | 10216 | Not scanned |
