@@ -1,6 +1,7 @@
+import { reviseItems } from './reviseItems';
 import type { Lesson } from './types';
 
-export const vocabulary: Lesson[] = [
+export const v1Vocabulary: Lesson[] = [
   {
     id: "v-context",
     group: "Find the meaning",
@@ -398,3 +399,37 @@ export const vocabulary: Lesson[] = [
     ]
   }
 ];
+
+export const vocabulary = reviseItems(v1Vocabulary, {
+  'v-scope-c': {
+    source: 'Some tickets are still available for £0. There are steps at the only entrance to the hall.',
+    options: ['The hall has a level entrance.', 'There are places at no charge.', 'Tickets cost less at the door.'],
+    explain: 'The £0 price establishes that some places are free. A comparison with another price or a claim of step-free access needs different evidence.',
+    retry: 'Separate the cost of a ticket from the route into the building. Is a second price given?',
+  },
+  'v-partners-c': {
+    source: 'The school hopes to ___ the gap in reading scores between the two groups.',
+    options: ['measure', 'narrow', 'widen'],
+    explain: '“Narrow the gap” means reduce the difference. Measuring it gives its size. Widening it makes the difference greater.',
+    retry: 'Imagine the difference falling from eight points to three. Which verb describes that movement?',
+  },
+  'v-forms-b': {
+    prompt: 'Form an adverb ending in -ly from “direct”. It should mean without an intermediary here.',
+    explain: '“Directly” modifies “affected”. The families experienced the impact themselves. In a different context, the same word can mean immediately.',
+  },
+  'v-forms-c': {
+    explain: '“Advisers” follows the supplied spelling. “Advisors” is also standard when the singular is “advisor”. This exercise asks you to retain the original form.',
+  },
+  'v-function-a': {
+    prompt: 'Which link explains how the old depot could meet this need?',
+    retry: 'Does the games room work against the proposal, or show one way to carry it out?',
+  },
+  'v-function-b': {
+    prompt: 'Which link fits the two observations about this journey?',
+    retry: 'What would you normally expect a shorter route to do to the journey time?',
+  },
+  'v-function-c': {
+    prompt: 'Which link fits the school’s decision?',
+    retry: 'Did the closure give the school a reason to change the lunch arrangements?',
+  },
+});

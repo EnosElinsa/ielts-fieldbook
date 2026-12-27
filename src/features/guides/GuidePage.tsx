@@ -3,7 +3,8 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, ChevronDown, Download, List, X } from 'lucide-react';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
-import { accountId } from '../../storage/accountIdentity';
+import { readExamRecovery } from '../../storage/examRecovery';
+import { accountId, accountSignal } from '../../storage/accountIdentity';
 import { downloadFile } from '../../storage/downloadFile';
 import { safeExamReturn } from '../../lib/examNavigation';
 import { ExamBackLink } from '../exam/ExamNavigation';
@@ -15,10 +16,10 @@ import type { Area, Item, Lesson } from './types';
 import '../../styles/skill-guides.css';
 
 const sections = {
-  reading: lazy(async () => section('reading', (await import('./reading')).reading)),
-  listening: lazy(async () => section('listening', (await import('./listening')).listening)),
-  speaking: lazy(async () => section('speaking', (await import('./speaking')).speaking)),
-  vocabulary: lazy(async () => section('vocabulary', (await import('./vocabulary')).vocabulary)),
+  reading: lazy(async () => import('./reading').then(m => section('reading', m.reading, m.v1Reading))),
+  listening: lazy(async () => import('./listening').then(m => section('listening', m.listening, m.v1Listening))),
+  speaking: lazy(async () => import('./speaking').then(m => section('speaking', m.speaking, m.v1Speaking))),
+  vocabulary: lazy(async () => import('./vocabulary').then(m => section('vocabulary', m.vocabulary, m.v1Vocabulary))),
 };
 const VocabularyNavigation = lazy(() => import('../vocabulary/VocabularyNav').then(m => ({ default: m.VocabularyNavigation })));
 const names = { reading: 'Reading', listening: 'Listening', speaking: 'Speaking', vocabulary: 'Vocabulary' };
@@ -30,10 +31,14 @@ const formats: Record<Area, string> = {
   vocabulary: 'Vocabulary supports all four skills. Practise one sense in context, then use it in a new situation. Only the regular review and assessment tools update the schedule for your saved words.',
 };
 
-function section(area: Area, lessons: Lesson[]) {
+function section(area: Area, current: Lesson[], old: Lesson[]) {
   return { default: function Course() {
     const owner = accountId();
     const { search } = useLocation();
+    const lessons = current.map(lesson => {
+      const saved = readExamRecovery<{ edition?: number }>(owner, 'guides:v1:' + lesson.id);
+      return saved && saved.edition !== 2 ? old.find(l => l.id === lesson.id) ?? lesson : lesson;
+    });
     return <Guide key={JSON.stringify([owner, area, search])} area={area} owner={owner} lessons={lessons} />;
   } };
 }
@@ -44,6 +49,7 @@ export default function GuidePage({ area }: { area: Area }) {
 }
 
 function Guide({ area, owner, lessons }: { area: Area; owner: string | null; lessons: Lesson[] }) {
+  const [scope] = useState(accountSignal);
   const [params] = useSearchParams();
   const [index] = useState(() => lessons.map(lesson => {
     const snapshot = readBook(owner, lesson);
@@ -83,7 +89,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
   const disabled = active.snapshot.damaged || unsaved || !owner;
   const practice = !!(showWork && item && work);
   const finished = practice && work?.phase === 'done';
-  const nextLesson = lessons[lessons.indexOf(lesson) + 1];
+  const nextLesson = index[index.indexOf(active) + 1]?.lesson;
   function leavePrompt(proceed: () => void) {
     if (!recording && !unsaved) { proceed(); return; }
     stopRecording.current?.();
@@ -93,7 +99,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
     ].filter(Boolean).join(' ');
     void confirm({ title: recording ? 'Leave this recording?' : 'Leave unsaved work?', description: text,
       confirmLabel: 'Leave anyway', destructive: true }).then(ok => {
-      if (ok && accountId() === owner) proceed();
+      if (ok && !scope.aborted && accountId() === owner) proceed();
     });
   }
   usePracticeNavigationGuard({ active: unsaved || recording, onConfirmLeave: leavePrompt,
@@ -104,7 +110,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
   }, [practice]);
 
   function save(value: Work, start?: Item) {
-    if (!owner || accountId() !== owner || active.snapshot.damaged) return false;
+    if (!owner || scope.aborted || accountId() !== owner || active.snapshot.damaged) return false;
     const updated = updateBook(book, value, Date.now());
     const result = persist(owner, lesson, token.current, updated);
     if (typeof result === 'string') {
@@ -116,6 +122,11 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
         work.phase === value.phase && work.answers === value.answers;
       if (!start && edit) setBook(updated);
       // A blocked playback never started. Let the learner press Play again.
+      if (work && !start && work.answers.length < value.answers.length) {
+        const interruptedAt = work.interruptedAt ?? Math.max(Date.now(),work.updated);
+        setBook(updateBook(book,{...work,interruptedAt},interruptedAt));
+        value = {...value,interruptedAt};
+      }
       setPending(!start && !edit && work?.plays === value.plays ? value : undefined);
       return false;
     }
@@ -179,7 +190,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
     </nav>}
     {(!requested || selected) && <div className="sg-sheet">
       <div className="sg-intro">
-        <div className="sg-kicker">{lesson.group} · {lesson.minutes} min</div>
+        <div className="sg-kicker">{lesson.group} · {lesson.minutes} min · {book.edition === 2 ? 'Edition 2' : 'Original edition'}</div>
         <h2 ref={heading} tabIndex={-1}>{lesson.title}</h2>
         <p>{lesson.goal}</p>
       </div>
@@ -240,7 +251,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
     <div className="sg-row sg-between sg-local">
       <small>Lesson notes stay in this browser until sign-out. Practice here does not affect scores, plans or word reviews.</small>
       {(!requested || selected) && book.entries.length > 0 && <button className="sg-link" onClick={() => {
-        if (owner && owner === accountId()) downloadFile(lesson.id + '.json', exportNotes(lesson, book, area), 'application/json');
+        if (!scope.aborted && owner && owner === accountId()) downloadFile(lesson.id + '.json', exportNotes(lesson, book, area), 'application/json');
       }}><Download size={14} />Download notes</button>}
     </div>
     {dialog}

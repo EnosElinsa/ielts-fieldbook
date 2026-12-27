@@ -1,6 +1,7 @@
+import { reviseItems } from './reviseItems';
 import type { Lesson } from './types';
 
-export const reading: Lesson[] = [
+export const v1Reading: Lesson[] = [
   {
     id: 'r-facts', group: 'Claims', title: 'True, False or Not Given?',
     goal: 'Tell a contradiction from a fact the passage leaves open.',
@@ -715,3 +716,15 @@ export const reading: Lesson[] = [
     ],
   },
 ];
+
+export const reading = reviseItems(v1Reading, {
+  'r-choice-c': {
+    options: [
+      'Salt was present at the sampled farms.',
+      'The canal caused the salt deposits.',
+      'Salt levels rose across the region.',
+      'Researchers traced the salt to fertiliser.',
+    ],
+    retry: 'Check what the samples establish. Which comparisons or tests of possible causes are missing?',
+  },
+});

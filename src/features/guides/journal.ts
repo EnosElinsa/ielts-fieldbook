@@ -1,4 +1,5 @@
 import { invalidRecovery, recoverySnapshot, writeExamRecovery } from '../../storage/examRecovery';
+import { optionId } from '../practiceEdition';
 import type { Item, Lesson } from './types';
 
 export type Support = 'guided' | 'hint' | 'transcript' | 'replay' | 'familiar';
@@ -6,6 +7,11 @@ type Answer = { text: string; at: number; support: Support[] };
 export type Work = {
   id: string;
   opened: number;
+  imported?: boolean;
+  order?: string[];
+  helpAt?: Partial<Record<Support, number>>;
+  interruptedAt?: number;
+  playback?: { event: 'start' | 'end' | 'pause' | 'failure'; at: number }[];
   updated: number;
   support: Support[];
   plays: number;
@@ -19,7 +25,7 @@ export type Work = {
   reflection?: 'checked' | 'unsure';
   finished?: number;
 };
-export type Book = { entries: Work[]; current: string };
+export type Book = { edition?: 1 | 2; entries: Work[]; current: string };
 export type Snapshot = { book: Book; token: string; damaged?: boolean };
 export const keyFor = (lesson: Lesson) => 'guides:v1:' + lesson.id;
 export const DAY = 86_400_000;
@@ -32,12 +38,13 @@ export function matches(item: Item, text: string): boolean | undefined {
 }
 
 export function begin(lesson: Lesson, item: Item, now: number): Work {
-  return { id: item.id, opened: now, updated: now, phase: 'answer', support: item.id === lesson.items[0].id ? ['guided'] : [],
+  return { id: item.id, opened: now, order: item.options?.map(text => optionId(item.id, 0, text)) ?? [],
+    helpAt: item === lesson.items[0] ? { guided: now } : {}, updated: now, phase: 'answer', support: item.id === lesson.items[0].id ? ['guided'] : [],
     plays: 0, playedThrough: false, notes: '', draft: '', answers: [], revisions: [] };
 }
 
 export function assist(work: Work, flag: Support): Work {
-  return work.support.includes(flag) ? work : { ...work, support: [...work.support, flag] };
+  return work.support.includes(flag) ? work : { ...work, support: [...work.support, flag], helpAt: { ...work.helpAt, [flag]: Math.max(Date.now(), work.updated) } };
 }
 
 export function respond(work: Work, item: Item, time: number): Work {
@@ -62,7 +69,8 @@ const supportOK = (flags: Support[]) => Array.isArray(flags) && new Set(flags).s
 
 function valid(w: Work, lesson: Lesson) {
   const item = lesson.items.find(i => i.id === w?.id);
-  if (!item || !timeOK(w.opened) || !timeOK(w.updated) || w.updated < w.opened ||
+  if (!item || (w.order && JSON.stringify(w.order) !== JSON.stringify(item.options?.map(text => optionId(item.id, 0, text)) ?? [])) ||
+    !timeOK(w.opened) || !timeOK(w.updated) || w.updated < w.opened ||
     !['answer', 'follow', 'review', 'done'].includes(w.phase) || typeof w.draft !== 'string' || typeof w.notes !== 'string' ||
     !Number.isSafeInteger(w.plays) || w.plays < 0 || typeof w.playedThrough !== 'boolean' || (w.playedThrough && !w.plays) || !supportOK(w.support) ||
     (w.support.includes('guided') !== (item === lesson.items[0])) || (w.plays > 1 && !w.support.includes('replay')) ||
@@ -82,22 +90,27 @@ function valid(w: Work, lesson: Lesson) {
     (w.reflection === 'checked' || w.reflection === 'unsure');
 }
 
+export function validBook(book: Book, lesson: Lesson) {
+  return [undefined, 1, 2].includes(book.edition) && Array.isArray(book.entries) && book.entries.length <= 3 &&
+    book.entries.every(w => w && (book.edition !== 2 || Array.isArray(w.order)) && valid(w, lesson)) &&
+    new Set(book.entries.map(w => w.id)).size === book.entries.length && book.entries.some(w => w.id === book.current);
+}
+
 export function readBook(owner: string | null, lesson: Lesson): Snapshot {
-  const empty = { book: { entries: [], current: '' }, token: '' };
+  const empty: Snapshot = { book: { edition: 2, entries: [], current: '' }, token: '' };
   const snapshot = recoverySnapshot<Book>(owner, keyFor(lesson));
   if (snapshot === null) return empty;
   if (snapshot !== invalidRecovery) {
     const book = snapshot.data;
-    if (Array.isArray(book.entries) && book.entries.length <= 3 && book.entries.every(w => valid(w, lesson)) &&
-      new Set(book.entries.map(w => w.id)).size === book.entries.length && book.entries.some(w => w.id === book.current))
+    if (validBook(book, lesson))
       return { book, token: snapshot.raw };
   }
   return { ...empty, damaged: true };
 }
 
 export function updateBook(book: Book, work: Work, now: number): Book {
-  const updated = Math.max(now, work.updated, work.finished ?? 0, work.answers.at(-1)?.at ?? 0);
-  return { current: work.id, entries: [...book.entries.filter(w => w.id !== work.id), { ...work, updated }] };
+  const updated = Math.max(now, work.updated, work.interruptedAt ?? 0, work.playback?.at(-1)?.at ?? 0, ...Object.values(work.helpAt ?? {}), work.finished ?? 0, work.answers.at(-1)?.at ?? 0);
+  return { ...book, current: work.id, entries: [...book.entries.filter(w => w.id !== work.id), { ...work, updated }] };
 }
 
 // Detect an intervening save, sign-out or damaged record before replacing the browser copy.
@@ -126,6 +139,6 @@ export function suggest(lesson: Lesson, book: Book, now: number) {
 // Use exposure time, never the submission date of a prompt already seen.
 export function delayed(w: Work, book: Book) {
   const previous = book.entries.filter(e => e.id !== w.id && e.finished && e.finished <= w.opened);
-  return !w.support.includes('guided') && previous.length > 0 &&
+  return !w.imported && !w.support.includes('guided') && previous.length > 0 &&
     w.opened - Math.max(...previous.map(e => e.finished!)) >= DAY;
 }

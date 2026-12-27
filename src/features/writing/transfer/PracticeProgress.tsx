@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { accountId } from '../../../storage/accountIdentity';
 import { lessonLabel } from '../lessonMatch';
-import { readJournal } from './journal';
+import { editionSkill, readJournal } from './journal';
 import { skills } from './materials';
 import { recommend } from './recommend';
 import { shortPath } from './links';
@@ -14,7 +14,7 @@ export default function PracticeProgress({ task }: { task: string }) {
     if (task !== 'all' && task !== number) return [];
     const journal = readJournal(owner, id);
     if (!journal.entries.length && !journal.damaged) return [];
-    const plan = recommend(skill, journal, Date.now());
+    const plan = recommend(editionSkill(id, journal), journal, Date.now());
     return [{ id, number, plan, skill, priority: plan.action === 'resume' ? 0 : plan.action === 'due' ? 1 : 2 }];
   }).sort((a, b) => a.priority - b.priority);
   return <section className="progress-score-section local-writing" aria-label="Short writing practice">

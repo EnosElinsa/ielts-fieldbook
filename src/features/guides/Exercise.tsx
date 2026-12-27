@@ -30,7 +30,7 @@ function Feedback({ item, work, save }: { item: Item; work: Work; save: (value: 
   return <>
     <div className="sg-feedback">
       <h3>{heading}</h3>
-      <small>{support.length ? 'First try with support · ' + support.join(', ') : 'No help used here before the first try'}
+      <small>{work.imported ? 'Restored work · prior exposure unknown' : support.length ? 'First try with support · ' + support.join(', ') : 'No help used here before the first try'}
         {open ? ' · Self-review only' : ''}</small>
       {work.answers.map((a, i) => <div key={i}><strong>{i ? 'Second try' : 'First response'}</strong><p>{a.text}</p></div>)}
       {work.followUp && <div><strong>{item.follow}</strong><p>{work.followUp}</p></div>}
