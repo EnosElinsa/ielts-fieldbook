@@ -11,6 +11,7 @@ export const VOCABULARY_IMPORT_LISTS = VOCABULARY_LISTS.filter(key => key !== 'v
 export const VOCABULARY_SESSION_LISTS = VOCABULARY_LISTS.filter(key => key !== 'vocabularyImportBatches');
 
 export type SaveErrorCode =
+  | 'DRAFT_CONFLICT'
   | 'PLANNING_CONFLICT'
   | 'SETTINGS_CONFLICT'
   | 'AUTH_EXPIRED'
@@ -27,6 +28,15 @@ export function classifySaveError(error: unknown): SaveErrorDetail {
   const status = Number(source.status || 0);
   const message = error instanceof Error ? error.message : String(source.message ?? (typeof error === 'string' ? error : ''));
 
+  if (code === 'DRAFT_CONFLICT' || /Draft baseline conflict/i.test(message)) {
+    return {
+      code: 'DRAFT_CONFLICT',
+      message: 'A different draft was saved elsewhere. Copy your text first. Reload, then open Review drafts to compare both versions.',
+    };
+  }
+  if (code === 'PGRST202' && /guard_drafts/i.test(message)) {
+    return { code: 'VALIDATION', message: 'This server cannot check draft versions yet. Keep your text and download a copy before leaving.' };
+  }
   if (code === 'SETTINGS_CONFLICT') {
     return {
       code: 'SETTINGS_CONFLICT',
@@ -135,6 +145,10 @@ export async function saveState(
     }
     if (!Object.keys(changes.lists).length && !changes.drafts && !changes.profile) return true;
     const baseline: Record<string, unknown> = {
+      ...(changes.drafts ? {
+        drafts: Object.fromEntries([...changes.drafts.upserts.map(row => row.id), ...changes.drafts.deletes]
+          .map(id => [id, remoteStore.draftBaselines.get(id) ?? null])),
+      } : {}),
       ...(changes.profile ? { profile: remoteStore.profileBaseline } : {}),
       ...(changes.lists.plans
         ? {
@@ -147,7 +161,8 @@ export async function saveState(
     const stamp = JSON.stringify(changes);
     const batch = remoteStore.pendingCommit?.stamp === stamp ? remoteStore.pendingCommit.batch : { id: crypto.randomUUID(), ...changes };
     remoteStore.pendingCommit = { stamp, batch };
-    const { data: receipt, error } = await accountRpc<{ id?: string; alreadyCommitted?: boolean; planStamp?: string }>(supabase, 'commit_workspace_changes', { batch }, sessionData.session, true);
+    const args = changes.drafts ? { batch, guard_drafts: true } : { batch };
+    const { data: receipt, error } = await accountRpc<{ id?: string; alreadyCommitted?: boolean; planStamp?: string }>(supabase, 'commit_workspace_changes', args, sessionData.session, true);
     if (scope.aborted) return false;
     if (error) throw error;
     assertAccount(generation, expectedAccount);
@@ -161,7 +176,12 @@ export async function saveState(
       updated.lists[key] = next.lists[key];
       stateMutable[key] = structuredClone(next.lists[key]);
     }
-    if (changes.drafts) { updated.drafts = next.drafts; remoteStore.accountState.drafts = structuredClone(next.drafts) as StudyState['drafts']; }
+    if (changes.drafts) {
+      for (const row of changes.drafts.upserts) remoteStore.draftBaselines.set(row.id, structuredClone(row.payload));
+      for (const id of changes.drafts.deletes) remoteStore.draftBaselines.delete(id);
+      updated.drafts = next.drafts;
+      remoteStore.accountState.drafts = structuredClone(next.drafts) as StudyState['drafts'];
+    }
     if (changes.profile) {
       remoteStore.profileBaseline = structuredClone(changes.profile);
       updated.profile = next.profile;

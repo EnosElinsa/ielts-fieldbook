@@ -96,7 +96,9 @@ vi.mock('../../src/lib/supabase', () => ({
             const page = rows.slice(from, to + 1).map(row => projection?.includes(':payload->')
               ? Object.fromEntries(projection.split(',').map(part => {
                 const [alias, path] = part.split(':');
-                return [alias, path ? row.payload?.[path.replace(/^payload->>?/, '')] : (row as Record<string, unknown>)[alias]];
+                return [alias, path ? path.replace(/^payload->>?/, '').split(/->>?/).reduce<unknown>((value, key) =>
+                  value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined,
+                row.payload) : (row as Record<string, unknown>)[alias]];
               }))
               : row);
             return { data: structuredClone(page), error: mocks.readError === table ? new Error('Read failed') : null };
@@ -160,6 +162,94 @@ test('planning reads submitted vocabulary evidence for its started tasks without
   expect(data.planningEvidence!.find(row=>row.id==='vocabularySessions')!.rows).toEqual([{id:'linked',planId:plan.id,...evidence}]);
   expect(data.vocabularySessions).toBeUndefined();
   expect(remote.getCollectionStatuses().vocabularySessions).toBe('unloaded');
+});
+
+test.each([true, false])('targeted completion reads after a second device saves, full histories loaded = %s', async full => {
+  const remote = await import('../../src/storage/remote');
+  const { readBoundPlanningEvidence } = await import('../../src/storage/remoteHydration');
+  const { recoverCompletedPlans } = await import('../../src/lib/planningCompletion');
+  const startedAt = '2026-11-16T10:00:00Z', date = '2026-11-16T10:15:00Z';
+  const plan = (id: string, kind: string, target: object) => ({ id, payload: {
+    id, status: 'in_progress', startedAt, kind, target, dateKey: '2026-11-16', origin: 'manual',
+  } });
+  const cards = [{ entryId: 'word', senseId: 'meaning' }];
+  const question = { type: 'question', skill: 'writing', mode: 'full', questionId: 'q' };
+  mocks.rows.plans = [
+    plan('writing', '1', question),
+    plan('other', '1', question),
+    plan('mock', 'writing-mock', question),
+    plan('reading', 'reading-practice', { type: 'section', skill: 'reading', sectionId: 'r', questionIds: ['one'], mode: 'practice' }),
+    plan('partial', 'reading-practice', { type: 'section', skill: 'reading', sectionId: 'r', questionIds: ['one', 'two'], mode: 'practice' }),
+    plan('listening', 'listening-review', { type: 'exam-review', skill: 'listening', attemptId: 'l' }),
+    plan('speaking', 'speaking-p2', { ...question, skill: 'speaking', part: '2', questionId: 'topic' }),
+    plan('vocabulary', 'vocabulary', { type: 'vocabulary', mode: 'due-review', assessmentMode: 'dictation', cards }),
+    plan('intensive', 'listening-intensive', { type: 'intensive', sectionId: 's', sentenceId: 'line', reviewMode: 'listening-check' }),
+    plan('mistakes', 'review', { type: 'error-review', errorIds: ['e'] }),
+  ];
+  const reading = { id: 'r', status: 'active', skill: 'reading', mode: 'practice', planId: 'reading', sectionIds: ['r'], startedAt, updatedAt: startedAt, responses: {}, results: {} };
+  mocks.rows.exam_attempts = [{ id: 'r', payload: reading }];
+  const state = await remote.hydrateState({ modules: full ? ['productive', 'receptive', 'vocabulary', 'planning'] : ['planning'] });
+  const before = structuredClone(state);
+  mocks.rows.sessions = [
+    { id: 'w', payload: { id: 'w', planId: 'writing', skill: 'writing', type: '1', date, questionId: 'q', practiceMode: 'full', essay: 'hidden' } },
+    { id: 'm', payload: { id: 'm', planId: 'mock', skill: 'writing', type: '1', date, questionId: 'q', practiceMode: 'full' } },
+    { id: 's', payload: { id: 's', planId: 'speaking', skill: 'speaking', part: '2', date, questionId: 'topic', practiceMode: 'full' } },
+  ];
+  const submitted = { ...reading, completedAt: date, updatedAt: date, status: 'completed', questionIds: ['one'], results: { one: true }, responses: { one: 'yes' } };
+  mocks.rows.exam_attempts = [
+    { id: 'r', payload: submitted },
+    { id: 'p', payload: { ...submitted, planId: 'partial' } },
+    { id: 'l', payload: { ...submitted, skill: 'listening', planId: 'listening', results: { one: false }, errorReasons: { one: 'Correction' } } },
+  ];
+  mocks.rows.intensive_sessions = [{ id: 'sentence', payload: { sectionId: 's', sentenceId: 'line', completedAt: startedAt, listeningReviews: [{ planId: 'intensive', reviewedAt: date }] } }];
+  mocks.rows.vocabulary_sessions = [{ id: 'v', payload: { mode: 'dictation', status: 'submitted', startedAt, submittedAt: date, planId: 'vocabulary', results: [{ ...cards[0], response: 'word', result: 'success' }] } }];
+  mocks.rows.errors = [{ id: 'e', payload: { lastReviewedAt: date } }];
+  mocks.selects = [];
+  const evidence = await readBoundPlanningEvidence(state.plans);
+  expect(evidence?.sessions?.map(row => row.id).sort()).toEqual(['s', 'w']);
+  expect(mocks.selects.every(item => item.projection?.includes(':payload->') && !item.projection.includes('essay'))).toBe(true);
+  expect(state).toEqual(before);
+  recoverCompletedPlans({ ...state, ...evidence });
+  expect(state.plans.filter(row => row.status === 'completed').map(row => row.id).sort()).toEqual(['intensive', 'listening', 'mistakes', 'reading', 'speaking', 'vocabulary', 'writing']);
+  expect(state.examAttempts).toEqual(before.examAttempts);
+  expect(state.planningEvidence).toEqual(before.planningEvidence);
+  expect(await remote.saveState(state, undefined, { collections: ['plans', 'profile'] })).toBe(true);
+  expect(Object.keys(mocks.rpcCalls[0].args.batch.lists)).toEqual(['plans']);
+  expect(mocks.rpcCalls[0].args.batch.drafts).toBeUndefined();
+});
+
+test('legacy submitted sections recover ordered IDs and pooled choices from scoped scalar reads', async () => {
+  const remote = await import('../../src/storage/remote');
+  const { readBoundPlanningEvidence } = await import('../../src/storage/remoteHydration');
+  const { recoverCompletedPlans } = await import('../../src/lib/planningCompletion');
+  const startedAt = '2026-11-16T10:00:00Z', completedAt = '2026-11-16T10:15:00Z';
+  const questionSnapshot = [{ id: 'q1', prompt: 'Omit from summary' }, { id: 'q2', type: 'multiple', points: 2, answer: ['A', 'B'] }];
+  const patches: Record<string, object> = {
+    complete: {}, reversed: { questionSnapshot: [...questionSnapshot].reverse() },
+    incomplete: { responses: { q1: 'yes', q2: ['A', 'A'] } },
+    blank: { responses: { q1: 'yes', q2: ['A', ' '] } },
+    longer: { questionSnapshot: [...questionSnapshot, { id: 'q3' }] },
+    unknown: { questionSnapshot: undefined }, retry: { retryOfAttemptId: 'prior' }, helped: { answerRevealed: true },
+  };
+  mocks.rows.plans = Object.keys(patches).map(id => ({ id, payload: {
+    id, status: 'in_progress', startedAt, dateKey: '2026-11-16', kind: 'reading-practice',
+    target: { type: 'section', skill: 'reading', sectionId: 'r', mode: 'practice', questionIds: ['q1', 'q2'] },
+  } }));
+  const state = await remote.hydrateState({ modules: ['planning'] });
+  mocks.rows.exam_attempts = Object.entries(patches).map(([id, patch]) => ({ id, payload: {
+    id, planId: id, skill: 'reading', mode: 'practice', status: 'completed', sectionIds: ['r'], startedAt, completedAt,
+    results: { q1: false }, pendingQuestionIds: ['q2'], responses: { q1: 'yes', q2: ['A', 'C'] }, questionSnapshot, ...patch,
+  } }));
+  const before = structuredClone(mocks.rows.exam_attempts);
+  mocks.selects = [];
+  const evidence = await readBoundPlanningEvidence(state.plans);
+  expect(mocks.selects.filter(call => call.table === 'exam_attempts')).toHaveLength(2);
+  expect(mocks.selects[1].projection).toContain('q0:payload->questionSnapshot->0->>id');
+  expect(JSON.stringify(evidence)).not.toContain('questionSnapshot');
+  recoverCompletedPlans({ ...state, ...evidence });
+  expect(state.plans.filter(row => row.status === 'completed').map(row => row.id)).toEqual(['complete']);
+  expect(mocks.rows.exam_attempts).toEqual(before);
+  expect(state.examAttempts).toEqual([]);
 });
 
 test('stalled module reads expire and a foreground retry can load again', async () => {
@@ -356,6 +446,30 @@ test('database statement timeouts explain server delay without blaming the brows
   const feedback = vi.fn();
   expect(await saveState(state, feedback)).toBe(false);
   expect(feedback).toHaveBeenCalledWith('The account server took too long to save. Your changes are still here. Retry saving.');
+});
+
+test('draft baselines use raw payloads, survive a rejected edit and keep guarded writes off old servers', async () => {
+  const { hydrateState, saveState } = await import('../../src/storage/remote');
+  const state = await hydrateState();
+  const raw = structuredClone(mocks.rows.drafts[0].payload);
+  state.drafts.q1.text = 'Revision';
+  const onErrorDetail = vi.fn();
+  mocks.rpcError = { code: 'PT409', message: 'Draft baseline conflict' };
+  expect(await saveState(state, undefined, { onErrorDetail })).toBe(false);
+  const first = mocks.rpcCalls[0].args;
+  expect(first).toMatchObject({ guard_drafts: true, batch: { baseline: { drafts: { q1: raw } } } });
+  expect(onErrorDetail).toHaveBeenCalledWith(expect.objectContaining({ code: 'DRAFT_CONFLICT' }));
+  mocks.rpcError = { code: 'PGRST202', message: 'Could not find function with guard_drafts' };
+  expect(await saveState(state, undefined, { onErrorDetail })).toBe(false);
+  expect(mocks.rpcCalls).toHaveLength(2);
+  expect(mocks.rpcCalls[1].args).toEqual(first);
+  mocks.rpcError = null;
+  expect(await saveState(state)).toBe(true);
+  delete state.drafts.q1;
+  expect(await saveState(state)).toBe(true);
+  expect(mocks.rpcCalls.at(-1)?.args).toMatchObject({
+    guard_drafts: true, batch: { drafts: { deletes: ['q1'] }, baseline: { drafts: { q1: { text: 'Revision' } } } },
+  });
 });
 
 test('workspace deadline aborts transport, ignores late receipts and retries the same batch', async () => {

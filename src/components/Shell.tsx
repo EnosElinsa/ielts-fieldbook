@@ -21,6 +21,7 @@ import { navigateWithPracticeGuard } from '../lib/practiceNavigation';
 import { moduleFor, studyLinkActive, workspaceModules, type WorkspaceModule } from './workspaceNavigation';
 import { useWorkspaceModuleMemory } from './useWorkspaceModuleMemory';
 import { accountId } from '../storage/remote';
+import { accountSignal } from '../storage/accountIdentity';
 import { AccountDataBoundary } from './AccountDataBoundary';
 import { OfflineBannerHost, SaveFailureHost, ShellModalHost, ShellToastHost } from './ShellStatusHosts';
 import { vocabularyTeachingScope } from './vocabularyTeachingScope';
@@ -434,15 +435,21 @@ export function Shell() {
           <OfflineBannerHost />
           <SaveFailureHost />
           {fb.loadError && fb.booted ? <div className="recovery-banner" role="alert"><span>{fb.loadError}</span><button type="button" className="btn line" onClick={fb.retryLoad}>Retry</button></div> : null}
-          {fb.recoveryDrafts ? <div className="recovery-banner"><span role="status">Unsaved drafts from this browser are available.</span><button type="button" className="btn line" onClick={() => setDraftRecoveryOpen(true)}>Review drafts</button><button type="button" className="btn primary" onClick={() => void fb.resolveDraftRecovery(true)}>Restore drafts</button><button type="button" className="btn line" onClick={() => {
+          {fb.recoveryDrafts ? <div className="recovery-banner"><span role="status">Unsaved drafts from this browser are available.</span><button type="button" className="btn line" onClick={() => setDraftRecoveryOpen(true)}>Review drafts</button><button type="button" className="btn primary" onClick={() => {
+            if (fb.getRecoveryVersions?.().some(row => row.edited || row.otherLocal)) setDraftRecoveryOpen(true);
+            else void fb.resolveDraftRecovery(true);
+          }}>Restore drafts</button><button type="button" className="btn line" onClick={() => {
             const owner = accountId();
+            const scope = accountSignal();
+            if (fb.getRecoveryVersions?.().some(row => row.edited || row.otherLocal)) return setDraftRecoveryOpen(true);
             void confirmDraftDiscard({
               title: 'Keep cloud drafts?',
               description: 'Discard unsaved local browser drafts and keep your cloud workspace drafts?',
               confirmLabel: 'Keep cloud drafts',
               destructive: true,
             }).then((accepted) => {
-              if (accepted && accountId() === owner) {
+              if (accepted && !scope.aborted && accountId() === owner) {
+                if (fb.getRecoveryVersions?.().some(row => row.edited)) return setDraftRecoveryOpen(true);
                 void fb.resolveDraftRecovery(false);
               }
             });

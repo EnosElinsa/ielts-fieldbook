@@ -13,6 +13,7 @@ import { dayBudget, normalizePlanning } from '../domain/planningPreferences';
 import type { StudyPlan } from '../domain/plans';
 import { speakingResponseDraft } from '../domain/speaking';
 import { STATE_VERSION, normalizeDraft, type Draft, type StudySettings, type StudyState } from '../domain/state';
+import { makeId } from '../domain/utils';
 import { vocabularySourceKey } from '../domain/vocabulary/sources';
 import type { VocabularySource, VocabularyStore } from '../domain/vocabulary/types';
 import { cloneCollections } from '../lib/cloneCollections';
@@ -23,7 +24,6 @@ import type { AccountCollection } from '../storage/accountModules';
 import { ACCOUNT_MODULES } from '../storage/accountModules';
 import {
   captureDraftRecovery,
-  differentDrafts,
   discardDraftRecovery,
   readDraftRecovery,
   writeDraftRecovery,
@@ -277,10 +277,8 @@ function draftScopeValue(
     : normalizeDraft(snapshot?.drafts?.[id]);
 }
 
-function examQuestionIds(attempt: Pick<ExamAttempt, 'questionSnapshot' | 'questionTypes'> | null | undefined): string[] {
-  return (attempt?.questionSnapshot?.map(question => question.id) || Object.keys(attempt?.questionTypes || {}))
-    .slice()
-    .sort();
+function examQuestionIds(attempt: Pick<ExamAttempt, 'questionSnapshot' | 'questionIds' | 'questionTypes'> | null | undefined): string[] {
+  return attempt?.questionSnapshot?.map(question => question.id) || attempt?.questionIds || Object.keys(attempt?.questionTypes || {});
 }
 
 function applyStudyPlans(target: StudyState, change: CommittedStudySetting, staleSettings: boolean) {
@@ -385,6 +383,7 @@ function applyExamExpansion(target: StudyState, change: CommittedExamExpansion) 
     }
   }
   attempt.questionSnapshot = structuredClone(change.after.questionSnapshot);
+  if (change.after.questionIds || attempt.questionIds) attempt.questionIds = examQuestionIds(change.after);
   attempt.questionTypes = structuredClone(change.after.questionTypes);
   attempt.elapsedSeconds = Math.max(Number(attempt.elapsedSeconds) || 0, Number(change.after.elapsedSeconds) || 0);
   const attemptRecord = attempt as unknown as Record<string, unknown>;
@@ -399,7 +398,7 @@ function applyExamExpansion(target: StudyState, change: CommittedExamExpansion) 
   if (plan?.target?.type !== 'section' || plan.target.sectionId !== change.sectionId || ['completed', 'skipped'].includes(plan.status)) {
     return;
   }
-  const plannedScope = JSON.stringify([...(plan.target.questionIds || [])].sort());
+  const plannedScope = JSON.stringify(plan.target.questionIds || []);
   if (plannedScope !== change.beforePlanScope && plannedScope !== change.afterScope) return;
   plan.target = {
     ...plan.target,
@@ -450,6 +449,7 @@ export function useFieldbookPersistence({
   const [loadGeneration, setLoadGeneration] = useState(0);
   const [recoveryDrafts, setRecoveryDrafts] = useState<Record<string, unknown> | null>(null);
   const recoveryOfferVersions = useRef<DraftRecoveryVersions | undefined>(undefined);
+  const recoveryEditor = useRef('');
   const [draftRevision, setDraftRevision] = useState(0);
 
   const committedVocabularyImports = useRef<CommittedVocabularyImport[]>([]);
@@ -512,6 +512,8 @@ export function useFieldbookPersistence({
   );
 
   const clearCommittedRefs = useCallback(() => {
+    recoveryEditor.current = makeId('editor');
+    recoveryOfferVersions.current = undefined;
     committedVocabularyImports.current = [];
     committedVocabularyFields.current = [];
     committedVocabularyPreferences.current = [];
@@ -619,7 +621,7 @@ export function useFieldbookPersistence({
 
   const markDraftEdited = useCallback(
     (id: string, before: Draft, after: Draft) => {
-      const deviceSaved = writeDraftRecoveryEntry(accountId(), id, after);
+      const deviceSaved = writeDraftRecoveryEntry(accountId(), id, after, recoveryEditor.current);
       const scopes = changedDraftScopes({ drafts: { [id]: after } }, { drafts: { [id]: before } }, accountId(), false);
       const updated = { ...draftStatusesRef.current };
       let statusChanged = false;
@@ -786,12 +788,13 @@ export function useFieldbookPersistence({
               .filter(id => Object.hasOwn(drafts, id))
               .map(id => [id, drafts[id]]),
           ),
+          recoveryEditor.current,
         );
       }
       let opSeq = beginSaveOp();
       markDraftScopes(scopes, 'pending', true);
       let recoveryVersions =
-        scopes.length || options?.submittedDraftId ? captureDraftRecovery(owner) : undefined;
+        scopes.length || options?.submittedDraftId ? captureDraftRecovery(owner, recoveryEditor.current) : undefined;
       const submittedDraftId = options?.submittedDraftId;
       const submittedRecovery = submittedDraftId
         ? { [submittedDraftId]: stateRef.current.drafts[submittedDraftId] }
@@ -1106,7 +1109,7 @@ export function useFieldbookPersistence({
       const epoch = loadEpoch.current;
       const generation = ++saveGeneration.current;
       const frozen = structuredClone(expanded);
-      const expected = options?.expectedQuestionIds?.slice().sort();
+      const expected = options?.expectedQuestionIds?.slice();
       const fail = (message: string) => {
         if (alive.current && owner === accountId() && epoch === loadEpoch.current) {
           saveFeedback(options)(message);
@@ -1176,8 +1179,8 @@ export function useFieldbookPersistence({
               plan.target.skill !== frozen.skill ||
               !['pending', 'in_progress'].includes(plan.status) ||
               !frozen.sectionIds.includes(plan.target.sectionId || '') ||
-              original.some(id => !ids.includes(id)) ||
-              JSON.stringify([...(plan.target.questionIds || [])].sort()) !== JSON.stringify(original)
+              JSON.stringify(ids.filter(id => original.includes(id))) !== JSON.stringify(original) ||
+              JSON.stringify(plan.target.questionIds || []) !== JSON.stringify(original)
             ) {
               return fail('This task changed while loading. Retry from its current questions.');
             }
@@ -1344,9 +1347,27 @@ export function useFieldbookPersistence({
     return () => window.removeEventListener('beforeunload', onUnload);
   }, [flushDraftPersist]);
 
+  // The live editor may have changed after the recovery offer was created.
+  // A failed receipt must never relabel that input as the cloud version.
+  const getRecoveryVersions = useCallback(() => {
+    if (!recoveryDrafts) return [];
+    const copies = readDraftRecovery(accountId(), lastSaved.current?.drafts)?.copies || [];
+    return Object.entries(recoveryDrafts).map(([id, local]) => {
+      const cloud = lastSaved.current?.drafts[id] ?? null;
+      const current = stateRef.current.drafts[id] ?? null;
+      const otherLocal = copies.filter(copy => copy.id === id &&
+        JSON.stringify(copy.draft) !== JSON.stringify(local) && JSON.stringify(copy.draft) !== JSON.stringify(current));
+      const tracked = Object.values(draftStatusesRef.current).filter(row => row.id === id && row.generation > 0);
+      const edited = tracked.length > 0;
+      const differs = JSON.stringify(cloud) !== JSON.stringify(current);
+      return { id, local, cloud, ...(differs ? { current } : {}), ...(otherLocal.length ? { otherLocal } : {}), edited,
+        pending: edited && (differs || tracked.some(row => row.status !== 'saved')) };
+    });
+  }, [recoveryDrafts, stateRef]);
+
   const resolveDraftRecovery = useCallback(
     async (resolution: boolean | Record<string, 'local' | 'cloud'>) => {
-      if (!recoveryDrafts) return false;
+      if (!recoveryDrafts || getRecoveryVersions().some(row => row.pending)) return false;
       const owner = accountId();
       const epoch = loadEpoch.current;
       const currentEntries = Object.entries(recoveryDrafts);
@@ -1447,10 +1468,9 @@ export function useFieldbookPersistence({
         if (hasCloud && Object.keys(toCloudSnapshot).length > 0) {
           discardDraftRecovery(owner, [toCloudSnapshot], recoveryOfferVersions.current);
         }
-        const remaining = readDraftRecovery(owner);
+        const remaining = readDraftRecovery(owner, stateRef.current.drafts);
         recoveryOfferVersions.current = remaining?.versions;
-        const newer = remaining ? differentDrafts(remaining.drafts, stateRef.current.drafts) : {};
-        const combined = { ...newer, ...unresolvedRemaining };
+        const combined = { ...remaining?.drafts, ...unresolvedRemaining };
         setRecoveryDrafts(Object.keys(combined).length ? combined : null);
         return true;
       }
@@ -1462,7 +1482,9 @@ export function useFieldbookPersistence({
       setState(nextState);
       setDraftRevision(value => value + 1);
 
-      const saved = await persistNow(nextState, { collections: ['drafts'] });
+      const restoring = persistNow(nextState, { collections: ['drafts'] });
+      const editorVersions = captureDraftRecovery(owner, recoveryEditor.current);
+      const saved = await restoring;
       if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
       if (!saved) {
         return false;
@@ -1479,17 +1501,18 @@ export function useFieldbookPersistence({
         snapshots.push(toLocalSnapshot, resolvedSnapshot);
       }
       if (snapshots.length > 0) {
-        const postSaveVersions = readDraftRecovery(owner)?.versions;
-        discardDraftRecovery(owner, snapshots, postSaveVersions);
+        // Resolve only the copy that was presented and the saved editor
+        // slot. A same-text write arriving in another tab has its own token.
+        discardDraftRecovery(owner, snapshots, recoveryOfferVersions.current);
+        discardDraftRecovery(owner, snapshots, editorVersions);
       }
-      const remaining = readDraftRecovery(owner);
+      const remaining = readDraftRecovery(owner, stateRef.current.drafts);
       recoveryOfferVersions.current = remaining?.versions;
-      const newer = remaining ? differentDrafts(remaining.drafts, stateRef.current.drafts) : {};
-      const combined = { ...newer, ...unresolvedRemaining };
+      const combined = { ...remaining?.drafts, ...unresolvedRemaining };
       setRecoveryDrafts(Object.keys(combined).length ? combined : null);
       return true;
     },
-    [alive, loadEpoch, persistNow, recoveryDrafts, setState, stateRef],
+    [alive, getRecoveryVersions, loadEpoch, persistNow, recoveryDrafts, setState, stateRef],
   );
 
   const retryLoad = useCallback(() => setLoadGeneration(value => value + 1), []);
@@ -1601,6 +1624,7 @@ export function useFieldbookPersistence({
     scheduleDraftPersist,
     flushDraftPersist,
     confirmDrafts,
+    getRecoveryVersions,
     resolveDraftRecovery,
     retryLoad,
     retryPendingSave,

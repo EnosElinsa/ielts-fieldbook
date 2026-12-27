@@ -16,7 +16,7 @@ import { studyPlanTitle, studyTargetSummary } from '../../lib/planTargets';
 import { examSessionUrl, unfinishedExamSession } from '../../domain/exam/sessions';
 import { withExamReturn } from '../../lib/examNavigation';
 import { navigateWithPracticeGuard } from '../../lib/practiceNavigation';
-import { TaskStartButton, useStudySchedule } from '../planning/StudySchedule';
+import { ScheduleRecovery, TaskStartButton, useStudySchedule } from '../planning/StudySchedule';
 import { ScheduleChanges } from '../planning/ScheduleChanges';
 import { needsStudySetup, StudySetup } from './StudySetup';
 import { accountId } from '../../storage/remote';
@@ -106,7 +106,7 @@ function UnifiedToday() {
       </section>
     )}
     {setup && <StudySetup key={accountId()} />}
-    {schedule.error && <div className="study-alert" role="alert"><span>{schedule.error}</span><button type="button" className="btn line" disabled={schedule.saving} onClick={()=>void schedule.refresh()}>Retry plan</button></div>}
+    <ScheduleRecovery schedule={schedule}/>
     <ScheduleChanges changes={schedule.changes} />
     <div className={`study-today-main${setup?' is-setup':''}`}>
       <section id={next ? `task-${next.id}` : undefined} tabIndex={-1} className="study-next" aria-busy={schedule.saving} data-plan-id={next?.id}>

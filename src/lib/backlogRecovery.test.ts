@@ -116,6 +116,21 @@ test('loading prospective membership rechecks exact frozen learning reservations
   expect(loaded.flatMap(plan=>vocabTarget(plan).cards.map(ref=>ref.entryId))).toEqual(Array.from({length:9},(_,i)=>`reserved-late-${i+1}`));
  }finally{VOCABULARY_CATALOG.units.splice(VOCABULARY_CATALOG.units.indexOf(unit),1);for(const member of members)VOCABULARY_CATALOG.memberships.splice(VOCABULARY_CATALOG.memberships.indexOf(member),1);}
 });
+test('a manual replan stops when exact completion evidence arrives after preview',()=>{
+ const s=setup();
+ s.plans=[task('started',20,{status:'in_progress',startedAt:'2026-10-18T12:00:00',dateKey:'2026-10-18'})];
+ const action={type:'replan',ids:['started'],includeStarted:true};
+ const preview=previewBacklogChange(s,action,now);
+ const before=structuredClone(s);
+ const evidence={sessions:[{id:'response',planId:'started',questionId:'started',date:'2026-10-18T12:10:00',type:'1',practiceMode:'overview',skill:'writing'}]} as const;
+ const fresh={sessions:[...evidence.sessions]};
+ expect(()=>applyBacklogPreview(s,preview,now,fresh)).toThrow(/practice changed/i);
+ expect(s).toEqual(before);
+ const updated=previewBacklogChange(s,action,now,fresh);
+ applyBacklogPreview(s,updated,now,fresh);
+ expect(s.plans.find(plan=>plan.id==='started')).toMatchObject({status:'completed',dateKey:'2026-10-18',linkedSessionId:'response'});
+ expect(s.sessions).toEqual([]);
+});
 test('automatic carryover uses available capacity and started work keeps its date until approved',()=>{
  const s=setup();ensureUnifiedPlans(s,undefined,now);
  const old=task('old'),started=task('started',20,{status:'in_progress',startedAt:'2026-10-18T12:00:00',dateKey:'2026-10-18',draft:{text:'Keep every word'} as unknown as boolean}),large=task('large',21);

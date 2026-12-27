@@ -15,6 +15,10 @@ export type ExamQuestion = {
 export type ExamAsset = { id: string; sectionId?: string; paperId: string; kind: 'audio' | 'image'; storagePath: string; sourceUrl: string; duration?: number; provenance: Provenance };
 export type ExamCatalog = { schemaVersion: 1; papers: ExamPaper[]; sections: ExamSection[]; passages: ExamPassage[]; questions: ExamQuestion[]; assets: ExamAsset[] };
 export type ExamAttempt = {
+  /** Exact presentation order for plan recovery without loading question content. */
+  questionIds?: string[];
+  /** Completeness is independent of key verification or points earned. */
+  unansweredQuestionIds?: string[];
   /** Included in total, omitted from results until the source has been verified. */
   pendingQuestionIds?: string[];
   /** A recovered clock anchor does not establish first exposure. */

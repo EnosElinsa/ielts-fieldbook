@@ -11,6 +11,8 @@ import { TASK_PRACTICES } from '../../lib/planningTaskOptions';
 import { loadExamCatalog, loadExamSections } from '../../storage/examCatalog';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { accountId } from '../../storage/remote';
+import { accountSignal } from '../../storage/accountIdentity';
+import { staleSchedule } from './StudySchedule';
 import { dateKey as todayKey } from '../../domain/utils';
 import { studyPlanTitle } from '../../lib/planTargets';
 import { receptivePlanCompletionDescription } from '../../lib/receptivePlans';
@@ -88,6 +90,15 @@ export function TaskEditor({
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
+  const [refreshed, setRefreshed] = useState(false);
+  const [scope] = useState(accountSignal);
+  const current = plan && fb.state.plans.find(row => row.id === plan.id);
+  const changed = plan && JSON.stringify(current) !== JSON.stringify(plan);
+  const incompatible = plan && (!current || current.status !== plan.status || current.kind !== plan.kind ||
+    JSON.stringify(current.target) !== JSON.stringify(plan.target) || current.onHold !== plan.onHold ||
+    current.archivedAt !== plan.archivedAt ||
+    (['resize', 'replace'].includes(mode) && current.dateKey !== plan.dateKey));
   const [allowOverBudget, setAllowOverBudget] = useState(false);
   const editing = mode === 'add' || mode === 'replace';
   useEffect(() => { if (accountId() !== owner) onClose(); }, [owner, onClose]);
@@ -192,8 +203,26 @@ export function TaskEditor({
   const part = skill === 'writing' ? (kind === 'writing-mock' ? '1' : kind) : (targetPart === '3' ? '2' : targetPart || '1');
   const visible = materials.filter(row => (!['writing', 'speaking'].includes(skill) || row.part === part) && (row.id === material || String(row.label).toLowerCase().includes(search.toLowerCase())));
   function reset() { setMaterial(''); setSearch(''); setError(''); setAllowOverBudget(false); }
+  async function refresh() {
+    if (saving || scope.aborted || accountId() !== owner) return;
+    setSaving(true);
+    try {
+      const fresh = await fb.refreshPlanningState();
+      if (scope.aborted) return;
+      if (plan && !fresh.plans.some(row => row.id === plan.id)) await fb.ensurePlanningRows([plan.id]);
+      if (scope.aborted) return;
+      setError('');
+      setAllowOverBudget(false);
+      setStale(false);
+      setRefreshed(true);
+    } catch {
+      if (!scope.aborted) setError('Refresh failed. Your edits are still here. Retry to load this task.');
+    } finally {
+      if (!scope.aborted) setSaving(false);
+    }
+  }
   async function save() {
-    if (saving || accountId() !== owner) return;
+    if (saving || stale || incompatible || scope.aborted || accountId() !== owner) return;
     setSaving(true);
     setError('');
     const action = editing
@@ -204,8 +233,9 @@ export function TaskEditor({
     let feedback = '';
     try {
       if (await fb.changePlan(plan?.id || null, action, { onError: (message: string) => { feedback = message; } })) {
-        if (accountId() === owner) onClose();
-      } else if (accountId() === owner) {
+        if (!scope.aborted && accountId() === owner) onClose();
+      } else if (!scope.aborted && accountId() === owner) {
+        setStale(staleSchedule(fb.getPlanningErrorCode?.()));
         setError(feedback || 'Your task could not be saved. Retry the change.');
       }
     } catch (cause) {
@@ -224,12 +254,18 @@ export function TaskEditor({
       busy={saving}
       footer={<>
         <button type="button" className="btn line" disabled={saving} onClick={onClose}>Cancel</button>
-        <button type="button" className="btn primary" disabled={saving || !date || (over > 0 && !allowOverBudget) || Boolean(preview.error) || (editing && loading)} onClick={() => void save()}>
+        {stale && <button type="button" className="btn line" disabled={saving} onClick={() => void refresh()}>Refresh plan</button>}
+        <button type="button" className="btn primary" disabled={saving || stale || incompatible || !date || (over > 0 && !allowOverBudget) || Boolean(preview.error) || (editing && loading)} onClick={() => void save()}>
           {saving ? 'Saving...' : confirmLabels[mode] || 'Save change'}
         </button>
       </>}
     >
       <fieldset className="study-edit-controls task-editor" disabled={saving}>
+        {(refreshed || changed) && <div className="study-alert" role="status">
+          <p>Latest plan loaded. Your edits are still here.</p>
+          {current && <p>Saved task · {studyPlanTitle(current)} · {current.dateKey} · {current.estimatedMinutes} min · {current.status.replace('_', ' ')}</p>}
+          {incompatible && <p>This task changed or is no longer available. Close this editor and check the latest plan before making a new change.</p>}
+        </div>}
         {editing && (
           <div className="task-editor-grid">
             <div className="study-edit-field">

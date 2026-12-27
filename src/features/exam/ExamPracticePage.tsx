@@ -241,7 +241,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     ? JSON.stringify(target.questionIds)
     : 'none';
   const plannedQuestionIds = useMemo(
-    () => (plannedQuestionIdsKey === 'none' ? null : new Set(JSON.parse(plannedQuestionIdsKey) as string[])),
+    () => (plannedQuestionIdsKey === 'none' ? null : new Map((JSON.parse(plannedQuestionIdsKey) as string[]).map((id, index) => [id, index]))),
     [plannedQuestionIdsKey],
   );
   const singleSectionId = mode === 'practice' && !retryAttempt && sectionId ? sectionId : '';
@@ -265,10 +265,12 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     })
     : catalog.questions, [requestedAttempt?.questionSnapshot, catalog.questions]);
   const questions = useMemo(
-    () => questionRows.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill && (!retryQuestionIds || retryQuestionIds.has(question.id)) && (!plannedQuestionIds || plannedQuestionIds.has(question.id))).sort((a, b) => a.number - b.number),
+    () => questionRows.filter(question => selectedIds.includes(question.sectionId) && question.skill === skill && (!retryQuestionIds || retryQuestionIds.has(question.id)) && (!plannedQuestionIds || plannedQuestionIds.has(question.id)))
+      .sort((a, b) => plannedQuestionIds ? plannedQuestionIds.get(a.id)! - plannedQuestionIds.get(b.id)! : a.number - b.number),
     [questionRows, selectedIds, skill, retryQuestionIds, plannedQuestionIds],
   );
-  const valid = sections.length > 0 && sections.every(section => section.status === 'ready' && catalog.questions.filter(question => question.sectionId === section.id).length > 0 && (skill === 'reading' ? catalog.passages.some(passage => passage.sectionId === section.id) : catalog.assets.some(asset => asset.kind === 'audio' && (asset.id === section.assetId || asset.sectionId === section.id || !asset.sectionId)))) && (mode !== 'mock' || (sections.length === (skill === 'reading' ? 3 : 4) && (skill !== 'listening' || catalog.assets.filter(asset => asset.kind === 'audio').every(asset => !!asset.duration))));
+  const valid = (!plannedQuestionIds || plannedQuestionIds.size === questions.length) &&
+    sections.length > 0 && sections.every(section => section.status === 'ready' && catalog.questions.filter(question => question.sectionId === section.id).length > 0 && (skill === 'reading' ? catalog.passages.some(passage => passage.sectionId === section.id) : catalog.assets.some(asset => asset.kind === 'audio' && (asset.id === section.assetId || asset.sectionId === section.id || !asset.sectionId)))) && (mode !== 'mock' || (sections.length === (skill === 'reading' ? 3 : 4) && (skill !== 'listening' || catalog.assets.filter(asset => asset.kind === 'audio').every(asset => !!asset.duration))));
   const questionsKey = questions.map(question => question.id).join('|');
   const sectionsRef = useRef(sections);
   sectionsRef.current = sections;

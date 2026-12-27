@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { differentDrafts, discardDraftRecovery, readDraftRecovery, writeDraftRecovery, writeDraftRecoveryEntry } from './recovery';
+import { captureDraftRecovery, differentDrafts, discardDraftRecovery, readDraftRecovery, writeDraftRecovery, writeDraftRecoveryEntry } from './recovery';
 import { normalizeDraft } from '../domain/state';
 afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 
@@ -14,6 +14,22 @@ test('device confirmation distinguishes quota failure and an intervening tab wri
   expect(writeDraftRecoveryEntry('a', 'q', { text: 'two' })).toBe(false);
   expect(readDraftRecovery('a')?.drafts.q).toEqual({ text: 'another tab' });
   expect(writeDraftRecoveryEntry('a', 'q', { text: 'three' })).toBe(true);
+});
+
+test('independent workspaces keep separate copies and filter acknowledged editor content before choosing the latest offer', () => {
+  const id = 'part:two/one';
+  const first = { text: 'Prior distinct version' }, latest = { text: 'Later revision' };
+  writeDraftRecoveryEntry('a', id, first, 'editor-one');
+  writeDraftRecoveryEntry('a', id, latest, 'editor-two');
+  writeDraftRecoveryEntry('b', id, first, 'editor-two');
+  expect(readDraftRecovery('a')?.copies).toHaveLength(2);
+  expect(readDraftRecovery('a', { [id]: latest })?.drafts[id]).toEqual(first);
+  const receipt = captureDraftRecovery('a', 'editor-two');
+  discardDraftRecovery('a', [{ [id]: latest }], receipt);
+  expect(readDraftRecovery('a')?.drafts[id]).toEqual(first);
+  discardDraftRecovery('a');
+  expect(readDraftRecovery('a')).toBeNull();
+  expect(readDraftRecovery('b')?.drafts[id]).toEqual(first);
 });
 
 test('editing one draft preserves unloaded recovery without rewriting every other draft', () => {

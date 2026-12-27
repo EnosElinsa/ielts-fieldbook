@@ -17,16 +17,6 @@ const CHECKPOINT_DEBOUNCE_MS = 250;
 const AUDIO_POSITION_SAVE_INTERVAL_MS = 60_000;
 
 
-function sameSortedIds(left: string[], right: string[]): boolean {
-  if (left.length !== right.length) return false;
-  const a = [...left].sort();
-  const b = [...right].sort();
-  for (let index = 0; index < a.length; index++) {
-    if (a[index] !== b[index]) return false;
-  }
-  return true;
-}
-
 /** Reading mocks last an hour; listening mocks last the recordings plus two minutes to check answers. */
 export function mockTimeLimitSeconds(skill: ExamSkill, assets: ExamAsset[]) {
   return skill === 'reading' ? 3600 : Math.ceil(assets.filter(asset => asset.kind === 'audio').reduce((sum, asset) => sum + (asset.duration || 0), 0)) + 120;
@@ -148,8 +138,8 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
         const plan = (stateRef.current.plans as import('../../domain/plans').StudyPlan[] || []).find(item => item.id === planId);
         if (plan?.startedAt && !(Date.parse(row.startedAt) >= Date.parse(plan.startedAt))) return false;
         const wanted = catalog.questions.map(question => question.id);
-        const recorded = row.questionSnapshot ? row.questionSnapshot.map(question => question.id) : Object.keys(row.questionTypes || {});
-        if (!sameSortedIds(wanted, recorded)) return false;
+        const recorded = row.questionSnapshot?.map(question => question.id) || row.questionIds || Object.keys(row.questionTypes || {});
+        if (JSON.stringify(wanted) !== JSON.stringify(recorded)) return false;
       } else if (!requestedId && row.planId) return false;
       return true;
     };
@@ -245,7 +235,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     const missing = questions.filter(question => previous.sectionIds.includes(question.sectionId) && question.skill === skill && !existing.some(row => row.id === question.id));
     if (!missing.length) return;
     const expanded = [...existing, ...missing].sort((a, b) => a.number - b.number);
-    const next = { ...previous, audioPosition: audioPositionRef.current, questionSnapshot: structuredClone(expanded), questionTypes: Object.fromEntries(expanded.map(question => [question.id, question.type])), updatedAt: new Date().toISOString() };
+    const next = { ...previous, audioPosition: audioPositionRef.current, questionIds: expanded.map(question => question.id), questionSnapshot: structuredClone(expanded), questionTypes: Object.fromEntries(expanded.map(question => [question.id, question.type])), updatedAt: new Date().toISOString() };
     const savingOwner = boundOwner.current;
     const savingScope = scopeRef.current;
     lock.current = true; setSaving(true); setError('');

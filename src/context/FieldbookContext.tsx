@@ -283,6 +283,7 @@ function useFieldbookValue() {
   const {
     loadError,
     recoveryDrafts,
+    getRecoveryVersions,
     retryLoad,
     resolveDraftRecovery,
     persist,
@@ -370,6 +371,7 @@ function useFieldbookValue() {
       getPlanningErrorCode,
       loadError,
       recoveryDrafts,
+      getRecoveryVersions,
       retryLoad,
       resolveDraftRecovery,
       importFeedback,
@@ -508,6 +510,7 @@ function useFieldbookValue() {
       plansRevision,
       questionIndex,
       recoveryDrafts,
+      getRecoveryVersions,
       refreshPlanningState,
       refreshUnifiedPlans,
       resolveDraftRecovery,

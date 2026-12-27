@@ -17,6 +17,7 @@ export function createExamAttempt(sections: ExamSection[], questions: ExamQuesti
     id: makeId('exam'), skill: first.skill, sourceId: first.paperId, sectionIds: [...new Set(sections.map(section => section.id))],
     mode, status: 'active', responses: {}, evidence: {}, keywords: {}, errorReasons: {},
     questionTypes: Object.fromEntries(selected.map(question => [question.id, question.type])),
+    questionIds: selected.map(question => question.id),
     questionSnapshot: structuredClone(selected),
     startedAt: now, updatedAt: now, hintsEnabled: mode === 'practice' && first.skill === 'reading', elapsedSeconds: 0,
     ...(mode === 'mock' ? { timeLimitSeconds: first.skill === 'reading' ? sections.length >= 3 ? 3600 : sections.length * 1200 : sections.length >= 4 ? 2400 : sections.length * 600 } : {}),

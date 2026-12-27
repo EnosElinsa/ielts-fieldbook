@@ -50,6 +50,47 @@ async function main() {
     assert.equal(batchResult.alreadyCommitted, false);
     assert.match(batchResult.planStamp || '', /^[a-f0-9]{32}$/);
     assert.equal(await count('sessions', 'session'), 1);
+    // A serialized transaction alone still accepts both stale drafts. Exercise
+    // both delivery orders against the registered legacy RPC before upgrading.
+    const savedText = async id => (await db.query("select payload->>'text' as text from drafts where id=$1", [id])).rows[0]?.text;
+    for (const [first, late] of [['new', 'old'], ['old', 'new']]) {
+      const key = 'legacy-' + first;
+      for (const text of [first, late]) {
+        await commit({ id: key + text, lists: {}, drafts: diff(key, { text }), baseline: { drafts: { [key]: null } } });
+      }
+      assert.equal(await savedText(key), late);
+    }
+    await db.exec('reset role');
+    const guard = fs.readFileSync(path.join(migrationDir, '20261227120000_guard_workspace_drafts.sql'), 'utf8');
+    await db.exec(guard);
+    await db.exec(guard);
+    await db.exec('set role authenticated');
+    const guardedDraft = value => db.query('select public.commit_workspace_changes($1::jsonb,true) as result', [JSON.stringify(value)]);
+    for (const [first, late] of [['new', 'old'], ['old', 'new']]) {
+      const key = 'protected-' + first;
+      const initial = { id: key + first, lists: {}, drafts: diff(key, { text: first }), baseline: { drafts: { [key]: null } } };
+      assert.equal((await guardedDraft(initial)).rows[0].result.alreadyCommitted, false);
+      const stale = { ...initial, id: key + late, drafts: diff(key, { text: late }), lists: { sessions: diff(key) } };
+      await assert.rejects(() => guardedDraft(stale), conflict(/Draft baseline conflict/));
+      assert.equal(await savedText(key), first);
+      assert.equal(await count('sessions', key), 0);
+      assert.equal(await count('workspace_commit_receipts', stale.id), 0);
+      await assert.rejects(() => guardedDraft({ ...stale, baseline: { drafts: {} } }), /Missing draft baseline/);
+      await assert.rejects(() => guardedDraft({ ...stale, drafts: { upserts: [], deletes: [key] } }), conflict(/Draft baseline conflict/));
+      const resolved = { ...stale, id: key + 'resolved', baseline: { drafts: { [key]: { text: first } } } };
+      await guardedDraft(resolved);
+      assert.equal((await guardedDraft(initial)).rows[0].result.alreadyCommitted, true);
+      assert.equal(await savedText(key), late);
+      await assert.rejects(() => guardedDraft({ ...initial, drafts: diff(key, { text: 'replay with edits' }) }), /different content/);
+      await db.exec(`set request.jwt.claim.sub='${other}';`);
+      assert.equal(await savedText(key), undefined);
+      await guardedDraft(initial);
+      assert.equal(await savedText(key), first);
+      await db.exec(`set request.jwt.claim.sub='${account}';`);
+      assert.equal(await savedText(key), late);
+      await guardedDraft({ ...initial, id: key + 'delete', drafts: { upserts: [], deletes: [key] }, baseline: { drafts: { [key]: { text: late } } } });
+      assert.equal(await savedText(key), undefined);
+    }
     const profileBefore=(await db.query("select jsonb_build_object('settings',settings,'activePlanId',active_plan_id,'reviewedAt',reviewed_at) as value from profiles where id=$1",[account])).rows[0].value;
     const guarded={id:'guarded-task',lists:{plans:diff('guarded',{id:'guarded',status:'pending'})},baseline:{plans:{guarded:null},profile:profileBefore},profile:{settings:{activeSkill:'writing'},activePlanId:null,reviewedAt:null}};
     await commit(guarded);

@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { ModalFrame } from '../../components/ModalFrame';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useSyncStatus } from '../../context/SyncStatusContext';
+import { useDraftStatus } from '../../context/DraftStatusContext';
 import { normalizeDraft } from '../../domain/state';
 import { wordCount } from '../../domain/utils';
 import { formatDate } from '../../lib/format';
 import { readDraftRecovery } from '../../storage/recovery';
+import { accountSignal } from '../../storage/accountIdentity';
+import { downloadFile } from '../../storage/downloadFile';
 import { accountId } from '../../storage/remote';
 
 type DraftChoice = 'local' | 'cloud';
@@ -60,15 +63,31 @@ export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: 
   const [choices, setChoices] = useState<Record<string, DraftChoice>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const owner = accountId();
+  const scope = accountSignal();
+  const download = () => {
+    if (!owner || accountId() !== owner || scope.aborted || !fb.recoveryDrafts) return;
+    try {
+      const versions = fb.getRecoveryVersions().map(({ id, local, cloud, current, otherLocal }) => ({ id, local, cloud, current, otherLocal }));
+      downloadFile('fieldbook-draft-versions.json', JSON.stringify({ versions }, null, 2), 'application/json');
+    } catch {
+      setError('This browser could not download the drafts. Copy both versions before choosing one.');
+    }
+  };
 
   const recoverySavedAt = useMemo(() => {
     if (!open || !fb.recoveryDrafts) return '';
     return readDraftRecovery(accountId())?.savedAt || '';
   }, [open, fb.recoveryDrafts]);
 
+  // Receipts can change independently of the editor value and the core context.
+  useDraftStatus();
+  const versions = open ? fb.getRecoveryVersions?.() : undefined;
+  const pending = versions?.some(row => row.pending);
+  const others = versions?.flatMap(row => row.otherLocal || []) || [];
   const items = useMemo<DraftDiffItem[]>(() => {
     const recovery = (fb.recoveryDrafts || {}) as Record<string, RawDraftShape>;
-    const cloudDrafts = ((fb.state?.drafts || {}) as Record<string, RawDraftShape>);
+    const cloudDrafts = versions ? Object.fromEntries(versions.map(row => [row.id, row.cloud])) : fb.state.drafts;
     const questions = (fb.state?.questions || []) as { id: string | number; name?: string }[];
     const topics = (fb.state?.speakingTopics || []) as { id: string | number; title?: string }[];
 
@@ -128,26 +147,21 @@ export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: 
       }
     }
     return list;
-  }, [fb.recoveryDrafts, fb.state?.drafts, fb.state?.questions, fb.state?.speakingTopics]);
+  }, [fb.recoveryDrafts, fb.state.drafts, fb.state?.questions, fb.state?.speakingTopics, versions]);
 
   useEffect(() => {
     if (!open) return;
     setError('');
-    setChoices((current) => {
-      const next: Record<string, DraftChoice> = {};
-      for (const item of items) {
-        next[item.key] = current[item.key] || 'local';
-      }
-      return next;
-    });
-  }, [open, items]);
+    setChoices({});
+  }, [open, fb.recoveryDrafts]);
 
   const resolve = async (resolution: boolean | Record<string, DraftChoice>) => {
-    if (saving) return;
+    if (saving || scope.aborted || owner !== accountId() || pending) return;
     setSaving(true);
     setError('');
     try {
       const ok = await Promise.resolve(fb.resolveDraftRecovery(resolution));
+      if (scope.aborted || owner !== accountId()) return;
       if (ok === false) {
         setError(saveFailureMessage || 'Could not save restored drafts. Your local recovery is kept so you can retry.');
         return;
@@ -173,19 +187,36 @@ export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: 
           <button type="button" className="btn line" disabled={saving} onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="btn line" disabled={saving || !items.length} onClick={() => void resolve(false)}>
+          <button type="button" className="btn line" disabled={saving || pending || !items.length} onClick={() => void resolve(false)}>
             Keep cloud
           </button>
-          <button type="button" className="btn line" disabled={saving || !items.length} onClick={() => void resolve(true)}>
+          <button type="button" className="btn line" disabled={saving || pending || !items.length} onClick={() => void resolve(true)}>
             Restore all
           </button>
-          <button type="button" className="btn primary" disabled={saving || !items.length} onClick={() => void resolve(choices)}>
+          <button type="button" className="btn primary" disabled={saving || pending || !items.length} onClick={() => void resolve(Object.fromEntries(items.map(item => [item.key, choices[item.key] || 'local'])))}>
             {saving ? 'Saving…' : 'Apply choices'}
           </button>
         </>
       }
     >
       <div className="draft-recovery-modal">
+        {items.length > 0 && <p className="file-hint">
+          Save a private copy before choosing one. The file contains your answers and any newer edits.{' '}
+          <button type="button" className="btn line" disabled={saving} onClick={download}>Download both versions</button>
+        </p>}
+        {pending && <div className="save-failure" role="alert">
+          <span>You edited this draft after opening the workspace. Download a copy before reloading. Save the current draft before applying older versions.</span>
+        </div>}
+        {others.length > 0 && <p className="file-hint" role="status">
+          Additional local copies are included in the download. Your choice applies only to the copies shown below. Review remaining copies separately.
+        </p>}
+        {versions?.map(({ id, current }) => current && <section key={id} className="draft-recovery-card">
+          <strong>Current editor · {items.find(item => item.key === id || item.key.startsWith(id + '::'))?.label}</strong>
+          <pre className="draft-recovery-text">{summarizeDraftContent(current)}</pre>
+          {Object.entries(current.responses || {}).map(([key, response]) => <pre className="draft-recovery-text" key={key}>
+            {response.promptText} {summarizeDraftContent(response)}
+          </pre>)}
+        </section>)}
         {recoverySavedAt ? (
           <p className="file-hint draft-recovery-snapshot">
             Local browser snapshot saved {formatDate(recoverySavedAt, true)}.
@@ -245,7 +276,7 @@ export function DraftRecoveryModal({ open, onClose }: { open: boolean; onClose: 
                   </div>
                   <div className="draft-recovery-pane is-cloud">
                     <div className="draft-recovery-pane-head">
-                      <span>Cloud draft (account)</span>
+                      <span>Last confirmed cloud draft</span>
                       <span>{item.cloudWords} {item.cloudWords === 1 ? 'word' : 'words'}</span>
                     </div>
                     <pre className="draft-recovery-text">

@@ -12,10 +12,14 @@ export type PlanningCompletionState = {
   vocabularySessions?: Partial<VocabularySessionRecord>[];
   examAttempts?: Partial<ExamAttempt>[];
   intensiveSessions?: Partial<IntensiveSession>[];
-  errors?: ErrorItem[];
+  errors?: Partial<ErrorItem>[];
   questions?: StudyState['questions'];
   speakingTopics?: StudyState['speakingTopics'];
 };
+
+/** Used only for one recovery pass. Never merge these projections into account history. */
+export type BoundPlanningEvidence = Pick<PlanningCompletionState,
+  'sessions' | 'examAttempts' | 'intensiveSessions' | 'errors' | 'vocabularySessions'>;
 
 const planStatusOf = (plan: StudyPlan): StudyPlan['status'] => plan.status;
 
@@ -47,6 +51,7 @@ export function recoverCompletedPlans(state: PlanningCompletionState) {
     const owned = {
       ...state,
       plans: [plan],
+      errors: undefined,
       examAttempts: exams.get(plan.id) || [],
       intensiveSessions: intensive.get(plan.id) || [],
     };

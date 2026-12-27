@@ -142,6 +142,9 @@ test('a bound exam completes its original task without clearing another active t
   const state=base('reading-practice');state.plans[0].target={type:'section',skill:'reading',sectionId:'part',mode:'practice'};
   state.plans.push({id:'other',kind:'vocabulary',status:'in_progress',startedAt});state.activePlanId='other';
   state.examAttempts=[{id:'exam',planId:'plan',skill:'reading',mode:'practice',status:'completed',completedAt,sectionIds:['part']}];
+  // A completed flag on its own cannot establish a submitted response.
+  expect(completeReceptivePlanIfMatched(state)).toBeNull();
+  Object.assign(state.examAttempts[0], { responses: { q: 'answer' }, results: { q: false } });
   expect(completeReceptivePlanIfMatched(state)?.id).toBe('plan');
   expect(state.activePlanId).toBe('other');
   expect(completeReceptivePlanIfMatched(state)).toBeNull();

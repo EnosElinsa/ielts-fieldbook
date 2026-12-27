@@ -65,10 +65,65 @@ test.each([false, true])('saved exact reading answers recover without loading fr
   Object.assign(state.plans[0], { kind: 'reading-practice', skill: 'reading', target: { type: 'section', skill: 'reading', sectionId: 'section', mode: 'practice', questionIds: ['q1', 'q2'] } });
   state.examAttempts = [{ id: 'exam', planId: 'yesterday', skill: 'reading', status: 'completed', mode: 'practice', sectionIds: ['section'], completedAt,
     questionSnapshot: [{ id: 'q1' }, { id: 'q2' }], results: { q1: false, q2: true }, responses: { q1: 'wrong', q2: 'answer' } }];
-  if (summary) projectEvidence(state);
+  if (summary) {
+    // Older rows supply their ordered IDs through the scoped snapshot read.
+    const ids = (state.examAttempts[0].questionSnapshot as { id: string }[]).map(item => item.id);
+    projectEvidence(state);
+    state.planningEvidence!.find(row => row.id === 'examAttempts')!.rows[0].questionIds = ids;
+  }
   ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
   expect(state.plans.find((plan) => plan.id === 'yesterday')).toMatchObject({ status: 'completed', completedAt, dateKey: '2026-11-16' });
   if (summary) expect(state.examAttempts).toEqual([]);
+});
+
+test.each([false, true])('requires an ordered, unassisted submission and accepts answered pending keys, summary = %s', summary => {
+  for (const [patch, complete] of [
+    [{}, true],
+    [{ results: { q1: true }, pendingQuestionIds: ['q2'] }, true],
+    [{ responses: { q1: 'yes', q2: '' }, results: { q1: true }, pendingQuestionIds: ['q2'] }, false],
+    [{ retryOfAttemptId: 'first' }, false],
+    [{ answerRevealed: true }, false],
+    [{ checkedQuestionIds: ['q1'] }, false],
+    [{ unansweredQuestionIds: ['q2'] }, false],
+    [{ questionIds: ['q2', 'q1'], questionSnapshot: [{ id: 'q2' }, { id: 'q1' }] }, false],
+    [{ questionIds: ['q2', 'q1'] }, false],
+    [{ questionIds: ['q1', 'q1'] }, false],
+    [{ questionIds: undefined, questionSnapshot: undefined }, false],
+  ] as const) {
+    const state = fixture();
+    const target = { type: 'section', skill: 'reading', sectionId: 'section', mode: 'practice', questionIds: Object.freeze(['q1', 'q2']) };
+    Object.assign(state.plans[0], { kind: 'reading-practice', skill: 'reading', target });
+    state.examAttempts = [{ id: 'exam', planId: 'yesterday', skill: 'reading', status: 'completed', mode: 'practice', sectionIds: ['section'], completedAt,
+      hintsEnabled: true, questionIds: ['q1', 'q2'], questionSnapshot: [{ id: 'q1' }, { id: 'q2' }],
+      results: { q2: true, q1: false }, responses: { q1: 'yes', q2: 'wrong' }, ...patch }];
+    if (summary) projectEvidence(state);
+    ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+    expect(state.plans.find(row => row.id === 'yesterday')?.status, JSON.stringify(patch)).toBe(complete ? 'completed' : 'in_progress');
+    expect(target.questionIds).toEqual(['q1', 'q2']);
+  }
+});
+
+test.each([false, true])('section recovery requires a submitted record and a response for every slot (%s)', summary => {
+  for (const [ids, patch, complete] of [
+    [undefined, { responses: undefined }, false],
+    [undefined, { questionIds: undefined, responses: {} }, false],
+    [undefined, {}, true],
+    [['q1'], { results: undefined }, false],
+    [['q1'], { results: {} }, false],
+    [['q1'], { questionIds: undefined, responses: { q1: ['A'] } }, false],
+    [['q1'], { responses: { q1: ['A'] } }, false],
+    [['q1'], { responses: { q1: ['A', 'B'] }, unansweredQuestionIds: [] }, true],
+    [['q1'], { responses: { q1: ['A'] }, questionSnapshot: [{ id: 'q1', type: 'multiple', points: 2 }] }, false],
+  ] as const) {
+    const state = fixture();
+    Object.assign(state.plans[0], { kind: 'reading-practice', skill: 'reading', target:
+      { type: 'section', skill: 'reading', sectionId: 'section', mode: 'practice', questionIds: ids } });
+    state.examAttempts = [Object.assign({ id: 'exam', planId: 'yesterday', skill: 'reading', status: 'completed', mode: 'practice',
+      sectionIds: ['section'], completedAt, questionIds: ['q1'], responses: { q1: 'yes' }, results: { q1: true } }, patch)];
+    if (summary) projectEvidence(state);
+    ensureUnifiedPlans(state as unknown as StudyState, undefined, today);
+    expect(state.plans.find(row => row.id === 'yesterday')?.status, JSON.stringify(patch)).toBe(complete ? 'completed' : 'in_progress');
+  }
 });
 
 test.each([false, true])('saved prompt groups recover only after every bound prompt (%s)', summary => {

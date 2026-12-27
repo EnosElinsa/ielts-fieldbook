@@ -660,6 +660,13 @@ test('a short planned section submits only its bound questions and records the p
   expect(mocks.fb.stateRef.current.examAttempts[0]).toMatchObject({planId:'short-reading',total:1,questionSnapshot:[{id:'q1'}]});
 });
 
+test('the plan preserves a saved question order that differs from numerical order',async()=>{
+  mocks.fb.state.plans = [{id:'ordered',status:'in_progress',target:{type:'section',skill:'reading',sectionId:'section',mode:'practice',questionIds:['q2','q1']}}];
+  practice('/reading/section?planId=ordered');
+  await screen.findByRole('textbox',{name:'Answer 1'});
+  await waitFor(() => expect([...mocks.recovery.values()].find(row => row.planId === 'ordered')?.questionSnapshot?.map(row => row.id)).toEqual(['q2','q1']));
+});
+
 test('a planned subset cannot reuse answers or steal recovery from manual or other-plan practice',async()=>{
   const manual=practice();
   fireEvent.change(await screen.findByRole('textbox',{name:'Answer 1'}),{target:{value:'1990'}});

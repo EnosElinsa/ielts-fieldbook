@@ -3,6 +3,7 @@ export { answerLimit, exceedsWordLimit, gradeQuestion, normalizeAnswer, permitsA
 import { disputedQuestionIds } from './questionRevisions.ts';
 export { disputedQuestionIds, hasDisputedQuestions } from './questionRevisions.ts';
 import { alignWordLcs, splitLcsWords } from './lcs.ts';
+import { isQuestionAnswered } from './questionSlots.ts';
 import type { ExamTrack } from '../state';
 import type { ExamAttempt, ExamQuestion, ExamSkill } from './types';
 
@@ -91,7 +92,11 @@ export function gradeAttempt(attempt: ExamAttempt, questions: ExamQuestion[], no
     earnedPoints[question.id] = earned;
     score += earned;
   }
-  return { ...attempt, ...(pending.size ? { pendingQuestionIds: [...pending] } : {}), results, earnedPoints, questionTypes, questionSnapshot: structuredClone(selected), score, total, status: 'completed', completedAt: attempt.completedAt || now, updatedAt: now };
+  return { ...attempt, ...(pending.size ? { pendingQuestionIds: [...pending] } : {}), results, earnedPoints, questionTypes,
+    questionIds: selected.map(question => question.id),
+    unansweredQuestionIds: selected.filter(question => !isQuestionAnswered(question, attempt.responses[question.id])).map(question => question.id),
+    questionSnapshot: structuredClone(selected), score, total,
+    status: 'completed', completedAt: attempt.completedAt || now, updatedAt: now };
 }
 
 export type DictationToken = { kind: 'equal' | 'omission' | 'extra' | 'replacement'; expected?: string; actual?: string };

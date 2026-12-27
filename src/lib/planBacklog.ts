@@ -13,6 +13,7 @@ import {
 } from './planScheduleEngine';
 import { mutateStudyPlan } from './planMutations';
 import { studyPlanTitle } from './planTargets';
+import type { BoundPlanningEvidence } from './planningCompletion';
 
 export type BacklogAction = {
   type: string;
@@ -68,7 +69,7 @@ const BACKLOG_REASONS: Record<string, string> = {
   unarchive: 'Unarchived by you.',
 };
 
-export function previewBacklogChange(state: StudyState, action: BacklogAction, now = new Date()): BacklogPreview {
+export function previewBacklogChange(state: StudyState, action: BacklogAction, now = new Date(), evidence?: BoundPlanningEvidence): BacklogPreview {
   if (!['replan', 'skip', 'hold', 'resume', 'reschedule', 'archive', 'unarchive'].includes(action.type)) {
     throw new Error('Choose a supported task action.');
   }
@@ -91,7 +92,7 @@ export function previewBacklogChange(state: StudyState, action: BacklogAction, n
       : null;
   const isDateAllowed = (key?: string | null) => Boolean(action.allowOverBudget || (key && allowedDates?.has(key)));
   if (action.type === 'replan') {
-    ensureUnifiedPlans(draft, undefined, now, selectedIds);
+    ensureUnifiedPlans(draft, undefined, now, selectedIds, undefined, evidence);
   } else {
     for (const plan of selected) {
       const placing = action.type === 'reschedule' ? (action.dateKey || null) : action.type === 'resume' && plan.dateKey >= today ? plan.dateKey : null;
@@ -211,9 +212,17 @@ export function previewScheduleReview(state: StudyState, now = new Date()): Back
   };
 }
 
-export function applyBacklogPreview(state: StudyState, preview: BacklogPreview, now = new Date()): void {
+export function applyBacklogPreview(state: StudyState, preview: BacklogPreview, now = new Date(), evidence?: BoundPlanningEvidence): void {
   if (backlogSnapshot(state, now) !== preview.snapshot) {
-    throw new Error('Your schedule changed. Preview the backlog again before saving.');
+    throw Object.assign(new Error('Your schedule changed. Preview the backlog again before saving.'), { code: 'PLANNING_CONFLICT' });
+  }
+  if (preview.action.type === 'replan' && evidence) {
+    // The plan stamp may still match if another device saved only a session.
+    // Compare at the original preview time so unchanged tasks keep their timestamps.
+    const current = previewBacklogChange(state, preview.action, new Date(preview.createdAt), evidence);
+    if (current.activePlanId !== preview.activePlanId || JSON.stringify(current.plans) !== JSON.stringify(preview.plans)) {
+      throw Object.assign(new Error('Saved practice changed. Refresh the preview before saving.'), { code: 'PLANNING_CONFLICT' });
+    }
   }
   if (preview.action.type === 'review') {
     const current = previewScheduleReview(state, now);

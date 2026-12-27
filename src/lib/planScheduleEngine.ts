@@ -11,7 +11,7 @@ import { VOCABULARY_CATALOG } from '../domain/vocabulary/catalog';
 import { getLearnedVocabularyIds, vocabularyGroupProgress } from '../domain/vocabulary/progress';
 import { calendarDays, compareStudyPlans, planMatchesSkill, planningSettingsKey, planSkill, selectedStudySkills, studyBudget } from './planCatalog';
 import { isListeningCheckPlan, receptivePlanTemplates, retireInactiveSentenceReviews } from './receptivePlans';
-import { recoverCompletedPlans } from './planningCompletion';
+import { recoverCompletedPlans, type BoundPlanningEvidence } from './planningCompletion';
 import { isAssessedReviewMode, vocabularyReviewTask } from './vocabularyReviewTask';
 
 type VocabularyTarget = Extract<StudyPlan['target'], { type: 'vocabulary' }>;
@@ -598,13 +598,14 @@ export async function ensureUnifiedPlansAsync(
   state: StudyState,
   now = new Date(),
   readCandidates: (state: StudyState, now: Date, mode: Parameters<typeof getVocabularyPlanningCandidatesAsync>[2], through: Date) => Promise<ScheduleCandidate[]> = getVocabularyPlanningCandidatesAsync,
+  completionEvidence?: BoundPlanningEvidence,
 ): Promise<StudyPlan[]> {
   const days = calendarDays(now);
   const preferredMode = state.settings.vocabulary?.mode === 'audio' ? undefined : state.settings.vocabulary?.mode;
   const candidates = hasVocabularyBudget(state, now)
     ? await readCandidates(state, now, preferredMode, endOfStudyDay(days[days.length - 1]))
     : [];
-  return ensureUnifiedPlans(state, undefined, now, undefined, candidates);
+  return ensureUnifiedPlans(state, undefined, now, undefined, candidates, completionEvidence);
 }
 
 export function ensureUnifiedPlans(
@@ -613,11 +614,14 @@ export function ensureUnifiedPlans(
   now = new Date(),
   recoveryIds?: ReadonlySet<string>,
   preparedCandidates?: ScheduleCandidate[],
+  completionEvidence?: BoundPlanningEvidence,
 ): StudyPlan[] {
   const writable = state;
   state = planningEvidenceView(state);
   const before = persistIfChanged && JSON.stringify(state.plans);
-  recoverCompletedPlans(state);
+  const recovery = completionEvidence ? { ...state, ...completionEvidence } : state;
+  recoverCompletedPlans(recovery);
+  state.activePlanId = recovery.activePlanId;
   retireInactiveSentenceReviews(state, now);
   const previous = (state.plans || []).slice();
   const previousById = new Map(previous.map(plan => [plan.id, { ...plan }]));

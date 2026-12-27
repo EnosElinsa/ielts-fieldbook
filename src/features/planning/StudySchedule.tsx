@@ -6,15 +6,22 @@ import { dateKey } from '../../domain/utils';
 import type { StudyPlan } from '../../domain/plans';
 import { planningEvidenceView } from '../../domain/planningEvidence';
 import { intensiveReviewEnabled } from '../../domain/exam/intensive';
+import { accountSignal } from '../../storage/accountIdentity';
+import { ScheduleChangeList } from './ScheduleChanges';
 
 type ScheduleChangesList = ReturnType<typeof describeScheduleChanges>;
 
 const FOREGROUND_COOLDOWN_MS = 30_000;
 const minuteBucket = (date: Date) => `${dateKey(date)}:${date.getHours()}:${date.getMinutes()}`;
 
+export const staleSchedule = (code?: string | null) => code === 'PLANNING_CONFLICT' || code === 'SETTINGS_CONFLICT';
 
 export function useStudySchedule() {
   const fb = useCoreFieldbook();
+  const latest = useRef(fb);
+  latest.current = fb;
+  const stale = useRef(false);
+  const [serverUpdates, setServerUpdates] = useState<{ settings: boolean; changes: ScheduleChangesList } | null>(null);
   const [saving, setSaving] = useState(true);
   const [error, setError] = useState('');
   const [clock, setClock] = useState(() => new Date());
@@ -75,33 +82,56 @@ export function useStudySchedule() {
       .map(row => [row.id, row.status, row.dateKey, row.manuallyEditedAt, row.estimatedMinutes, Boolean(row.onHold), Boolean(row.archivedAt)]),
   ]), [fb.state.vocabularySessions, fb.state.sessions, fb.state.examAttempts, fb.state.intensiveSessions, fb.state.assessments, fb.state.errors, fb.state.plans]);
   const { ensureUnifiedPlans } = fb;
-  const refresh = useCallback((reconcile = false) => {
+  const refresh = useCallback((reconcile = false, automatic = false) => {
+    if (automatic && stale.current) return Promise.resolve();
     if (inFlight.current) { if (reconcile) rerun.current = true; return inFlight.current; }
+    const scope = accountSignal();
     const operation = Promise.resolve().then(async () => {
+      if (scope.aborted) return;
       setSaving(true); setError(''); let feedback = '';
+      let succeeded = false;
       try {
-        if (!await ensureUnifiedPlans({ onError: (message: string) => { feedback = message; }, onChanges: setChanges })) {
+        if (stale.current) {
+          const before = latest.current.state;
+          const fresh = await latest.current.refreshPlanningState();
+          if (scope.aborted) return;
+          const differences = describeScheduleChanges(before.plans, fresh.plans)
+            .filter(change => change.changeType !== 'unchanged')
+            .map(change => ({ ...change, reason: `Saved status · ${change.status || 'removed'}${change.requirementsChanged ? ' · Requirements changed' : ''}` }));
+          setServerUpdates({ settings: planningSettingsKey(before.settings) !== planningSettingsKey(fresh.settings), changes: differences });
+          stale.current = false;
+        }
+        succeeded = await ensureUnifiedPlans({
+          onError: (message: string) => { feedback = message; },
+          onChanges: changes => { if (!scope.aborted) setChanges(changes); },
+        });
+        if (!succeeded && !scope.aborted) {
+          stale.current = staleSchedule(latest.current.getPlanningErrorCode?.());
           setError(feedback || 'Your plan could not be saved. Retry to keep these tasks.');
         }
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Your plan could not load. Retry shortly.');
+        if (!scope.aborted) {
+          setError(stale.current ? 'Refresh failed. Retry to load the latest tasks before saving.' :
+            cause instanceof Error ? cause.message : 'Your plan could not load. Retry shortly.');
+        }
       } finally {
-        setSaving(false);
+        if (!scope.aborted) setSaving(false);
         inFlight.current = null;
-        if (rerun.current) { rerun.current = false; setRevision(value => value + 1); }
+        if (rerun.current && succeeded && !scope.aborted) setRevision(value => value + 1);
+        rerun.current = false;
       }
     });
     inFlight.current = operation;
     return operation;
   }, [ensureUnifiedPlans]);
-  useEffect(() => { void refresh(true); }, [refresh, settingsKey, today, activityKey, revision]);
+  useEffect(() => { void refresh(true, true); }, [refresh, settingsKey, today, activityKey, revision]);
   useEffect(() => {
     const at = new Date(), midnight = new Date(at); midnight.setHours(24, 0, 0, 0);
     const wakeAt = Math.min(nextReviewAt, nextEvidenceReviewAt, nextCardAt, midnight.getTime());
     const timer = setTimeout(() => {
       const current = new Date();
       setClock(current);
-      if (nextEvidenceReviewAt <= current.getTime() && dateKey(current) === today) void refresh(true);
+      if (nextEvidenceReviewAt <= current.getTime() && dateKey(current) === today) void refresh(true, true);
     }, Math.max(1, wakeAt - at.getTime()));
     const foreground = () => {
       if (document.visibilityState === 'hidden') return;
@@ -117,12 +147,30 @@ export function useStudySchedule() {
       if (dayChanged || reviewBoundaryCrossed || minuteBucket(current) !== minuteBucket(clockRef.current)) {
         setClock(current);
       }
-      if (!dayChanged) void refresh(nextEvidenceReviewAt <= nowMs);
+      if (!dayChanged) void refresh(nextEvidenceReviewAt <= nowMs, true);
     };
     window.addEventListener('focus', foreground); document.addEventListener('visibilitychange', foreground);
     return () => { clearTimeout(timer); window.removeEventListener('focus', foreground); document.removeEventListener('visibilitychange', foreground); };
   }, [refresh, today, nextReviewAt, nextEvidenceReviewAt, nextCardAt]);
-  return { saving, error, refresh, changes, now, clock };
+  return { saving, error, refresh, changes, now, clock, stale: stale.current, serverUpdates };
+}
+
+export function ScheduleRecovery({ schedule, planning = false }: { schedule: ReturnType<typeof useStudySchedule>; planning?: boolean }) {
+  const { error, saving, stale, refresh, serverUpdates } = schedule;
+  return <>
+    {error && <div className="study-alert" role="alert">
+      <span>{error}</span>
+      {planning && stale && <button type="button" className="btn line" disabled={saving} onClick={() => void refresh()}>Refresh plan</button>}
+      <button type="button" className="btn line" disabled={saving} onClick={() => void refresh()}>Retry plan</button>
+    </div>}
+    {serverUpdates && <div className="study-schedule-changes">
+      <p role="status">Latest plan loaded. {serverUpdates.settings && 'Study settings changed.'}</p>
+      {serverUpdates.changes.length > 0 && <details>
+        <summary>Changes from another device ({serverUpdates.changes.length})</summary>
+        <ScheduleChangeList changes={serverUpdates.changes}/>
+      </details>}
+    </div>}
+  </>;
 }
 
 export function TaskStartButton({
@@ -139,23 +187,33 @@ export function TaskStartButton({
   const fb = useCoreFieldbook();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { setError(''); }, [plan.id]);
+  const [stale, setStale] = useState(false);
+  useEffect(() => { setError(''); setStale(false); }, [plan.id]);
   async function start() {
+    if (starting) return;
+    const scope = accountSignal();
     setStarting(true); setError('');
     let feedback = '';
     try {
-      if (!await fb.startPlan(plan.id, { force: Boolean(error), onError: (message: string) => { feedback = message; } })) {
+      if (stale) {
+        await fb.refreshPlanningState();
+        if (!scope.aborted) setStale(false);
+        return;
+      }
+      if (!await fb.startPlan(plan.id, { force: Boolean(error), onError: (message: string) => { feedback = message; } }) && !scope.aborted) {
+        setStale(staleSchedule(fb.getPlanningErrorCode?.()));
         setError(feedback || 'Your task could not be saved. Retry to start.');
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The selected task could not load. Retry shortly.');
+      if (!scope.aborted) setError(stale ? 'Refresh failed. Retry to load the latest task.' :
+        cause instanceof Error ? cause.message : 'The selected task could not load. Retry shortly.');
     } finally {
-      setStarting(false);
+      if (!scope.aborted) setStarting(false);
     }
   }
   const action = plan.status === 'completed' ? 'View' : plan.status === 'in_progress' ? 'Resume' : 'Start';
-  const label = starting ? 'Opening...' : error ? 'Retry task' : action;
-  const accessibleLabel = taskLabel ? `${starting ? 'Opening' : error ? 'Retry' : action} ${taskLabel}` : undefined;
+  const label = stale ? (starting ? 'Refreshing…' : 'Refresh plan') : starting ? 'Opening...' : error ? 'Retry task' : action;
+  const accessibleLabel = taskLabel ? `${stale ? label : starting ? 'Opening' : error ? 'Retry' : action} ${taskLabel}` : undefined;
   const available = upcomingReviewTime(plan, now);
   if (available) {
     const time = available.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
