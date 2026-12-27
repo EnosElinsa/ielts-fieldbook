@@ -641,6 +641,15 @@ test('a review question return address restores its Part and reveals a correct a
   expect(document.getElementById('exam-review-q2')).toBeNull();
 });
 
+test('an encoded source anchor focuses the exact saved question', async () => {
+  savedReview();
+  const row = mocks.fb.state.examAttempts[0];
+  row.questionSnapshot![1].id = 'question:10053';
+  row.results = { q1: true, 'question:10053': false };
+  practice('/reading/review/saved#exam-review-question%3A10053');
+  await waitFor(() => expect(document.getElementById('exam-review-question:10053')).toHaveFocus());
+});
+
 test('direct result links do not expose an unsubmitted mock answer or vocabulary helper', async () => {
   mocks.fb.state.examAttempts = [{ id: 'active', skill: 'reading', mode: 'mock', status: 'active', sourceId: 'paper', sectionIds: ['section'], questionSnapshot: [catalog.questions[0]], responses: {}, evidence: {}, keywords: {}, errorReasons: {}, updatedAt: '2026-10-14', startedAt: '2026-10-14' }];
   render(<MemoryRouter initialEntries={['/reading/review/active']}><Routes><Route path='/reading/review/:attemptId' element={<ExamReviewPage skill='reading' />} /></Routes></MemoryRouter>);
@@ -837,7 +846,12 @@ test('an empty catalog under a book filter keeps the filters and offers Clear fi
 });
 test('practice submission stays on the page on save failure and retries the same attempt', async () => { mocks.fb.persistNow.mockResolvedValueOnce(false); practice(); const user = userEvent.setup(); await user.type(await screen.findByRole('textbox', { name: 'Answer 1' }), '1990'); await user.click(screen.getByRole('radio', { name: 'FALSE' })); await user.click(screen.getByRole('button', { name: 'Submit answers' })); expect(await screen.findByRole('alert')).toHaveTextContent('Could not save'); expect(screen.getByLabelText('URL')).toHaveTextContent('/reading/section'); const firstId = mocks.fb.persistNow.mock.calls[0][0].examAttempts[0].id; await user.click(screen.getByRole('button', { name: 'Retry submission' })); await waitFor(() => expect(screen.getByLabelText('URL')).toHaveTextContent('/reading/review/')); expect(mocks.fb.persistNow.mock.calls[1][0].examAttempts[0].id).toBe(firstId); expect(await screen.findByLabelText('Attempt score')).toHaveTextContent('2 / 2'); });
 test('practice recovers answers after leaving without carrying them into another account', async () => { const view = practice(); const user = userEvent.setup(); await user.type(await screen.findByRole('textbox', { name: 'Answer 1' }), '1990'); view.unmount(); const resumed = practice(); expect(await screen.findByRole('textbox', { name: 'Answer 1' })).toHaveValue('1990'); resumed.unmount(); mocks.owner = 'two'; practice(); expect(await screen.findByRole('textbox', { name: 'Answer 1' })).toHaveValue(''); });
-test('mock begins explicitly and never exposes method hints or per-question checks', async () => { mocks.catalog.sections = [1, 2, 3].map(part => ({ ...catalog.sections[0], id: part === 1 ? 'section' : `section${part}`, part })); mocks.catalog.questions = [1, 2, 3].flatMap(part => catalog.questions.map(question => ({ ...question, id: `${question.id}-${part}`, sectionId: part === 1 ? 'section' : `section${part}` }))); mocks.catalog.passages = mocks.catalog.sections.map((section) => ({ ...catalog.passages[0], id: `p-${section.id}`, sectionId: section.id })); mocks.catalog.sections.forEach((section) => { section.questionCount = 2; }); practice('/reading/mock/paper'); expect(await screen.findByRole('button', { name: 'Start mock' })).toBeInTheDocument(); expect(screen.queryByText('Locate · prove · paraphrase')).not.toBeInTheDocument(); await userEvent.setup().click(screen.getByRole('button', { name: 'Start mock' })); expect(await screen.findByRole('textbox', { name: 'Answer 1' })).toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Check answer 1' })).not.toBeInTheDocument(); });
+test('mock begins explicitly and never exposes prior results, method hints or per-question checks', async () => {
+  mocks.fb.state.examAttempts = [{ id: 'previous-paper', skill: 'reading', sourceId: 'paper', mode: 'mock', status: 'completed', sectionIds: ['section'], score: 38, total: 40, startedAt: '2026-01-01', updatedAt: '2026-01-01' }];
+  mocks.catalog.sections = [1, 2, 3].map(part => ({ ...catalog.sections[0], id: part === 1 ? 'section' : `section${part}`, part })); mocks.catalog.questions = [1, 2, 3].flatMap(part => catalog.questions.map(question => ({ ...question, id: `${question.id}-${part}`, sectionId: part === 1 ? 'section' : `section${part}` }))); mocks.catalog.passages = mocks.catalog.sections.map((section) => ({ ...catalog.passages[0], id: `p-${section.id}`, sectionId: section.id })); mocks.catalog.sections.forEach((section) => { section.questionCount = 2; }); practice('/reading/mock/paper'); expect(await screen.findByRole('button', { name: 'Start mock' })).toBeInTheDocument(); expect(screen.queryByText('Locate · prove · paraphrase')).not.toBeInTheDocument(); await userEvent.setup().click(screen.getByRole('button', { name: 'Start mock' })); expect(await screen.findByRole('textbox', { name: 'Answer 1' })).toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Check answer 1' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Previous sessions')).not.toBeInTheDocument();
+  expect(screen.queryByText('38 / 40 marks')).not.toBeInTheDocument();
+});
 test('listening practice renders one Answer 1 textbox', async () => {
   mocks.catalog.sections[0].skill = 'listening';
   const stimulusHtml = `<p>${Array.from({ length: 10 }, (_, index) => `Item [${index + 1} ____]`).join(' ')}</p>`;
@@ -1211,7 +1225,7 @@ test('a bound listening mistake review explains its requirement and saves reason
   await user.click(screen.getByRole('button', { name: 'Save review notes' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Review notes saved' })).toBeDisabled());
   expect(screen.getByText('Review task complete.')).toBeInTheDocument();
-  expect(mocks.fb.state.examAttempts[0]).toMatchObject({ planId: 'mistake-review', score: 0, errorReasons: { q1: 'Wrong detail', q2: 'Wrong detail' } });
+  expect(mocks.fb.state.examAttempts[0]).toMatchObject({ planId: 'previous-review', reviewBindings: [{ planId: 'mistake-review', reviewedAt: expect.any(String), questionIds: ['q1', 'q2'] }], score: 0, errorReasons: { q1: 'Wrong detail', q2: 'Wrong detail' } });
   expect(mocks.fb.state.examAttempts[0].evidence).toEqual({ q1: '', q2: '' });
 });
 

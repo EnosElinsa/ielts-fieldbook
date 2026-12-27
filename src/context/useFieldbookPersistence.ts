@@ -1015,13 +1015,50 @@ export function useFieldbookPersistence({
       const guard = captureReceptiveCompletion(prepared);
       if (checkPlans) completeReceptivePlanIfMatched(prepared, lastSaved.current);
       const completedIds = guard.completedIds(prepared);
-      stateRef.current = prepared;
-      setState({ ...prepared });
-      if (!completedIds.length) return queueSave(prepared, false, false, options);
-      // A completed task is only real once its save finishes. A failure returns
-      // the task to its saved state; a schedule conflict is refreshed and retried.
+      // A graded checkpoint belongs to the editor until the write is confirmed.
+      // Keep it out of readiness, later saves and planning recovery while pending.
       const owner = accountId();
       const epoch = loadEpoch.current;
+      const confirmed = options?.collections?.includes('examAttempts')
+        ? new Set(stateRef.current.examAttempts.filter(row => row.status === 'completed').map(row => row.id))
+        : undefined;
+      const submissions = confirmed
+        ? prepared.examAttempts.filter(row => row.status === 'completed' && !confirmed.has(row.id))
+        : [];
+      const stage = (snapshot: StudyState, source: typeof guard) => {
+        const visible = submissions.length
+          ? { ...source.rollback(snapshot, source.completedIds(snapshot)), examAttempts: stateRef.current.examAttempts }
+          : snapshot;
+        stateRef.current = visible;
+        setState({ ...visible });
+      };
+      const publish = (saved: boolean) => {
+        if (!alive.current || accountId() !== owner || loadEpoch.current !== epoch) return false;
+        if (!saved || !submissions.length) return saved;
+        const latest = cloneCollections(stateRef.current, ['examAttempts', 'plans']);
+        for (const row of submissions) {
+          const index = latest.examAttempts.findIndex(current => current.id === row.id);
+          if (index < 0) latest.examAttempts.push(row);
+          else if (latest.examAttempts[index].status !== 'completed') latest.examAttempts[index] = row;
+        }
+        // Copy only the acknowledged completion onto the still-matching plan.
+        for (const plan of latest.plans) {
+          const receipt = lastSaved.current?.plans.find(item => item.id === plan.id);
+          if (plan.status !== 'in_progress' || receipt?.status !== 'completed' ||
+            !submissions.some(row => row.id === receipt.linkedSessionId) ||
+            receipt.startedAt !== plan.startedAt || receipt.restoredAt !== plan.restoredAt ||
+            JSON.stringify(receipt.target) !== JSON.stringify(plan.target)) continue;
+          Object.assign(plan, { status: receipt.status, completedAt: receipt.completedAt, linkedSessionId: receipt.linkedSessionId });
+          if (latest.activePlanId === plan.id) latest.activePlanId = null;
+        }
+        stateRef.current = latest;
+        setState({ ...latest });
+        return true;
+      };
+      stage(prepared, guard);
+      if (!completedIds.length) return queueSave(prepared, false, false, options).then(publish);
+      // A completed task is only real once its save finishes. A failure returns
+      // the task to its saved state; a schedule conflict is refreshed and retried.
       const external = options?.onError;
       const externalDetail = options?.onErrorDetail;
       let feedback = '';
@@ -1057,7 +1094,7 @@ export function useFieldbookPersistence({
         return false;
       };
       return attempt(prepared, guard).then(async saved => {
-        if (saved) return true;
+        if (saved) return publish(true);
         if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
         const isConflict =
           errorDetail?.code === 'PLANNING_CONFLICT' ||
@@ -1072,14 +1109,16 @@ export function useFieldbookPersistence({
             'examAttempts',
             'intensiveSessions',
           ]);
+          for (const row of submissions) {
+            retry.examAttempts = [...retry.examAttempts.filter(item => item.id !== row.id), row];
+          }
           const retryGuard = captureReceptiveCompletion(retry);
           completeReceptivePlanIfMatched(retry, lastSaved.current);
           const retryIds = retryGuard.completedIds(retry);
-          stateRef.current = retry;
-          setState({ ...retry });
+          stage(retry, retryGuard);
           feedback = '';
           errorDetail = null;
-          if (await attempt(retry, retryGuard)) return true;
+          if (await attempt(retry, retryGuard)) return publish(true);
           return fail(retryIds, retryGuard);
         } catch {
           return fail(completedIds, guard);
@@ -1099,7 +1138,6 @@ export function useFieldbookPersistence({
   );
 
   // Scope expansion must never expose new questions before the durable write.
-  // Other exam saves retain their existing optimistic behavior.
   const commitExamSectionExpansion = useCallback(
     (
       expanded: ExamAttempt,

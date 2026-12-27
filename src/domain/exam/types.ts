@@ -21,6 +21,8 @@ export type ExamAttempt = {
   unansweredQuestionIds?: string[];
   /** Included in total, omitted from results until the source has been verified. */
   pendingQuestionIds?: string[];
+  /** Later diagnoses never replace the plan that supplied the original paper. */
+  reviewBindings?: { planId: string; reviewedAt: string; questionIds: string[] }[];
   /** A recovered clock anchor does not establish first exposure. */
   startedAtEstimated?: true;
   examTrack?: 'academic' | 'general-training';

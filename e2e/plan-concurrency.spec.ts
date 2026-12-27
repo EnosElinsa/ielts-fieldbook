@@ -209,7 +209,8 @@ for (const full of [false, true]) test(`a second device recovers exact submissio
     sessions: [{ id: 'speech', skill: 'speaking', part: '2', planId: 'speaking', practiceMode: 'full', questionId: 'topic', date }],
     exam_attempts: [
       { ...submitted, id: 'r', planId: 'reading' }, { ...submitted, id: 'p', planId: 'partial' },
-      { ...submitted, id: 'l', skill: 'listening', planId: 'listening', results: { one: false }, errorReasons: { one: 'Correction' } },
+      { ...submitted, id: 'l', skill: 'listening', planId: 'original-listening', results: { one: false }, errorReasons: { one: 'Correction' },
+        reviewBindings: [{ planId: 'listening', reviewedAt: date, questionIds: ['one'] }] },
     ],
     intensive_sessions: [{ id: 'intense', sectionId: 's', sentenceId: 'line', completedAt: startedAt, listeningReviews: [{ planId: 'intensive', reviewedAt: date }] }],
     vocabulary_sessions: [{ id: 'vocab', planId: 'words', status: 'submitted', startedAt, submittedAt: date, mode: 'dictation', results: [{ ...card, response: 'word', result: 'success' }] }],
@@ -217,6 +218,7 @@ for (const full of [false, true]) test(`a second device recovers exact submissio
   };
   const repaired = new Map<string, StudyPlan>();
   const targeted = new Set<string>();
+  let sectionReads = 0;
   let writingId = '';
   try {
     for (const device of [page, author]) await device.route('**/rpc/load_planning_workspace', route => route.fulfill({
@@ -241,12 +243,20 @@ for (const full of [false, true]) test(`a second device recovers exact submissio
       const fields = url.searchParams.get('select') || '';
       expect(fields).not.toContain('essay');
       expect(fields).toContain(':payload->');
-      const column = key === 'intensive_sessions' ? 'payload->>sentenceId' : key === 'errors' ? 'id' : 'payload->>planId';
+      const byId = key === 'errors' || (key === 'exam_attempts' && url.searchParams.has('id'));
+      const column = key === 'intensive_sessions' ? 'payload->>sentenceId' : byId ? 'id' : 'payload->>planId';
       const ids = url.searchParams.get(column);
       expect(ids).toMatch(/^in\.\(/);
       if (key === 'sessions') expect(ids).not.toContain('mock');
       targeted.add(key);
       const requested = ids?.slice(4,-1).split(',') || [];
+      if (key === 'exam_attempts') {
+        expect(fields).toContain('reviewBindings:payload->reviewBindings');
+        expect(fields).not.toContain('questionSnapshot');
+        // Once the reading task is reconciled, a later pass should
+        // request only the still-unfinished section.
+        expect([...requested].sort()).toEqual(byId ? ['l'] : sectionReads++ === 0 ? ['partial', 'reading'] : ['partial']);
+      }
       const projected = rows[key].filter(row => requested.includes(String(row[column.replace('payload->>', '')]))).map(row => Object.fromEntries(fields.split(',').map(field => {
         const alias = field.split(':')[0];
         return [alias, row[alias]];
@@ -279,6 +289,7 @@ for (const full of [false, true]) test(`a second device recovers exact submissio
     await expect.poll(() => repaired.get('writing')?.linkedSessionId).toBe(writingId);
     await expect(page.getByText(/Latest plan loaded/)).toBeVisible();
     expect(repaired.get('writing')?.estimatedMinutes).toBe(12);
+    expect(sectionReads).toBeGreaterThan(0);
     expect([...targeted].sort()).toEqual(Object.keys(rows).sort());
     const completed = [...repaired.values()].filter(plan => plan.status === 'completed');
     expect(completed.map(plan => plan.id).sort()).toEqual(['intensive', 'listening', 'mistakes', 'reading', 'speaking', 'words', 'writing']);

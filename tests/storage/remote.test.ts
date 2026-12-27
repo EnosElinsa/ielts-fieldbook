@@ -218,6 +218,52 @@ test.each([true, false])('targeted completion reads after a second device saves,
   expect(mocks.rpcCalls[0].args.batch.drafts).toBeUndefined();
 });
 
+test('review bindings survive a scoped reread without replacing the original submission or including unrelated rows', async () => {
+  const remote = await import('../../src/storage/remote');
+  const { readBoundPlanningEvidence } = await import('../../src/storage/remoteHydration');
+  const { recoverCompletedPlans } = await import('../../src/lib/planningCompletion');
+  const startedAt = '2026-11-16T10:00:00Z', completedAt = '2026-11-16T10:15:00Z', reviewedAt = '2026-11-16T11:00:00Z';
+  const plan = (id: string, kind: string, target: object) => ({ id, payload: {
+    id, status: 'in_progress', startedAt, kind, target, dateKey: '2026-11-16', origin: 'manual',
+  } });
+  const review = { type: 'exam-review', skill: 'listening', attemptId: 'both' };
+  mocks.rows.plans = [
+    plan('section', 'listening-practice', { type: 'section', skill: 'listening', sectionId: 'l', mode: 'practice', questionIds: ['q'] }),
+    plan('review', 'listening-review', review),
+    plan('other-review', 'listening-review', { ...review, attemptId: 'different' }),
+    plan('unbound', 'listening-review', review),
+  ];
+  const exam = { status: 'completed', mode: 'practice', skill: 'listening', sectionIds: ['l'], questionIds: ['q'],
+    responses: { q: 'wrong' }, results: { q: false }, errorReasons: { q: 'Wrong detail' }, startedAt, completedAt,
+    updatedAt: '2026-11-16T11:30:00Z', questionSnapshot: [{ id: 'q', prompt: 'Do not load' }] };
+  const binding = { planId: 'review', reviewedAt, questionIds: ['q'] };
+  mocks.rows.exam_attempts = [
+    { id: 'both', payload: { ...exam, planId: 'section', reviewBindings: [binding] } },
+    { id: 'different', payload: { ...exam, planId: 'old', reviewBindings: [{ ...binding, planId: 'other-review' }] } },
+    { id: 'unrelated', payload: { ...exam, planId: 'review' } },
+  ];
+  const state = await remote.hydrateState({ modules: ['planning'] });
+  const before = structuredClone(state);
+  expect(state.planningEvidence?.find(summary => summary.id === 'examAttempts')?.rows.find(row => row.id === 'both')).toMatchObject({
+    planId: 'section', reviewBindings: [binding],
+  });
+  mocks.selects = [];
+  const evidence = await readBoundPlanningEvidence(state.plans);
+  expect(evidence?.examAttempts?.map(row => row.id).sort()).toEqual(['both', 'different']);
+  expect(evidence?.examAttempts?.find(row => row.id === 'both')).toMatchObject({ planId: 'section', reviewBindings: [binding] });
+  expect(mocks.selects.map(call => call.table)).toEqual(['exam_attempts', 'exam_attempts']);
+  expect(JSON.stringify(evidence)).not.toContain('questionSnapshot');
+  expect(state).toEqual(before);
+  expect(remote.getCollectionStatuses().examAttempts).toBe('unloaded');
+  recoverCompletedPlans({ ...state, ...evidence });
+  expect(state.plans.find(plan => plan.id === 'section')).toMatchObject({ status: 'completed', linkedSessionId: 'both', completedAt });
+  expect(state.plans.find(plan => plan.id === 'review')).toMatchObject({ status: 'completed', linkedSessionId: 'both', completedAt: reviewedAt });
+  expect(state.plans.find(plan => plan.id === 'other-review')).toMatchObject({ status: 'completed', linkedSessionId: 'different' });
+  expect(state.plans.find(plan => plan.id === 'unbound')?.status).toBe('in_progress');
+  expect(state.examAttempts).toEqual(before.examAttempts);
+  expect(state.planningEvidence).toEqual(before.planningEvidence);
+});
+
 test('legacy submitted sections recover ordered IDs and pooled choices from scoped scalar reads', async () => {
   const remote = await import('../../src/storage/remote');
   const { readBoundPlanningEvidence } = await import('../../src/storage/remoteHydration');

@@ -59,3 +59,10 @@ export function disputedQuestionIds(attempt: SavedQuestions) {
 export function hasDisputedQuestions(attempt: SavedQuestions) {
   return disputedQuestionIds(attempt).length > 0;
 }
+
+/** A saved mark may be visible while its key is no longer safe for diagnosis. */
+export function reviewableMistakes(attempt: Partial<ExamAttempt>, disputed = disputedQuestionIds(attempt)) {
+  return Object.entries(attempt.results || {})
+    .filter(([id, correct]) => correct === false && !disputed.includes(id))
+    .map(([id]) => id);
+}

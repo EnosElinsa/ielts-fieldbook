@@ -286,6 +286,22 @@ test('a locally handled exam save excludes vocabulary migrations and has one err
   expect(onError).toHaveBeenCalledWith('The account server took too long to save. Retry.');
   expect(fieldbook.saveFailed).toBe(false);
 });
+test('only a confirmed exam submission appears in progress, even during a pending write', async () => {
+  await mount('/reading');
+  let finish!: (value: boolean) => void;
+  mocks.saveState.mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve; }));
+  const draft = structuredClone(fieldbook.stateRef.current);
+  draft.examAttempts = [makeExamAttempt({ id: 'pending-paper', status: 'completed', score: 40, total: 40 })];
+  let saving!: Promise<boolean>;
+  await act(async () => { saving = fieldbook.persistNow(draft, { collections: ['examAttempts', 'plans'] }); });
+  expect(fieldbook.state.examAttempts.find(row => row.id === 'pending-paper')).toBeUndefined();
+  await act(async () => { finish(false); expect(await saving).toBe(false); });
+  expect(fieldbook.stateRef.current.examAttempts.find(row => row.id === 'pending-paper')).toBeUndefined();
+  mocks.saveState.mockResolvedValueOnce(true);
+  await act(async () => { expect(await fieldbook.persistNow(draft, { collections: ['examAttempts', 'plans'] })).toBe(true); });
+  expect(fieldbook.state.examAttempts.find(row => row.id === 'pending-paper')).toMatchObject({ status: 'completed', score: 40 });
+});
+
 let currentPath = '';
 test('a successful scoped exam save keeps recovery for unrelated unsaved writing', async () => {
   await mount('/reading');

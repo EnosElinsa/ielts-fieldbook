@@ -125,7 +125,7 @@ async function readPlanningVocabularyEvidence(plans: StudyState['plans'], genera
 // Keep this second read narrow and detached from every writable snapshot.
 const completionFields = {
   sessions: ['planId', 'skill', 'date', 'questionId', 'practiceMode', 'type', 'part', 'promptKey'],
-  examAttempts: ['planId', 'skill', 'mode', 'status', 'sectionIds', 'questionIds', 'pendingQuestionIds', 'unansweredQuestionIds', 'results', 'responses', 'errorReasons', 'evidence', 'completedAt', 'updatedAt', 'retryOfAttemptId', 'answerRevealed', 'checkedQuestionIds'],
+  examAttempts: ['planId', 'reviewBindings', 'skill', 'mode', 'status', 'sectionIds', 'questionIds', 'pendingQuestionIds', 'unansweredQuestionIds', 'results', 'responses', 'errorReasons', 'evidence', 'completedAt', 'updatedAt', 'retryOfAttemptId', 'answerRevealed', 'checkedQuestionIds'],
   intensiveSessions: ['planId', 'sectionId', 'sentenceId', 'stage', 'completedAt', 'listeningReviews'],
   errors: ['resolved', 'lastReviewedAt'],
 } as const;
@@ -154,11 +154,14 @@ export async function readBoundPlanningEvidence(plans: StudyState['plans']): Pro
     }
     return rows;
   }
-  const [sessions, examAttempts, intensiveSessions, errors, vocabulary] = await Promise.all([
+  const [sessions, sections, reviews, intensiveSessions, errors, vocabulary] = await Promise.all([
     read('sessions', 'payload->>planId', started.flatMap(({ id, target, kind }) =>
       target?.type === 'question' && !kind?.endsWith('-mock') ? [id] : [])),
     read('examAttempts', 'payload->>planId', started.flatMap(({ id, target }) =>
-      target?.type === 'section' || target?.type === 'exam-review' ? [id] : [])),
+      target?.type === 'section' ? [id] : [])),
+    // The attempt retains its original practice plan, even after a later review.
+    read('examAttempts', 'id', started.flatMap(({ target }) =>
+      target?.type === 'exam-review' && target.attemptId ? [target.attemptId] : [])),
     // A later listening check binds the review inside the original sentence row.
     read('intensiveSessions', 'payload->>sentenceId', started.flatMap(({ target }) =>
       target?.type === 'intensive' && target.sentenceId ? [target.sentenceId] : [])),
@@ -166,6 +169,14 @@ export async function readBoundPlanningEvidence(plans: StudyState['plans']): Pro
     readPlanningVocabularyEvidence(started, generation, owner),
   ]);
   assertAccount(generation, owner);
+  // The two projections may overlap. Prefer the newer durable record if a
+  // review was saved between the two reads. Never combine fields across edits.
+  const byAttempt = new Map(sections.map(row => [row.id, row]));
+  for (const row of reviews) {
+    const previous = byAttempt.get(row.id);
+    if (!previous || !(Date.parse(String(previous.updatedAt)) > Date.parse(String(row.updatedAt)))) byAttempt.set(row.id, row);
+  }
+  const examAttempts = [...byAttempt.values()];
   // Older JSONB rows have no ordered ID vector. Read just the frozen IDs
   // (and slot counts for pooled choices) from the relevant submitted rows.
   // One additional index detects a longer snapshot than the task requested.

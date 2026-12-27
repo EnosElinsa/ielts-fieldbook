@@ -186,22 +186,25 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
     return rows.sort((a, b) => a.number - b.number);
   }, [catalog.questions, attempt]);
   const disputed = useMemo(() => new Set(attempt ? disputedQuestionIds(attempt) : []), [attempt]);
+  const anchor = useMemo(() => {
+    try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; }
+  }, [location.hash]);
   const restoredAnchor = useRef('');
   useEffect(() => {
-    const anchorKey = `${identity}:${location.hash}`;
-    if (!location.hash) { restoredAnchor.current = ''; return; }
+    const anchorKey = `${identity}:${anchor}`;
+    if (!anchor) { restoredAnchor.current = ''; return; }
     if (restoredAnchor.current === anchorKey || !attempt) return;
-    const target = questions.find(question => `#exam-review-${question.id}` === location.hash);
+    const target = questions.find(question => `exam-review-${question.id}` === anchor);
     if (!target) return;
     restoredAnchor.current = anchorKey;
     setSelectedSection(target.sectionId);
     if (disputed.has(target.id) || attempt.results?.[target.id] !== false) setFilter('all');
-  }, [identity, location.hash, questions, attempt, disputed, setFilter, setSelectedSection]);
+  }, [identity, anchor, questions, attempt, disputed, setFilter, setSelectedSection]);
   useEffect(() => {
-    if (!location.hash || loading) return;
-    const target = document.getElementById(location.hash.slice(1));
+    if (!anchor.startsWith('exam-review-') || loading) return;
+    const target = document.getElementById(anchor);
     target?.scrollIntoView?.({ block: 'center' }); target?.focus({ preventScroll: true });
-  }, [location.hash, loading, catalog, selectedSection, filter]);
+  }, [anchor, loading, catalog, selectedSection, filter, questions]);
   const questionRows = useMemo(
     () =>
       !attempt
@@ -283,8 +286,14 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
     if (row) {
       row.updatedAt = pendingSave.current.at;
       const plan = ((draft.plans || []) as StudyPlan[]).find(item => item.id === params.get('planId') && item.status === 'in_progress' && item.target?.type === 'exam-review' && item.target.attemptId === row.id && item.target.skill === skill);
-      if (plan) row.planId = plan.id;
       Object.entries(annotations).forEach(([id, annotation]) => { row.evidence[id] = annotation.evidence; row.keywords[id] = annotation.keywords; row.errorReasons[id] = annotation.reason; });
+      if (plan && wrong.length && wrong.every(({ id }) => row.errorReasons[id]?.trim() && (skill !== 'reading' || row.evidence[id]?.trim()))) {
+        const bindings = row.reviewBindings || [];
+        const since = Math.max(Date.parse(plan.startedAt || '') || 0, Date.parse(plan.restoredAt || '') || 0);
+        if (!bindings.some(item => item.planId === plan.id && Date.parse(item.reviewedAt) >= since)) {
+          row.reviewBindings = [...bindings, { planId: plan.id, reviewedAt: row.updatedAt, questionIds: wrong.map(q => q.id) }];
+        }
+      }
     }
     let saved: boolean;
     let feedback = '';

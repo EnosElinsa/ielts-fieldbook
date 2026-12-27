@@ -31,11 +31,14 @@ test('count first responses separately from support, missing records and late su
 });
 
 test('use only a recorded error on an exact submitted item for a related lesson', () => {
-  const row = {skill:'reading',status:'completed',id:'attempt',questionSnapshot:[{skill:'reading',id:'q'}],
+  const row = {skill:'reading',status:'completed',id:'attempt',questionSnapshot:[{skill:'reading',id:'q',number:1,answer:'yes',type:'gap'}],
     results:{q:false},errorReasons:{q:'Not Given confused with False'}} as unknown as import('../../domain/exam/types').ExamAttempt;
   expect(recentCause([row],'reading')).toEqual({lesson:'r-facts',path:'/reading/review/attempt#exam-review-q'});
   expect(recentCause([{...row,pendingQuestionIds:['q']}],'reading')).toBeUndefined();
   expect(recentCause([{...row,results:{q:true}}],'reading')).toBeUndefined();
+  const prior = {...row,questionSnapshot:row.questionSnapshot?.map(q => ({...q,answer:'two words',instructions:'ONE WORD ONLY'}))};
+  expect(recentCause([prior],'reading')).toBeUndefined();
+  expect(recentCause([{...prior,id:'a'},row],'reading')).toEqual({lesson:'r-facts',path:'/reading/review/attempt#exam-review-q'});
 });
 
 test('delayed first openings need a full elapsed day, with support and interruptions counted separately', () => {

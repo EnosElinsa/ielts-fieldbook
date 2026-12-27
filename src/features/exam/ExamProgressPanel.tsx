@@ -6,6 +6,7 @@ import { ArrowRight, CheckCheck, Clock3, Target, RotateCcw } from 'lucide-react'
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { dueIntensive, examStats } from '../../domain/exam';
 import { examEvidence } from '../../domain/readiness';
+import { disputedQuestionIds, reviewableMistakes } from '../../domain/exam/questionRevisions';
 import type { ExamAttempt, ExamSkill, IntensiveSession, QuestionType } from '../../domain/exam/types';
 import { QUESTION_TYPE_NAMES, useExamCatalog } from './useExamCatalog';
 import { Empty } from '../../components/ui';
@@ -41,13 +42,18 @@ export function ExamProgressPanel({ skill, since = 0 }: { skill: ExamSkill; sinc
     return [paper ? `Cambridge ${paper.book} / Test ${paper.test}` : '', section.title, index >= 0 ? `Sentence ${index + 1}` : 'Saved sentence'].filter(Boolean).join(' · ');
   };
   const minutes = Math.round(completed.reduce((sum, attempt) => sum + (attempt.elapsedSeconds || 0), 0) / 60);
-  const wrong = completed.filter(attempt => Object.values(attempt.results || {}).some(correct => !correct));
+  let provisional = false;
+  const wrong = completed.filter(attempt => {
+    const disputed = disputedQuestionIds(attempt);
+    if (disputed.length) provisional = true;
+    return reviewableMistakes(attempt, disputed).length;
+  });
   const typeRows = Object.entries(stats.byType).sort((left, right) => left[1].correct / left[1].total - right[1].correct / right[1].total);
   const activity = activityBuckets(completed.map(attempt => attempt.completedAt || attempt.startedAt), since, now);
   const weeks = activity.buckets.map(bucket => ({ ...bucket, stats: examStats(completed.filter(attempt => activityInRange(attempt.completedAt || attempt.startedAt, bucket.start, new Date(bucket.end)))) }));
   return <div className="exam-progress-panel">
     <div className="section-head"><div><h2>{skill === 'reading' ? 'Reading' : 'Listening'} accuracy</h2><p>Accuracy, study time and results by question type.</p></div><div className="page-tools exam-progress-filters"><div className="exam-progress-filter"><label htmlFor="exam-progress-mode">View</label><SelectField id="exam-progress-mode" value={mode} onChange={event => setMode(event.target.value as typeof mode)}><option value="practice">Practice only</option><option value="mock">Mocks only</option><option value="all">All attempts</option></SelectField></div><div className="exam-progress-filter"><label htmlFor="exam-progress-support">Answer support</label><SelectField id="exam-progress-support" value={support} onChange={event => setSupport(event.target.value as typeof support)}><option value="unassisted">Unassisted</option><option value="supported">Answers checked</option><option value="all">Any support</option></SelectField></div></div></div>
-    {completed.some(row => row.pendingQuestionIds?.length) && <p role="status">Some answers need review. Totals include all questions. Only confirmed marks are shown, so accuracy is provisional.</p>}
+    {provisional && <p role="status">Some answers need review. Totals include all questions. Historical marks are retained and accuracy is provisional.</p>}
     <div className="progress-metrics">{[
       { label: 'Completed attempts', value: stats.completed, icon: CheckCheck },
       { label: 'Marks earned', value: `${stats.correct} / ${stats.total}`, icon: Target },

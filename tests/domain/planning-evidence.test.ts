@@ -15,6 +15,20 @@ type EvidenceTestState = Record<string, unknown> & {
   planningEvidence?: { id: string; rows: Record<string, unknown>[] }[];
 };
 
+test('automatic review uses only confirmed mistakes, including on a historical snapshot', () => {
+  for (const extra of [{ pendingQuestionIds:['q'] }, { questionSnapshot:[{ id:'q', type:'gap', number:1, instructions:'ONE WORD ONLY', answer:'two words' }] }]) {
+    for (const confirmed of [true, false]) {
+      const state = emptyState() as unknown as EvidenceTestState;
+      Object.assign(state.settings,{dailyMinutes:60,days:[1,2,3,4,5,6,7],skills:['reading'],planning:{vocabularyMode:'fixed',vocabularyMinutes:0}});
+      state.examAttempts = [{id:'reading',skill:'reading',status:'completed',results:{q:false,other:!confirmed},completedAt:'2026-10-01', ...extra}];
+      const before = structuredClone(state.examAttempts);
+      const plans = ensureUnifiedPlans(state as unknown as StudyState,undefined,new Date('2026-10-20T12:00:00'));
+      expect(plans.some(plan=>plan.target?.type==='exam-review')).toBe(confirmed);
+      expect(state.examAttempts).toEqual(before);
+    }
+  }
+});
+
 test('a schedule without vocabulary time does not build unused vocabulary questions',()=>{
  const state=emptyState() as unknown as EvidenceTestState;
  Object.assign(state.settings,{dailyMinutes:60,days:[1,2,3,4,5,6,7],skills:['reading'],planning:{vocabularyMode:'fixed',vocabularyMinutes:0}});

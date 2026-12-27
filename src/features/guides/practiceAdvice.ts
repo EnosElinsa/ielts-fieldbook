@@ -1,4 +1,5 @@
 import type { ExamAttempt } from '../../domain/exam/types';
+import { reviewableMistakes } from '../../domain/exam/questionRevisions';
 import { learnRoutes, reasonLesson } from './routes';
 import { shortPath } from '../writing/transfer/links';
 import { practiceIndex } from './practiceIndex';
@@ -20,8 +21,11 @@ const reasons = {
 export function recentCause(rows: ExamAttempt[], skill:string) {
   for (const row of rows.filter(r => r.skill === skill && r.status === 'completed' && !r.retryOfAttemptId)
     .sort((a,b) => (b.completedAt || '').localeCompare(a.completedAt || '') || a.id.localeCompare(b.id))) {
-    for (const [id, reason] of Object.entries(row.errorReasons || {})) {
-      if (row.results?.[id] !== false || row.pendingQuestionIds?.includes(id) ||
+    const reasons = Object.entries(row.errorReasons || {});
+    if (!reasons.length) continue;
+    const mistakes = reviewableMistakes(row);
+    for (const [id, reason] of reasons) {
+      if (!mistakes.includes(id) ||
         !row.questionSnapshot?.some(q => q.id === id && q.skill === skill)) continue;
       const lesson = reasonLesson(row.skill, reason);
       if (lesson) return {lesson, path:'/' + skill + '/review/' + encodeURIComponent(row.id) + '#exam-review-' + encodeURIComponent(id)};

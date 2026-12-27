@@ -5,11 +5,13 @@ import { cloneCollections } from '../../lib/cloneCollections';
 import { createExamAttempt, gradeAttempt } from '../../domain/exam';
 import type { ExamAsset, ExamAttempt, ExamCatalog, ExamQuestion, ExamSkill } from '../../domain/exam/types';
 import { accountId } from '../../storage/remote';
+import { accountGeneration } from '../../storage/accountIdentity';
 import { readExamRecoveries } from '../../storage/examRecovery';
 import { mergeExamSessions, unfinishedExamSession } from '../../domain/exam/sessions';
 import { checkpointExamSession, clearSessionCheckpoint } from './sessionRecovery';
 import { safeExamReturn, withExamReturn } from '../../lib/examNavigation';
 import { usePracticeNavigationGuard } from '../../lib/practiceNavigation';
+import { downloadFile } from '../../storage/downloadFile';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 
 const PERIODIC_CHECKPOINT_INTERVAL_MS = 12_000;
@@ -45,7 +47,8 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
   const lock = useRef(false); const timer = useRef<number | null>(null); const alive = useRef(true); const boundOwner = useRef(owner);
   const practiceTick = useRef(Date.now());
   const saveFeedback = useRef('');
-  const scope = `${owner}:${key}`;
+  const scope = `${owner}:${accountGeneration()}:${key}`;
+  const editorScope = useRef(scope);
   const scopeRef = useRef(scope); scopeRef.current = scope;
   const saveQueue = useRef<Promise<boolean>>(Promise.resolve(true));
   const pendingCheckpoint = useRef<{ owner: string | null; key: string; attempt: ExamAttempt } | null>(null);
@@ -119,7 +122,8 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
   }, [update]);
   useEffect(() => {
     flushPendingCheckpoint();
-    const previous = ref.current;
+    const previous = editorScope.current === scope ? ref.current : null;
+    editorScope.current = scope;
     const sameSessionPos = previous && !newSession && owner === boundOwner.current && previous.sourceId === sourceId && requestedId === previous.id
       ? audioPositionRef.current
       : undefined;
@@ -144,6 +148,9 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       return true;
     };
     const local = readExamRecoveries<ExamAttempt>(owner, baseKey).filter(matches);
+    // Canonicalising the URL must work even when the device rejected every
+    // checkpoint. Only the exact editor session may carry its live revision.
+    if (previous && previous.id === requestedId && matches(previous) && !newSession) local.push(previous);
     const rows = mergeExamSessions((stateRef.current.examAttempts || []).filter(matches), local);
     const recovered = newSession ? undefined : rows.find(row => requestedId || unfinishedExamSession(row) || row.status === 'completed' && local.some(item => item.id === row.id));
     if (requestedId && !newSession && (!recovered || recovered.status === 'discarded')) { setError('This session was discarded or is no longer available. Start a new session from the bank.'); return; }
@@ -161,7 +168,7 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       lastCheckpointAt.current = Date.now();
       if (next.status === 'completed') setError('This completed session still needs to be saved. Retry submission.');
     }
-  }, [owner, baseKey, key, catalog, requestedId, retryId, sourceId, skill, mode, planId, newSession, stateRef, navigate, returnTo, flushPendingCheckpoint, setClockSeconds, withLiveAudio]);
+  }, [owner, scope, baseKey, key, catalog, requestedId, retryId, sourceId, skill, mode, planId, newSession, stateRef, navigate, returnTo, flushPendingCheckpoint, setClockSeconds, withLiveAudio]);
   const start = () => {
     if (accountId() !== owner) return;
     const next = createExamAttempt(catalog.sections, catalog.questions, mode);
@@ -358,6 +365,14 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
       setSaving(false); lock.current = false;
     }
   };
+  const downloadAnswers = () => {
+    const row = ref.current;
+    if (!row || !owner || accountId() !== owner || boundOwner.current !== owner) return;
+    const { skill, id, updatedAt, responses, evidence, keywords, errorReasons } = row;
+    try {
+      downloadFile('fieldbook-answers.json', JSON.stringify({ skill, id, updatedAt, responses, evidence, keywords, errorReasons }, null, 2), 'application/json');
+    } catch { setError('Download failed. Keep this tab open and retry saving.'); }
+  };
   const { confirm: confirmLeave, dialog: leaveDialog } = useConfirmationDialog(`${owner}:${key}:leave`);
   const hasUnsavedInputs = Boolean(
     attempt &&
@@ -370,12 +385,30 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     )
   );
   usePracticeNavigationGuard({
-    active: Boolean(attempt && unfinishedExamSession(attempt) && (mode === 'mock' || hasUnsavedInputs)) && !saving,
+    active: Boolean(attempt && (attempt.status === 'completed' || unfinishedExamSession(attempt) && (mode === 'mock' || hasUnsavedInputs))),
     bypassRef: bypassNavigationGuardRef,
     message: mode === 'mock'
       ? 'Leave this mock exam? Use Save & exit to keep your current timer and answers.'
       : 'Leave this practice session? Use Save & exit to keep your answers synced to your account.',
-    onConfirmLeave: (proceed) => {
+    onConfirmLeave: (proceed, destination) => {
+      if (lock.current || !ref.current || accountId() !== boundOwner.current) return;
+      flushPendingCheckpoint();
+      const pending = ref.current.status === 'completed';
+      const stored = checkpointExamSession(boundOwner.current, key, withLiveAudio(ref.current));
+      if (stored && destination === '/sign-out' && pending) { proceed(); return; }
+      if (!stored || pending) {
+        if (!stored) setError('Device storage is unavailable. Download your answers or retry saving before leaving.');
+        void confirmLeave({
+          title: pending ? 'Submission not confirmed' : 'Device storage unavailable',
+          description: stored ? 'Your submission is on this device only. Return to this session to retry.'
+            : 'Leaving can lose these answers. Cancel to download them or retry saving.',
+          confirmLabel: stored ? 'Leave for now' : 'Discard unsaved answers',
+          destructive: !stored,
+        }).then(accepted => {
+          if (accepted && alive.current && !lock.current && accountId() === boundOwner.current) proceed();
+        });
+        return;
+      }
       void confirmLeave({
         title: mode === 'mock' ? 'Leave this mock exam?' : 'Leave this practice session?',
         description: mode === 'mock'
@@ -388,5 +421,5 @@ export function useExamAttempt(skill: ExamSkill, sourceId: string, mode: 'practi
     },
   });
 
-  return { attempt, getClockSeconds, subscribeClock, update, noteAudioPosition, commitAudioPosition, start, pause, keepSession, saveAndExit, discard, submit, saving, error, retrySave, expandToFullSection, leaveDialog };
+  return { attempt, getClockSeconds, subscribeClock, update, noteAudioPosition, commitAudioPosition, start, pause, keepSession, saveAndExit, discard, submit, saving, error, retrySave, downloadAnswers, expandToFullSection, leaveDialog };
 }

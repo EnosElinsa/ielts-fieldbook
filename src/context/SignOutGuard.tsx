@@ -8,7 +8,7 @@ import { requestTimeout } from '../lib/requestTimeout';
 import { accountSignal } from '../storage/accountIdentity';
 import { downloadDeviceWork, hasDeviceWork } from '../storage/deviceWork';
 import { downloadFile } from '../storage/downloadFile';
-import { readExamRecovery } from '../storage/examRecovery';
+import { examWorkForExit, readExamRecovery } from '../storage/examRecovery';
 import { captureDraftRecovery, readDraftRecovery } from '../storage/recovery';
 import { accountId } from '../storage/remote';
 import { joinWorkspaceTabs } from '../storage/signOutBarrier';
@@ -47,7 +47,9 @@ function pendingReviewNotes(owner: string) {
 
 function unresolvedCopies(owner: string) {
   const reviews = pendingReviewNotes(owner);
-  return !reviews || Object.keys(reviews).length > 0 || captureDraftRecovery(owner).size > 0;
+  const exam = examWorkForExit(owner);
+  return !reviews || Object.keys(reviews).length > 0 || captureDraftRecovery(owner).size > 0 ||
+    exam.unreadable || exam.answers.length > 0;
 }
 
 // An explicit discard only covers the copy shown to the learner. Another
@@ -207,6 +209,7 @@ export function SignOutGuard({ children, confirmDrafts, drafts }: {
     void check(exit);
   });
   const exit = pending.current;
+  const exam = exit && phase === 'review' && active(exit) ? examWorkForExit(exit.owner) : undefined;
   const download = (lessons: boolean) => {
     if (!exit || !active(exit)) return;
     try {
@@ -216,6 +219,7 @@ export function SignOutGuard({ children, confirmDrafts, drafts }: {
         downloadFile('fieldbook-drafts.json', JSON.stringify({
           version: 1, owner: exit.owner, drafts: drafts(), recovery: saved?.drafts,
           recoveryCopies: saved?.copies, versions: recovery.current(), reviewNotes: pendingReviewNotes(exit.owner),
+          examAnswers: examWorkForExit(exit.owner).answers,
         }, null, 2), 'application/json');
       }
     } catch {
@@ -240,7 +244,9 @@ export function SignOutGuard({ children, confirmDrafts, drafts }: {
       </>}>
       {phase === 'review' && <>
         {tabState === 'unsupported' && <p role="alert">This browser cannot pause editing in other tabs. Save your work and close the other Fieldbook tabs before signing out.</p>}
-        {risk && <><p role="alert">Some drafts or review notes are unconfirmed or still on this device. Download a copy of your latest text. To sync notes, cancel and save them in Review. A download does not sync drafts.</p>
+        {risk && <><p role="alert">Some work is unconfirmed or still on this device. Cancel to save notes in Review. Downloading a copy does not sync your work.</p>
+          {Boolean(exam?.answers.length) && <p>Reading or listening answers are stored here. Cancel and reopen the session to save or retry submission. Download drafts includes your responses and notes only.</p>}
+          {exam?.unreadable && <p role="alert">Some exam copies could not be read and cannot be downloaded. Cancel and check the original session before leaving.</p>}
           <button className="btn line" type="button" onClick={() => download(false)}>Download drafts</button></>}
         {device && <><p>Lesson work and short practice are on this device only. They are separate from your account backup.</p>
           <button className="btn line" type="button" onClick={() => download(true)}>Download practice package</button></>}
