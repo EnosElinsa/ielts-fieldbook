@@ -2,7 +2,7 @@ import { dueErrors, isProtectedPlan, isReplannableLearningPlan, practiceFromWeak
 import type { StudySettings, StudyState } from '../domain/state';
 import { dateKey } from '../domain/utils';
 import { dueIntensive } from '../domain/exam/store';
-import { reviewableMistakes } from '../domain/exam/questionRevisions';
+import { schedulableMistakes } from '../domain/exam/questionRevisions';
 import { dayBudget, normalizePlanning, type PlanningSkill } from '../domain/planningPreferences';
 import { planningEvidenceView } from '../domain/planningEvidence';
 import { buildLearningBatch } from '../domain/vocabulary/learningBatch';
@@ -165,7 +165,7 @@ function reviewTask(state: StudyState, skills: readonly PlanningSkill[], now: Da
     };
   }
   const attempt = (state.examAttempts || [])
-    .filter(row => skills.includes(row.skill) && row.status === 'completed' && reviewableMistakes(row)
+    .filter(row => skills.includes(row.skill) && row.status === 'completed' && schedulableMistakes(row)
       .some(id => !row.errorReasons?.[id]?.trim() || (row.skill === 'reading' && !row.evidence?.[id]?.trim())))
     .sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt)))[0];
   if (attempt) {

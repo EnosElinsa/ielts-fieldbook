@@ -60,6 +60,14 @@ export function hasDisputedQuestions(attempt: SavedQuestions) {
   return disputedQuestionIds(attempt).length > 0;
 }
 
+// Older projections omit both the original key and its review status.
+// Keep them available in history, but wait for a snapshot before scheduling.
+export function schedulableMistakes(attempt: Partial<ExamAttempt>) {
+  if (!attempt.questionSnapshot?.length && !Array.isArray(attempt.pendingQuestionIds) &&
+      !(attempt.questionIds?.length && Array.isArray(attempt.unansweredQuestionIds))) return [];
+  return reviewableMistakes(attempt);
+}
+
 /** A saved mark may be visible while its key is no longer safe for diagnosis. */
 export function reviewableMistakes(attempt: Partial<ExamAttempt>, disputed = disputedQuestionIds(attempt)) {
   return Object.entries(attempt.results || {})

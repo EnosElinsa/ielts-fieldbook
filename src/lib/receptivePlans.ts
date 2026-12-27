@@ -3,7 +3,7 @@ import { dateKey } from '../domain/utils';
 import { isProtectedPlan, type StudyPlan, type StudySkill } from '../domain/plans';
 import { dueIntensive } from '../domain/exam/store';
 import { intensiveReviewEnabled } from '../domain/exam/intensive';
-import { reviewableMistakes } from '../domain/exam/questionRevisions';
+import { reviewableMistakes, schedulableMistakes } from '../domain/exam/questionRevisions';
 import { isQuestionAnswered } from '../domain/exam/questionSlots';
 
 export type ReceptivePlanTarget = {
@@ -113,7 +113,7 @@ export function ensureReceptivePlans(state: ReceptiveState, skill: ExamSkill, ch
   const templates = receptivePlanTemplates[skill];
   const due = dueIntensive((state.intensiveSessions || []) as IntensiveSession[])[0];
   const latest = (state.examAttempts || [])
-    .filter(a => a.skill === skill && a.status === 'completed' && reviewableMistakes(a).length > 0)
+    .filter(a => a.skill === skill && a.status === 'completed' && schedulableMistakes(a).length > 0)
     .sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')))[0];
   for (let day = 0; day < 35 && generated.length < Math.max(1, state.settings.days.length); day++, cursor.setDate(cursor.getDate() + 1)) {
     if (!state.settings.days.includes(cursor.getDay() || 7)) continue;

@@ -79,3 +79,20 @@ test('PLANNING_FIELDS preserves audioAssessed, receptive score/total/answerRevea
   expect(PLANNING_FIELDS.examAttempts).toEqual(expect.arrayContaining(['score', 'total', 'answerRevealed']));
   expect(PLANNING_FIELDS.intensiveSessions).toContain('graduated');
 });
+
+test('hold legacy summary-only mistakes until a snapshot can verify the diagnosis', () => {
+  for (const source of ['summary', 'disputed', 'confirmed', 'new-summary']) {
+    const state = emptyState() as unknown as EvidenceTestState;
+    Object.assign(state.settings, { dailyMinutes: 60, days: [1,2,3,4,5,6,7], skills: ['reading'], planning: { vocabularyMode: 'fixed', vocabularyMinutes: 0 } });
+    const row = { id: 'old', skill: 'reading', status: 'completed', results: { q: false }, completedAt: '2026-10-01' };
+    if (source.endsWith('summary')) {
+      state.planningEvidence = [{ id: 'examAttempts', rows: [source === 'summary' ? row : { ...row, questionIds: ['q'], unansweredQuestionIds: [] }] }];
+    } else {
+      state.examAttempts = [{ ...row, questionSnapshot: [{ id: 'q', number: 1, type: 'gap', instructions: 'ONE WORD ONLY', answer: source === 'disputed' ? 'two words' : 'green' }] }];
+    }
+    const before = structuredClone([state.examAttempts, state.planningEvidence]);
+    const plans = ensureUnifiedPlans(state as unknown as StudyState, undefined, new Date('2026-10-20T12:00:00'));
+    expect(plans.some(plan => plan.target?.type === 'exam-review'), source).toBe(['confirmed', 'new-summary'].includes(source));
+    expect([state.examAttempts, state.planningEvidence]).toEqual(before);
+  }
+});
