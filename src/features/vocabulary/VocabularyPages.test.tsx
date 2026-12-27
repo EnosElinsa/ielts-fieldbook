@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { beginAccountLoad, resetAccountIdentity, setAccountIdentity } from "../../storage/accountIdentity";
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -38,7 +39,7 @@ beforeEach(() => {
   fb.current = { state, stateRef: { current: state }, persistNow: vi.fn(async () => true), toast: vi.fn(), openModal: vi.fn() };
   Object.assign(VOCABULARY_CATALOG, { entries: [], books: [], units: [], memberships: [] });
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); resetAccountIdentity(); });
 
 test('a single history page omits pagination', () => {
   fixture();
@@ -308,6 +309,27 @@ test("explicit unit sessions count answered production without treating pending 
   expect(screen.getByRole("link", { name: /Continue study/ })).toHaveAttribute("href", expect.stringContaining("/groups/later/learn"));
 });
 
+test('an older source for another sense keeps group practice and the next recommendation available', async () => {
+  fixture();
+  const entry = fb.current.state.vocabulary[0];
+  entry.sources[0].senseId = 'other';
+  entry.senses.push({ id: 'other', definition: 'An earlier meaning.', example: '', pos: 'noun' });
+  const before = structuredClone(entry);
+  const fetchStub = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ entries: [] }) } as Response);
+  try {
+    render(<MemoryRouter initialEntries={['/vocabulary/entry/one?bookId=book&unitId=first&senseId=sense']}>
+      <Routes><Route path="/vocabulary/entry/:id" element={<VocabularyEntryPage />} /></Routes>
+    </MemoryRouter>);
+    expect(await screen.findByRole('button', { name: 'Choose a mode' })).toBeEnabled();
+    const next = screen.getByRole('region', { name: 'Next practice' });
+    const link = within(next).getByRole('link', { name: /^Practise / });
+    const query = new URL(link.getAttribute('href')!, 'https://example.test').searchParams;
+    expect(Object.fromEntries(query)).toMatchObject({ bookId: 'book', unitId: 'first', senseId: 'sense' });
+    expect(entry).toEqual(before);
+    expect(fb.current.persistNow).not.toHaveBeenCalled();
+  } finally { fetchStub.mockRestore(); }
+});
+
 test("entry details omit raw source context and retain review history", async () => {
   fixture();
   fb.current.state.vocabulary[0].sources[0].context = "A source passage.";
@@ -339,6 +361,57 @@ test.each([
 test("group study keeps the wordbook navigation entry active", () => {
   render(<MemoryRouter initialEntries={["/vocabulary/study?bookId=book&unitId=first"]}><VocabularyNavigation /></MemoryRouter>);
   expect(screen.getByRole("link", { name: "Wordbooks" })).toHaveAttribute("aria-current", "page");
+});
+
+test.each(['account change', 'same account reload', 'unmount', 'catalogue failure'] as const)(
+  'joining a wordbook stops after %s during loading',
+  async reason => {
+    fixture();
+    setAccountIdentity('one');
+    fb.current.state.wordbookEnrollments = [];
+    let finish!: (loaded: boolean) => void;
+    const pending = new Promise<boolean>(resolve => { finish = resolve; });
+    fb.current.loadVocabularyCatalog = vi.fn().mockResolvedValueOnce(true).mockReturnValueOnce(pending);
+    const view = showBook();
+    const add = screen.getByRole('button', { name: 'Add wordbook' });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    expect(fb.current.loadVocabularyCatalog).toHaveBeenCalledTimes(2);
+    if (reason === 'account change') setAccountIdentity('two');
+    if (reason === 'same account reload') beginAccountLoad();
+    if (reason === 'unmount') view.unmount();
+    await act(async () => { finish(reason !== 'catalogue failure'); await pending; });
+    expect(fb.current.persistNow).not.toHaveBeenCalled();
+    expect(fb.current.stateRef.current.wordbookEnrollments).toEqual([]);
+    expect(fb.current.toast).not.toHaveBeenCalled();
+    if (reason === 'catalogue failure') {
+      expect(screen.getByRole('alert')).toHaveTextContent('Catalog could not be loaded');
+      expect(add).toBeEnabled();
+    }
+  },
+);
+
+test('joining uses the latest state, saves only enrollment data and discards success feedback after a reload', async () => {
+  fixture();
+  setAccountIdentity('one');
+  fb.current.state.wordbookEnrollments = [];
+  let finish!: (saved: boolean) => void;
+  const pending = new Promise<boolean>(resolve => { finish = resolve; });
+  fb.current.persistNow.mockReturnValueOnce(pending);
+  showBook();
+  fireEvent.click(screen.getByRole('button', { name: 'Add wordbook' }));
+  const concurrent = { ...fb.current.state, settings: { dailyMinutes: 42 }, drafts: { recent: { text: 'Working' } } };
+  fb.current.stateRef.current = concurrent;
+  await waitFor(() => expect(fb.current.persistNow).toHaveBeenCalledOnce());
+  expect(fb.current.persistNow).toHaveBeenCalledWith(
+    expect.objectContaining({ wordbookEnrollments: [expect.objectContaining({ bookId: 'book' })] }),
+    { collections: ['wordbookEnrollments', 'vocabulary', 'vocabularyStates'] },
+  );
+  expect(fb.current.persistNow.mock.calls[0][0].drafts).toBe(concurrent.drafts);
+  expect(concurrent.wordbookEnrollments).toEqual([]);
+  beginAccountLoad();
+  await act(async () => { finish(true); await pending; });
+  expect(fb.current.toast).not.toHaveBeenCalled();
 });
 
 test("failed enrollment save offers an actionable error", async () => {

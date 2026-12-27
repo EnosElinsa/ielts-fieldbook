@@ -63,3 +63,12 @@ test('a separate public reading explanation keeps its type when the learner has 
   expect(screen.getByText('A sentence from my class.')).toBeInTheDocument();
   expect(screen.queryByText(publicSense.example)).not.toBeInTheDocument();
 });
+
+test('an incomplete dictionary quotation is labelled separately from a current usage example', () => {
+  const sense = { id: 'return', definition: 'To go back in a story.', example: 'To return to my story[…]', pos: 'verb', source: 'English Wiktionary via Kaikki.org' };
+  const view = render(<VocabularySenseContent sense={sense} term="return" />);
+  expect(screen.getByText('Source excerpt')).toBeVisible();
+  expect(view.container.querySelector('blockquote')?.textContent).toBe(sense.example);
+  view.rerender(<VocabularySenseContent sense={{ ...sense, source: 'Personal note' }} term="return" />);
+  expect(screen.queryByText('Source excerpt')).toBeNull();
+});

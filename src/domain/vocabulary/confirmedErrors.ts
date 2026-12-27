@@ -23,8 +23,11 @@ function confirmedError(session:VocabularySessionRecord,row:VocabularySessionRes
   const card=snapshots[0],sense=card.entry?.senses.find(sense=>sense.id===row.senseId);
   if (!sense || card.entry.id!==row.entryId || card.entryId!==row.entryId || card.senseId!==row.senseId || card.mode!==session.mode) return;
   const evaluated=evaluateVocabularySessionAnswer(card,row.response);
+  // Earlier sessions could copy the entry summary when a secondary sense
+  // had no example. Only that exact frozen summary qualifies for compatibility.
+  const oldSummary = !sense.example && row.example === card.entry.example;
   if (evaluated.result!=='failure' || evaluated.term!==row.term || evaluated.expectedAnswer!==row.expectedAnswer
-    || evaluated.definition!==row.definition || evaluated.example!==row.example || evaluated.prompt!==row.prompt
+    || evaluated.definition!==row.definition || (evaluated.example!==row.example && !oldSummary) || evaluated.prompt!==row.prompt
     || evaluated.explanation!==row.explanation || evaluated.contentVersion!==row.contentVersion
     || JSON.stringify(evaluated.context)!==JSON.stringify(row.context)) return;
   const base={sessionId:session.id,cardId:card.id,failedMode:card.mode,occurredAt:session.submittedAt,response:row.response,expectedAnswer:row.expectedAnswer};

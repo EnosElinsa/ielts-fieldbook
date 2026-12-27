@@ -258,6 +258,19 @@ test('dynamic custom tasks retain their selected meanings and source ordering un
  expect(plan.target.selectedMeanings).toHaveLength(2);
 });
 
+test('custom dictation keeps explicitly selected senses within capacity and skips reservations', () => {
+  const state = fixture();
+  state.vocabulary[0].senses.push({ id: 'two', definition: 'A second meaning.', example: 'Another example.', pos: 'noun' });
+  const selectedMeanings = ['one', 'two'].map(senseId => ({ entryId: 'a', senseId }));
+  const scope: ReviewScope = { reviewType: 'custom', assessmentMode: 'dictation', questionOrder: 'source' };
+  const select = (target: ReviewScope, capacity: number, reserved?: Set<string>) =>
+    selectScheduledVocabularyReview(state, target, now, capacity, reserved).map(({ entryId, senseId }) => ({ entryId, senseId }));
+  expect(select(scope, 2).map(ref => ref.entryId)).toEqual(['a', 'b']);
+  expect(select({ ...scope, selectedMeanings }, 2)).toEqual(selectedMeanings);
+  expect(select({ ...scope, selectedMeanings }, 1)).toEqual(selectedMeanings.slice(0, 1));
+  expect(select({ ...scope, selectedMeanings }, 2, new Set([JSON.stringify(['a', 'one'])]))).toEqual(selectedMeanings.slice(1));
+});
+
 test('binding a prospective partial batch preserves its exact identities instead of expanding to a legacy batch',async()=>{
   const state=fixture();
   state.plans=asPlans([{id:'partial',status:'pending',origin:'automatic',estimatedMinutes:1,target:{type:'vocabulary',mode:'learning-batch',bookId:'book-a',unitId:'unit-a',batchIndex:0,batchSize:10,assessmentMode:'dictation',selectionPolicy:'exact',entryIds:['b'],cards:[]}}]);

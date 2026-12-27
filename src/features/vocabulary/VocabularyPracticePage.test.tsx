@@ -1225,6 +1225,24 @@ test("audio loop records listened words in one batch without mastery reviews", a
   expect(submitted.vocabularySessions[0].summary.listened).toBe(2);
 });
 
+test('custom dictation opens both meanings the learner explicitly chose for one word', async () => {
+  const entry = fb.current.state.vocabulary[0];
+  entry.senses.push({ ...entry.senses[0], id: 'second-sense', definition: 'A second definition' });
+  fb.current.state.settings.vocabulary = { autoPlay: false, sessionSize: 2 };
+  mount('?mode=dictation&dueOnly=false');
+  await readyStart();
+  fireEvent.click(screen.getByText(/Choose words and meanings/));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear selected words' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /resilient Definition 0/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /resilient A second definition/ }));
+  expect(screen.getByText(/2 questions selected/)).toBeInTheDocument();
+  fireEvent.click(await readyStart());
+  expect(screen.getAllByRole('textbox')).toHaveLength(2);
+  const draft = await savedDraft();
+  expect(draft.cardIds.map((card: { senseId: string }) => card.senseId).sort()).toEqual(['second-sense', 'sense-0']);
+  expect(draft.selection).toEqual({ kind: 'batch' });
+});
+
 test("dictation deduplicates senses and follows the frozen snapshot order", async () => {
   const user = userEvent.setup();
   fb.current.state.vocabulary[0].senses.push({
@@ -1537,6 +1555,58 @@ test('legacy identity-only distinction draft keeps the old accepted synonym', as
  expect(fb.current.persistVocabularySession.mock.calls[0][0].vocabularySessions[0].results[0].result).toBe('success');
 });
 
+
+test('a saved measurement source cannot block the housing lesson or drop its group from a confusion check', async () => {
+  const released = cloneVocabularyCatalogData();
+  Object.assign(VOCABULARY_CATALOG, released);
+  const entryId = 've-7c744983', senseId = 'kaikki:288abf3e6592023cf1';
+  const bookId = 'ielts-listening-essentials', unitId = 'ielts-listening-essentials-chapter-02-group-03';
+  const raw = released.entries.find(entry => entry.id === entryId)!;
+  const measurement = getVocabularyTeachingPayload().lessons!.find(row =>
+    row.entryId === entryId && row.unitId === unitId)!.previousSenses[0];
+  const state = fb.current.state;
+  state.vocabulary = [{
+    ...raw, senses: [measurement], meaning: measurement.definition, example: measurement.example,
+    sources: [{ type: 'wordbook', id: 'old-source', bookId, unitId, senseId: measurement.id }],
+    createdAt: '2020-01-01', updatedAt: '2020-01-01',
+  }];
+  Object.assign(state.vocabularyStates[0], { entryId, senseId, leech: { active: true, lapses: 5 } });
+  state.settings.vocabulary = { autoPlay: false };
+  fb.current.loadVocabularyCatalog = vi.fn(async () => true);
+  const before = structuredClone(state.vocabulary);
+  mount('?' + new URLSearchParams({ entryId, senseId, bookId, unitId, dueOnly: 'false', mode: 'definition' }));
+  fireEvent.click(await readyStart());
+  expect(await screen.findByText('A separate home in a building or group of buildings.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Show hint' }));
+  const link = await screen.findByRole('link', { name: 'Practice cloze' });
+  const query = new URL(link.getAttribute('href')!, 'https://example.test').searchParams;
+  expect(Object.fromEntries(query)).toMatchObject({ entryId, senseId, bookId, unitId, mode: 'cloze' });
+  expect(query.has('lesson')).toBe(false);
+  expect((await savedDraft()).cardSnapshots![0].sources).toEqual([
+    expect.objectContaining({ type: 'wordbook', bookId, unitId, id: `${bookId}:${unitId}:${entryId}:membership` }),
+  ]);
+  expect(state.vocabulary).toEqual(before);
+  expect(fb.current.persistNow).not.toHaveBeenCalled();
+});
+
+test.each([true, false])('a confusion check retains the exact rate context, default lesson %s', async (lesson) => {
+  Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData());
+  const entryId = 've-7c790847', senseId = 'kaikki:7295cc51c0f1c64efa';
+  const state = fb.current.state;
+  state.vocabulary = [];
+  Object.assign(state.vocabularyStates[0], { entryId, senseId, leech: { active: true, lapses: 5 } });
+  fb.current.loadVocabularyCatalog = vi.fn(async () => true);
+  const params = new URLSearchParams({ entryId, senseId, dueOnly: 'false', mode: 'definition' });
+  if (lesson) params.set('lesson', 'default');
+  mount('?' + params);
+  fireEvent.click(await readyStart());
+  fireEvent.click(await screen.findByRole('button', { name: 'Show hint' }));
+  const link = await screen.findByRole('link', { name: 'Practice cloze' });
+  const query = new URL(link.getAttribute('href')!, 'https://example.test').searchParams;
+  expect(query.get('lesson')).toBe(lesson ? 'default' : null);
+  expect(query.get('senseId')).toBe(senseId);
+  expect((await savedDraft()).cardSnapshots![0].entry.example).toContain(lesson ? 'flow rate' : 'exchange rate');
+});
 
 test('explicit unlearned catalog drill keeps its group sense and makes no preparation writes', async()=>{
   const released=cloneVocabularyCatalogData();Object.assign(VOCABULARY_CATALOG,released);
@@ -1902,4 +1972,34 @@ test('practice session and results use .pill badges, leech callout semantics, an
   expect(resultLeech).toHaveClass('pill', 'red');
   expect(resultLeech).not.toHaveClass('badge');
   expect(screen.getByText('Productive: Verified')).toHaveClass('pill', 'green');
+});
+
+test('an audio loop skips dictionary pointers and reads the cleaned example for its own meaning', async () => {
+  const [first, second] = fb.current.state.vocabulary;
+  first.senses[0].example = 'For quotations using this term, see Citations:resilient.';
+  second.senses[0].example = 'A [[sustainable]] policy.';
+  fb.current.state.settings.vocabulary = { audioGapMs: 0, audioExamples: true };
+  mount('?mode=audio');
+  fireEvent.click(await readyStart());
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Audio loop complete'));
+  expect(player.play).toHaveBeenCalledTimes(3);
+  expect(player.play.mock.calls.map(([, params]) => params.text).filter(Boolean)).toEqual(['A sustainable policy.']);
+});
+
+test.each(['', 'Synonyms: resilient, tough'])('saved results hide a legacy primary fallback or relation list for %j without changing the row', async example => {
+  const [entry] = fb.current.state.vocabulary;
+  const card = getVocabularyReviewQueue(fb.current.state as unknown as Partial<VocabularyStore>, { entryId: entry.id, mode: 'dictation', dueOnly: false })[0];
+  const tested = { ...entry.senses[0], id: 'other', definition: 'The other meaning.', example };
+  const snapshot = { ...card, senseId: tested.id, entry: { ...entry, senses: [...entry.senses, tested] } };
+  const record = { id: 'earlier', mode: 'dictation', status: 'submitted', preferences: {}, filter: {},
+    cardSnapshots: [snapshot], results: [{ cardId: card.id, entryId: entry.id, senseId: tested.id, term: entry.term,
+      response: entry.term, expectedAnswer: entry.term, result: 'success', definition: tested.definition, example: example || entry.example }],
+    entryIds: [entry.id], summary: { total: 1, correct: 1, incorrect: 0, pending: 0 }, startedAt: '2025-01-01', submittedAt: '2025-01-01' };
+  const before = structuredClone(record);
+  fb.current.state.vocabularySessions = [record];
+  mount('?sessionId=earlier');
+  expect(await screen.findByText('The other meaning.')).toBeVisible();
+  expect(document.querySelector('.practice-results tbody th')?.textContent).not.toContain(example || entry.example);
+  expect(document.querySelector('.practice-results tbody th .practice-result-context')).toBeNull();
+  expect(record).toEqual(before);
 });

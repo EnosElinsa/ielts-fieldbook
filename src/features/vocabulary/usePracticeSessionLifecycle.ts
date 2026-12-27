@@ -654,6 +654,7 @@ export function usePracticeSessionLifecycle({
           ? { mode: chosenMode as VocabularyMode, dueOnly: false }
           : options.filter || Object.assign({ ...filter }, { wrongOnly }),
       chosenSelection,
+      { explicitMeanings: !queueSelection.dueOnly && !wrongOnly && queueSelection.customCardIds !== null },
     );
     next.returnTo = back.to;
     next.sourceSnapshot =

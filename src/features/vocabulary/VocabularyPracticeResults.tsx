@@ -11,7 +11,7 @@ import { dateLabel, modeLabel, resultName } from "./practicePresentation";
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../domain/vocabulary/context';
 import { lessonRevisions } from '../../domain/vocabulary/curriculum';
-import { dictionaryDisplayText, vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
+import { dictionaryExampleText, dictionaryDisplayText, isDictionaryExcerpt, vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
 import type { VocabularyEntry, VocabularyState } from '../../domain/vocabulary/types';
 import { createVocabularyMasteryIndex, deriveProductiveUseStatus, isVocabularyLeech, supportsMode } from '../../domain/vocabulary';
 import { Pronunciation } from './Pronunciation';
@@ -238,13 +238,16 @@ export function VocabularyPracticeResults({ controller, results }: {
               const current = currentRow(row);
               const learning = current.resolved && vocabularySensePresentation(current.resolved);
               const savedDefinition = dictionaryDisplayText(row.definition);
-              const savedExample = dictionaryDisplayText(row.example);
+              const frozen = snapshotByCardId.get(row.cardId);
+              // Earlier clients sometimes copied a different sense's summary into an empty result.
+              const borrowed = frozen && current.saved?.example === '' && row.example === frozen.entry.example;
+              const savedExample = borrowed ? '' : dictionaryExampleText(row.example);
               const savedForm = current.saved && row.example === current.saved.example ? reviewedExampleForm(row.entryId, row.term, current.saved) : undefined;
               const savedReadingNote = current.saved && row.example === current.saved.example && isVocabularyReadingNote(row.entryId, current.saved);
               const partOfSpeech = vocabularyPartOfSpeech(current.saved?.pos);
               const learningPos = vocabularyPartOfSpeech(current.resolved?.pos);
               const changed = learning?.definition && (learning.definition !== savedDefinition || learning.example !== savedExample || Boolean(partOfSpeech && learningPos !== partOfSpeech));
-              const frozen = snapshotByCardId.get(row.cardId);
+              const excerpt = current.saved && row.example === current.saved.example && isDictionaryExcerpt(current.saved);
               const frozenAudio = frozen?.pronunciation !== undefined && frozen.pronunciation !== 'legacy';
               const audioEntry = frozenAudio ? frozen!.entry : {...current.raw,term:row.term};
               const expected = closestAcceptedAnswer(row.response,row.expectedAnswer,frozen?.task?.acceptedAnswers);
@@ -275,7 +278,7 @@ export function VocabularyPracticeResults({ controller, results }: {
                   </Link>
                   {(wordCounts.get(row.entryId) || 0) > 1 ? <small className="practice-result-meaning">Meaning {meaningNumbers.get(row.cardId)} of {wordCounts.get(row.entryId)}</small> : null}
                   <small>{changed && <strong>Meaning in this session · </strong>}{partOfSpeech && <><span className="practice-definition-pos">{partOfSpeech}</span>{' '}</>}{savedDefinition}</small>
-                  {savedExample && <small className="practice-result-context"><VocabularyExampleText text={savedExample} term={savedReadingNote ? undefined : row.term} form={savedForm} pos={partOfSpeech} /></small>}
+                  {savedExample && <small className="practice-result-context">{savedReadingNote ? 'Reading note · ' : excerpt ? 'Source excerpt · ' : null}<VocabularyExampleText text={savedExample} term={savedReadingNote || excerpt ? undefined : row.term} form={savedForm} pos={partOfSpeech} /></small>}
                   <VocabularyWordbookSources sources={frozen?.sources || current.raw.sources} context={current.context} onNavigate={() => rememberPosition(row.cardId)} />
                   {changed && current.resolved && <details className="practice-current-reference">
                     <summary>Current {current.context.bookId ? 'wordbook meaning' : 'meaning'}</summary>

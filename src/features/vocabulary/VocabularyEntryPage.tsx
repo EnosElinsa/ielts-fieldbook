@@ -47,7 +47,7 @@ import { getVocabularyVisualPresentation } from '../../domain/vocabulary/visualP
 import { normalizeVocabularyPreferences } from '../../domain/vocabulary/preferences';
 import { regionalSpellingNote } from '../../domain/vocabulary/spelling';
 import { getVocabularyMastery } from '../../domain/vocabulary/mastery';
-import { getVocabularyNextPractice } from '../../domain/vocabulary/nextPractice';
+import { entryForGroupPractice, getVocabularyNextPractice } from '../../domain/vocabulary/nextPractice';
 import { vocabularyLearningTimeline } from '../../domain/vocabulary/timeline';
 import {
   vocabularyPartOfSpeech,
@@ -268,16 +268,7 @@ export function VocabularyEntryPage() {
   // Eligibility is independent of the review schedule: an entry can be practised before it is due.
   const practiceModes = useMemo(() => {
     if (!entry || !primary || status !== 'ready') return [];
-    const scoped =
-      validGroup && !entry.sources.some((source) => source.bookId === bookId && source.unitId === unitId)
-        ? {
-            ...entry,
-            sources: [
-              ...entry.sources,
-              { type: 'wordbook' as const, id: `${bookId}:${unitId}:${entry.id}`, bookId: bookId!, unitId: unitId! },
-            ],
-          }
-        : entry;
+    const scoped = entryForGroupPractice(entry, { ...context, senseId: primary.id });
     return [
       ...new Set(
         getVocabularyReviewQueue({ ...state, vocabulary: [scoped] }, {
@@ -288,7 +279,7 @@ export function VocabularyEntryPage() {
         }).map((card) => card.mode),
       ),
     ];
-  }, [state, entry, primary, status, context, bookId, unitId, validGroup]);
+  }, [state, entry, primary, status, context]);
   useEffect(() => {
     if (!nextPractice?.nextChangeAt) return;
     const nextChangeAt = nextPractice.nextChangeAt;

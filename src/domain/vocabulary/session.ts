@@ -46,7 +46,7 @@ export type VocabularySessionRecord = {
   preferences: VocabularyPreferences; filter: ReviewQueueFilter; summary: VocabularySessionSummary;
   results: VocabularySessionResult[]; entryIds: string[]; reviewIds: string[]; updatedAt: string; selection?: VocabularySessionSelection; contentVersion?: string; cardSnapshots?: ReviewCard[];
 };
-export function createVocabularySession(cards: ReviewCard[], mode: VocabularyPracticeMode, preferences: unknown, filter: ReviewQueueFilter = {}, selection?: VocabularySessionSelection): VocabularyPracticeSession {
+export function createVocabularySession(cards: ReviewCard[], mode: VocabularyPracticeMode, preferences: unknown, filter: ReviewQueueFilter = {}, selection?: VocabularySessionSelection, options: { explicitMeanings?: boolean } = {}): VocabularyPracticeSession {
   if (selection && !isVocabularySessionSelection(selection)) throw new Error('Invalid vocabulary session selection.');
   const normalized = { ...normalizeVocabularyPreferences(preferences), mode };
   const id = makeId('vocab-session');
@@ -71,7 +71,10 @@ export function createVocabularySession(cards: ReviewCard[], mode: VocabularyPra
     if (!card) throw new Error('Frozen planned review is unavailable.');
     return card;
   });
-  if (!planned && (mode === 'dictation' || mode === 'audio')) {
+  // Retries and explicit choices can include different senses of one word.
+  // The card ID check above already removes repeats of the same question.
+  const custom = selection?.kind === 'batch' && options.explicitMeanings;
+  if (!planned && !custom && selection?.kind !== 'retry' && (mode === 'dictation' || mode === 'audio')) {
     const entries = new Set<string>();
     selected = selected.filter(card => entries.has(card.entryId) ? false : (entries.add(card.entryId), true));
   }

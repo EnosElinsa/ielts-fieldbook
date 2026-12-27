@@ -37,7 +37,7 @@ export function selectScheduledVocabularyReview(store:Partial<VocabularyStore>,t
   return cards.filter(card=>{
     if(reserved.has(JSON.stringify([card.entryId,card.senseId])))return false;
     if(target.reviewType==='wrong'&&!(store.vocabularyStates||[]).some(row=>row.entryId===card.entryId&&row.senseId===card.senseId&&row.wrong?.modes?.[card.mode]?.active))return false;
-    if(card.mode==='dictation'){if(words.has(card.entryId))return false;words.add(card.entryId);}
+    if(card.mode==='dictation' && !(target.reviewType==='custom' && selected)){if(words.has(card.entryId))return false;words.add(card.entryId);}
     return true;
   }).slice(0,capacity);
 }

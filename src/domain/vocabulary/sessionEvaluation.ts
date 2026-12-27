@@ -116,8 +116,8 @@ export function evaluateVocabularySessionAnswer(
     ...(card.task ? { prompt: card.task.prompt, explanation: card.task.explanation } : {}),
     ...(card.contentVersion ? { contentVersion: card.contentVersion } : {}),
     ...(card.context ? { context: structuredClone(card.context) } : {}),
-    definition: sense?.definition || entry.meaning || '',
-    example: sense?.example || entry.example || '',
+    definition: sense ? sense.definition : entry.meaning || '',
+    example: sense ? sense.example || '' : entry.example || '',
     ...(errorType ? { errorType } : {}),
   };
 }

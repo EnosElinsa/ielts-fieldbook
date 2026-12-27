@@ -3,7 +3,7 @@ import { VOCABULARY_CATALOG } from './catalog';
 import { publishedLessonSnapshot, vocabularyCurriculumBaselines } from './curriculum';
 import type { VocabularyEntry, VocabularySense } from './types';
 import { applyVocabularyContentVariant, applyVocabularyReadiness, exactVocabularyContent, hasVocabularyReadinessContext, isVocabularyReadingNote, isVocabularyPracticeReference, supplementVocabularySense, vocabularyReadinessBaselines, VOCABULARY_READINESS_VERSION } from './readiness';
-import { vocabularySensePresentation } from './dictionaryPresentation';
+import { dictionaryExampleText, isDictionaryExcerpt, vocabularySensePresentation } from './dictionaryPresentation';
 import sentenceGapForms from './sentenceGapForms.json';
 import { regularWordForms } from './wordForms';
 export const VOCABULARY_CONTENT_VERSION = `reviewed-2026-10-18.2/${VOCABULARY_READINESS_VERSION}`;
@@ -138,6 +138,11 @@ function lessonExercise(entryId: string, term: string, sense: VocabularySense) {
  if (sense.editorial?.source !== LESSON_EDITORIAL_SOURCE || sense.source === 'Personal note') return;
  const lesson = publishedLessonSnapshot(entryId, sense);
  if (lesson?.term?.toLowerCase() === term.toLowerCase() && !lesson.readingNote) return lesson;
+}
+
+export function practiceExample(entryId: string, sense: VocabularySense) {
+ if (isVocabularyReadingNote(entryId, sense) || isDictionaryExcerpt(sense)) return '';
+ return dictionaryExampleText(sense.example);
 }
 
 /** A reviewed inflected form belongs to its original word, meaning and sentence. */
@@ -360,14 +365,15 @@ export function learningTask(entry: VocabularyEntry, sense: VocabularySense, mod
  if (mode === 'distinction' && eligible && !customContent && !currentTeaching && primary && confusion[entry.term.toLowerCase()]) return confusion[entry.term.toLowerCase()];
  if (mode === 'distinction' && sense.distinctionTask) return {prompt:sense.distinctionTask.prompt,acceptedAnswers:[sense.distinctionTask.answer],options:sense.distinctionTask.options,explanation:sense.distinctionTask.explanation};
  if (mode === 'cloze') {
-  if (isVocabularyReadingNote(entry.id, sense)) return;
+  const example = practiceExample(entry.id, sense);
+  if (!example) return;
   // A form belongs to one reviewed sentence and meaning, never to every use of the headword.
   const authored = reviewedExampleForm(entry.id, entry.term, sense);
   if (authored) {
-   const prompt = concealWord(sense.example, authored);
-   if (prompt !== sense.example && !vocabularyInflectedPattern(entry.term, sense.pos).test(prompt)) return { prompt, acceptedAnswers: [authored], explanation: `The context uses “${authored}”.` };
+   const prompt = concealWord(example, authored);
+   if (prompt !== example && !vocabularyInflectedPattern(entry.term, sense.pos).test(prompt)) return { prompt, acceptedAnswers: [authored], explanation: `The context uses “${authored}”.` };
   }
-  const context = item && primary ? item.example : sense.example;
+  const context = item && primary ? item.example : example;
   const candidates = item && primary ? item.forms || [entry.term] : [entry.term];
   const answer = candidates.find(form => concealWord(context,form) !== context);
   if (!answer) return;

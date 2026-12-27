@@ -10,6 +10,7 @@ import { buildLearningBatch, type LearningBatch } from '../../domain/vocabulary/
 import { boundVocabularyAssessment } from '../../domain/vocabulary/plannedAssessment';
 import { normalizeVocabularyPreferences, type VocabularyPracticeMode } from '../../domain/vocabulary/preferences';
 import { getLearnedVocabularyIds } from '../../domain/vocabulary/progress';
+import { entryForGroupPractice } from '../../domain/vocabulary/nextPractice';
 import { isVocabularyPracticeReference } from '../../domain/vocabulary/readiness';
 import { oneQuestionPerWord, orderReviewCards } from '../../domain/vocabulary/reviewOrder';
 import { vocabularyReviewTeaching } from '../../domain/vocabulary/reviewTeaching';
@@ -333,30 +334,11 @@ export function usePracticeQueueSelection({
       const lesson = resolveVocabularyLearningContext(raw);
       if (lesson.sense?.id === filter.senseId) return lesson.entry;
     }
-    const member =
-      raw &&
-      filter.bookId &&
-      filter.unitId &&
-      VOCABULARY_CATALOG.memberships.some(
-        (item) =>
-          item.entryId === raw.id && item.bookId === filter.bookId && item.unitId === filter.unitId,
-      );
-    return raw &&
-      member &&
-      !raw.sources.some((source) => source.bookId === filter.bookId && source.unitId === filter.unitId)
-      ? {
-          ...raw,
-          sources: [
-            ...raw.sources,
-            {
-              type: 'wordbook' as const,
-              id: `${filter.bookId}:${filter.unitId}:${raw.id}`,
-              bookId: filter.bookId,
-              unitId: filter.unitId,
-            },
-          ],
-        }
-      : raw;
+    return raw && entryForGroupPractice(raw, {
+      bookId: filter.bookId,
+      unitId: filter.unitId,
+      senseId: filter.senseId,
+    });
   }, [stateVocabulary, filter.entryId, filter.bookId, filter.unitId, filter.senseId, fromDefaultLesson, catalogStatus, vocabularyCatalogRevision]);
 
   // A mode or schedule can have no cards even though the selected meaning exists.

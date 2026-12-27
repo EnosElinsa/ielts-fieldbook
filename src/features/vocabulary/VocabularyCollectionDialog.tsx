@@ -10,6 +10,8 @@ import { useToast } from '../../context/ToastContext';
 import { accountId } from '../../storage/remote';
 import type { VocabularyEntry, VocabularySource } from '../../domain/vocabulary';
 import { lookupVocabularyCapture, type VocabularyCaptureLookup } from './vocabularyCaptureLookup';
+import { vocabularyPartOfSpeech, vocabularySensePresentation, isDictionaryExcerpt } from '../../domain/vocabulary/dictionaryPresentation';
+import { isVocabularyReadingNote } from '../../domain/vocabulary/readiness';
 import { Pronunciation } from './Pronunciation';
 import './vocabulary-collection.css';
 
@@ -159,10 +161,17 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
         {loadError && <p role="alert">{loadError}</p>}
         {(loadError || lookup?.unavailable) && <div className="vocabulary-collection-warning">{!loadError && <p>Some vocabulary sources could not be checked. You can use an available meaning or add a personal meaning.</p>}<button className="btn line" type="button" onClick={() => setRetry(value => value + 1)}>Retry lookup</button></div>}
         {!!lookup?.suggestions.length && <div className="vocabulary-collection-suggestions"><span>Possible dictionary forms</span>{lookup.suggestions.map(value => <button className="btn line" type="button" key={value} onClick={() => { changeTerm(value); setPersonal(false); }}>Use {value}</button>)}</div>}
-        {!!lookup?.matches.length && <fieldset className="vocabulary-collection-matches"><legend>Choose the meaning used here</legend>{lookup.matches.map(row => <label className={`vocabulary-collection-match${!personal && selected === row.key ? ' is-selected' : ''}`} key={row.key}>
+        {!!lookup?.matches.length && <fieldset className="vocabulary-collection-matches"><legend>Choose the meaning used here</legend>{lookup.matches.map(row => {
+          const shown = vocabularySensePresentation(row.sense);
+          const note = row.entry && isVocabularyReadingNote(row.entry.id, row.sense);
+          return <label className={`vocabulary-collection-match${!personal && selected === row.key ? ' is-selected' : ''}`} key={row.key}>
           <input type="radio" name="collected-meaning" checked={!personal && selected === row.key} onChange={() => { setSelected(row.key); setPersonal(false); }} />
-          <span><small>{row.saved ? 'Already in My words' : 'Dictionary meaning'} · {row.sense.pos}</small><strong>{row.sense.definition}</strong>{row.sense.example && <span>{row.sense.example}</span>}</span>
-        </label>)}</fieldset>}
+          <span><small>{row.saved ? 'Already in My words' : 'Dictionary meaning'} · {vocabularyPartOfSpeech(row.sense.pos)}</small>
+            <strong>{shown.definition}</strong>
+            {shown.example && <span>{note ? 'Reading note · ' : isDictionaryExcerpt(row.sense) ? 'Source excerpt · ' : null}{shown.example}</span>}
+          </span>
+        </label>;
+        })}</fieldset>}
         {!loading && lookup && !lookup.matches.length && !lookup.unavailable && <p>No exact meaning found. Choose a suggested form or add a personal meaning.</p>}
         <button className="btn line" type="button" aria-pressed={personal} onClick={() => { setPersonal(true); setSelected(''); }}>Add a personal meaning</button>
         {!personal && match?.entry && <Pronunciation compact entry={match.entry} sense={match.sense} />}

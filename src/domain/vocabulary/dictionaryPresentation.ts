@@ -66,6 +66,22 @@ function dictionaryLabels(sense: VocabularySense, text: string) {
   return [...new Set(labels)].join(', ');
 }
 
+const referenceOnly = /^(?:for quotations using this term,?\s+)?(?:see(?: also)?\s+)?(?:Citations|Thesaurus|Wikisaurus|Appendix|Category)\s*:/i;
+const relationLabel = /^(Meronyms?|Holonyms?|Hypernyms?|Hyponyms?|Near[- ]synonyms?|Synonyms?|Antonyms?|Coordinate terms?|Related terms?|Derived terms?)\s*:\s*(.+)$/i;
+
+/** Use the same exclusions for displayed examples, audio and newly generated exercises. */
+export function dictionaryExampleText(value: string | undefined) {
+  const cleaned = dictionaryDisplayText(value);
+  return referenceOnly.test(cleaned) || relationLabel.test(cleaned) ? '' : cleaned;
+}
+
+export function isDictionaryExcerpt(sense: VocabularySense) {
+  if (!sense.source?.startsWith('English Wiktionary')) return false;
+  // Historic spellings and omitted stretches of a quotation are useful reading
+  // material. They can make an isolated gap or a spoken model misleading.
+  return /\[\s*(?:…|\.{3})\s*\]|\{\{\.\.\.\}\}|ſ|\b(?:thou|thee|thy|thine|hath|doth)\b/i.test(sense.example);
+}
+
 export function vocabularySensePresentation(sense: VocabularySense): {
   definition: string;
   example: string;
@@ -74,13 +90,10 @@ export function vocabularySensePresentation(sense: VocabularySense): {
   relations: { label: string; values: string[] }[];
 } {
   const relations: { label: string; values: string[] }[] = [];
-  const referenceOnly = /^(?:for quotations using this term,?\s+)?(?:see(?: also)?\s+)?(?:Citations|Thesaurus|Wikisaurus|Appendix|Category)\s*:/i;
   const extract = (value: string | undefined) => {
     const cleaned = dictionaryDisplayText(value);
     if (referenceOnly.test(cleaned)) return "";
-    const relation = cleaned.match(
-      /^(Meronyms?|Holonyms?|Hypernyms?|Hyponyms?|Near[- ]synonyms?|Synonyms?|Antonyms?|Coordinate terms?|Related terms?|Derived terms?)\s*:\s*(.+)$/i,
-    );
+    const relation = cleaned.match(relationLabel);
     if (!relation) return cleaned;
     const values = relation[2]
       .split(/[,;·]/)

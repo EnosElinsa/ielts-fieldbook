@@ -1,5 +1,6 @@
 import { emptyState, mergeBackup, validateBackup, completeVocabularyPlan } from '../../src/domain';
 import { expect, test } from 'vitest';
+import { resolveVocabularyRetry } from '../../src/domain/vocabulary/retry';
 import { isVocabularySessionSelection } from '../../src/domain/vocabulary/selection';
 import { createVocabularySession, buildVocabularySessionCommit } from '../../src/domain/vocabulary/session';
 import { readVocabularyDraft, writeVocabularyDraft } from '../../src/storage/vocabularyDrafts';
@@ -23,6 +24,37 @@ test('planned reviews preserve 60 exact senses and frozen order through draft an
   expect(readVocabularyDraft('planned-owner')?.selection).toEqual(selection);
   expect(buildVocabularySessionCommit(state,session,cards).sessionRecord.selection).toEqual(selection);
 });
+test('retry keeps every failed sense of the same planned word across draft recovery and a new submission', () => {
+  const { cards, selection, state } = fixture();
+  const target = { ...selection, cards: selection.cards.slice(0, 3) };
+  const original = createVocabularySession(cards, 'dictation', { sessionSize: 1, order: 'source' }, {}, target);
+  original.cardIds.forEach(({ id }, index) => {
+    original.answers[id] = { response: index === 1 ? 'record' : 'misspelt', answeredAt: original.startedAt, durationMs: 1000 };
+  });
+  const first = buildVocabularySessionCommit(state, original, cards);
+  const before = structuredClone(first.sessionRecord);
+  const retry = resolveVocabularyRetry(first.state, first.sessionRecord);
+  expect(retry.unavailable).toEqual([]);
+  const expected = [original.cardIds[0], original.cardIds[2]];
+  expect(retry.cards.map(card => card.id)).toEqual(expected.map(card => card.id));
+  const session = createVocabularySession(retry.cards, 'dictation', original.preferences, {}, { kind: 'retry' });
+  session.parentSessionId = first.sessionRecord.id;
+  expect(session.cardIds).toEqual(expected);
+  expect(session.planId).toBeUndefined();
+  expect(writeVocabularyDraft('retry-owner', session)).toBe(true);
+  const resumed = readVocabularyDraft('retry-owner')!;
+  expect(resumed.cardIds).toEqual(expected);
+  for (const { id } of expected) {
+    resumed.answers[id] = { response: 'record', answeredAt: resumed.startedAt, durationMs: 1000 };
+  }
+  const next = buildVocabularySessionCommit(first.state, resumed, retry.cards);
+  expect(next.summary).toMatchObject({ total: 2, correct: 2 });
+  expect(next.results.map(row => row.senseId)).toEqual(expected.map(card => card.senseId));
+  expect(next.sessionRecord.parentSessionId).toBe(before.id);
+  expect(next.state.vocabularySessions![0]).toEqual(before);
+  expect(first.sessionRecord).toEqual(before);
+});
+
 test('planned reviews reject duplicate pairs and mismatched draft or submitted cards',()=>{
   const {cards,selection,state}=fixture();
   expect(isVocabularySessionSelection({...selection,cards:[selection.cards[0],selection.cards[0]]})).toBe(false);

@@ -191,3 +191,30 @@ describe('definition and example concealment of regular inflections', () => {
   expect(() => vocabularyInflectedPattern('[unclosed', 'verb')).not.toThrow();
  });
 });
+
+test.each([
+ ['go', 'kaikki:8edf6cbcf844937874'],
+ ['mid', 'kaikki:d4fc28e5acabdad146'],
+ ['return', 'kaikki:5ccce609cd37264f08'],
+ ['tune', 'kaikki:d0443d80189701e844'],
+])('source references and excerpts for %s remain accessible without generating gaps', (term, id) => {
+ const sense = getDictionaryEntryData(term).senses.find(item => item.id === id)!;
+ const word = { ...entry(term), senses: [sense], meaning: sense.definition, example: sense.example };
+ const before = structuredClone(word);
+ expect(learningTask(word, sense, 'cloze')).toBeUndefined();
+ expect(getVocabularyReviewQueue(store(word), { senseId: id, mode: 'definition', dueOnly: false })).toHaveLength(1);
+ expect(word).toEqual(before);
+ const edit = { ...sense, source: 'Personal note', example: 'We chose the word ' + term + ' for our exercise.' };
+ expect(learningTask({ ...word, senses: [edit] }, edit, 'cloze')?.prompt).toBe('We chose the word _____ for our exercise.');
+});
+
+test('secondary meanings never borrow a primary example and relation lists cannot become exercises', () => {
+ const e = entry('bank');
+ const selected = { id: 'other', definition: 'The side of a river.', example: '', pos: 'noun' };
+ e.example = 'The bank approved the loan.';
+ e.senses.push(selected);
+ const card = getVocabularyReviewQueue(store(e), { mode: 'dictation', dueOnly: false }).find(row => row.senseId === selected.id)!;
+ expect(evaluateVocabularySessionAnswer(card, 'bank').example).toBe('');
+ const relation = { ...selected, example: 'Synonyms: bank, shore', source: 'English Wiktionary via Kaikki.org' };
+ expect(learningTask(e, relation, 'cloze')).toBeUndefined();
+});

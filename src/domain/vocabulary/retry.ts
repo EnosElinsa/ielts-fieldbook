@@ -13,6 +13,14 @@ export function resolveVocabularyRetry(state: Partial<VocabularyStore>, record: 
   const snapshots = new Map((record.cardSnapshots || activeCards).map(card => [card.id, card]));
   const cards: ReviewCard[] = [];
   const unavailable: VocabularySessionResult[] = [];
+  const retryIds = new Set<string>();
+  // Two older dictation questions can resolve to the same current group
+  // sense. Surface the collision so the caller never starts a partial retry.
+  function include(row: VocabularySessionResult, card: ReviewCard) {
+    if (retryIds.has(card.id)) { unavailable.push(row); return; }
+    retryIds.add(card.id);
+    cards.push(card);
+  }
   const mode = record.mode === 'audio' ? 'dictation' : record.mode;
   for (const row of record.results.filter(row => row.result === 'failure' || row.result === 'partial')) {
     const raw = entries.get(row.entryId);
@@ -24,7 +32,7 @@ export function resolveVocabularyRetry(state: Partial<VocabularyStore>, record: 
       const permittedSense = raw.senses.some(sense => sense.id === row.senseId) || sense?.id.startsWith('kaikki:') ||
         sense && isRegisteredRestoredVocabularySense(row.entryId, sense) ||
         sense?.id.startsWith('editorial:') && sense.source === 'Fieldbook editorial' && isVocabularyLearningContext(frozen.context, frozen);
-      if (frozen.entryId === row.entryId && frozen.entry?.id === row.entryId && frozen.senseId === row.senseId && frozen.mode === mode && sense && permittedSense && normalizeAnswer(frozen.entry.term) === normalizeAnswer(raw.term) && (frozen.context === undefined || isVocabularyLearningContext(frozen.context, frozen))) cards.push({...structuredClone(frozen),pronunciation:record.cardSnapshots ? frozen.pronunciation ?? 'legacy' : 'legacy'});
+      if (frozen.entryId === row.entryId && frozen.entry?.id === row.entryId && frozen.senseId === row.senseId && frozen.mode === mode && sense && permittedSense && normalizeAnswer(frozen.entry.term) === normalizeAnswer(raw.term) && (frozen.context === undefined || isVocabularyLearningContext(frozen.context, frozen))) include(row, {...structuredClone(frozen),pronunciation:record.cardSnapshots ? frozen.pronunciation ?? 'legacy' : 'legacy'});
       else unavailable.push(row);
       continue;
     }
@@ -45,7 +53,7 @@ export function resolveVocabularyRetry(state: Partial<VocabularyStore>, record: 
     if (candidate) {
       const current = evaluateVocabularySessionAnswer(candidate, '');
       const sameQuestion = current.senseId === row.senseId && current.expectedAnswer === row.expectedAnswer && current.prompt === row.prompt && current.definition === row.definition && current.example === row.example;
-      if (mode === 'dictation' || sameQuestion) { cards.push({...structuredClone(candidate),pronunciation:'legacy'}); continue; }
+      if (mode === 'dictation' || sameQuestion) { include(row, {...structuredClone(candidate),pronunciation:'legacy'}); continue; }
     }
     unavailable.push(row);
   }

@@ -1,5 +1,5 @@
 import type { VocabularySense } from "../../domain/vocabulary/types";
-import { vocabularySensePresentation } from "../../domain/vocabulary/dictionaryPresentation";
+import { isDictionaryExcerpt, vocabularySensePresentation } from "../../domain/vocabulary/dictionaryPresentation";
 import { isVocabularyMeaningGroup, isVocabularyReadingNote, isVocabularyUsageReference } from '../../domain/vocabulary/readiness';
 import { VocabularyMeaningNotes } from './VocabularyMeaningNotes';
 import { reviewedExampleForm } from '../../domain/vocabulary/content';
@@ -15,6 +15,7 @@ export function VocabularySenseContent({ sense, entryId, term, learningExample, 
     learningExample.sense.definition === sense.definition && learningExample.sense.pos === sense.pos ? learningExample : undefined;
   const example = content.example || matchingExample?.example;
   const fallbackReadingNote = Boolean(!content.example && entryId && matchingExample && isVocabularyReadingNote(entryId, matchingExample.sense));
+  const excerpt = isDictionaryExcerpt((content.example ? sense : matchingExample?.sense) ?? sense);
   const form = entryId && term ? reviewedExampleForm(entryId, term, (content.example ? sense : matchingExample?.sense) ?? sense) : undefined;
   return (
     <>
@@ -22,7 +23,7 @@ export function VocabularySenseContent({ sense, entryId, term, learningExample, 
         {content.definition || "Definition not available yet"}
       </p>
       {example ? <>
-        {readingNote || fallbackReadingNote ? <p className="vocabulary-example-label">Reading note</p> : !content.example ? <p className="vocabulary-example-label">Learning example</p> : null}
+        {readingNote || fallbackReadingNote ? <p className="vocabulary-example-label">Reading note</p> : excerpt ? <p className="vocabulary-example-label">Source excerpt</p> : !content.example ? <p className="vocabulary-example-label">Learning example</p> : null}
         <blockquote><VocabularyExampleText text={example} term={readingNote || fallbackReadingNote ? undefined : term} form={form} pos={sense.pos} /></blockquote>
       </> : showMissingExample ? <p className="vocabulary-muted">A learning example has not been added for this meaning yet.</p> : null}
       {showLearningNotes && sense.collocations?.length ? <div className="vocabulary-detail">

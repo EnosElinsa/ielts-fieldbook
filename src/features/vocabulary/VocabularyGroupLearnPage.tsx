@@ -14,7 +14,7 @@ import { accountId } from '../../storage/remote';
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../domain/vocabulary/context';
 import { catalogVocabularyEntry, hasVocabularySenseEdits, learningTask, reviewedExampleForm } from '../../domain/vocabulary/content';
-import { vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
+import { isDictionaryExcerpt, vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
 import { useVocabularySenseDiagram } from '../../domain/vocabulary/senseDiagrams';
 import { getVocabularyVisualPresentation } from '../../domain/vocabulary/visualPresentation';
 import { VocabularyMeaningNotes } from './VocabularyMeaningNotes';
@@ -540,7 +540,7 @@ export function VocabularyGroupLearnPage() {
 
           {presentation?.example ? <>
             <div className="vocabulary-learning-example">
-              <h3>{readingNote ? 'Reading note' : conciseExample ? 'Learning example' : 'Example'}</h3>
+              <h3>{readingNote ? 'Reading note' : conciseExample ? 'Learning example' : selectedSense && isDictionaryExcerpt(selectedSense) ? 'Source excerpt' : 'Example'}</h3>
               <p><VocabularyExampleText text={conciseExample?.example || presentation.example} term={readingNote ? undefined : word.entry.term} form={conciseExample ? undefined : exampleForm} pos={selectedSense?.pos} /></p>
             </div>
             {conciseExample && <details className="vocabulary-learning-provenance vocabulary-learning-source-example" key={selectedSense?.id}>

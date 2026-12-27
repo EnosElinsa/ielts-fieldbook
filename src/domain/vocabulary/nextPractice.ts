@@ -13,15 +13,28 @@ export type VocabularyNextPractice = {
 };
 type PracticeRequest = {senseId: string; bookId?: string; unitId?: string; now?: string | Date; foundationMode?: 'definition'|'dictation'};
 
+/** A saved source can describe a different meaning. Only released membership
+ * authorises the extra word-level link for this practice request. */
+export function entryForGroupPractice(
+  entry: VocabularyEntry,
+  { bookId, unitId, senseId }: { bookId?: string; unitId?: string; senseId?: string },
+): VocabularyEntry {
+  if (!bookId || !unitId) return entry;
+  const inGroup = entry.sources.filter(source => source.bookId === bookId && source.unitId === unitId);
+  if (inGroup.some(source => !source.senseId || source.senseId === senseId)) return entry;
+  if (!VOCABULARY_CATALOG.memberships.some(row =>
+    row.entryId === entry.id && row.bookId === bookId && row.unitId === unitId)) return entry;
+  const id = `${bookId}:${unitId}:${entry.id}${inGroup.length ? ':membership' : ''}`;
+  return { ...entry, sources: [...entry.sources, { type: 'wordbook', id, bookId, unitId }] };
+}
+
 export function getVocabularyNextPractice(
   store: Partial<VocabularyStore>, entry: VocabularyEntry,
   request: PracticeRequest,
 ): VocabularyNextPractice | undefined {
   const now = new Date(request.now || new Date()).getTime();
   if (!Number.isFinite(now)) return;
-  const member = request.bookId && request.unitId && VOCABULARY_CATALOG.memberships.some(row=>row.entryId===entry.id&&row.bookId===request.bookId&&row.unitId===request.unitId);
-  const scoped = member && !entry.sources.some(source=>source.bookId===request.bookId&&source.unitId===request.unitId)
-    ? {...entry,sources:[...entry.sources,{type:'wordbook' as const,id:`${request.bookId}:${request.unitId}:${entry.id}`,bookId:request.bookId,unitId:request.unitId}]} : entry;
+  const scoped = entryForGroupPractice(entry, request);
   const cards = getVocabularyReviewQueue({...store,vocabulary:[scoped]}, {...request,entryId:entry.id,dueOnly:false,now:new Date(now)});
   return getVocabularyNextPracticeFromCards(store,entry,{...request,now:new Date(now)},cards);
 }
