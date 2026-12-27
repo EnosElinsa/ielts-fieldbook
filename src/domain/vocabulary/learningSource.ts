@@ -11,7 +11,9 @@ export function vocabularyLearningSource(state: Partial<VocabularyStore>, bookId
   const members = VOCABULARY_CATALOG.memberships.filter(row => row.bookId === bookId && row.unitId === unitId).slice().sort((a,b) => a.order - b.order);
   const memberIdSet = new Set(members.map(row => row.entryId));
   const metadataIds: string[] = suppliedGroup?.entryIds || group?.entryIds || [];
-  const memberIds: string[] = suppliedGroup?.studyEntryIds || [...members.map(row => row.entryId), ...metadataIds];
+  // A partial teaching pack can include the end of a group first. Keep the
+  // published order so opening the wordbook cannot renumber planned batches.
+  const memberIds: string[] = suppliedGroup?.studyEntryIds || [...metadataIds, ...members.map(row => row.entryId)];
   const archived = new Set<string>(suppliedGroup?.archivedEntryIds || group?.archivedEntryIds || []);
   const saved = new Map((state.vocabulary || []).map(entry => [entry.id, entry]));
   const entries: VocabularyEntry[] = [];

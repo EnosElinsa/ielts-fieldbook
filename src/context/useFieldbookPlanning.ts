@@ -1,3 +1,4 @@
+import type { createScheduleCandidateReader } from '../domain/vocabulary/planning';
 import {
   useCallback,
   useRef,
@@ -189,7 +190,7 @@ export function useFieldbookPlanning({
 
   const mutatePlans = useCallback(
     (
-      mutate: (draft: StudyState) => void | Promise<void>,
+      mutate: (draft: StudyState, before: StudyPlan[]) => void | Promise<void>,
       options?: Omit<SaveQueueOptions, 'collections' | 'submittedDraftId'>,
       readOnlyEvidence = false,
     ): Promise<boolean> => {
@@ -223,10 +224,19 @@ export function useFieldbookPlanning({
               before = structuredClone(current.plans);
               beforeActivePlanId = current.activePlanId;
               beforeActiveSkill = current.settings.activeSkill;
-              await mutate(current);
+              await mutate(current, before);
               if (!alive.current || accountId() !== owner || epoch !== loadEpoch.current) return false;
               // Evidence can change while a browser-friendly scan yields. Rebase before saving its proposals.
             } while (readOnlyEvidence && source !== stateRef.current);
+            if (
+              JSON.stringify(before) === JSON.stringify(current.plans) &&
+              beforeActivePlanId === current.activePlanId &&
+              beforeActiveSkill === current.settings.activeSkill
+            ) {
+              if (generation === saveGeneration.current) setSaveStatus('saved');
+              planningErrorCodeRef.current = null;
+              return true;
+            }
             const change = {
               owner,
               epoch,
@@ -238,15 +248,6 @@ export function useFieldbookPlanning({
               afterActiveSkill: current.settings.activeSkill,
               commitSeq: nextEnqueueSeq.current,
             };
-            if (
-              JSON.stringify(before) === JSON.stringify(change.after) &&
-              beforeActivePlanId === change.afterActivePlanId &&
-              beforeActiveSkill === change.afterActiveSkill
-            ) {
-              if (generation === saveGeneration.current) setSaveStatus('saved');
-              planningErrorCodeRef.current = null;
-              return true;
-            }
             const collections = readySaveCollections()?.filter(
               (key): key is AccountCollection => key === 'profile' || key === 'plans',
             );
@@ -361,6 +362,10 @@ export function useFieldbookPlanning({
     [ensureQuestionBank, loadVocabularyCatalog, stateRef],
   );
 
+  const scheduleReader = useRef<{
+    owner: string | null; epoch: number; read: ReturnType<typeof createScheduleCandidateReader>;
+  } | undefined>(undefined);
+
   const refreshUnifiedPlans = useCallback(
     async (
       options?: Omit<SaveQueueOptions, 'collections' | 'submittedDraftId'> & {
@@ -381,11 +386,15 @@ export function useFieldbookPlanning({
       const { ensureUnifiedPlansAsync, describeScheduleChanges } = await import(
         '../lib/planTemplates'
       );
+      const { createScheduleCandidateReader } = await import('../domain/vocabulary/planning');
       let changes: ScheduleChange[] = [];
       const saved = await mutatePlans(
-        async draft => {
-          const before = structuredClone(draft.plans);
-          await ensureUnifiedPlansAsync(draft);
+        async (draft, before) => {
+          const owner = accountId(), epoch = loadEpoch.current;
+          if (!scheduleReader.current || scheduleReader.current.owner !== owner || scheduleReader.current.epoch !== epoch) {
+            scheduleReader.current = { owner, epoch, read: createScheduleCandidateReader() };
+          }
+          await ensureUnifiedPlansAsync(draft, new Date(), scheduleReader.current.read);
           changes = describeScheduleChanges(before, draft.plans).filter(
             change =>
               change.changeType !== 'unchanged' &&
@@ -404,7 +413,7 @@ export function useFieldbookPlanning({
       if (saved && changes.length) options?.onChanges?.(changes);
       return saved;
     },
-    [ensureAccountModule, loadVocabularyCatalog, mutatePlans, stateRef],
+    [ensureAccountModule, loadEpoch, loadVocabularyCatalog, mutatePlans, stateRef],
   );
 
   const changePlan = useCallback(

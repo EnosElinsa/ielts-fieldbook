@@ -54,7 +54,7 @@ export function vocabularyKey(term: unknown) {
 }
 
 export function validTime(value: unknown, fallback = nowIso()) {
-  const date = new Date(String(value || ''));
+  const date = value instanceof Date ? value : new Date(String(value || ''));
   return Number.isNaN(date.getTime()) ? fallback : date.toISOString();
 }
 

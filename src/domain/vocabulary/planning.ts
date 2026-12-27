@@ -1,3 +1,6 @@
+import { getVocabularySliceVersion } from './mastery';
+import { vocabularyTeachingRevision } from './runtimeData';
+import { VOCABULARY_CATALOG } from './catalog';
 import {getVocabularyReviewQueue} from './index';
 import {getVocabularyNextPracticeFromCards} from './nextPractice';
 import {yieldToBrowser} from '../../lib/yieldToBrowser';
@@ -6,6 +9,68 @@ import type {ReviewCard,VocabularyMode,VocabularyStore} from './types';
 import type {VocabularySessionRecord} from './session';
 
 export type VocabularyPlanningCandidate = {card:ReviewCard;reason:'error'|'leech'|'recovery'|'due'|'missing'|'spaced';availableAt?:number};
+
+// Automatic planning consumes only the identity, order and availability of each
+// suggestion. Keep no answers, personal notes or mutable card snapshots here.
+export type ScheduleCandidate = Pick<VocabularyPlanningCandidate, 'reason' | 'availableAt'> & {
+  card: Pick<ReviewCard, 'entryId' | 'senseId' | 'mode'>;
+};
+type CandidateWindow = {
+  inputs: unknown[];
+  from: number;
+  until: number;
+  rows: ScheduleCandidate[];
+};
+
+function candidateInputs(store: Partial<VocabularyStore>, preferredMode: VocabularyMode | undefined, through: Date) {
+  const inputs: unknown[] = [preferredMode, through.getTime(), vocabularyTeachingRevision];
+  for (const rows of [
+    store.vocabulary, store.vocabularyStates, store.vocabularyReviews, store.vocabularyEvidence,
+    store.vocabularySessions, store.wordbookProgress, VOCABULARY_CATALOG.entries,
+    VOCABULARY_CATALOG.memberships, VOCABULARY_CATALOG.units,
+  ]) inputs.push(rows, rows?.length, getVocabularySliceVersion(rows));
+  return inputs;
+}
+
+// Reconsider the forecast when any new evidence becomes eligible, a card
+// falls due, or a counted success can advance a dimension after 24 hours.
+function nextCandidateBoundary(store: Partial<VocabularyStore>, at: number) {
+  let next = Infinity;
+  const consider = (ms: number) => { if (ms > at && ms < next) next = ms; };
+  for (const row of store.vocabularyStates || []) {
+    for (const card of Object.values(row.cards || {})) {
+      if (card?.due) consider(card.due instanceof Date ? card.due.getTime() : Date.parse(String(card.due)));
+    }
+  }
+  for (const row of store.vocabularyEvidence || []) {
+    const time = Date.parse(row.occurredAt);
+    consider(time);
+    if (row.result === 'success') consider(time + 86_400_000);
+  }
+  for (const row of store.vocabularySessions || []) consider(Date.parse(row.submittedAt));
+  for (const row of store.vocabularyReviews || []) if (row.occurredAt) consider(Date.parse(row.occurredAt));
+  return next;
+}
+
+/** One window per mounted account. The schedule still reconciles evidence,
+ * carryover and settings on every visit. Direct practice always resolves live cards. */
+export function createScheduleCandidateReader() {
+  let previous: CandidateWindow | undefined;
+  return async (store: Partial<VocabularyStore>, now: Date, mode: VocabularyMode | undefined, through: Date) => {
+    const at = now.getTime();
+    const inputs = candidateInputs(store, mode, through);
+    const matches = (other: unknown[]) => inputs.every((value, index) => value === other[index]);
+    if (previous && previous.from <= at && at < previous.until && matches(previous.inputs)) return previous.rows;
+    const candidates = await getVocabularyPlanningCandidatesAsync(store, now, mode, through);
+    const rows = candidates.map(({ card: { entryId, senseId, mode }, reason, availableAt }) => ({
+      card: { entryId, senseId, mode }, reason, availableAt,
+    }));
+    if (matches(candidateInputs(store, mode, through))) {
+      previous = { from: at, until: nextCandidateBoundary(store, at), inputs, rows };
+    }
+    return rows;
+  };
+}
 
 /** Explicit specialist choices retain their assessed due queue; automatic planning stays foundation-only. */
 export function selectVocabularyPlanReview(store: Partial<VocabularyStore>, now: Date, mode: VocabularyMode, capacity: number, reserved: ReadonlySet<string> = new Set()): ReviewCard[] {

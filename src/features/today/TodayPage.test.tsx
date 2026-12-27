@@ -125,7 +125,10 @@ test('a Sunday rest day is distinct from completing a study day',async()=>{
   renderPage();await waitFor(()=>expect(mocks.generate).toHaveBeenCalled());
   expect(await screen.findByRole('heading',{name:'Rest day'})).toBeInTheDocument();
   expect(screen.queryByRole('heading',{name:'Today is complete'})).not.toBeInTheDocument();
-  expect(screen.getByText('Rest day. You can still add a task in Planning.')).toBeInTheDocument();
+  expect(screen.getAllByText(/Rest day/)).toHaveLength(1);
+  expect(screen.getByText('You can still add a task in Planning.')).toBeInTheDocument();
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  expect(screen.queryByText('0/0')).not.toBeInTheDocument();
 });
 test('today progress takes priority over old work and previous tasks keep their own dates and actions',async()=>{
   mocks.state.plans=[plan('old','reading','in_progress','2020-01-01'),plan('current','speaking','in_progress')];

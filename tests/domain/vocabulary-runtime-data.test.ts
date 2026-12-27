@@ -96,3 +96,22 @@ test('registerVocabularyTeaching merges incrementally in O(|incoming|) without r
   registerVocabularyTeaching(vocabularyTeaching);
   expect(vocabularyTeaching.readiness.corrections).toHaveLength(capturedLen);
 });
+
+test('public context indexes preserve order and follow late registration without touching old snapshots', async () => {
+  vi.resetModules();
+  const { vocabularyTeaching, registerVocabularyTeaching, contextRows } = await import('../../src/domain/vocabulary/runtimeData');
+  const binding = (unitId: string, definition: string) => ({
+    bookId: 'book', unitId, entryId: 'entry', status: 'reviewed' as const, contentReviewed: true,
+    sense: { id: 'meaning', definition, example: 'A sample.', pos: 'noun' },
+  });
+  const register = (...bindings: ReturnType<typeof binding>[]) => registerVocabularyTeaching({
+    ...vocabularyTeaching, context: { ...vocabularyTeaching.context, bindings },
+  });
+  expect(contextRows('bindings', 'entry')).toEqual([]);
+  register(binding('a', 'A'), binding('b', 'B'));
+  const first = contextRows('bindings', 'entry');
+  register(binding('b', 'New B'));
+  expect(first.map(row => row.sense.definition)).toEqual(['A', 'B']);
+  expect(contextRows('bindings', 'entry').map(row => row.sense.definition)).toEqual(['A', 'New B']);
+  expect(contextRows('defaults', 'entry')).toEqual([]);
+});

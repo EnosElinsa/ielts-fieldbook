@@ -8,6 +8,7 @@ import {
   ensureUnifiedPlans,
   reclaimAutomaticSlots,
   refreshEvidenceTargets,
+  suggestedReviewId,
   startedPlan,
 } from './planScheduleEngine';
 import { mutateStudyPlan } from './planMutations';
@@ -185,13 +186,13 @@ export function describeScheduleChanges(
 }
 
 export function previewScheduleReview(state: StudyState, now = new Date()): BacklogPreview | null {
-  const draft = planningEvidenceView({ ...state, plans: structuredClone(state.plans) });
+  const view = planningEvidenceView(state);
   const keys = calendarDays(now);
   const skills = selectedStudySkills(state.settings);
   const previous = new Map(state.plans.map(plan => [plan.id, plan]));
-  const id = refreshEvidenceTargets(draft, keys, skills, now, previous);
+  const id = suggestedReviewId(view, keys, skills, now, previous);
   if (!id) return null;
-  draft.plans = structuredClone(state.plans);
+  const draft = { ...view, plans: structuredClone(state.plans) };
   refreshEvidenceTargets(draft, keys, skills, now, previous, id);
   draft.plans.sort(compareStudyPlans);
   const reasons = new Map<string, string>([[id, 'Replaced by a due review so your mistakes are fixed first.']]);

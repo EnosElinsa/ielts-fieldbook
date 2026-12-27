@@ -1,6 +1,9 @@
+import {countDueVocabularyCards} from '../../src/domain/vocabulary/progress';
+import {touchVocabularySlice} from '../../src/domain/vocabulary/mastery';
+import {registerVocabularyTeaching, vocabularyTeaching} from '../../src/domain/vocabulary/runtimeData';
 import {expect,test,vi} from 'vitest';
 import {addVocabularyItem,getVocabularyReviewQueue,recordVocabularyReview} from '../../src/domain/vocabulary';
-import {getVocabularyPlanningCandidates,getVocabularyPlanningCandidatesAsync} from '../../src/domain/vocabulary/planning';
+import {createScheduleCandidateReader, getVocabularyPlanningCandidates,getVocabularyPlanningCandidatesAsync} from '../../src/domain/vocabulary/planning';
 import {getVocabularyNextPractice} from '../../src/domain/vocabulary/nextPractice';
 import {buildVocabularySessionCommit,createVocabularySession,updateVocabularySessionAnswer} from '../../src/domain/vocabulary/session';
 import type {VocabularyDimension,VocabularyStore} from '../../src/domain/vocabulary/types';
@@ -161,4 +164,55 @@ test('large candidate scans yield to browser input while preserving exact priori
   expect(actual).toEqual(expected);
   expect(store).toEqual(before);
  }finally{clearTimeout(beat);clock.mockRestore();vi.unstubAllGlobals();}
+});
+
+test('read-only schedule reuse ends on due, spacing and future evidence boundaries, replacement and edits', async () => {
+  const {store,learning,evidence} = fixture();
+  evidence('a', 'meaning', now);
+  const through = new Date('2026-10-25T23:59:59Z');
+  const read = createScheduleCandidateReader();
+  const at = (ms: number) => new Date(Date.parse(now) + ms);
+  learning.cards.dictation = { due: at(501) } as never;
+  evidence('a', 'listening', at(800).toISOString());
+  const initial = await read(store, at(0), 'dictation', through);
+  expect(await read(store, at(500), 'dictation', through)).toBe(initial);
+  expect(initial.some(row => row.availableAt === at(501).getTime())).toBe(true);
+  const due = await read(store, at(501), 'dictation', through);
+  expect(due.some(row => row.reason === 'due')).toBe(true);
+  expect(await read(store, at(799), 'dictation', through)).toBe(due);
+  const seen = await read(store, at(800), 'dictation', through);
+  expect(seen).not.toBe(due);
+  const spaced = await read(store, at(86_400_000), 'dictation', through);
+  expect(spaced.some(row => row.reason === 'spaced')).toBe(true);
+  const earlier = await read(store, at(0), 'dictation', through);
+  expect(earlier).toEqual(initial);
+  expect(await read(store, at(0), 'definition', through)).not.toBe(earlier);
+  const other = structuredClone(store);
+  other.vocabulary[0].tags.push('archived');
+  expect(await read(other, at(0), 'definition', through)).toEqual([]);
+  other.vocabulary[0].tags = [];
+  touchVocabularySlice(other.vocabulary);
+  const current = await read(other, at(0), 'definition', through);
+  expect(current.length).toBeGreaterThan(0);
+  registerVocabularyTeaching(vocabularyTeaching);
+  expect(await read(other, at(0), 'definition', through)).not.toBe(current);
+});
+
+test('Today counts only supported scheduled cards and preserves millisecond precision across visits', () => {
+  const {store,learning} = fixture();
+  const due = new Date(Date.parse(now) + 550);
+  learning.cards.definition = { due } as never;
+  learning.cards.synonym = { due } as never;
+  const before = new Date(due.getTime() - 1);
+  for (const time of [before, due, new Date(future), before, due]) {
+    const queue = getVocabularyReviewQueue(store, { dueOnly: true, now: time });
+    expect(queue.length).toBe(time < due ? 0 : 1);
+    expect(countDueVocabularyCards(store, time)).toBe(queue.length);
+  }
+  learning.cards.dictation = { due } as never;
+  touchVocabularySlice(store.vocabularyStates);
+  expect(countDueVocabularyCards(store, due)).toBe(2);
+  const other = structuredClone(store);
+  other.vocabulary[0].tags = ['archived'];
+  expect(countDueVocabularyCards(other, due)).toBe(0);
 });

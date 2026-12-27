@@ -6,7 +6,7 @@ import { dayBudget, normalizePlanning, type PlanningSkill } from '../domain/plan
 import { planningEvidenceView } from '../domain/planningEvidence';
 import { buildLearningBatch } from '../domain/vocabulary/learningBatch';
 import { vocabularyLearningSource } from '../domain/vocabulary/learningSource';
-import { getVocabularyPlanningCandidates, getVocabularyPlanningCandidatesAsync, type VocabularyPlanningCandidate } from '../domain/vocabulary/planning';
+import { getVocabularyPlanningCandidates, getVocabularyPlanningCandidatesAsync, type ScheduleCandidate } from '../domain/vocabulary/planning';
 import { VOCABULARY_CATALOG } from '../domain/vocabulary/catalog';
 import { getLearnedVocabularyIds, vocabularyGroupProgress } from '../domain/vocabulary/progress';
 import { calendarDays, compareStudyPlans, planMatchesSkill, planningSettingsKey, planSkill, selectedStudySkills, studyBudget } from './planCatalog';
@@ -213,14 +213,10 @@ function replaceAutomaticTarget(plan: StudyPlan, task: Partial<StudyPlan>): void
   Object.assign(plan, task);
 }
 
-export function refreshEvidenceTargets(
-  state: StudyState,
-  keys: readonly string[],
-  skills: readonly PlanningSkill[],
-  now: Date,
-  previous: ReadonlyMap<string, StudyPlan>,
-  approvedId?: string,
-): string | undefined {
+function reviewPlacement(
+  state: StudyState, keys: readonly string[], skills: readonly PlanningSkill[],
+  now: Date, previous: ReadonlyMap<string, StudyPlan>,
+) {
   const candidates = state.plans
     .filter(plan => keys.includes(plan.dateKey) && plan.schemaVersion === 2 && plan.origin === 'automatic' && !protectedSchedulePlan(plan) && plan.skill !== 'vocabulary' && plan.kind !== 'vocabulary')
     .slice()
@@ -231,6 +227,26 @@ export function refreshEvidenceTargets(
   const reviewSlot = review ? candidates.find(plan => studyDaySkills(state.settings, plan.dateKey, skills).includes(review.skill as PlanningSkill)) : undefined;
   const earlierSkill = reviewSlot && previous.get(reviewSlot.id);
   const crossSkill = Boolean(earlierSkill && review && planSkill(earlierSkill) !== review.skill);
+  return { candidates, review, alreadyScheduled, reviewSlot, crossSkill };
+}
+
+export function suggestedReviewId(
+  state: StudyState, keys: readonly string[], skills: readonly PlanningSkill[],
+  now: Date, previous: ReadonlyMap<string, StudyPlan>,
+) {
+  const { crossSkill, alreadyScheduled, reviewSlot } = reviewPlacement(state, keys, skills, now, previous);
+  return crossSkill && !alreadyScheduled ? reviewSlot?.id : undefined;
+}
+
+export function refreshEvidenceTargets(
+  state: StudyState,
+  keys: readonly string[],
+  skills: readonly PlanningSkill[],
+  now: Date,
+  previous: ReadonlyMap<string, StudyPlan>,
+  approvedId?: string,
+): string | undefined {
+  const { candidates, review, alreadyScheduled, reviewSlot, crossSkill } = reviewPlacement(state, keys, skills, now, previous);
   if (review && !alreadyScheduled && reviewSlot && (!crossSkill || approvedId === reviewSlot.id)) {
     const plan = reviewSlot;
     const shortReview = review.target?.type === 'intensive' && review.target.reviewMode === 'listening-check';
@@ -374,6 +390,13 @@ function carryBacklog(
   }
 }
 
+// Local to one synchronous allocation. Group evidence and teaching cannot change
+// during that pass, but reservations, rotation and capacity change after every task.
+type LearningInputs = {
+  learned?: Set<string>;
+  sources: Map<string, ReturnType<typeof vocabularyLearningSource> | null>;
+};
+
 export function nextLearningTarget(
   state: Pick<StudyState, 'settings' | 'wordbookEnrollments' | 'plans' | 'vocabulary' | 'vocabularyStates' | 'vocabularySessions' | 'wordbookProgress'>,
   reserved: ReadonlySet<string> = new Set(),
@@ -381,6 +404,7 @@ export function nextLearningTarget(
   capacity?: number,
   lastBookId?: string,
   asOf?: string,
+  inputs: LearningInputs = { sources: new Map() },
 ): VocabularyTarget | null {
   const settings = state.settings || {};
   const batchSize = settings.vocabulary?.learningBatchSize || 10;
@@ -398,27 +422,26 @@ export function nextLearningTarget(
     const last = enrollments.findIndex(row => row.bookId === (lastBookId || latestBookId));
     if (last >= 0) enrollments = [...enrollments.slice(last + 1), ...enrollments.slice(0, last + 1)];
   }
-  const learned = capacity === undefined ? null : getLearnedVocabularyIds(state);
+  const learned = inputs.learned ??= getLearnedVocabularyIds(state);
+  const frozenIds = new Set(frozenCards.map(card => card.entryId));
   for (const enrollment of enrollments) {
     const groups = VOCABULARY_CATALOG.units
       .filter(unit => unit.bookId === enrollment.bookId && unit.kind !== 'chapter')
       .slice()
       .sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.id).localeCompare(String(b.id)));
     for (const group of groups) {
-      if (vocabularyGroupProgress(state, group) === 'Studied') continue;
-      const answered = new Set<string>();
-      for (const session of state.vocabularySessions || []) {
-        const selection = session.selection;
-        if (session.status !== 'submitted' || ['audio', 'production'].includes(session.mode) || selection?.kind !== 'learning-batch' || selection.bookId !== group.bookId || selection.unitId !== group.id) continue;
-        session.results
-          .filter(result => String(result.response || '').trim() && selection.cards.some(ref => ref.entryId === result.entryId && ref.senseId === result.senseId))
-          .forEach(result => answered.add(result.entryId));
+      const groupKey = JSON.stringify([group.bookId, group.id]);
+      let source = inputs.sources.get(groupKey);
+      if (source === undefined) {
+        source = vocabularyGroupProgress(state, group, learned) === 'Studied'
+          ? null : vocabularyLearningSource(state, group.bookId, group.id);
+        inputs.sources.set(groupKey, source);
       }
-      const source = vocabularyLearningSource(state, group.bookId, group.id);
+      if (!source) continue;
       const ids = source.entryIds;
-      if (capacity !== undefined && learned !== null) {
+      if (capacity !== undefined) {
         const limit = Math.min(batchSize, Math.max(0, Math.floor(capacity)));
-        const eligible = ids.filter(id => !learned.has(id) && !frozenCards.some(ref => ref.entryId === id));
+        const eligible = ids.filter(id => !learned.has(id) && !frozenIds.has(id));
         const available = eligible.slice(0, limit);
         if (!available.length) continue;
         // Never freeze sense IDs from saved account entries before this group's memberships
@@ -444,6 +467,14 @@ export function nextLearningTarget(
           binding: frozen ? 'frozen' : 'dynamic',
           cards: frozen ? cards : [],
         };
+      }
+      const answered = new Set<string>();
+      for (const session of state.vocabularySessions || []) {
+        const selection = session.selection;
+        if (session.status !== 'submitted' || ['audio', 'production'].includes(session.mode) || selection?.kind !== 'learning-batch' || selection.bookId !== group.bookId || selection.unitId !== group.id) continue;
+        session.results
+          .filter(result => String(result.response || '').trim() && selection.cards.some(ref => ref.entryId === result.entryId && ref.senseId === result.senseId))
+          .forEach(result => answered.add(result.entryId));
       }
       for (let index = 0; index < Math.ceil(source.count / batchSize); index++) {
         const batchIds = ids.slice(index * batchSize, (index + 1) * batchSize);
@@ -513,7 +544,7 @@ function endOfStudyDay(key: string): Date {
   return new Date(`${key}T23:59:59.999`);
 }
 
-function reviewReservation(candidates: readonly VocabularyPlanningCandidate[], minutes: number): number {
+function reviewReservation(candidates: readonly ScheduleCandidate[], minutes: number): number {
   const priorityCount = candidates.filter(row => ['error', 'recovery', 'due'].includes(row.reason)).length;
   return Math.min(priorityCount, Math.ceil(minutes / 2));
 }
@@ -563,11 +594,15 @@ const getRotationIndex = (plan: StudyPlan): number | undefined =>
   typeof plan.rotationIndex === 'number' && Number.isInteger(plan.rotationIndex) ? plan.rotationIndex : undefined;
 
 /** Browser entry point: yield during the expensive read-only scan, then apply the schedule atomically. */
-export async function ensureUnifiedPlansAsync(state: StudyState, now = new Date()): Promise<StudyPlan[]> {
+export async function ensureUnifiedPlansAsync(
+  state: StudyState,
+  now = new Date(),
+  readCandidates: (state: StudyState, now: Date, mode: Parameters<typeof getVocabularyPlanningCandidatesAsync>[2], through: Date) => Promise<ScheduleCandidate[]> = getVocabularyPlanningCandidatesAsync,
+): Promise<StudyPlan[]> {
   const days = calendarDays(now);
   const preferredMode = state.settings.vocabulary?.mode === 'audio' ? undefined : state.settings.vocabulary?.mode;
   const candidates = hasVocabularyBudget(state, now)
-    ? await getVocabularyPlanningCandidatesAsync(state, now, preferredMode, endOfStudyDay(days[days.length - 1]))
+    ? await readCandidates(state, now, preferredMode, endOfStudyDay(days[days.length - 1]))
     : [];
   return ensureUnifiedPlans(state, undefined, now, undefined, candidates);
 }
@@ -577,11 +612,11 @@ export function ensureUnifiedPlans(
   persistIfChanged?: (() => void) | null,
   now = new Date(),
   recoveryIds?: ReadonlySet<string>,
-  preparedCandidates?: VocabularyPlanningCandidate[],
+  preparedCandidates?: ScheduleCandidate[],
 ): StudyPlan[] {
   const writable = state;
   state = planningEvidenceView(state);
-  const before = JSON.stringify(state.plans);
+  const before = persistIfChanged && JSON.stringify(state.plans);
   recoverCompletedPlans(state);
   retireInactiveSentenceReviews(state, now);
   const previous = (state.plans || []).slice();
@@ -678,6 +713,7 @@ export function ensureUnifiedPlans(
       state.plans.push(proposed);
     }
   };
+  const learningInputs: LearningInputs = { sources: new Map() };
   for (const key of keys) {
     const budget = studyBudget(state.settings, key);
     if (!budget.daily) continue;
@@ -697,7 +733,7 @@ export function ensureUnifiedPlans(
     let newAllowance = Math.min(remaining - reservedReviewMinutes, dailyNewRemaining);
     let lastBookId: string | undefined;
     while (newAllowance > 0) {
-      const target = nextLearningTarget(state, reserved, frozenCards, newAllowance, lastBookId, key);
+      const target = nextLearningTarget(state, reserved, frozenCards, newAllowance, lastBookId, key, learningInputs);
       if (!target) break;
       target.allocation = {
         batchSize: target.allocation?.batchSize ?? target.batchSize ?? 10,
@@ -728,7 +764,7 @@ export function ensureUnifiedPlans(
     while (remaining > 0 && eligibleReviews.length) {
       const { reason, card: { mode } } = eligibleReviews[0];
       const words = new Set<string>();
-      const chosen: VocabularyPlanningCandidate[] = [];
+      const chosen: ScheduleCandidate[] = [];
       const forecastOnly = eligibleReviews[0].availableAt !== undefined;
       for (const candidate of eligibleReviews) {
         if (candidate.reason === reason && candidate.card.mode === mode && (candidate.availableAt !== undefined) === forecastOnly && !words.has(candidate.card.entryId) && chosen.length < Math.min(remaining, budget.planning.blockMinutes)) {
@@ -779,7 +815,7 @@ export function ensureUnifiedPlans(
   }
   writable.plans = state.plans;
   writable.activePlanId = state.activePlanId;
-  if (JSON.stringify(state.plans) !== before) persistIfChanged?.();
+  if (persistIfChanged && JSON.stringify(state.plans) !== before) persistIfChanged();
   return state.plans.filter(plan => keys.includes(plan.dateKey)).slice().sort(compareStudyPlans);
 }
 

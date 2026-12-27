@@ -81,3 +81,22 @@ export function registerVocabularyTeaching(data: VocabularyTeachingData) {
   vocabularyTeaching.context.unresolved = mergeRows('context:unresolved', vocabularyTeaching.context.unresolved, data.context.unresolved);
   vocabularyTeachingRevision += 1;
 }
+
+// Public teaching packs replace their arrays as they arrive. Keep all matching
+// rows in publication order, including a sense taught in several groups.
+// No saved account entry or resolved learner content belongs in these indexes.
+const contextIndexes = new WeakMap<ContextBinding[], Map<string, ContextBinding[]>>();
+export function contextRows(section: 'bindings' | 'defaults', entryId: string): readonly ContextBinding[] {
+  const rows = vocabularyTeaching.context[section];
+  let index = contextIndexes.get(rows);
+  if (!index) {
+    index = new Map();
+    for (const row of rows) {
+      const bucket = index.get(row.entryId);
+      if (bucket) bucket.push(row);
+      else index.set(row.entryId, [row]);
+    }
+    contextIndexes.set(rows, index);
+  }
+  return index.get(entryId) || [];
+}

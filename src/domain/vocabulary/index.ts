@@ -335,19 +335,29 @@ export function recordVocabularyReview(
   return learning;
 }
 
+// A supported question can use the generic prompt (no authored task).
+// Use false for unsupported modes so the queue only builds a task once.
+function reviewTask(entry: VocabularyEntry, sense: VocabularySense, mode: VocabularyMode) {
+  if (!sense.definition.trim() || isVocabularyPracticeReference(entry.id, sense)) return false;
+  const task = learningTask(entry, sense, mode);
+  if (task) return task;
+  if (mode === 'cloze' || mode === 'synonym') return false;
+  if (mode === 'distinction' && !(sense.source === 'Personal note' && sense.synonyms?.length && sense.distinctions?.length)) return false;
+  return undefined;
+}
+
 export function supportsMode(entry: VocabularyEntry, sense: VocabularySense, mode: VocabularyMode) {
-  if (!sense.definition.trim()) return false;
-  if (isVocabularyPracticeReference(entry.id, sense)) return false;
-  if (mode === 'definition') return Boolean(sense.definition);
-  if (mode === 'cloze' || mode === 'synonym') return Boolean(learningTask(entry, sense, mode));
-  if (mode === 'distinction') return Boolean(learningTask(entry, sense, mode) || (sense.source === 'Personal note' && sense.synonyms?.length && sense.distinctions?.length));
-  return true;
+  if (mode === 'definition') return Boolean(sense.definition.trim()) && !isVocabularyPracticeReference(entry.id, sense);
+  return reviewTask(entry, sense, mode) !== false;
 }
 
 export function getVocabularyReviewQueue(state: Partial<VocabularyStore>, filter: ReviewQueueFilter = {}): ReviewCard[] {
   const at = new Date(filter.now || new Date()).getTime(); const cards: ReviewCard[] = [];
   const index = createVocabularyMasteryIndex(state);
+  const modes = filter.mode ? [filter.mode] : filter.modes || VOCABULARY_MODES;
+  const needsSchedule = filter.scheduledOnly || filter.dueOnly === true;
   (state.vocabulary || []).filter(entry => !entry.tags.includes('archived') && (!filter.entryId || entry.id === filter.entryId)).forEach(raw => {
+    if (needsSchedule && !index.statesByEntryId.has(raw.id)) return;
     const resolved = resolveVocabularyLearningContext(raw, filter);
     const entry = resolved.entry;
     const selectedOnly = Boolean(filter.senseId || filter.bookId && filter.unitId);
@@ -358,10 +368,9 @@ export function getVocabularyReviewQueue(state: Partial<VocabularyStore>, filter
       const sources = entry.sources.filter(s => matchesVocabularySource(s, filter, sense.id));
       if ((filter.bookId || filter.unitId || filter.skill || filter.sourceType || filter.sourceId) && !sources.length) return;
       const learning = index.statesByKey.get(`${entry.id}\0${sense.id}`);
-      const modes = filter.mode ? [filter.mode] : filter.modes || VOCABULARY_MODES;
       modes.forEach(mode => {
-        if (!supportsMode(entry, sense, mode) || (filter.dimension && !modeDimensions[mode].includes(filter.dimension))) return;
-        if (filter.scheduledOnly || filter.dueOnly === true) {
+        if (filter.dimension && !modeDimensions[mode].includes(filter.dimension)) return;
+        if (needsSchedule) {
           // Legacy progress has no mode identity. Preserve it as history, but do
           // not invent schedules for every practice mode from that one date.
           const due = learning?.cards[mode]?.due;
@@ -369,10 +378,12 @@ export function getVocabularyReviewQueue(state: Partial<VocabularyStore>, filter
         }
         const dueAt = validTime(learning?.cards[mode]?.due || learning?.legacyProgress?.nextReviewAt || entry.createdAt);
         if (filter.dueOnly !== false && new Date(dueAt).getTime() > at) return;
+        const task = reviewTask(entry, sense, mode);
+        if (task === false) return;
         const cardContext = sense.id === resolved.sense?.id ? resolved.context : resolveVocabularyLearningContext(raw, { ...filter, senseId: sense.id }).context;
         const rawSchedule = learning?.cards[mode]?.due;
         const schedule = rawSchedule instanceof Date ? rawSchedule.toISOString() : typeof rawSchedule === 'string' ? rawSchedule : null;
-        cards.push({ id: `${entry.id}:${sense.id}:${mode}`, entryId: entry.id, senseId: sense.id, entry, mode, dimension: modeDimensions[mode][0], dueAt, scheduledDueAt: schedule && Number.isFinite(Date.parse(schedule)) ? schedule : null, sources, task: learningTask(entry, sense, mode), contentVersion: resolved.contentVersion, context: cardContext });
+        cards.push({ id: `${entry.id}:${sense.id}:${mode}`, entryId: entry.id, senseId: sense.id, entry, mode, dimension: modeDimensions[mode][0], dueAt, scheduledDueAt: schedule && Number.isFinite(Date.parse(schedule)) ? schedule : null, sources, task, contentVersion: resolved.contentVersion, context: cardContext });
       });
     });
   });

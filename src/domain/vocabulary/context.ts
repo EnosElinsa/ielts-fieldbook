@@ -1,4 +1,4 @@
-import { vocabularyTeaching, vocabularyTeachingRevision, type VocabularyContentScope } from './runtimeData';
+import { contextRows, vocabularyTeaching, vocabularyTeachingRevision, type VocabularyContentScope } from './runtimeData';
 import { catalogVocabularyEntry, catalogVocabularySenses, hasVocabularyLearningEdits, hasVocabularySenseEdits, restoreVocabularyPublicImport, reviewedEntry, VOCABULARY_CONTENT_VERSION } from './content';
 import { applyVocabularyContentVariant, hasVocabularyContentVariant, hasVocabularyReadinessDefault, markVocabularyContentScope, supplementVocabularySense, vocabularyReadinessBaselines } from './readiness';
 import { vocabularyCurriculum, vocabularyCurriculumBaselines, type VocabularyCurriculum } from './curriculum';
@@ -43,7 +43,7 @@ export function resolveVocabularyLearningContext(entry: VocabularyEntry, request
   ensureContexts();
   const membershipKey = key({ ...request, entryId: entry.id });
   const membershipBinding = bindings.get(membershipKey);
-  const binding = membershipBinding || (!hasVocabularyReadinessDefault(entry.id) ? supplements.defaults.find(item => item.entryId === entry.id) : undefined) as unknown as Binding | undefined;
+  const binding = membershipBinding || (!hasVocabularyReadinessDefault(entry.id) ? contextRows('defaults', entry.id)[0] : undefined) as unknown as Binding | undefined;
   const fallback = reviewedEntry(entry);
   const publicSenses = catalogVocabularySenses(entry.id);
   const route: VocabularyContentScope = request.bookId && request.unitId
@@ -53,10 +53,11 @@ export function resolveVocabularyLearningContext(entry: VocabularyEntry, request
       : { kind: 'default' };
   const selectedBinding = binding && (!request.senseId || Boolean(membershipBinding) && request.senseId === binding.sense.id) ? binding : undefined;
   // A requested group may consult only its own binding and common defaults, never another book's binding.
-  const supplementPool = request.bookId && request.unitId
-    ? [...(membershipBinding ? [membershipBinding] : []), ...supplements.defaults]
-    : [...supplements.defaults, ...supplements.bindings];
-  const explicitSupplement = request.senseId ? supplementPool.find(item => item.entryId === entry.id && item.sense.id === request.senseId) : undefined;
+  const inGroup = request.bookId && request.unitId;
+  const explicitSupplement = !request.senseId ? undefined
+    : inGroup && membershipBinding?.sense.id === request.senseId ? membershipBinding
+    : contextRows('defaults', entry.id).find(item => item.sense.id === request.senseId)
+      ?? (inGroup ? undefined : contextRows('bindings', entry.id).find(item => item.sense.id === request.senseId));
   const existing = selectedBinding && entry.senses.find(item => item.id === selectedBinding.sense.id);
   const catalogSense = selectedBinding && publicSenses.find(item => item.id === selectedBinding.sense.id);
   const userOverride = existing && hasVocabularyLearningEdits(entry.id, existing, [selectedBinding?.originalSense, catalogSense, selectedBinding?.sense, ...vocabularyReadinessBaselines(entry.id, existing.id), ...vocabularyCurriculumBaselines(entry.id, existing.id)]);

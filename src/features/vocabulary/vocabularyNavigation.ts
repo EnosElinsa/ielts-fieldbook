@@ -21,12 +21,12 @@ export function groupWords(
   );
   const ids = [
     ...new Set([
+      ...(unit?.entryIds || []),
       ...VOCABULARY_CATALOG.memberships
         .filter((row) => row.bookId === bookId && row.unitId === unitId)
         .slice()
         .sort((a, b) => (a.order || 0) - (b.order || 0))
         .map((row) => row.entryId),
-      ...(unit?.entryIds || []),
       ...(state.vocabulary || [])
         .filter((entry) =>
           entry.sources.some(

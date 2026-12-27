@@ -8,7 +8,7 @@ import type { ExamAttempt } from '../../domain/exam/types';
 import type { StudyPlan } from '../../domain/plans';
 import { dateKey } from '../../domain/utils';
 import { studyStreak } from '../../domain/plans';
-import { getVocabularyReviewQueue } from '../../domain/vocabulary';
+import { countDueVocabularyCards } from '../../domain/vocabulary/progress';
 import { daysUntilExam } from '../../domain/utils';
 import { nextUnifiedPlan, selectedStudySkills, compareStudyPlans, studyBudget, planSkill, planMinutesLabel, upcomingReviewTime } from '../../lib/planTemplates';
 import { studyPlanTitle, studyTargetSummary } from '../../lib/planTargets';
@@ -84,7 +84,7 @@ function UnifiedToday() {
   const summarySkills=skills.filter(skill=>counted.some(plan=>planSkill(plan)===skill));
   const examDays = useMemo(()=>daysUntilExam(fb.state.settings?.examDate, now),[fb.state.settings?.examDate,now]);
   const streak = useMemo(()=>studyStreak(planningEvidenceView(fb.state), now),[fb.state,now]);
-  const dueVocabCount = useMemo(()=>getVocabularyReviewQueue(fb.state, { now, dueOnly: true }).length,[fb.state,now]);
+  const dueVocabCount = setup ? 0 : countDueVocabularyCards(fb.state, now);
   const hasLearnedVocab = useMemo(()=>(fb.state.vocabularyStates || []).some(item =>
     Object.values(item?.cards || {}).some(card => card && (card.due || card.reps > 0)),
   ),[fb.state.vocabularyStates]);
@@ -112,16 +112,17 @@ function UnifiedToday() {
         <p className="kicker">{next && next.dateKey < today ? 'Overdue · In progress' : next?.status === 'in_progress' ? 'In progress' : next ? 'Next task' : "Today's plan"}</p>
         {!next&&schedule.saving?<PanelLoadingState variant="document" message="Preparing your plan…"/>:<h3>{(next ? studyPlanTitle(next) : '') || (schedule.error?'Plan unavailable':laterToday?'Reviews available later today':budget===0?'Rest day':done.length?'Today is complete':'No tasks planned yet')}</h3>}
         {next&&<p>{studyTargetSummary(next)}</p>}
-        {next ? <><div className="study-task-meta"><span className={`study-skill study-skill-${planSkill(next)}`}>{planSkill(next)}</span><span><Clock3 size={15} aria-hidden="true"/>{planMinutesLabel(next)}</span>{next.dateKey<today&&<span>Due {formatDateKey(next.dateKey)}</span>}</div><LearningTaskDetails plan={next} batchSize={fb.state.settings.vocabulary?.learningBatchSize||10}/><p>{next.description}</p><p className="study-completion-condition">{next.completion?.description}</p><TaskStartButton key={next.id} plan={next} now={now}/></> : <>{budget===0&&<p>Rest day. You can still add a task in Planning.</p>}{upcoming&&<p>Next study day: {new Date(`${upcoming.dateKey}T00:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</p>}<Link className="btn line" to="/planning">Open plan <ArrowRight size={16} aria-hidden="true"/></Link></>}
+        {next ? <><div className="study-task-meta"><span className={`study-skill study-skill-${planSkill(next)}`}>{planSkill(next)}</span><span><Clock3 size={15} aria-hidden="true"/>{planMinutesLabel(next)}</span>{next.dateKey<today&&<span>Due {formatDateKey(next.dateKey)}</span>}</div><LearningTaskDetails plan={next} batchSize={fb.state.settings.vocabulary?.learningBatchSize||10}/><p>{next.description}</p><p className="study-completion-condition">{next.completion?.description}</p><TaskStartButton key={next.id} plan={next} now={now}/></> : <>{!schedule.saving&&!schedule.error&&!laterToday&&budget===0&&<p>You can still add a task in Planning.</p>}{upcoming&&<p>Next study day: {new Date(`${upcoming.dateKey}T00:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</p>}<Link className="btn line" to="/planning">Open plan <ArrowRight size={16} aria-hidden="true"/></Link></>}
         {((next && planSkill(next) === 'writing') || (!next && skills.includes('writing') && !schedule.saving)) &&
           <PracticeLink from="today" plan={next || undefined}/>}
       </section>
-      {!setup&&<section className="study-summary">
+      {!setup&&(counted.length>0||overdue.length>0)&&<section className="study-summary">
+        {counted.length>0&&<>
         <div className="study-summary-heading">
           <h3>Completed today</h3>
           <p className="study-summary-total"><strong>{done.length}/{counted.length}</strong> <span>{counted.length===1?'task':'tasks'} done</span></p>
         </div>
-        <progress className="study-summary-progress" aria-label="Tasks completed today" value={done.length} max={Math.max(1,counted.length)}/>
+        <progress className="study-summary-progress" aria-label="Tasks completed today" value={done.length} max={counted.length}/>
         <p className="study-summary-minutes">Estimated work completed: {doneMinutes} of {planned} min · {budget} min budget{planned>budget&&<span className="study-over-budget"> · {planned-budget} min over budget</span>}</p>
         {summarySkills.length>0&&<details className="study-summary-skills">
           <summary>By skill</summary>
@@ -130,6 +131,7 @@ function UnifiedToday() {
             return <li key={skill}><span className={`study-skill study-skill-${skill}`}>{skill}</span><span>{skillDone>0&&<Check size={15} aria-hidden="true"/>}{skillDone} done</span></li>;
           })}</ul>
         </details>}
+        </>}
         {overdue.length>0&&<Link className="study-overdue-link" to="/planning?view=waiting">{overdue.length} overdue {overdue.length===1?'task':'tasks'} <ArrowRight size={15} aria-hidden="true"/></Link>}
       </section>}
     </div>

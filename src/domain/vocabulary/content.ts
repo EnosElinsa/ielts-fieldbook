@@ -1,4 +1,4 @@
-import { vocabularyTeaching } from './runtimeData';
+import { contextRows, vocabularyTeaching } from './runtimeData';
 import { VOCABULARY_CATALOG } from './catalog';
 import { vocabularyCurriculumBaselines } from './curriculum';
 import type { VocabularyEntry, VocabularySense } from './types';
@@ -9,7 +9,11 @@ import { regularWordForms } from './wordForms';
 export const VOCABULARY_CONTENT_VERSION = `reviewed-2026-10-18.2/${VOCABULARY_READINESS_VERSION}`;
 const learningSenses = vocabularyTeaching.learning;
 const taskSenseBindings = vocabularyTeaching.tasks;
-const contextSenses = vocabularyTeaching.context;
+function contextSenseRows(entryId: string, senseId: string) {
+ // Baseline and example fallback order differs from explicit sense selection.
+ return [...contextRows('bindings', entryId), ...contextRows('defaults', entryId)]
+  .filter(row => row.sense.id === senseId);
+}
 export type VocabularyLearningTask = { prompt: string; acceptedAnswers: string[]; explanation: string; options?: string[] };
 // These substitutions were reviewed in these specific contexts, never pooled across senses.
 const reviewed: Record<string, { definition: string; example: string; answers: string[]; explanation: string; forms?: string[] }> = {
@@ -227,7 +231,7 @@ function existingReviewedEntry(entry: VocabularyEntry): VocabularyEntry {
   if (primary && primary.id !== replacement.id) {
    const baselines = [...catalogVocabularySenses(entry.id).filter(sense => sense.id === primary.id),
     ...vocabularyReadinessBaselines(entry.id, primary.id), ...vocabularyCurriculumBaselines(entry.id, primary.id),
-    ...[...contextSenses.bindings, ...contextSenses.defaults].filter(row => row.entryId === entry.id && row.sense.id === primary.id).flatMap(row => [row.sense, ...(row.originalSense ? [row.originalSense] : [])])];
+    ...contextSenseRows(entry.id, primary.id).flatMap(row => [row.sense, ...(row.originalSense ? [row.originalSense] : [])])];
    if (hasVocabularySenseEdits(primary, [...baselines, ...baselines.map(sense => supplementVocabularySense(entry.id, sense, [sense], () => false, {kind:'default'}))])) return entry;
   }
   const found = entry.senses.find(sense => sense.id === replacement.id);
@@ -280,7 +284,7 @@ export function publicVocabularyExample(entryId: string, sense: VocabularySense)
  const candidates = [
   ...originals.map(row => supplementVocabularySense(entryId, row, originals, () => false, {kind:'default'})),
   ...vocabularyCurriculumBaselines(entryId, sense.id),
-  ...[...contextSenses.bindings, ...contextSenses.defaults].filter(row => row.entryId === entryId && row.sense.id === sense.id).map(row => row.sense),
+  ...contextSenseRows(entryId, sense.id).map(row => row.sense),
  ];
  for (const candidate of candidates) {
   const content = vocabularySensePresentation(candidate);
@@ -309,17 +313,18 @@ const confusion: Record<string, VocabularyLearningTask> = {
 };
 export function learningTask(entry: VocabularyEntry, sense: VocabularySense, mode: string): VocabularyLearningTask | undefined {
  if (mode === 'dictation' || mode === 'production') return;
+ const commonTask = reviewed[entry.term.toLowerCase()];
+ if (!commonTask && (mode === 'definition' || mode === 'synonym')) return;
  if (isVocabularyPracticeReference(entry.id, sense)) return;
  const eligible = entry.id.startsWith('vocab:') || entry.id.startsWith('guixue:') || entry.senses.some(sense => sense.source?.includes('Kaikki') || sense.source === 'Fieldbook editorial');
  const catalogEntry = catalogVocabularyEntry(entry.id);
  const originalSenses = catalogVocabularySenses(entry.id);
  const dictionarySense = (learningSenses as Record<string, VocabularySense>)[entry.term.toLowerCase()];
  const originalSense = originalSenses.find(item => item.id === sense.id) || (dictionarySense?.id === sense.id ? dictionarySense : undefined);
- const manifestSenses = [...contextSenses.bindings, ...contextSenses.defaults].filter(item => item.entryId === entry.id && item.sense.id === sense.id).flatMap(item => [item.sense, item.originalSense]) as unknown as (VocabularySense | null)[];
+ const manifestSenses = contextSenseRows(entry.id, sense.id).flatMap(item => [item.sense, item.originalSense]);
  const reviewedOriginal = originalSenses.length ? reviewedEntry(catalogEntry || {...entry,senses:originalSenses}).senses.find(item => item.id === sense.id) : undefined;
  const customContent = hasVocabularySenseEdits(sense, [originalSense, reviewedOriginal, ...manifestSenses, ...vocabularyCurriculumBaselines(entry.id,sense.id), ...vocabularyReadinessBaselines(entry.id,sense.id)]);
  const currentTeaching = hasVocabularyReadinessContext(entry.id, sense);
- const commonTask = reviewed[entry.term.toLowerCase()];
  // A stable ID preserves identity, not an old task's teaching context. Current
  // reviewed teaching takes precedence unless it explicitly retains that context.
  const item = eligible && !customContent && (!currentTeaching ||

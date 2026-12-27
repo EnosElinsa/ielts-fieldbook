@@ -1,5 +1,6 @@
 // Shared learning evidence. Each call only reads the supplied account state.
 import { VOCABULARY_CATALOG } from './catalog';
+import { vocabularyTeachingRevision } from './runtimeData';
 import { catalogVocabularyEntry } from './content';
 import { normalizeVocabularyBookId, normalizeVocabularyScope, normalizeVocabularyUnitId } from './identities';
 import { getVocabularyReviewQueue } from './index';
@@ -22,7 +23,7 @@ const EMPTY_ATTEMPTS: GroupAttemptRow[] = [];
 
 function catalogVersionKey(state: Partial<VocabularyStore>): string {
   const rev = (state as { catalogRevision?: unknown }).catalogRevision ?? '';
-  return `${String(rev)}:${VOCABULARY_CATALOG.memberships.length}:${VOCABULARY_CATALOG.units?.length ?? 0}:${VOCABULARY_CATALOG.entries?.length ?? 0}`;
+  return `${vocabularyTeachingRevision}:${String(rev)}:${VOCABULARY_CATALOG.memberships.length}:${VOCABULARY_CATALOG.units?.length ?? 0}:${VOCABULARY_CATALOG.entries?.length ?? 0}`;
 }
 
 function sliceSignature(
@@ -158,7 +159,7 @@ function groupStudyEntryIds(state: Partial<VocabularyStore>, rawBookId: string, 
       .slice()
       .sort((a, b) => (a.order || 0) - (b.order || 0));
     const metadataIds: string[] = suppliedGroup?.entryIds || catalogGroup?.entryIds || [];
-    memberIds = [...members.map(row => row.entryId), ...metadataIds];
+    memberIds = [...metadataIds, ...members.map(row => row.entryId)];
   }
   const archived = new Set<string>(suppliedGroup?.archivedEntryIds || catalogGroup?.archivedEntryIds || []);
   const saved = createVocabularyMasteryIndex(state).entriesById;
@@ -275,6 +276,37 @@ export function getLearnedVocabularyIds(
   if (bucket.size >= 32) bucket.clear();
   bucket.set(cacheKey, { signature, value: learned });
   return learned;
+}
+
+// Today counts all scheduled, supported modes, including those that do not
+// qualify for the learned-only practice queue. Store a number, never a card.
+type DueCount = { entries: object; signature: string; from: number; until: number; count: number };
+const dueCounts = new WeakMap<object, WeakMap<object, DueCount>>();
+export function countDueVocabularyCards({ vocabulary, vocabularyStates }: Partial<VocabularyStore>, now: Date) {
+  if (!vocabulary?.length || !vocabularyStates?.length) return 0;
+  const at = now.getTime();
+  const signature = [vocabularyTeachingRevision, vocabulary.length, getVocabularySliceVersion(vocabulary),
+    vocabularyStates.length, getVocabularySliceVersion(vocabularyStates)].join(':');
+  let byStates = dueCounts.get(vocabulary);
+  if (!byStates) { byStates = new WeakMap(); dueCounts.set(vocabulary, byStates); }
+  const previous = byStates.get(vocabularyStates);
+  if (previous && previous.signature === signature && previous.entries === VOCABULARY_CATALOG.entries &&
+      previous.from <= at && at < previous.until) return previous.count;
+  let until = Infinity;
+  const scheduled = new Set<string>();
+  for (const row of vocabularyStates) {
+    for (const card of Object.values(row.cards || {})) {
+      if (!card?.due) continue;
+      const time = card.due instanceof Date ? card.due.getTime() : Date.parse(String(card.due));
+      if (time <= at) scheduled.add(row.entryId);
+      if (time > at && time < until) until = time;
+    }
+  }
+  const count = scheduled.size ? getVocabularyReviewQueue(
+    { vocabulary: vocabulary.filter(entry => scheduled.has(entry.id)), vocabularyStates }, { now, dueOnly: true },
+  ).length : 0;
+  byStates.set(vocabularyStates, { entries: VOCABULARY_CATALOG.entries, signature, from: at, until, count });
+  return count;
 }
 
 export function getDueVocabularyReviewQueue(
