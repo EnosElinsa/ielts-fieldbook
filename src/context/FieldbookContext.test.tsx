@@ -3323,3 +3323,15 @@ test.each(['writing','speaking'] as const)('a delayed %s plan preserves interven
  expect(currentPath).toBe('/planning?view=intervening');
  expect(fieldbook.state.drafts).toEqual(drafts);
 });
+
+test.each(['writing', 'speaking'] as const)('viewing a completed %s task opens its own review even when Reading is selected', async skill => {
+  mocks.initial.settings.activeSkill = 'reading';
+  mocks.initial.plans = [makePlan({
+    id: 'finished', kind: skill === 'writing' ? '1' : 'speaking-p2', skill, status: 'completed',
+    target: { type: 'question', skill, questionId: skill === 'writing' ? 'q1' : 'sp1', mode: 'full' },
+  })];
+  await mount('/planning');
+  await act(async () => { expect(await fieldbook.startPlan('finished')).toBe(true); });
+  expect(currentPath).toBe(`/review?skill=${skill}&completedPlan=finished`);
+  expect(fieldbook.state.settings.activeSkill).toBe('reading');
+});

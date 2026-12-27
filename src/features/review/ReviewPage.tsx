@@ -14,6 +14,7 @@ import { focusedWriting, linkedFeedback, writingErrorMatchesSource } from '../..
 import { completePlan, errorReviewSatisfied, pendingErrorReviewIds } from '../../domain/plans';
 import type { AssessmentRecord, Attempt, ErrorItem, StudyState } from '../../domain/state';
 import { attemptLabel, displayName, formatDate, plural, sessionSkill } from '../../lib/format';
+import { cloneCollections } from '../../lib/cloneCollections';
 import { studyPlanTitle } from '../../lib/planTargets';
 import { BankPagination } from '../../components/BankPagination';
 import { Empty, FilterMenu } from '../../components/ui';
@@ -234,9 +235,12 @@ export function ReviewPage() {
   const totalErrorsPages = Math.max(1, Math.ceil(sortedErrors.length / PAGE_SIZE));
   const safeErrorsPage = Math.min(errorsPage, totalErrorsPages);
   const pagedErrors = sortedErrors.slice((safeErrorsPage - 1) * PAGE_SIZE, safeErrorsPage * PAGE_SIZE);
-  const reviewTask = (fb.state.plans || []).find(
-    (plan) => plan.kind === 'review' && plan.status === 'in_progress' && (plan.id === fb.state.activePlanId || plan.target?.type === 'error-review'),
-  ) || null;
+  const reviewTasks = (fb.state.plans || []).filter(
+    (plan) => plan.kind === 'review' && plan.status === 'in_progress' && !plan.onHold && !plan.archivedAt
+      && (!plan.skill || plan.skill === reviewSkill)
+      && (plan.id === fb.state.activePlanId || plan.target?.type === 'error-review'),
+  );
+  const reviewTask = reviewTasks.find(plan => plan.id === fb.state.activePlanId) || reviewTasks[0];
 
   const openHistory = async (session: Attempt, reuse: boolean) => {
     if (reuse) {
@@ -268,7 +272,7 @@ export function ReviewPage() {
     setReviewNotice('');
     for (let round = 0; round < 2; round += 1) {
       const prior = fb.stateRef.current;
-      const draft = structuredClone(prior);
+      const draft = cloneCollections(prior, ['errors', 'plans']);
       const outcome = mutate(draft);
       if (!outcome) return null;
       let feedback = '';
@@ -341,9 +345,9 @@ export function ReviewPage() {
   const markReviewDone = async () => {
     let missing = '';
     const saved = await commitReview((draft) => {
-      const completed = fb.completeReview(draft, reviewTask ? { planId: reviewTask.id } : undefined);
+      const open = draft.plans.find(plan => plan.id === reviewTask?.id && plan.kind === 'review' && plan.status === 'in_progress' && !plan.onHold && !plan.archivedAt);
+      const completed = open ? fb.completeReview(draft, { planId: open.id }) : null;
       if (!completed) {
-        const open = (draft.plans || []).find((plan) => plan.kind === 'review' && plan.status === 'in_progress' && plan.target?.type === 'error-review');
         const waiting = open ? pendingErrorReviewIds(draft, open).length : 0;
         const fallbackCount = open?.target?.type === 'error-review' ? open.target.errorIds.length : 0;
         missing = open ? `Review or mark corrected ${plural(waiting || fallbackCount, 'targeted mistake')} before finishing this task.` : 'There is no review task in progress.';

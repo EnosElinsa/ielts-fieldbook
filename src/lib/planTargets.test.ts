@@ -165,3 +165,16 @@ test('manual directions follow the selected practice independently of the usual 
     expect(instructions('task2-timed')).toContain('Complete the response');
   }
 });
+
+test('binding respects an existing attempt visible only in a planning summary', async () => {
+  const state = {
+    plans: [{ id: 'task', status: 'pending', target: { type: 'section', skill: 'reading', sectionId: 'part', questionIds: ['q1'] } }],
+    examAttempts: [],
+    planningEvidence: [{ id: 'examAttempts' as const, rows: [{ id: 'attempt', status: 'paused', planId: 'task' }] }],
+  };
+  const before = structuredClone(state);
+  const catalog = vi.fn();
+  await bindStudyPlanTargets(state, asSources({ catalog }));
+  expect(catalog).not.toHaveBeenCalled();
+  expect(state).toEqual(before);
+});

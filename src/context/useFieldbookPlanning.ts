@@ -681,6 +681,8 @@ export function useFieldbookPlanning({
               ? receptivePlanPath(plan, skill)
               : `/${skill}/review/${encodeURIComponent(plan.linkedSessionId)}`,
           );
+        } else if (skill === 'writing' || skill === 'speaking') {
+          navigate(`/review?${new URLSearchParams({ skill, completedPlan: planId })}`);
         } else {
           legacyStartPlan(planId);
         }
