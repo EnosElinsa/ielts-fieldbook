@@ -28,6 +28,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
   const stamp = useRef(journal.stamp);
   const [status, setStatus] = useState<'failed' | 'saved' | 'conflict'>('saved');
   const [opening, setOpening] = useState<Material>();
+  const pending = useRef<Journal | undefined>(undefined);
   const { confirm, dialog } = useConfirmationDialog(owner + ':' + id);
   const unsaved = status !== 'saved' && !opening;
   usePracticeNavigationGuard({
@@ -36,6 +37,7 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
       void confirm({ title: 'Leave unsaved work?', description: 'Download a copy or retry saving before you leave to keep your changes.',
         confirmLabel: 'Leave anyway', destructive: true }).then(ok => { if (ok && accountId() === owner) {
           const saved = readJournal(owner, id);
+          pending.current = undefined;
           stamp.current = saved.stamp;
           setJournal(saved);
           setStatus('saved');
@@ -66,7 +68,12 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
     if (state === 'saved') stamp.current = updated.stamp;
     setStatus(state);
     if (start) setOpening(state === 'saved' ? undefined : start);
-    if (!start || state === 'saved') setJournal(updated);
+    // Failed transitions must not reveal a decision, its result or a model.
+    // Keep the text editable. Each new edit supersedes any pending action.
+    const entry = value.entries.find(e => e.id === current?.id);
+    const editing = entry && entry.phase === current?.phase && entry.draft !== current.draft;
+    pending.current = !start && !editing && state === 'failed' ? updated : undefined;
+    if (state === 'saved' || (!start && editing)) setJournal(updated);
     return state === 'saved';
   };
   const select = (material: Material) => {
@@ -91,10 +98,11 @@ export function SkillPractice({ course, owner, source, onOpen, onClose }: {
   };
   const feedbackLink = back && <Link className="wl-link" to={back}>{report ? 'Back to feedback' : 'Return to ' + source.get('from')}</Link>;
   const warning = status !== 'saved' && <div className="ws-warning" role="alert">
-      {status === 'failed' ? <>Could not save on this device. Keep this tab open. <button type="button" className="wl-link" onClick={() => opening ? select(opening) : save(journal)}>Retry save</button></>
+      {status === 'failed' ? <>Could not save on this device. Keep this tab open. <button type="button" className="wl-link" onClick={() => opening ? select(opening) : save(pending.current ?? journal)}>Retry save</button></>
         : <>This exercise changed in another tab. Download your copy before opening the saved version.
           <button type="button" className="wl-link" onClick={() => {
             const disk = readJournal(owner, id);
+            pending.current = undefined;
             stamp.current = disk.stamp;
             setOpening(undefined);
             setJournal(disk);

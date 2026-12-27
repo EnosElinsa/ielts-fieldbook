@@ -90,3 +90,36 @@ test('Vocabulary guides do not invoke formal retrieval or persist an account tra
   await expect(panel.getByText(/intermediary/)).toBeVisible();
   expect(writes).toEqual([]);
 });
+
+test('a failed save preserves the response and withholds new help and feedback until retry', async ({ page }) => {
+  const panel = page.locator('.skill-guides');
+  await page.goto('/reading/learn?lesson=r-facts');
+  await panel.getByText('Try a new prompt').click();
+  const failNextWrite = () => page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (!key.includes(':guides:v1:')) return write.call(this, key, value);
+      Storage.prototype.setItem = write;
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+  });
+  await failNextWrite();
+  await panel.getByText('Show hint').click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(panel.getByText(/What comparison does/)).toHaveCount(0);
+  await panel.getByText('Retry save').click();
+  await expect(panel.getByText(/What comparison does/)).toBeVisible();
+  const answer = panel.getByRole('radio', { name: 'Not Given' });
+  await answer.check();
+  await failNextWrite();
+  await panel.getByText('Check answer').click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(answer).toBeChecked();
+  await expect(panel.locator('.sg-feedback')).toHaveCount(0);
+  await panel.getByText('Retry save').click();
+  await expect(panel.getByText('First try with support · hint')).toBeVisible();
+  await page.reload();
+  await panel.getByText('Resume check 1').click();
+  await expect(panel.getByText('Correct on the first try')).toBeVisible();
+  await expect(panel.getByText('First try with support · hint')).toBeVisible();
+});

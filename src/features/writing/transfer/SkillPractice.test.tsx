@@ -153,3 +153,31 @@ test('a failed help write cannot reveal hints and then pass as an unaided check'
   expect(screen.getByText(skills.line.checks[0].hint)).toBeVisible();
   expect(readJournal('alice', 'line').entries[0].hint).toBe(true);
 });
+
+test('feedback waits for a successful decision write and retry records the choice only once', () => {
+  open();
+  click('Try a new prompt');
+  type('A new graph.');
+  click('Check my work');
+  const decision = skills.line.checks[0].decision;
+  const set = vi.spyOn(Storage.prototype, 'setItem');
+  set.mockImplementationOnce(() => { throw Error('quota'); });
+  click(decision.options[decision.correct]);
+  expect(screen.queryByText(decision.why)).toBeNull();
+  expect(readJournal('alice', 'line').entries[0].choices[0]).toEqual([]);
+  click('Retry save');
+  expect(screen.getByText(decision.why)).toBeVisible();
+  expect(readJournal('alice', 'line').entries[0].choices[0]).toEqual([decision.correct]);
+});
+
+test('editing after a blocked submission replaces the pending action with the latest text', () => {
+  open();
+  click('Try a new prompt');
+  type('First draft');
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw Error('quota'); });
+  click('Check my work');
+  expect(screen.queryByText(skills.line.checks[0].decision.question)).toBeNull();
+  type('Edited before checking');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(readJournal('alice', 'line').entries[0]).toMatchObject({ phase: 'write', draft: 'Edited before checking' });
+});

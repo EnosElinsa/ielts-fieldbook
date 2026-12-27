@@ -57,6 +57,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
   const [book, setBook] = useState(active.snapshot.book);
   const [error, setError] = useState<'failed' | 'conflict'>();
   const [opening, setOpening] = useState<Item>();
+  const [pending, setPending] = useState<Work>();
   const [showList, setShowList] = useState(Boolean(requested && !selected));
   const [showWork, setShowWork] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -98,10 +99,17 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
     if (typeof result === 'string') {
       setError(result);
       setOpening(start);
-      if (!start) setBook(updated);
+      // Only learner edits may be displayed before persistence. A retry can
+      // commit a decision or unlock help, but a newer edit supersedes that action.
+      const edit = work && (work.draft !== value.draft || work.notes !== value.notes) &&
+        work.phase === value.phase && work.answers === value.answers;
+      if (!start && edit) setBook(updated);
+      // A blocked playback never started. Let the learner press Play again.
+      setPending(!start && !edit && work?.plays === value.plays ? value : undefined);
       return false;
     }
     token.current = result.token;
+    setPending(undefined);
     setError(undefined);
     setOpening(undefined);
     setBook(result.book);
@@ -161,9 +169,10 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
       {active.snapshot.damaged || !owner ? <p className="sg-alert" role="alert">The saved lesson cannot be read safely. No local work was replaced. Reload or choose a different lesson.</p> : null}
       {error && <div role="alert" className="sg-alert">
         <p>{error === 'conflict' ? 'The browser copy changed or could not be read. It has been preserved.' : 'Browser storage is unavailable or full.'}
-          {opening ? ' The prompt has not opened.' : ' Your latest edits are only in this tab.'}</p>
+          {opening ? ' The prompt has not opened.' : pending ? ' Save this step to continue. Editing your response replaces the pending step.' :
+            ' Keep this tab open or download your notes before leaving.'}</p>
         <div className="sg-row">
-          <button className="btn line" onClick={() => { if (opening) start(opening); else if (work) save(work); }}>Retry save</button>
+          <button className="btn line" onClick={() => { if (opening) start(opening); else if (work) save(pending ?? work); }}>Retry save</button>
           {error === 'conflict' && <button className="sg-link" onClick={() => window.location.reload()}>Reload browser copy</button>}
         </div>
       </div>}

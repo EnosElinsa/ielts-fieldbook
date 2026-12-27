@@ -1,6 +1,6 @@
 # Learning a skill before a full task
 
-Extension to [writing transfer](writing-transfer.md) on feat/writing-transfer, based on 11aec6a5. The later request authorises a feature branch push only. Production still requires a separate decision.
+Extension to [writing transfer](writing-transfer.md) on feat/writing-transfer, based on 11aec6a5. The follow-up request authorises a PR, squash merge and publication of this release.
 
 ## Source and scope
 
@@ -56,7 +56,7 @@ Additional Chromium checks confirmed that the review link returns to the same qu
 
 ### F. Final verification and handoff
 
-The final application revision was e7057bb3. The source and design record (0d40613b), content and audio (bef95cc6), practice and recovery (fa0ea74c), routes and review (b3ba5a79) and navigation regression test (e7057bb3) build on the [writing acceptance record](writing-transfer.md#delivery-ledger). All checks used local or synthetic data.
+The initial local acceptance revision was e7057bb3. The source and design record (0d40613b), content and audio (bef95cc6), practice and recovery (fa0ea74c), routes and review (b3ba5a79) and navigation regression test (e7057bb3) build on the [writing acceptance record](writing-transfer.md#delivery-ledger). All checks used local or synthetic data.
 
 | Check | Result |
 | --- | --- |
@@ -75,4 +75,10 @@ Learn adds guided practice and two fresh contexts for each of 45 lessons across 
 
 No schema migration or change to plan completion, formal exam history or vocabulary scheduling is required. Before signing out, export any local practice notes you want to keep. Save recordings before leaving the prompt. Physical microphone behaviour, natural accent coverage and delayed performance with real learners remain unverified.
 
-Only the feature branch push is authorised. Before a production release obtain separate approval and follow the [contribution](contributing.md) and [deployment](deployment.md) procedures. To withdraw the UI, restore the previous Pages deployment while preserving account data, existing resource packs and local recovery keys. Older clients ignore the new guide records.
+Publication of PR #52 was approved after the initial handoff. Follow the [contribution](contributing.md) and [deployment](deployment.md) procedures. To withdraw the UI, restore the previous Pages deployment while preserving account data, existing resource packs and local recovery keys. Older clients ignore the new guide records.
+
+### Pre-release follow-up
+
+On the preview, a failed browser write after opening a prompt could still reveal a cue, answer, follow-up or writing decision. Reloading then restored the earlier attempt without that help. Hold the transition until a successful write. Keep learner edits visible and downloadable, and supersede the pending action when text changes. A blocked audio start requires another press of Play. This leaves the local formats, historical entries and all formal activities unchanged.
+
+Two new writing component tests failed before the fix. All 55 focused unit tests passed afterwards. Seven synthetic Chromium failure cases reproduced on the original preview and passed locally after repair, covering reading hints, retry and answer, listening transcript, speaking follow-up, vocabulary retry and writing choices. The new persistent browser regression verified retry and reload in Chromium, Firefox and WebKit. See the checks on PR #52 for the release revision.
