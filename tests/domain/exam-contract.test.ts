@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { createExamAttempt, gradeQuestion, gradeAttempt, exceedsWordLimit, normalizeExamStore } from '../../src/domain/exam';
 import { reviewedQuestion, disputedQuestionIds } from '../../src/domain/exam/questionRevisions';
 import type { ExamQuestion, ExamSection } from '../../src/domain/exam/types';
+import { questionKeyAudit } from '../../src/domain/exam/answerRules';
 import { examEvidence } from '../../src/domain/readiness';
 import { fullMock } from './measurement';
 // @ts-expect-error Node ingestion module exercised with disposable inputs.
@@ -151,4 +152,13 @@ test.each([
   expect(gradeQuestion({ ...row,answerFormat },answer)).toBe(true);
   expect(gradeQuestion({ ...row,answerFormat },'7 10')).toBe(false);
   expect(gradeQuestion({ ...row,answerFormat },'room B2')).toBe(false);
+});
+
+test('punctuation cannot change a decimal or hide a duplicate or malformed key', () => {
+  const item = {...question, instructions:number, answer:'5'};
+  expect(gradeQuestion(item,'.5')).toBe(false);
+  expect(gradeQuestion(item,'1,2345')).toBe(false);
+  expect(gradeQuestion({...item,answer:'0.5'},'.5')).toBe(true);
+  expect(questionKeyAudit({...question,type:'multiple',answer:['A','A']}).pending).toBe(true);
+  expect(questionKeyAudit({...question,alternatives:42 as unknown as string[]}).pending).toBe(true);
 });

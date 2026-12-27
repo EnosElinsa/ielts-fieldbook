@@ -14,10 +14,10 @@ try { catalogue = JSON.parse(text); } catch { throw Error('Invalid vocabulary JS
 const {entries,books,units,memberships}=catalogue;
 if (![entries,books,units,memberships].every(rows=>Array.isArray(rows) && rows.length)) throw Error('Incomplete vocabulary source.');
 const ids=rows=>new Set(rows.map(row=>row.id));
-const wordIds=ids(entries), bookIds=ids(books), unitIds=ids(units);
+const wordIds=ids(entries), bookIds=ids(books), unitBooks=new Map(units.map(unit=>[unit.id,unit.bookId]));
 if (entries.some(entry=>!entry.term || !entry.senses?.length || entry.senses.some(s=>!s.id))
   || units.some(unit=>!bookIds.has(unit.bookId))
-  || memberships.some(m=>!bookIds.has(m.bookId) || !wordIds.has(m.entryId) || !unitIds.has(m.unitId)))
+  || memberships.some(m=>!bookIds.has(m.bookId) || !wordIds.has(m.entryId) || unitBooks.get(m.unitId)!==m.bookId))
   throw Error('Missing vocabulary data or unresolved reference.');
 if(entries.some(entry=>entry.sources?.some(source=>source.accountId||source.type==='assessment')) || entries.some(entry=>entry.history||entry.wrongCount||entry.records))throw new Error('A public catalogue cannot contain personal learning records.');
 const senses=entries.flatMap(entry=>entry.senses.map(sense=>({...sense,id:`${entry.id}:${sense.id}`,entryId:entry.id})));

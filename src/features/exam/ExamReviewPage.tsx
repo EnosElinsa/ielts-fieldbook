@@ -328,7 +328,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 <span>{disputed.size ? (attempt.pendingQuestionIds?.length ? 'Confirmed marks only' : 'Original marks retained') : incompleteMarks ? 'Incomplete record' : Math.round(score / (total || 1) * 100) + '% correct'}</span>
 {bandInfo?.band != null && !disputed.size && !incompleteMarks
   ? <span className="pill blue">Band {bandInfo.band.toFixed(1)} (app estimate)</span>
-  : <span>Practice only · {bandInfo?.reason || 'Check the original marks.'}</span>}
+  : <span>Practice only · {attempt.pendingQuestionIds?.length ? 'Answer key under review. The total includes every question.' : bandInfo?.reason || 'Check the original marks.'}</span>}
 </div>
 </div>
 {disputed.size > 0 && <p className="exam-notice" role="status">Source review pending for {disputed.size} {disputed.size === 1 ? 'question' : 'questions'}. All slots are included. This attempt cannot count towards a band estimate. Choose All answers to see the affected items.</p>}

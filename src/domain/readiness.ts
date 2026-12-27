@@ -1,4 +1,4 @@
-import { isBandScore } from './assessment';
+import { hasAudioPronunciationScore, isBandScore } from './assessment';
 import { hasDisputedQuestions, rawScoreToBand, roundOverallBand, weightedWritingBand } from './exam/scoring';
 import type { ExamAttempt, ExamSkill } from './exam/types';
 import type { AssessmentRecord, Attempt, ExamTrack, StudyState } from './state';
@@ -124,12 +124,11 @@ function reportError(s: Attempt, a: AssessmentRecord | undefined, conflict: bool
   if (!time(s.date) || time(a.date) < time(s.date) || !a.id || !s.questionId || a.skill !== s.skill ||
     a.questionId !== s.questionId || !normalizedScript(s.essay) || normalizedScript(a.candidateResponse) !== normalizedScript(s.essay) ||
     !linkedFeedback(a, s)) return 'Feedback could not be verified against the original.';
-  if (!s.planId || !s.mockEvidence || s.practiceMode !== 'timed') return 'A single exercise cannot establish a complete mock.';
+  if (!s.planId || !s.mockEvidence || s.practiceMode !== 'timed' || a.practiceMode !== s.practiceMode) return 'A single exercise cannot establish a complete mock.';
   if (s.mockEvidence.track !== track) return 'Different or unknown test category.';
   if (s.skill === 'writing') return s.mockEvidence.stage !== s.type || String(a.task).replace(/^Task /, '') !== s.type
     ? 'The writing task does not match.' : '';
-  if (!s.audioId || !a.audioAssessed || a.inventedPronunciation ||
-    !a.criteria?.some(c => /^pronunciation$/i.test(c?.name?.trim()) && isBandScore(c.score))) return 'Pronunciation needs audio-based feedback.';
+  if (!s.audioId || !hasAudioPronunciationScore(a)) return 'Pronunciation needs audio-based feedback.';
   return s.mockEvidence.stage !== s.part || String(a.part) !== s.part || !s.promptKey ||
     !Array.isArray(s.mockEvidence.promptKeys) || !s.mockEvidence.promptKeys.includes(s.promptKey) ? 'Speaking prompt coverage is unknown.' : '';
 }
@@ -182,7 +181,11 @@ function productive(state: Partial<StudyState>, skill: 'writing' | 'speaking', t
       for (const {row} of group) row.reason ||= 'Stages more than four hours apart are separate practice.';
       continue;
     }
-    const complete = group.every(g => g.row.band !== null) && parts.every(part => {
+    if (parts.slice(1).some((part,i) => part.some(next => parts[i].some(previous => time(next.row.date) < time(previous.row.date))))) {
+      for (const {row} of group) row.reason ||= 'The stage dates are out of order.';
+      continue;
+    }
+    const complete = (!writing || new Set(group.map(g => g.session.questionId)).size === 2) && group.every(g => g.row.band !== null) && parts.every(part => {
       if (writing) return part.length === 1;
       const keys = part[0]?.session.mockEvidence?.promptKeys;
       return keys?.length && keys.length === part.length && new Set(keys).size === keys.length &&

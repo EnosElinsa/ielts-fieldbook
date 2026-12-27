@@ -3,6 +3,7 @@ import type { ExamQuestion } from './types';
 
 export function normalizeAnswer(value: unknown): string {
   return String(value ?? '').normalize('NFKC').toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+    .replace(/((?:^|[\s"'(])[+-]?)\.(?=\d)/g, (_, prefix) => prefix + '0.')
     .replace(/^[\s"'.,!?;:()[\]{}]+|[\s"'.,!?;:()[\]{}]+$/g, '').replace(/\s+/g, ' ').trim();
 }
 
@@ -21,7 +22,7 @@ export function permitsAnswerNumber(question: Pick<ExamQuestion, 'instructions'>
 
 /** Instruction text supplies missing metadata. A contradiction requires source review. */
 export function answerLimit(question: Limits) {
-  const instruction = question.options?.length ? '' : (question.instructions || '');
+  const instruction = question.options?.length || typeof question.instructions !== 'string' ? '' : question.instructions;
   const declarations = [...instruction.matchAll(words)].map(match => values[match[1].toUpperCase()] ?? Number(match[1]));
   const numberOnly = digitsOnly.test(instruction) && !declarations.length;
   const maxWords = numberOnly ? 0 : declarations[0] ?? question.maxWords ?? undefined;
@@ -74,12 +75,12 @@ export function gradeQuestion(question: ExamQuestion, response: string | string[
   if (question.type === 'multiple') {
     const expected = distinctChoices(question.answer);
     const actual = distinctChoices(response);
-    return expected.length > 0 && expected.length === actual.length && expected.every((answer, index) => answer === actual[index]);
+    return expected.length > 0 && (!Array.isArray(question.answer) || expected.length === question.answer.length) && expected.length === actual.length && expected.every((answer, index) => answer === actual[index]);
   }
   if (Array.isArray(response) && response.length !== 1) return false;
   const actual = normalizeAnswer(Array.isArray(response) ? response[0] : response);
   if (!actual || exceedsWordLimit(question, actual)) return false;
-  const answers = [...(Array.isArray(question.answer) ? question.answer : [question.answer]), ...(question.alternatives || [])];
+  const answers = [...(Array.isArray(question.answer) ? question.answer : [question.answer]), ...(Array.isArray(question.alternatives) ? question.alternatives : [])];
   const isFreeTextGap = !question.options?.length && ['gap', 'summary', 'flow', 'map'].includes(question.type);
   if (!isFreeTextGap) return answers.some(answer => normalizeAnswer(answer) === actual);
   const actualComparable = comparable(question, actual);
@@ -93,8 +94,12 @@ export function gradeQuestion(question: ExamQuestion, response: string | string[
 export function questionKeyAudit(question: ExamQuestion) {
   const multiple = question.type === 'multiple';
   const keys = (Array.isArray(question.answer) ? question.answer : [question.answer]);
-  const listed = multiple ? keys : [...keys, ...(question.alternatives || [])];
-  const available = (key: string) => Boolean(normalizeAnswer(key)) && (!question.options?.length || question.options.includes(key));
+  const listed = multiple ? keys : [...keys, ...(Array.isArray(question.alternatives) ? question.alternatives : [])];
+  const invalid = (question.options != null && !Array.isArray(question.options)) ||
+    (question.alternatives != null && !Array.isArray(question.alternatives)) ||
+    (question.instructions != null && typeof question.instructions !== 'string');
+  const available = (key: string) => typeof key === 'string' && Boolean(normalizeAnswer(key)) &&
+    (!question.options?.length || (Array.isArray(question.options) && question.options.includes(key)));
   const accepted = multiple
     ? [keys.every(available) && (question.points == null || distinctChoices(keys).length === question.points)
       && gradeQuestion(question, keys)]
@@ -105,6 +110,6 @@ export function questionKeyAudit(question: ExamQuestion) {
   const ambiguous = !multiple && !question.options?.length && answerLimit(question).ambiguous;
   return {
     id: question.id, multiple, accepted, primaryRejected, allRejected, alternativeRejected, ambiguous,
-    pending: primaryRejected || alternativeRejected || ambiguous,
+    pending: invalid || primaryRejected || alternativeRejected || ambiguous,
   };
 }

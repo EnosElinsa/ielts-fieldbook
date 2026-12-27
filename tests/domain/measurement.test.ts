@@ -75,8 +75,22 @@ test('attempt creation records only a timed, active, source-bound stage', () => 
 
 test('an extended break separates timed stages even on the same plan', () => {
   const state = measurement();
+  state.sessions[1].date = '2026-09-01T12:59:00Z';
+  expect(select(state).skills.writing.band).toBeNull();
   state.sessions[1].date = '2026-09-01T17:00:00Z';
   expect(select(state).skills.writing.band).toBe(7);
   state.sessions[1].date = '2026-09-01T17:00:01Z';
   expect(select(state).skills.writing.band).toBeNull();
+});
+
+test('the evidence for one sitting cannot contain conflicting pronunciation or recycled tasks', () => {
+  for (const patch of [{criteria:'N/A'},{practiceMode:'guided'},{audioAssessed:'false'},
+    {criteria:[{name:'Pronunciation',score:7},{name:'Pronunciation',score:'unscored (transcript only)'}]}]) {
+    const state = measurement();
+    Object.assign(state.assessments[4],patch);
+    expect(select(state).overallBand).toBeNull();
+  }
+  const state = measurement();
+  state.sessions[1].questionId = state.assessments[1].questionId = state.sessions[0].questionId;
+  expect(select(state).overallBand).toBeNull();
 });

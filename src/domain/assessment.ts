@@ -533,12 +533,19 @@ export function assessmentSkill(
   return session && session.skill === 'speaking' ? 'speaking' : 'writing';
 }
 
+export function hasAudioPronunciationScore(assessment: Partial<AssessmentRecord>) {
+  const rows = Array.isArray(assessment.criteria) ? assessment.criteria.filter(c =>
+    typeof c?.name === 'string' && /pronunciation/i.test(c.name)) : [];
+  return assessment.audioAssessed === true && !assessment.inventedPronunciation && rows.length === 1 &&
+    /^pronunciation$/i.test(rows[0].name.trim()) && isBandScore(rows[0].score);
+}
+
 export function overallIsEstimated(
   assessment?: { inventedPronunciation?: boolean; criteria?: readonly { name?: string; score?: string }[] } | null,
 ): boolean {
   if (!assessment) return false;
   if (assessment.inventedPronunciation) return true;
-  return (assessment.criteria || []).some(item => /pronunciation/i.test(item.name || '') && /unscored/i.test(String(item.score || '')));
+  return Array.isArray(assessment.criteria) && assessment.criteria.some(item => /pronunciation/i.test(item?.name || '') && /unscored/i.test(String(item.score || '')));
 }
 
 export function assessmentPracticeMode(
@@ -582,8 +589,7 @@ export function criterionSeries(
   const wanted = skill === 'speaking' ? 'speaking' : 'writing';
   const list = assessmentsForSkill(state, wanted, limit || 8, true);
   const hasAudioPronunciation = wanted === 'speaking' && list.some(assessment =>
-    assessment.audioAssessed && !assessment.inventedPronunciation
-    && (assessment.criteria || []).some(c => /pronunciation/i.test(c.name) && isBandScore(c.score)),
+    hasAudioPronunciationScore(assessment),
   );
   const order: CriterionKey[] = wanted === 'speaking'
     ? (hasAudioPronunciation ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA'])
@@ -593,9 +599,9 @@ export function criterionSeries(
     order.forEach((key) => {
       scores[key] = null;
     });
-    const allowPronunciation = Boolean(assessment.audioAssessed && !assessment.inventedPronunciation);
-    (assessment.criteria || []).forEach((criterion) => {
-      if (!isBandScore(criterion.score)) return;
+    const allowPronunciation = hasAudioPronunciationScore(assessment);
+    (Array.isArray(assessment.criteria) ? assessment.criteria : []).forEach((criterion) => {
+      if (!isBandScore(criterion?.score)) return;
       const key = criterionBucket(criterion.name, allowPronunciation);
       if (key && Object.prototype.hasOwnProperty.call(scores, key)) scores[key] = Number(criterion.score);
     });
@@ -668,8 +674,7 @@ export function criterionBands(
   const wanted = skill === 'speaking' ? 'speaking' : 'writing';
   const recent = assessmentsForSkill(state, wanted, limit || 5, true);
   const hasAudioPronunciation = wanted === 'speaking' && recent.some(assessment =>
-    assessment.audioAssessed && !assessment.inventedPronunciation
-    && (assessment.criteria || []).some(c => /pronunciation/i.test(c.name) && isBandScore(c.score)),
+    hasAudioPronunciationScore(assessment),
   );
   const order: CriterionKey[] = wanted === 'speaking'
     ? (hasAudioPronunciation ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA'])
@@ -677,9 +682,9 @@ export function criterionBands(
   const buckets: Partial<Record<CriterionKey, number[]>> = {};
   order.forEach(key => { buckets[key] = []; });
   recent.forEach(assessment => {
-    const allowPronunciation = Boolean(assessment.audioAssessed && !assessment.inventedPronunciation);
-    (assessment.criteria || []).forEach(criterion => {
-      if (!isBandScore(criterion.score)) return;
+    const allowPronunciation = hasAudioPronunciationScore(assessment);
+    (Array.isArray(assessment.criteria) ? assessment.criteria : []).forEach(criterion => {
+      if (!isBandScore(criterion?.score)) return;
       const key = criterionBucket(criterion.name, allowPronunciation);
       if (key && buckets[key]) buckets[key]!.push(Number(criterion.score));
     });

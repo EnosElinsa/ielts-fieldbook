@@ -99,6 +99,49 @@ test('bank command rejects missing, empty, public sample, malformed and duplicat
   } finally {rmSync(path,{recursive:true,force:true});}
 });
 
+test('bank preflight rejects public subsets and reordered samples even alongside valid private data', () => {
+  const path = dir();
+  const put = (file: string, value: unknown) => writeFileSync(join(path, file + '.json'), JSON.stringify(value));
+  const read = (file: string) => JSON.parse(readFileSync('public/sample/' + file + '.json', 'utf8'));
+  const run = () => execFileSync(process.execPath, ['scripts/seed-bank.mjs', '--source', path, '--dry-run'], { env: {}, encoding: 'utf8', stdio: 'pipe' });
+  try {
+    const q = { id: 'private', type: '2', prompt: 'Test question' };
+    put('speaking-questions', [{ id: 'topic', part: 1, title: 'Topic', questions: ['Question?'] }]);
+    put('speaking-samples', { byId: { topic: { samples: ['Example'] } } });
+    put('questions', [q, read('questions').find((row: { type: string }) => row.type === '2')]);
+    expect(run).toThrow(/public sample/i);
+    put('questions', [q]);
+    put('speaking-questions', read('speaking-questions').topics.reverse());
+    put('speaking-samples', { byId: Object.fromEntries(Object.entries(read('speaking-samples').byId).reverse()) });
+    expect(run).toThrow(/public sample/i);
+  } finally { rmSync(path, { recursive: true, force: true }); }
+});
+
+test('speaking preflight checks each prompt and matching sample, preserving flagged incomplete topics', () => {
+  const path = dir();
+  const put = (file: string, value: unknown) => writeFileSync(join(path, file + '.json'), JSON.stringify(value));
+  const run = () => execFileSync(process.execPath, ['scripts/seed-bank.mjs', '--source', path, '--dry-run'], { env: {}, encoding: 'utf8', stdio: 'pipe' });
+  try {
+    put('questions', [{ id: 'a', type: '2', prompt: 'Test question' }]);
+    const topic = { id: 'topic', title: 'Topic', part: 1, incomplete: true };
+    put('speaking-samples', { byId: { topic: { samples: ['Example'] } } });
+    for (const questions of [[null], [' '], 'Question?', ['Question?', 'More?']]) {
+      put('speaking-questions', [{ ...topic, questions }]);
+      expect(run).toThrow();
+    }
+    put('speaking-questions', [{ ...topic, questions: ['Question?'] }]);
+    for (const samples of [[null], [' '], 'Example']) {
+      put('speaking-samples', { byId: { topic: { samples } } });
+      expect(run).toThrow();
+    }
+    put('speaking-questions', [{ ...topic, part: 2, cueCard: 'Describe a trip.', part3: ['Why travel?'] }]);
+    put('speaking-samples', { byId: { topic: { sampleAnswer: 'Example', part3Samples: [null] } } });
+    expect(run).toThrow();
+    put('speaking-samples', { byId: { topic: { sampleAnswer: 'Example', part3Samples: ['Reason.'] } } });
+    expect(JSON.parse(run())).toMatchObject({ mode: 'dry-run', incompleteTopics: 1 });
+  } finally { rmSync(path, { recursive: true, force: true }); }
+});
+
 test('dry-run CLIs accept complete synthetic vocabulary and exam input, then stop on lost references', () => {
   const path=dir();
   const put=(file:string,value:unknown)=>writeFileSync(join(path,file),JSON.stringify(value));
@@ -114,6 +157,9 @@ test('dry-run CLIs accept complete synthetic vocabulary and exam input, then sto
     expect(JSON.parse(run('vocabulary','--source',file)).mode).toBe('dry-run');
     put('words.json',{...vocabulary,memberships:[{...vocabulary.memberships[0],entryId:'other'}]});
     expect(()=>run('vocabulary','--source',file)).toThrow();
+    put('words.json',{...vocabulary,books:[...vocabulary.books, { id: 'two' }],
+      memberships:[{ ...vocabulary.memberships[0],bookId:'two' }]});
+    expect(()=>run('vocabulary','--source',file)).toThrow(/unresolved reference/i);
     put('words.json',{...vocabulary,entries:[{...vocabulary.entries[0],history:['personal']}]});
     expect(()=>run('vocabulary','--source',file)).toThrow();
 

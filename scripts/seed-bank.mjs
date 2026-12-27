@@ -19,22 +19,39 @@ async function read(name) {
   const text = await fs.readFile(file, 'utf8');
   let parsed;
   try { parsed = JSON.parse(text); } catch { throw Error('Invalid JSON in ' + name); }
-  const sample = JSON.parse(await fs.readFile(path.join(samplesDir, name), 'utf8'));
-  if (JSON.stringify(sample) === JSON.stringify(parsed)) throw Error('Public sample detected in ' + name);
+  // Compare reserved IDs, so subsets, reordered samples and mixed banks
+  // cannot pass as complete private inputs.
+  const ids = data => {
+    if (name === 'speaking-samples.json') return Object.keys(data?.byId ?? {});
+    const rows = Array.isArray(data) ? data : data?.topics;
+    return Array.isArray(rows) ? rows.map(row => row?.id) : [];
+  };
+  const reserved = new Set(ids(JSON.parse(await fs.readFile(path.join(samplesDir, name), 'utf8'))));
+  if (ids(parsed).some(id => reserved.has(id))) throw Error('Public sample detected in ' + name);
   return parsed;
 }
 const writing = await read('questions.json');
 const speaking = await read('speaking-questions.json');
-const topics = Array.isArray(speaking) ? speaking : speaking.topics;
-const examples = (await read('speaking-samples.json')).byId;
-if (!Array.isArray(writing) || writing.some(q => !q?.prompt?.trim() || !['1','2'].includes(String(q.type))))
+const topics = Array.isArray(speaking) ? speaking : speaking?.topics;
+const examples = (await read('speaking-samples.json'))?.byId;
+const text = value => typeof value === 'string' && value.trim().length > 0;
+const lines = value => Array.isArray(value) && value.length > 0 && value.every(text);
+const pair = (questions, answers) => lines(questions) && lines(answers) && questions.length === answers.length;
+if (!Array.isArray(writing) || writing.some(q => !text(q?.prompt) || ![1,2,'1','2'].includes(q.type)))
   throw Error('Incomplete writing bank.');
-if (!Array.isArray(topics) || topics.some(q => !q?.title?.trim() || !(q.questions?.length || q.cueCard?.length)))
+if (!Array.isArray(topics) || topics.some(q => !text(q?.id) || !text(q.title) || ![1,2,3,'1','2','3'].includes(q.part)))
   throw Error('Incomplete speaking bank.');
-if (!examples || Object.keys(examples).length !== topics.length || topics.some(({id}) => {
-  const item = examples[id];
-  return !item?.samples?.length && !item?.sampleAnswer?.length;
-})) throw Error('Speaking samples do not cover the supplied topics.');
+function covered(topic) {
+  const item = examples[topic.id];
+  if (!item || !Object.hasOwn(examples, topic.id)) return false;
+  if (Number(topic.part) === 1) return pair(topic.questions, item.samples);
+  if (Number(topic.part) === 3) return pair(topic.part3 ?? topic.questions, item.part3Samples ?? item.samples);
+  if (!text(topic.cueCard) || !text(item.sampleAnswer)) return false;
+  return (topic.part3 === undefined && item.part3Samples === undefined) || pair(topic.part3, item.part3Samples);
+}
+if (!examples || typeof examples !== 'object' || Array.isArray(examples) ||
+    Object.keys(examples).length !== topics.length || !topics.every(covered))
+  throw Error('Speaking samples do not cover the supplied topics.');
 const types = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif' };
 const assets = [];
 for (const image of new Set(writing.map(row => row.image).filter(Boolean))) {
