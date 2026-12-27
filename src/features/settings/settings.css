@@ -49,6 +49,16 @@
 .settings-toggle:has(input:disabled), fieldset:disabled .settings-toggle { opacity: .65; cursor: not-allowed; }
 .settings-segment button[aria-pressed="true"] { background: var(--soft-blue); border-color: var(--blue); color: var(--blue); }
 .settings-time-controls { display: grid; gap: 18px; }
+.settings-time-controls .settings-segment {
+  container: daily-presets / inline-size;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: 460px;
+}
+.settings-time-controls .settings-segment button { min-width: 0; padding-inline: 3px; }
+@container daily-presets (max-width: 380px) {
+  .settings-segment button { grid-column: span 2; }
+}
 .settings-custom-time { max-width: 160px; }
 .settings-number-unit { position: relative; }
 .settings-fields .settings-number-unit input { padding-right: 55px; }
@@ -61,7 +71,11 @@
 .settings-weekday input:checked + span { border-color: var(--blue); color: var(--blue); background: var(--soft-blue); font-weight: 700; }
 .settings-weekday input:checked + span svg { visibility: visible; }
 .settings-weekday input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 3px; }
-.settings-week-summary { display: grid; grid-template-columns: 1.3fr 1fr 1fr; margin: 0; gap: 16px; }
+.settings-week-summary { display: grid; grid-template-columns: 1.3fr 1fr 1fr; margin: 0; column-gap: 16px; }
+@supports (grid-template-rows: subgrid) {
+  .settings-week-summary > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+  .settings-week-summary dt { align-self: end; }
+}
 .settings-week-summary dt { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
 .settings-week-summary dd { margin: 0; font-size: 22px; font-weight: 600; }
 .settings-week-summary small { color: var(--muted); font-size: 12px; font-weight: 400; }
@@ -105,7 +119,7 @@
   .settings-save-buttons .btn { flex: 1; font-size: 12px; }
   .settings-weekdays { gap: 4px; }
   .settings-weekday > span { height: 60px; font-size: 12px; }
-  .settings-week-summary { gap: 10px; }
+  .settings-week-summary { column-gap: 10px; }
   .settings-week-summary dd { font-size: 20px; }
   .settings-week-summary small { display: block; margin-top: 4px; }
   .settings-segment button { flex: 1; padding: 9px; }
@@ -182,7 +196,8 @@
 
 /* 320px: seven weekday tiles and the three-part template rows must fit without sideways page scroll. */
 .settings-weekdays, .settings-weekday { min-width: 0; }
-@media (max-width: 400px) {
+.settings-group:has(.settings-weekdays) { container: study-days / inline-size; }
+@container study-days (max-width: 350px) {
   .settings-weekdays { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   .settings-weekday > span { gap: 4px; height: 56px; font-size: 12px; }
 }

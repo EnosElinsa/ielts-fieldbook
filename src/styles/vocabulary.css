@@ -137,7 +137,7 @@ button.vocabulary-leech-badge {
 .vocabulary-table {
   border-top: 1px solid var(--rule);
 }
-/* My words: a compact table from 741 px, two-line rows below. */
+/* Keep room for definitions when the navigation rail opens at 741px. */
 .vocabulary-word-head,
 .vocabulary-word-row {
   display: grid;
@@ -235,7 +235,7 @@ button.vocabulary-leech-badge {
     border-color: var(--blue);
   }
 }
-@media (max-width: 740px) {
+@media (max-width: 900px) {
   .vocabulary-word-head {
     display: none;
   }
@@ -250,12 +250,15 @@ button.vocabulary-leech-badge {
     padding: 8px 0;
   }
   .vocabulary-row-select { grid-area: select; }
-  .vocabulary-word-term { grid-area: term; padding-top: 2px; }
+  .vocabulary-word-term { grid-area: term; }
   .vocabulary-word-meaning { grid-area: meaning; }
   .vocabulary-word-status { grid-area: status; }
   .vocabulary-word-status.is-plain { display: none; }
   .vocabulary-word-play { grid-area: play; align-self: center; }
   .vocabulary-word-edit { grid-area: edit; align-self: center; }
+}
+@media (max-width: 740px), (pointer: coarse) {
+  .vocabulary-word-term .vocabulary-term { display: flex; align-items: center; min-height: 44px; }
 }
 .vocabulary-term {
   color: var(--ink);
@@ -518,6 +521,18 @@ button.vocabulary-leech-badge {
 .vocabulary-import-preview span {
   color: var(--muted);
   margin-left: auto;
+}
+@media (max-width: 400px) {
+  .vocabulary-stats:has(.vocabulary-stat-button) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vocabulary-stats > div:nth-child(odd):has(.vocabulary-stat-button) {
+    padding-inline-start: 0;
+  }
+  .vocabulary-stats > div:nth-child(even):has(.vocabulary-stat-button) {
+    border-inline-end: 0;
+  }
 }
 @media (max-width: 768px) {
   .vocabulary-tabs {

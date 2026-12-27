@@ -110,6 +110,12 @@
   .exam-review-workspace .exam-review-card > header strong { flex-basis: 100%; padding-left: 38px; }
 }
 .exam-review-actions>p { flex: 1; }
+@media (min-width: 901px) {
+  .exam-review-head .exam-score .pill { margin-inline-start: 8px; }
+}
+@media (max-width: 900px) {
+  .exam-review-head .exam-score { display: grid; gap: 4px; justify-items: end; }
+}
 @media(max-width:740px) {
  .exam-review-head { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 14px; padding-bottom: 16px; }
  .exam-review-head .exam-back-links { grid-column: 1/-1; }

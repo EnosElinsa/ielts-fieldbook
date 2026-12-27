@@ -1,5 +1,9 @@
 .rail .mark-box { flex: 0 0 34px; }
 .rail .mark-copy { min-width: 0; }
+.rail .mark-name, .rail .mark-sub { white-space: normal; }
+@media (min-width: 741px) and (max-width: 1050px) {
+  .rail .mark { padding-inline: 0; gap: 6px; }
+}
 .rail .nav-icon { flex: 0 0 18px; }
 .rail-tooltip { pointer-events: none; }
 @media (min-width: 741px) {
