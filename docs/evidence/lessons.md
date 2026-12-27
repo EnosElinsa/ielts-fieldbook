@@ -87,3 +87,48 @@ Pages count from each PDF cover. W1 is the Academic workbook, W2 the Birthday Ca
 | v-function | E 6, 16–19 | Revise prompts that name the relation in advance. | Derive surprise or consequence from the two statements and justify the link. |
 | v-register | E 31–32 | Retain audience and precision constraints. | Remove an informal quantity without inventing a count, then keep the weather condition. |
 | v-recall | V 6–7, E 38–39 | Retain open retrieval, including acceptable separable forms. | Use alternation in another situation and waive a charge for a stated group. Verify self-check leaves FSRS alone. |
+
+## Edition 2 checks
+
+Run `npx vite-node scripts/audit-short-practice.ts` to compare frozen catalogues. Add `--blind` to emit question-only JSON Lines and `--v1` for original questions. The audit compares every source-defined question with its key. Option length uses JavaScript string length. The absolute wording check counts a hit only if one answer alone contains an absolute word from the script's list or one alone avoids them. Short labels, ties and repeated stems require editorial judgement.
+
+45 of 174 contexts changed, covering 32 writing first decisions and 13 writing follow-ups across 37 contexts, one Reading context and seven Vocabulary contexts. No additions or removals. The A/B switch falls from 13/13 to 6/13 between check first decisions and from 13/13 to 3/13 between guided decisions and their follow-ups. Two three-way guided decisions are included in the latter denominator. A C answer cannot satisfy the A/B rule. Unique-longest writing check hits drop from 20/26 to 10/26 and Task 2 drops from 10/10 to 4/10. In all five areas, selecting the longest choice now solves 16 of 66 check first decisions. One repeated check stem asks for a paragraph heading in two different passages. Both options and keyed position differ. No additional decision is graded for the nine Speaking follow-ups. Open speech and prose require a listener or reader to evaluate.
+
+| Edition 2 choices | Count | A / B / C / D | Long / short / words | Sole absolute / sole nonabsolute |
+| --- | ---: | --- | --- | --- |
+| Task 1 guided | 8 | 2 / 5 / 1 / 0 | 1 / 4 / 1 | 0 / 1 |
+| Task 1 guided follow-up | 8 | 4 / 4 / 0 / 0 | 4 / 2 / 3 | 0 / 0 |
+| Task 1 checks | 16 | 8 / 7 / 1 / 0 | 6 / 5 / 1 | 0 / 0 |
+| Task 1 check follow-up | 2 | 1 / 1 / 0 / 0 | 1 / 1 / 0 | 0 / 0 |
+| Task 2 guided | 5 | 3 / 2 / 0 / 0 | 1 / 1 / 2 | 1 / 0 |
+| Task 2 guided follow-up | 5 | 3 / 2 / 0 / 0 | 1 / 3 / 1 | 0 / 1 |
+| Task 2 checks | 10 | 5 / 5 / 0 / 0 | 4 / 5 / 2 | 0 / 1 |
+| Reading guided | 11 | 3 / 5 / 3 / 0 | 1 / 3 / 1 | 0 / 0 |
+| Reading checks | 22 | 8 / 6 / 6 / 2 | 5 / 6 / 4 | 0 / 0 |
+| Listening guided | 5 | 2 / 2 / 1 / 0 | 1 / 0 / 0 | 0 / 0 |
+| Listening checks | 10 | 4 / 3 / 3 / 0 | 0 / 2 / 0 | 0 / 0 |
+| Vocabulary guided | 4 | 1 / 2 / 1 / 0 | 2 / 1 / 1 | 0 / 0 |
+| Vocabulary checks | 8 | 3 / 2 / 3 / 0 | 1 / 4 / 1 | 0 / 0 |
+
+An independent agent received a 174-row file without keys, hints, author explanations or statistics. The response file gives one rationale or open-response review per context. The first read agreed with 99 first selections, 15 writing follow-ups and 39 typed targets. The reviewer flagged the water-cycle change of starting point. Its second instruction now explicitly changes the starting point. The pass comparison also specifies one return trip per travel day. Both received a second independent check from the same reviewer before key comparison. Listening used transcripts here. This supports internal key consistency only. Independent human language review and real learners remain outside this run.
+
+### Context-specific dictionary checks
+
+Screened 26 teaching expressions and base terms against the bundled dictionary. Thirteen terms had entries with 193 source senses in total. A missing multiword entry cannot establish that a phrase is invalid. The table lists the senses used for editorial comparison. These are no substitute for an explicit originating task or meaning. No dictionary record, content-addressed pack, sign-off ledger or review schedule changed.
+
+| Lesson and example | Matching source sense | Misbinding to avoid |
+| --- | --- | --- |
+| v-context, clear branches | `kaikki:6f8c4e96708ce4160d` | The default is an adjective about transparency. An approval sense also exists. |
+| v-scope, free tickets | `kaikki:5c9a86d12046d35fcb` | The cost reading is now anchored by £0. Physical access requires other evidence. |
+| v-capture, put off a vote | `kaikki:7531368f9f3a0098e6` | The separate discouragement sense is `kaikki:d935559bc14e4e3fe2`. |
+| v-partners, narrow a gap | `kaikki:10d94c9360e1d0269f` | The default is an adjective about width. A school disparity needs a verb. |
+| v-forms, directly | `kaikki:7054abc9a726ad0dd9` | A straight route or immediate timing changes the meaning. |
+| v-forms, adviser | `kaikki:e7f54ed4073855c381` | The prompt explicitly retains the supplied spelling. Feedback acknowledges the variant. |
+
+### Local execution
+
+- `npx vitest run src/features/practiceEditions.test.ts` failed both original regression probes before the edit. The revised run including `src/features/writing/transfer` and `src/features/guides` passed 67 tests across 12 files. The catalogue test fingerprints all five original definitions independently of the later changes and locks the revised edition. The original report/essay position expectations still apply to the archived definitions only.
+- 320 × 780, dark Chromium, touch enabled, synthetic account, intercepted requests. Walked all 174 contexts twice, first against #53 then against the new development UI. In each run all 58 lessons completed their three contexts. For each constrained guided item the first response deliberately missed, then a retry used feedback. Saved a separate note or revision, marked the last check unsure, verified the matching hand-off URL and reopened the last item after reloading each lesson. No viewport overflow, page errors or detected formal write requests. The original script expected an extra resume button after reload. Writing already reopens the active exercise, so the script now checks it directly. No learner ability was measured.
+- 36 assets decoded end to end with FFmpeg, mono 24 kHz, 2,234,664 bytes, about 315.84 seconds. The browser observed 72 end events per run with matching media positions and durations, including a replay on each item. Accelerated playback tests delivery and completion. The scripts and media bytes did not change. Use natural recordings in full parts.
+- `e2e/practice-editions.spec.ts` passed in Chromium, Firefox and WebKit serially with fixed pre-upgrade examples on a separate local port. The ordinal for an opinion decision and literal vocabulary choice replayed with their original result, first response, support and revision. Revising a copy preserved the original completion time. An existing local journal stays on its saved edition throughout the lesson, including previously unopened checks. Preserve both readers when withdrawing the new authoring path. An old client that ignores edition metadata must not be used to interpret new ordinals.
+- Local evidence in `%TEMP%/ielts54/` includes `lesson-stats.log`, `first-read.json`, `recheck.json`, `lessons-red.log`, `lessons-v2.log`, `walk.cjs`, `walk-v1-before.json`, `walk-v2-dev.json`, `legacy-ui.log` and paired PNGs with prefixes `v1-before-` and `v2-dev-`. The two walks used different serving modes and supply no performance comparison.

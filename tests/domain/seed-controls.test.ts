@@ -16,12 +16,12 @@ function harness() {
   for (let i=0;i<1003;i++) rows.set('old'+i, { id: 'old'+i, payload: { id: 'old'+i, prompt: 'Prior' } });
   const trace:string[]=[];
   const adapter = {
-    async page(table:string, start:number, size:number) {
+    async page(_table:string, start:number, size:number) {
       trace.push('read');
       return { rows: [...rows.values()].slice(start,start+Math.min(77,size)), count: rows.size };
     },
-    async write(table:string, data:Row[]) { trace.push('write');data.forEach(row=>rows.set(row.id,row)); },
-    async remove(table:string, ids:string[]) { trace.push('delete');ids.forEach(id=>rows.delete(id)); },
+    async write(_table:string, data:Row[]) { trace.push('write');data.forEach(row=>rows.set(row.id,row)); },
+    async remove(_table:string, ids:string[]) { trace.push('delete');ids.forEach(id=>rows.delete(id)); },
   };
   const config = { kind:'bank', tables, source, connect:async()=>{trace.push('connect');return adapter;}, upload:async()=>{trace.push('upload');} };
   return { rows, trace, adapter, config };
@@ -141,7 +141,7 @@ test('a missing or repeated page fails before writing and prune needs a stable s
   const { config, trace, adapter }=harness();
   const {input}=await runSeed(config,{});
   const read=adapter.page;
-  adapter.page=async(table,start,size)=>read(table,0,size);
+  adapter.page=async(table,_start,size)=>read(table,0,size);
   await expect(runSeed(config,{...opts,input,compare:true})).rejects.toThrow(/repeated/);
   adapter.page=async()=>({rows:[],count:5});
   await expect(runSeed(config,{...opts,input,compare:true})).rejects.toThrow(/incomplete/i);

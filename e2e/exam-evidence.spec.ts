@@ -4,7 +4,7 @@ test('an unresolved key preserves the response and denominator without a mistake
   await page.setViewportSize({ width: 320, height: 780 });
   const provenance = { sourceVersion:'fixture', contentHash:'synthetic', sourceUrl:'fixture', authorization:'Synthetic', fetchedAt:'2026-11-17' };
   const common = { sectionId:'reading-unit', paperId:'paper', type:'gap', skill:'reading', provenance };
-  const tables: Record<string, {id:string}[]> = {
+  const tables: Record<string, {id:string; [field:string]:unknown}[]> = {
     exam_papers: [{ id:'paper', title:'Practice', book:8, test:1, provenance }],
     exam_sections: [{ id:'reading-unit', paperId:'paper', title:'Nature', skill:'reading', status:'ready', part:1, questionTypes:['gap'], questionCount:2, sentences:[], provenance }],
     exam_passages: [{id:'passage', sectionId:'reading-unit', title:'A garden', paragraphs:[{id:'A',text:'There are seven plots. Each has a white fence.'}], provenance}],
@@ -12,7 +12,7 @@ test('an unresolved key preserves the response and denominator without a mistake
       {...common,id:'one', number:1, instructions:'ONE NUMBER ONLY', prompt:'Number of plots', answer:'7'},
       {...common,id:'two', number:2, instructions:'ONE WORD ONLY', prompt:'Boundary', answer:'white fence'},
     ],
-  } as Record<string, {id:string}[]>;
+  };
   await page.route('**/rest/v1/exam_*', async route => {
     const table = new URL(route.request().url()).pathname.split('/').at(-1)!;
     if (!tables[table]) return route.fallback();
