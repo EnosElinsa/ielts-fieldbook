@@ -236,7 +236,8 @@ export function buildVocabularyResources(
   // Preserve the entire earlier text and provenance for frozen targets.
   const current = lessons.map(row => {
     const fields = Object.entries(row).filter(([key]) =>
-      !['term', 'beforeDisplayHash', 'sourceHash'].includes(key) &&
+      !['beforeDisplayHash', 'sourceHash'].includes(key) &&
+      (key !== 'term' || row.form || row.substitution) &&
       (key !== 'reason' || row.sense.id !== row.previousSenses[0].id));
     return Object.fromEntries(fields) as typeof row;
   });

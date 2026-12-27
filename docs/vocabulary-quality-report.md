@@ -2,7 +2,7 @@
 
 Generated with `npm run vocabulary:quality` from checked-in public data and the actual learning-context and exercise resolvers. No account data or external services are read.
 
-Source snapshot: `9202f0e666dfd5c7e17c8dfa0af4df625274e6159739c0188e63340518530905`.
+Source snapshot: `63e746f79beac1177d33c86f68654b74026b4443f3b50278b15d43bca9fa5272`.
 
 ## Coverage
 
@@ -19,11 +19,11 @@ Source snapshot: `9202f0e666dfd5c7e17c8dfa0af4df625274e6159739c0188e633405185309
 | Learning variants with a displayed example or reading note | 10588 |
 | Learning variants with collocations or reading cues | 5077 |
 | Learning variants with distinction notes | 1716 |
-| Learning variants supporting sentence gaps | 9396 |
-| Learning variants supporting distinction questions | 356 |
+| Learning variants supporting sentence gaps | 9861 |
+| Learning variants supporting distinction questions | 364 |
 | Learning variants with content-review signals | 0 |
 | Learning variants without content-review signals | 10588 |
-| Learning variants with enrichment opportunities | 10241 |
+| Learning variants with enrichment opportunities | 10239 |
 | Exact-content decisions retaining valid examples | 285 |
 | Source groups sharing a normalised definition and POS within one word | 12 |
 
@@ -45,8 +45,8 @@ Learning variants preserve exact content and provenance. A word can have a defau
 | missing-collocations | enrichment | 5506 | 5506 | 42761 |
 | missing-distinctions | enrichment | 8867 | 8867 | 42935 |
 | duplicate-gloss | content-review | 0 | 0 | 24 |
-| no-cloze-task | enrichment | 1184 | 1184 | Not scanned |
-| no-distinction-task | enrichment | 10224 | 10224 | Not scanned |
+| no-cloze-task | enrichment | 719 | 719 | Not scanned |
+| no-distinction-task | enrichment | 10216 | 10216 | Not scanned |
 
 These signals are candidates for review, not proven linguistic defects. A phrase can be a valid example; an old quotation can be appropriate reading material; two glosses can belong to distinct source identities. Typed reading notes and reference records do not require sentence gaps. Exercise availability is scanned for learning variants only, not every reference meaning. The availability of a question is not proof of its semantic quality. No missing-diagram signal is generated.
 

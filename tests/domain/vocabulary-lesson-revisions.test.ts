@@ -5,8 +5,9 @@ import { resolveVocabularyLearningContext as resolve } from '../../src/domain/vo
 import { learningTask, vocabularyInflectedPattern } from '../../src/domain/vocabulary/content';
 import { currentGroupLearningRef } from '../../src/domain/vocabulary/learningMeaningUpdate';
 import { getVocabularyReviewQueue } from '../../src/domain/vocabulary';
-import { buildVocabularySessionCommit, createVocabularySession } from '../../src/domain/vocabulary/session';
+import { buildVocabularySessionCommit, createVocabularySession, evaluateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import { isVocabularyReadingNote } from '../../src/domain/vocabulary/readiness';
+import { resolveVocabularyRetry } from '../../src/domain/vocabulary/retry';
 import { emptyState } from '../../src/domain/state';
 import { vocabularyTeaching } from '../../src/domain/vocabulary/runtimeData';
 import { cloneVocabularyCatalogData, getVocabularyCatalogEntryById, toVocabularyEntry } from '../helpers/vocabDataCache';
@@ -72,11 +73,33 @@ test('every revised public lesson resolves in its own scope, retains frozen IDs 
     }
     if (row.readingNote && !isVocabularyReadingNote(entryId, structuredClone(first.sense!))) fail('cloned note');
     const cloze = learningTask(first.entry, first.sense!, 'cloze');
+    if (row.form && (cloze?.acceptedAnswers[0] !== row.form || cloze.prompt !== sense.example.replace(row.form, '_____'))) fail('form');
+    if (row.substitution) {
+      const task = learningTask(first.entry, first.sense!, 'synonym');
+      if (!task?.prompt.includes(sense.example) || !isDeepStrictEqual(task.acceptedAnswers, row.substitution.answers)) fail('substitution');
+      if (learningTask(first.entry, { ...sense, example: 'My sentence.' }, 'synonym')) fail('edited substitution');
+    }
     if (cloze && (row.readingNote || !cloze.prompt.includes('_____') ||
       cloze.acceptedAnswers.some(answer => vocabularyInflectedPattern(answer, sense.pos).test(cloze.prompt)))) fail('cloze');
   }
   expect(failures.slice(0, 30), `${failures.length} lesson checks failed`).toEqual([]);
 }, 120_000);
+
+test('practice scores the grammatical form and substitutions of the actual sentence', () => {
+  const lesson = lessons.find(row => row.term === 'increase' && !row.unitId)!;
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById(lesson.entryId)!);
+  const { entry } = resolve(raw);
+  const cards = getVocabularyReviewQueue({ vocabulary: [entry] }, {
+    entryId: entry.id, senseId: lesson.sense.id, dueOnly: false, modes: ['cloze', 'synonym'],
+  });
+  expect(cards).toHaveLength(2);
+  for (const card of cards) {
+    const gap = card.mode === 'cloze';
+    expect(card.task?.prompt).toContain('Demand for electricity');
+    expect(evaluateVocabularySessionAnswer(card, gap ? 'increased' : 'rose').result).toBe('success');
+    expect(evaluateVocabularySessionAnswer(card, gap ? 'increase' : 'rise').result).toBe('failure');
+  }
+});
 
 test('a different public lesson with a shared sense ID is not a personal override', () => {
   const raw = toVocabularyEntry(getVocabularyCatalogEntryById('ve-3dc0c915')!);
@@ -109,6 +132,11 @@ test('fresh submissions recognise restored teaching and reject unrelated text un
     const committed = buildVocabularySessionCommit(emptyState(), session, cards);
     expect(committed.sessionRecord.results[0].senseId).toBe(sense.id);
     expect(committed.state.vocabulary[0].senses).toContainEqual(sense);
+    const failed = structuredClone(committed.sessionRecord);
+    failed.results[0].result = 'failure';
+    expect(resolveVocabularyRetry(emptyState(), failed).cards[0]?.senseId, term).toBe(sense.id);
+    failed.cardSnapshots![0].entry.senses.find(item => item.id === sense.id)!.definition = 'Another meaning.';
+    expect(resolveVocabularyRetry(emptyState(), failed).unavailable, term).toHaveLength(1);
     const other = structuredClone(session);
     other.cardSnapshots![0].entry.senses.find(item => item.id === sense.id)!.definition = 'Another meaning.';
     expect(() => buildVocabularySessionCommit(emptyState(), other, cards)).toThrow(/stale/);

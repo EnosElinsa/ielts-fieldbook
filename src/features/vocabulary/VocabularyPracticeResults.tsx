@@ -10,6 +10,7 @@ import type { VocabularySessionRecord } from "../../domain/vocabulary/session";
 import { dateLabel, modeLabel, resultName } from "./practicePresentation";
 import { VOCABULARY_CATALOG } from '../../domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../domain/vocabulary/context';
+import { lessonRevisions } from '../../domain/vocabulary/curriculum';
 import { dictionaryDisplayText, vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
 import type { VocabularyEntry, VocabularyState } from '../../domain/vocabulary/types';
 import { createVocabularyMasteryIndex, deriveProductiveUseStatus, isVocabularyLeech, supportsMode } from '../../domain/vocabulary';
@@ -105,6 +106,17 @@ export function VocabularyPracticeResults({ controller, results }: {
     // Without a frozen card, only a sense that still carries the tested definition can
     // supply part of speech; an edited wordbook sense must not relabel old results.
     const saved = snapshot?.entry.senses.find(sense=>sense.id===row.senseId) || raw.senses?.find(sense=>sense.id===row.senseId && dictionaryDisplayText(sense.definition)===dictionaryDisplayText(row.definition));
+    // Reloading a result can present a small catalogue entry with a dictionary
+    // example under the same ID. Recover the lesson only from its saved text.
+    if (!valid && saved && lessonRevisions(row.entryId).some(({ sense }) =>
+      sense.id === row.senseId && sense.definition === row.definition && sense.example === row.example &&
+      sense.pos === saved.pos && sense.source === saved.source && sense.editorial?.source === saved.editorial?.source)) {
+      const current = resolveVocabularyLearningContext(raw);
+      if (current.sense?.id === row.senseId && current.sense.example === row.example && current.sense.definition === row.definition) {
+        return { raw: current.entry, resolved: current.sense, saved,
+          context: { ...context, lesson: 'default' as const }, detail: entryUrl(row.entryId, {}, resultReturnTo) };
+      }
+    }
     const resolved = valid ? resolveVocabularyLearningContext(raw,context).sense : exact;
     return {raw,resolved,saved,context,detail:entryUrl(row.entryId,{...context,senseId:row.senseId,exactMeaning:'true'},resultReturnTo)};
   };

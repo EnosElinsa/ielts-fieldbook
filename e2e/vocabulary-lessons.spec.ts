@@ -10,8 +10,8 @@ async function start(page: Page, mode: RegExp) {
   await expect(page.getByRole('textbox', { name: 'Answer 1' })).toBeVisible();
 }
 
-async function submit(page: Page, term: string) {
-  await page.getByRole('textbox', { name: 'Answer 1' }).fill(term);
+async function submit(page: Page, response: string, term = response) {
+  await page.getByRole('textbox', { name: 'Answer 1' }).fill(response);
   await page.getByRole('button', { name: 'Submit session' }).click();
   await expect(page.getByRole('heading', { name: '1 of 1 correct' })).toBeVisible({ timeout: 15000 });
   return page.getByRole('row').filter({ has: page.getByRole('link', { name: term, exact: true }) });
@@ -92,4 +92,16 @@ test('the housing group, detail link and default entry keep their respective mea
   await expect(await submit(page, 'unit')).toContainText(housing);
   await page.goto('/vocabulary/entry/ve-7c744983');
   await expect(page.getByText('A standard measure of a quantity.').first()).toBeVisible({ timeout: 30000 });
+});
+
+test('the released lesson pack grades the past tense of a contextual replacement', async ({ page }) => {
+  await page.goto('/vocabulary/entry/ve-fa05ec41');
+  await expect(page.locator('.vocabulary-primary-meaning')).toContainText('Demand for electricity increased during the winter.', { timeout: 30000 });
+  await start(page, /Synonyms/);
+  await expect(page.getByText(/Replace “increased”/)).toBeVisible();
+  const result = await submit(page, 'rose', 'increase');
+  await expect(result).toContainText('Demand for electricity increased during the winter.');
+  await expect(result).not.toContainText('Meaning in this session');
+  await result.getByRole('link', { name: 'increase', exact: true }).click();
+  await expect(page.locator('.vocabulary-primary-meaning')).toContainText('Demand for electricity increased during the winter.');
 });

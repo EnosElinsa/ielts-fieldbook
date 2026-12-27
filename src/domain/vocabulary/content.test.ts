@@ -44,11 +44,15 @@ describe('reviewed learning content',()=>{
   expect(learningTask(e,sense,'synonym')).toBeUndefined();
   expect(learningTask(e,sense,'distinction')?.prompt).toBe(sense.distinctionTask!.prompt);
  });
- test('a reviewed source sentence does not inherit irregular-form or synonym tasks from a different common context',()=>{
+ test('the piano lesson accepts its own past tense without inheriting the conference substitution task',()=>{
   const result=resolveVocabularyLearningContext(releasedEntry('begin'));
   expect(result.sense!.id).toBe('kaikki:31da449bf40eb36e43');
   expect(result.sense!.example).toBe('I began playing the piano at the age of five.');
-  expect(learningTask(result.entry,result.sense!,'cloze')).toBeUndefined();
+  expect(learningTask(result.entry,result.sense!,'cloze')).toMatchObject({
+   prompt:'I _____ playing the piano at the age of five.',acceptedAnswers:['began'],
+  });
+  const edited = {...result.sense!,example:'The class began at nine.'};
+  expect(learningTask(result.entry,edited,'cloze')).toBeUndefined();
   expect(learningTask(result.entry,result.sense!,'synonym')).toBeUndefined();
   expect(getVocabularyReviewQueue(store(result.entry),{mode:'definition',senseId:result.sense!.id,dueOnly:false})).toHaveLength(1);
  });
