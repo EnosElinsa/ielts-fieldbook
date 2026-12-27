@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'vitest';
-import { emptyState } from '../domain';
+import { createAttempt, emptyState } from '../domain';
 import type { StudyPlan } from '../domain/plans';
 import type { StudyState } from '../domain/state';
 import type { IntensiveSession } from '../domain/exam/types';
@@ -242,7 +242,8 @@ test('new weakness evidence refreshes untouched writing targets and unchanged ev
   const state=setup();state.settings.skills=['writing'];ensureUnifiedPlans(state,undefined,now);
   const first=state.plans.find(plan=>plan.dateKey==='2026-10-14')!;
   first.questionId='bound-before';questionTarget(first).questionId='bound-before';
-  state.assessments.push({id:'weak',filename:'weak.md',sessionId:null,questionId:'q1',skill:'writing',date:'2026-10-14T09:00:00',practiceMode:'timed',targetErrorIds:[],overall:'6',contentHash:'weak',missingEssay:false,criteria:[{name:'Task Response',score:'5',evidence:''},{name:'Coherence and Cohesion',score:'7',evidence:''}]});
+  const answer=createAttempt(state,{questionId:'q1',type:'2',essay:'A saved answer.',practiceMode:'timed'},{id:()=>'weak-answer',now:()=> '2026-10-14T08:00:00'});
+  state.assessments.push({id:'weak',filename:'weak.md',sessionId:answer.id,questionId:'q1',skill:'writing',date:'2026-10-14T09:00:00',practiceMode:'timed',targetErrorIds:[],overall:'6',contentHash:'weak',missingEssay:false,criteria:[{name:'Task Response',score:'5',evidence:''},{name:'Coherence and Cohesion',score:'7',evidence:''}]});
   const nextDay=new Date('2026-10-14T12:00:00');state.plans.filter(plan=>plan.dateKey==='2026-10-13').forEach(plan=>{plan.status='completed';});ensureUnifiedPlans(state,undefined,nextDay);
   expect(first).toMatchObject({kind:'2',deskMode:'outline',driver:'criterion:TR',target:{type:'question',skill:'writing',mode:'outline'}});
   first.questionId='bound-after';questionTarget(first).questionId='bound-after';

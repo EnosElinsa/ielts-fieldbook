@@ -1,8 +1,12 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
+import { accountId } from '../../storage/accountIdentity';
+import { readExamRecoveries } from '../../storage/examRecovery';
+import { shortPath } from '../writing/transfer/links';
 import { ProgressPlansPanel } from './ProgressPlansPanel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-react';
 import { criterionBands, criterionLabel, criterionSeries, numericOveralls } from '../../domain';
+import { linkedFeedback, normalizedScript } from '../../domain/writingFeedback';
 import { computeIeltsReadiness } from '../../domain/readiness';
 import type { StudySkill } from '../../domain/plans';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
@@ -15,6 +19,8 @@ import { Empty, FilterMenu } from '../../components/ui';
 import { ExamProgressPanel } from '../exam/ExamProgressPanel';
 import { activityBuckets, activityInRange, progressRangeStart } from './practiceActivity';
 
+const LocalPractice = lazy(() => import('../writing/transfer/PracticeProgress'));
+
 const VocabularyProgressPage = lazy(() =>
   import('../vocabulary/VocabularyPages').then(module => ({ default: module.VocabularyProgressPage })),
 );
@@ -25,6 +31,8 @@ const ProgressTrendChart = lazy(() =>
 
 
 type ProgressSession = {
+  essay?: string;
+  questionId?: string;
   id: string;
   date: string;
   skill?: string;
@@ -80,6 +88,9 @@ export function ProgressPage() {
   const requestedTask = params.get('task');
   const task = (skill === 'speaking' ? ['1', '2', '3'] : ['1', '2']).includes(requestedTask || '') ? (requestedTask as string) : 'all';
 
+  const owner = accountId();
+  const hasLocalPractice = useMemo(() => skill === 'writing' &&
+    readExamRecoveries(owner, 'writing:skills:v1').length > 0, [owner, skill]);
   const [showCriteria, setShowCriteria] = useState(false);
   const speaking = skill === 'speaking';
   const receptive = skill === 'reading' || skill === 'listening';
@@ -124,7 +135,30 @@ export function ProgressPage() {
     const seriesById = new Map(series.map(entry => [entry.id, entry]));
     const nextBands = criterionBands(filteredState, skill, 100) as { bands: Record<string, number | null | undefined> };
     const nextRewrites = filteredSessions.filter((session) => session.parentSessionId);
-    const nextCompletedLoops = new Set(nextRewrites.filter((session) => session.parentSessionId && allSessionsById.get(session.parentSessionId)?.assessmentId).map((session) => session.parentSessionId)).size;
+    const reviewed = new Set<string>();
+    const reportsBySession = new Map<string, ProgressAssessment[]>();
+    for (const report of allAssessments) {
+      if (!report.sessionId) continue;
+      const reports = reportsBySession.get(report.sessionId) ?? [];
+      reports.push(report);
+      reportsBySession.set(report.sessionId, reports);
+    }
+    for (const child of nextRewrites) {
+      const parent = child.parentSessionId && allSessionsById.get(child.parentSessionId);
+      if (!parent) continue;
+      if (speaking) {
+        if (parent.assessmentId) reviewed.add(parent.id);
+        continue;
+      }
+      if (!parent.questionId || parent.questionId !== child.questionId || parent.type !== child.type ||
+        !normalizedScript(parent.essay) || !normalizedScript(child.essay) ||
+        normalizedScript(parent.essay) === normalizedScript(child.essay)) continue;
+      const followed = reportsBySession.get(parent.id)?.some(report =>
+        Date.parse(parent.date) <= Date.parse(report.date) && Date.parse(report.date) < Date.parse(child.date)
+        && linkedFeedback(report, parent));
+      if (followed) reviewed.add(parent.id);
+    }
+    const nextCompletedLoops = reviewed.size;
     const hasPronunciationScore = speaking && (nextBands.bands.PR != null || series.some((point) => point.scores?.PR != null));
     const nextKeys = speaking ? (hasPronunciationScore ? ['FC', 'LR', 'GRA', 'PR'] : ['FC', 'LR', 'GRA']) : ['TA', 'TR', 'CC', 'LR', 'GRA'];
     const nextColors: Record<string, string> = { TA: 'var(--chart-indigo)', TR: 'var(--chart-plum)', CC: 'var(--chart-cyan)', FC: 'var(--chart-cyan)', LR: 'var(--chart-amber)', GRA: 'var(--red)', PR: 'var(--success)' };
@@ -297,6 +331,9 @@ export function ProgressPage() {
         </> : <Empty message="No comparable scores in this range." label="Import feedback" onAction={() => fb.openFeedbackImport()} />}
         <p className="rule-note">Short exercises and historical attempts with an unknown training mode are excluded from band trends.{speaking ? ' Transcription-only feedback does not include pronunciation.' : ''}</p>
       </div>
+      {skill === 'writing' && (hasLocalPractice
+        ? <Suspense fallback={null}><LocalPractice task={task} /></Suspense>
+        : <p className="local-writing"><Link to={shortPath('progress', task === '2' ? '2' : '1', params.toString())}>Start a short writing exercise</Link> · Separate from bands and plans</p>)}
       <div className="evidence-grid">
         <section className="progress-section"><h2>{activity.period} practice</h2><div className="week-bars">{weeks.map((week) => <div className="week-bar" key={week.start}><span>{week.label}</span><div className="track"><div className="fill" style={{ width: `${week.count / max * 100}%` }} /></div><strong>{week.count}</strong></div>)}</div></section>
         <ProgressPlansPanel skill={skill} since={since} revision={saveStatus} />

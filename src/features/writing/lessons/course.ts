@@ -90,17 +90,20 @@ export function revisionPrompt(course: WritingCourse, step: number, text: string
     return 'Try moving the percentages into the details. What pattern remains when you leave the numbers out?';
   }
   if (course.id === 'line') {
-    if (step === 2 && !(/2010/.test(text) && /2022/.test(text))) {
+    if (step === 2 && !(/2010/.test(text) && /2022/.test(text)) &&
+        !(/\b(?:twelve|12)[ -]years?\b/i.test(text) && /\b(?:2010|2022)\b/.test(text))) {
       return 'Check the time span. Can your reader tell that the graph covers 2010 to 2022?';
     }
     if (step >= 4 && !hasPercent && !/\b(half|quarter|fifth|third)s?\b/i.test(text)) {
       return 'Check the data table. Which two values would make this comparison more precise?';
     }
   }
-  if (course.id === 'pie' && step === 2 && !/forecast|predict|project|expect|estimat|anticipat|likely/i.test(text)) {
+  if (course.id === 'pie' && step === 2 && !/forecast|predict|project|expect|estimat|anticipat|likely|is set to|are set to/i.test(text)) {
     return 'The 2040 figures are predictions. Which word tells the reader that they could change?';
   }
-  if (course.id === 'bar' && /\b(steadily|each year|every year|year by year)\b/i.test(text)) {
+  if (course.id === 'bar' && text.split(/[.?!]/).some(sentence =>
+    /\b(steadily|each year|every year|year by year)\b/i.test(sentence) &&
+    !/\b(no|not|whether|cannot|unclear|unknown)\b|n['’]t\b/i.test(sentence))) {
     return 'We only have two observations. Can you describe the difference without assuming what happened between 2014 and 2024?';
   }
   if (course.id === 'table' && step >= 4 && /\b(?:100|200|400|600|800) visits\b/i.test(text)) {
@@ -119,7 +122,7 @@ export function revisionPrompt(course: WritingCourse, step: number, text: string
     return 'Could someone place the features on a blank map? Locate one change in relation to the footpath.';
   }
   if (course.task === '2' && (step === 3 || step === 4) && /\b(firstly|secondly|thirdly|furthermore|moreover)\b.*\b(secondly|thirdly|furthermore|moreover)\b/is.test(text)) {
-    return 'Check whether you have started a list of separate claims. Pick one point and use your example to explain how it works.';
+    return 'Are these separate claims or linked steps? Keep connected effects. If a reason stands alone, show how your example supports it.';
   }
   if (wordCount(text) < lesson.suggestedWords * 0.75) return lesson.revise;
 }

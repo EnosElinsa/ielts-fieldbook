@@ -8,7 +8,7 @@ import { chartLabels, displayName, formatLabel, safeImage, typeName } from '../.
 import { Empty, FilterMenu } from '../../components/ui';
 import { BANK_PAGE_SIZE, BankPagination, bankPage } from '../../components/BankPagination';
 import { WritingChartPreview } from './WritingChartPreview';
-import { lessonLabel, matchesLesson } from './lessonMatch';
+import { instructionNote, lessonLabel, matchesLesson } from './lessonMatch';
 
 export function WritingBankPage() {
   const fb = useCoreFieldbook();
@@ -35,6 +35,29 @@ export function WritingBankPage() {
     () => new Set(fb.state.sessions.filter((session) => session.skill !== 'speaking').map((session) => String(session.questionId))),
     [fb.state.sessions],
   );
+  const exposure = useMemo(() => {
+    const assigned = new Map<string, string>();
+    const mockPlans = new Set<string>();
+    const mocks = new Set<string>();
+    for (const plan of fb.state.plans || []) {
+      if (!['1', '2', 'writing-mock'].includes(plan.kind)) continue;
+      const mock = plan.kind === 'writing-mock';
+      if (mock) mockPlans.add(plan.id);
+      const id = plan.target?.type === 'question' ? plan.target.questionId : plan.questionId;
+      if (!id || plan.archivedAt || !['pending', 'in_progress'].includes(plan.status)) continue;
+      if (mock || !assigned.has(id)) assigned.set(id, mock ? 'Planned mock' : 'In your plan');
+    }
+    for (const attempt of fb.state.sessions) {
+      if (attempt.skill === 'writing' && attempt.planId && mockPlans.has(attempt.planId)) mocks.add(attempt.questionId);
+    }
+    return (id: string) => {
+      const draft = fb.state.drafts?.[id];
+      const started = draft?.text?.trim() || Object.values(draft?.sections || {}).some(value => value.trim());
+      const labels = [started && 'Draft in progress', practiced.has(id) && 'Practised', assigned.get(id),
+        mocks.has(id) && 'Used in a mock'].filter(Boolean);
+      return labels.length ? labels.join(' · ') : 'Prior viewing unknown';
+    };
+  }, [fb.state.plans, fb.state.sessions, fb.state.drafts, practiced]);
   const favorites = useMemo(
     () => new Set(fb.state.settings.favoriteQuestions || []),
     [fb.state.settings.favoriteQuestions],
@@ -72,6 +95,7 @@ export function WritingBankPage() {
           <BookOpen size={16} aria-hidden="true" /> {topic ? 'Back to lesson' : 'Guided lessons'}
         </Link>
       </div>
+      <p className="bank-exposure">Status reflects loaded drafts, attempts and plans. A question without a record may still be familiar.</p>
       <div className="toolbar">
         <input
           className="search"
@@ -116,6 +140,7 @@ export function WritingBankPage() {
         {questions.length ? (
           visible.map((question) => {
             const image = safeImage(question.image);
+            const note = String(question.type) === '2' ? instructionNote(question) : undefined;
             const prompt = clipAtWord(String(question.prompt || '').replace(/^Write about the following topic:\s*/i, ''), 175);
             return (
               <article className="q-card" key={question.id}>
@@ -127,6 +152,9 @@ export function WritingBankPage() {
                 <h2>{displayName(question.name)}</h2>
                 {image ? <WritingChartPreview key={image} src={image} alt={`${displayName(question.name)} chart`} /> : null}
                 <p>{prompt}</p>
+                {note && <small className="bank-instruction">{note}</small>}
+                {!image && String(question.type) === '1' && <small>No chart supplied. Check the prompt before starting.</small>}
+                <small className="bank-exposure">{exposure(question.id)}</small>
                 <div className="q-bottom">
                   <button className="btn primary" type="button" onClick={() => fb.chooseQuestion(question.id)}>
                     <PenLine size={15} aria-hidden="true" /> Write this

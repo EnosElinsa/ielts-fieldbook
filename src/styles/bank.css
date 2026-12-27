@@ -13,3 +13,7 @@
 .questions-list .writing-chart-preview { grid-column: 2; grid-row: 1 / 5; width: 180px; height: 148px; align-self: center; }
 .questions-list .writing-chart-preview img { width: 100%; height: 100%; }
 @media(max-width:600px) { .questions-list .writing-chart-preview { grid-column: 1; grid-row: auto; width: 100%; } }
+
+.bank-exposure, .bank-instruction { display: block; color: var(--muted); font-size: 13px; line-height: 1.55; }
+p.bank-exposure { margin: 0 0 14px; }
+.q-card .bank-exposure { color: var(--teal); font-weight: 700; }

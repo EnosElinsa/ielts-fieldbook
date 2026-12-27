@@ -1,3 +1,4 @@
+import { PracticeLink } from '../writing/transfer/PracticeLink';
 import { CardSkeleton, InlineLoadingState } from '../../components/AsyncState';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -209,6 +210,7 @@ function PlanTask({plan,expanded=false,todayFocus=false,now=new Date()}:{plan:St
       <h4>{studyPlanTitle(plan)}</h4>
       <p className="study-task-meta"><span className={`study-skill study-skill-${skill}`}>{skill}</span><span><Clock3 size={14} aria-hidden="true"/>{planMinutesLabel(plan)}</span><span className="study-task-status">{completed&&<Check size={14} aria-hidden="true"/>}{status}</span>{todayFocus&&<strong className="study-task-focus">Today's focus</strong>}{plan.dateKey<dateKey(now)&&<span>Due {formatDateKey(plan.dateKey)}</span>}{plan.originalDateKey&&plan.originalDateKey!==plan.dateKey&&<span>Moved from {formatDateKey(plan.originalDateKey)}</span>}{plan.origin==='manual'&&<span>Added by you</span>}</p>
       <LearningTaskDetails plan={plan} batchSize={fb.state.settings.vocabulary?.learningBatchSize||10}/>
+      {skill==='writing'&&<PracticeLink from="planning" plan={plan}/>}
       {expanded&&<LinkedTaskRequirements plan={plan}/>}
 
       {hasDetails&&<details className="study-task-details" open={expanded||undefined}><summary>Details</summary>

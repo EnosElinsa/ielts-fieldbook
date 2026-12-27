@@ -163,7 +163,7 @@ export function recommendationFromAssessment(
     .map(item => ({ key: criterionBucket(item.name), score: Number(item.score), skill }))
     .filter((item): item is { key: CriterionKey; score: number; skill: 'writing' | 'speaking' } => item.key !== null)
     .sort((a, b) => a.score - b.score);
-  if (currentScores.length && mode === 'unknown') return practiceForCriterion(state, currentScores[0]);
+  if (currentScores.length && mode === 'unknown' && !/^writing3$/i.test(assessment.reviewContractVersion || '')) return practiceForCriterion(state, currentScores[0]);
   if (skill === 'writing' && ['overview', 'outline', 'compare', 'body'].includes(mode)) {
     const labels: Record<'overview' | 'outline' | 'compare' | 'body', [string, string, string]> = {
       overview: ['Task 1 · Read the chart', 'Check the figures, then write only the introduction and overview.', 'overview'],
@@ -193,7 +193,7 @@ export function syncNearestPendingPlan<T extends PlanRecord>(
   if (!recommendation) return null;
   const today = dateKey(now || new Date());
   const candidates = (state.plans || []).filter(plan => {
-    if (!plan || isProtectedPlan(plan) || plan.target) return false;
+    if (!plan || isProtectedPlan(plan) || plan.target || plan.questionId || plan.archivedAt || plan.onHold) return false;
     if (plan.kind === 'writing-mock' || plan.kind === 'speaking-mock' || plan.kind === 'review' || plan.kind === 'vocabulary' || plan.kind === 'stories') return false;
     const skill = String(plan.kind).startsWith('speaking') ? 'speaking' : (plan.kind === '1' || plan.kind === '2' ? 'writing' : null);
     if (skill !== recommendation.skill) return false;

@@ -1,3 +1,4 @@
+import { focusedWriting, linkedFeedback, matchesWritingExcerpt, normalizedScript, supportedWritingVersion, usableCorrection, writingBindingError } from './writingFeedback';
 import { parseVocabularySuggestions, syncProductionVocabularyEvidence } from './vocabulary';
 import {
   PRACTICE_MODES,
@@ -109,6 +110,7 @@ export function reconstructAssessmentMarkdown(assessment?: Partial<AssessmentRec
   const item: Partial<AssessmentRecord> = assessment || {};
   const rows = (Array.isArray(item.criteria) ? item.criteria : []).map(row => `| ${row.name || ''} | ${row.score || ''} | ${row.evidence || ''} |`).join('\n');
   const blocks = [
+    item.reviewContractVersion ? `review_contract_version: ${item.reviewContractVersion}` : '',
     item.sessionId ? `session_id: ${item.sessionId}` : '',
     item.questionId ? `question_id: ${item.questionId}` : '',
     item.skill ? `skill: ${item.skill}` : '',
@@ -147,7 +149,8 @@ export function parseAssessmentFile(text: unknown, filename?: string): ParsedAss
   const rewrittenResponse = headingSection(rawText, 'Full rewrite') || headingSection(rawText, '完整改写稿') || headingSection(rawText, '完整修改稿');
   const incomingMode = metadata(rawText, 'practice_mode') || metadata(rawText, 'practiceMode');
   const practiceMode: PracticeMode = (PRACTICE_MODES as readonly string[]).includes(incomingMode) ? incomingMode as PracticeMode : 'unknown';
-  const focused = ['overview', 'outline', 'compare', 'body'].includes(practiceMode);
+  const reviewContractVersion = metadata(rawText, 'review_contract_version');
+  const focused = focusedWriting(practiceMode, reviewContractVersion);
   const targetErrorIds = metadata(rawText, 'target_error_ids').split(/[,;]/).map(value => value.trim()).filter(Boolean);
   const task = metadata(rawText, 'task');
   const skill = metadata(rawText, 'skill').toLowerCase() === 'speaking' ? 'speaking' : 'writing';
@@ -158,7 +161,6 @@ export function parseAssessmentFile(text: unknown, filename?: string): ParsedAss
   const vocabularyEvidenceRows = headingSection(rawText, 'Vocabulary evidence').split(/\r?\n/).filter(line => line.trim().startsWith('|')).map(line => line.split('|').slice(1, -1).map(cell => cell.trim())).filter(cells => cells.length >= 3 && ['success', 'partial', 'failure'].includes(cells[1])).map(cells => ({ term: cells[0], result: cells[1], evidence: cells[2] }));
   const criteria = parseCriteria(headingSection(rawText, 'Criteria') || headingSection(rawText, '四项评分') || rawText, focused);
   const editNotes = headingSection(rawText, 'Edits') || headingSection(rawText, '原文问题与修改说明') || headingSection(rawText, '修改说明');
-  const reviewContractVersion = metadata(rawText, 'review_contract_version');
   const audioAssessed = /^speaking-3$/i.test(reviewContractVersion) && /^true$/i.test(metadata(rawText, 'audio_assessed'));
   const hasNumericPronunciation = criteria.some(item => /pronunciation/i.test(item.name) && isBandScore(item.score));
   const inventedPronunciation = hasNumericPronunciation && !audioAssessed;
@@ -204,7 +206,7 @@ export function buildAssessmentRequest(
 ): string {
   const task = String(question && question.type) === '1' ? 'Task 1' : 'Task 2';
   const mode = session.practiceMode && (PRACTICE_MODES as readonly string[]).includes(session.practiceMode) ? session.practiceMode : 'full';
-  const focused = ['overview', 'outline', 'compare', 'body', 'unknown'].includes(mode);
+  const focused = focusedWriting(mode, 'writing3');
   const targetErrors = (session.targetErrorIds || []).join(', ');
   const image = String(question && question.image || '');
   const visual = image ? `visual_file: ${image}\nvisual_attachment_required: true\nvisual_filename: ${image.split('/').pop() || ''}\n` : '';
@@ -243,7 +245,7 @@ ${session.essay}
 
 Preserve session_id, question_id, task, practice_mode, target_error_ids, and the Candidate response exactly.
 ${instructions}
-Quote evidence from the Candidate response for important deductions. Check the targeted errors when target_error_ids are provided.
+Quote evidence from the Candidate response for important deductions. In Edits, copy each Original issue verbatim from this script. Discuss omissions in Priorities instead. Check the targeted errors when target_error_ids are provided.
 For Task 1, verify every trend, comparison, year, unit, and number against the attached visual. Never invent a number that is not shown. If the visual is unavailable, say so explicitly and do not guess Task 1 data.
 
 Return only Markdown with the exact structure below.
@@ -320,24 +322,41 @@ export function resolveAssessmentEssay(
   deps?: { id?: () => string; now?: () => string },
 ): { session: Attempt | null; created: boolean; reason: string } {
   const services = Object.assign({ id: () => makeId('session'), now: nowIso }, deps || {});
+  if (parsed.skill !== 'speaking' && !supportedWritingVersion(parsed.reviewContractVersion)) {
+    return { session: null, created: false, reason: 'unsupported_version' };
+  }
   if (parsed.sessionId) {
     const exact = state.sessions.find(item => item.id === parsed.sessionId);
-    if (exact) return { session: exact, created: false, reason: 'session_id' };
+    if (exact) {
+      const mismatch = parsed.skill === 'speaking'
+        ? exact.skill !== 'speaking'
+        : writingBindingError(parsed, exact);
+      if (mismatch) return { session: null, created: false, reason: 'source_mismatch' };
+      return { session: exact, created: false, reason: 'session_id' };
+    }
   }
-  const candidate = String(parsed.candidateResponse || '').trim();
+  // Only older contracts can recover a lost copy. Never infer the source of a current export.
+  if (String(parsed.reviewContractVersion).toLowerCase() === 'writing3') return { session: null, created: false, reason: 'missing_essay' };
+  const candidate = normalizedScript(parsed.candidateResponse);
   if (parsed.questionId && candidate) {
-    const wanted = hashText(candidate);
-    const match = state.sessions.slice().reverse().find(item => (
+    const matches = state.sessions.filter(item => (
       String(item.questionId) === String(parsed.questionId)
-      && !item.assessmentId
-      && hashText(String(item.essay || '').trim()) === wanted
+      && (item.skill === 'speaking') === (parsed.skill === 'speaking')
+      && normalizedScript(item.essay) === candidate
     ));
-    if (match) return { session: match, created: false, reason: 'content_hash' };
+    if (matches.length > 1) return { session: null, created: false, reason: 'ambiguous_source' };
+    if (matches[0]) {
+      if (parsed.skill !== 'speaking' && writingBindingError(parsed, matches[0])) return { session: null, created: false, reason: 'source_mismatch' };
+      return { session: matches[0], created: false, reason: 'content_hash' };
+    }
   }
-  if (candidate) {
+  if (candidate && (parsed.questionId || parsed.skill === 'speaking')) {
     const writingQuestion: Partial<WritingQuestion> = (state.questions || []).find(item => String(item.id) === String(parsed.questionId)) || {};
     const speakingTopic: Partial<SpeakingTopic> = (state.speakingTopics || []).find(item => String(item.id) === String(parsed.questionId)) || {};
     const isSpeaking = parsed.skill === 'speaking';
+    if (!isSpeaking && writingQuestion.type && parsed.task && parsed.task !== `Task ${writingQuestion.type}`) {
+      return { session: null, created: false, reason: 'source_mismatch' };
+    }
     const speakingPart = isSpeaking && ['1', '2', '3'].includes(String(parsed.part || speakingTopic.part || ''))
       ? String(parsed.part || speakingTopic.part)
       : '';
@@ -362,8 +381,8 @@ export function resolveAssessmentEssay(
       attemptKind: 'original',
       parentSessionId: null,
       assessmentId: null,
-      practiceMode: parsed.practiceMode || 'unknown',
-      targetErrorIds: (parsed.targetErrorIds || []).slice(),
+      practiceMode: isSpeaking ? parsed.practiceMode || 'unknown' : 'unknown',
+      targetErrorIds: isSpeaking ? (parsed.targetErrorIds || []).slice() : [],
     };
     state.sessions.push(session);
     return { session, created: true, reason: 'candidate_response' };
@@ -374,15 +393,16 @@ export function resolveAssessmentEssay(
 export function syncAssessmentErrors(
   state: { errors: ErrorItem[] },
   assessment: Partial<AssessmentRecord> & { id: string },
-  linkedSession?: { id?: string | null } | null,
+  linkedSession?: Attempt | null,
 ): ErrorItem[] {
   const rows = Array.isArray(assessment?.editRows) ? assessment.editRows : [];
   const sessionId = linkedSession && linkedSession.id || assessment && assessment.sessionId || null;
   rows.forEach((row, index) => {
+    if (assessment.skill !== 'speaking' && (!usableCorrection(row) || !matchesWritingExcerpt(assessment, linkedSession, row.original))) return;
     const tagMatch = String(row.tag || '').match(/[A-Z]+(?:-[A-Z]+)?/);
     const code = tagMatch ? tagMatch[0] : 'REVIEW';
     const text = `${row.original || 'original'} → ${row.revised || 'revision'}${row.reason ? `: ${row.reason}` : ''}`;
-    const duplicate = state.errors.find(error => error.sourceAssessmentId === assessment.id && error.code === code && error.text === text);
+    const duplicate = state.errors.find(error => error.id === `${assessment.id}-error-${index}` || (error.sourceAssessmentId === assessment.id && error.code === code && error.text === text));
     if (duplicate) return;
     state.errors.push({
       id: `${assessment.id}-error-${index}`,
@@ -401,6 +421,19 @@ export function syncAssessmentErrors(
   return state.errors;
 }
 
+/** Keep qualitative exercises out of scores even if the marker ignored the request. */
+export function applyFeedbackScope(assessment: AssessmentRecord, session: Attempt) {
+  assessment.skill = session.skill === 'speaking' ? 'speaking' : 'writing';
+  if (assessment.skill === 'speaking') assessment.part = session.part || assessment.part;
+  assessment.practiceMode = session.practiceMode || 'unknown';
+  assessment.targetErrorIds = (session.targetErrorIds || []).slice();
+  if (assessment.skill === 'writing' && focusedWriting(assessment.practiceMode, assessment.reviewContractVersion)) {
+    assessment.rewriteTooShort = false;
+    assessment.overall = 'unscored (focused practice)';
+    assessment.criteria = (assessment.criteria || []).map(row => isBandScore(row.score) ? { ...row, score: 'Focused feedback' } : row);
+  }
+}
+
 export function importAssessmentText(
   state: StudyState,
   text: unknown,
@@ -412,18 +445,48 @@ export function importAssessmentText(
   if (/^##\s+Review instructions\s*$/im.test(parsed.rawText) || (!parsed.overall && !parsed.criteria.length && !parsed.summary && !parsed.nextExercise)) {
     return { assessment: null, session: null, duplicate: false, invalid: true as const, reason: 'This file has no overall score, criteria, or summary. It looks like a request, not a marked script.' };
   }
-  const duplicate = state.assessments.find(item => item.contentHash === parsed.contentHash);
+  const reject = (reason: string) => ({ assessment: null, session: null, duplicate: false, invalid: true as const, reason });
+  const source = state.sessions.find(item => item.id === parsed.sessionId);
+  const modern = parsed.reviewContractVersion.toLowerCase() === 'writing3';
+  if (modern && (metadata(parsed.rawText, 'skill').toLowerCase() !== 'writing' || !parsed.questionId || !parsed.sessionId || !metadata(parsed.rawText, 'practice_mode'))) {
+    return reject('Include the original writing skill, attempt, question and practice mode from the request.');
+  }
+  if (parsed.skill === 'writing') {
+    if (!supportedWritingVersion(parsed.reviewContractVersion) || (!parsed.reviewContractVersion && /^review_contract_version:/im.test(parsed.rawText))) {
+      return reject('Check the review version against the exported request.');
+    }
+    const headers = parsed.rawText.match(/^(?:session_id|question_id|task|skill|practice_mode|review_contract_version|target_error_ids):|^##\s+Candidate response\s*$/gim) || [];
+    if (new Set(headers.map(key => key.trim().toLowerCase())).size !== headers.length) {
+      return reject('This file contains repeated identifiers or responses. Import one report at a time.');
+    }
+  }
+  if (parsed.skill === 'writing' && (source || modern)) {
+    const mismatch = writingBindingError(parsed, source);
+    if (mismatch) return reject(mismatch);
+  }
+  if (parsed.skill === 'speaking' && source && source.skill !== 'speaking') {
+    return reject('This speaking report identifies a writing attempt. Check the exported request.');
+  }
+  const canonical = normalizedScript(parsed.rawText);
+  const duplicate = state.assessments.find(item => item.contentHash === parsed.contentHash)
+    || state.assessments.find(item => item.rawText && normalizedScript(item.rawText) === canonical);
+  if (duplicate?.rawText && normalizedScript(duplicate.rawText) !== canonical) {
+    return reject('This report conflicts with a different saved file. Check the original request.');
+  }
   if (duplicate) {
     // Older imports could be stored without the essay/session link. Treat a
     // repeated import as a repair opportunity instead of returning a dead
     // rating record that can never appear beside the corresponding essay.
     const linked = duplicate.sessionId ? state.sessions.find(item => item.id === duplicate.sessionId) : null;
-    const resolution = linked ? { session: linked, created: false, reason: 'existing_link' } : resolveAssessmentEssay(state, parsed, services);
-    if (resolution.session) {
-      duplicate.sessionId = resolution.session.id;
-      duplicate.missingEssay = false;
-      resolution.session.assessmentId = duplicate.id;
+    if (linked) {
+      if (parsed.skill === 'writing' && writingBindingError(parsed, linked)) return reject('This file is already linked to a different attempt.');
+      return { assessment: duplicate, session: linked, duplicate: true, resolution: 'existing_link' };
     }
+    const resolution = resolveAssessmentEssay(state, parsed, services);
+    if (!resolution.session) return reject('Unable to identify one matching original attempt. Check the exported request.');
+    duplicate.sessionId = resolution.session.id;
+    duplicate.missingEssay = false;
+    resolution.session.assessmentId ||= duplicate.id;
     const duplicateRecord = duplicate as Record<string, unknown>;
     const parsedRecord = parsed as unknown as Record<string, unknown>;
     Object.keys(parsed).forEach(key => {
@@ -433,26 +496,20 @@ export function importAssessmentText(
       }
     });
     duplicate.rawText = duplicate.rawText || parsed.rawText;
+    applyFeedbackScope(duplicate, resolution.session);
     syncAssessmentErrors(state, duplicate, resolution.session);
-    if (resolution.session) syncProductionVocabularyEvidence(state, duplicate, resolution.session);
-    return { assessment: duplicate, session: resolution.session || null, duplicate: true, resolution: resolution.reason };
+    syncProductionVocabularyEvidence(state, duplicate, resolution.session);
+    return { assessment: duplicate, session: resolution.session, duplicate: true, resolution: resolution.reason };
   }
   const resolution = resolveAssessmentEssay(state, parsed, services);
+  if (!resolution.session && parsed.skill === 'writing') return reject('Unable to identify one matching original attempt. Check the exported request.');
   const assessment: AssessmentRecord = Object.assign({}, parsed, {
     id: services.id(),
     date: services.now(),
     sessionId: resolution.session ? resolution.session.id : null,
     missingEssay: !resolution.session,
   });
-  if (resolution.session) {
-    assessment.skill = resolution.session.skill === 'speaking' ? 'speaking' : 'writing';
-    if (assessment.skill === 'speaking') assessment.part = resolution.session.part || assessment.part;
-  }
-  if (resolution.session && resolution.session.practiceMode && resolution.session.practiceMode !== 'unknown') {
-    assessment.practiceMode = resolution.session.practiceMode;
-    if (resolution.session.targetErrorIds && resolution.session.targetErrorIds.length) assessment.targetErrorIds = resolution.session.targetErrorIds.slice();
-    if (['overview', 'outline', 'compare', 'body'].includes(assessment.practiceMode)) assessment.rewriteTooShort = false;
-  }
+  if (resolution.session) applyFeedbackScope(assessment, resolution.session);
   state.assessments.push(assessment);
   if (resolution.session) resolution.session.assessmentId = assessment.id;
   syncAssessmentErrors(state, assessment, resolution.session);
@@ -462,7 +519,8 @@ export function importAssessmentText(
     recommendation.targetErrorIds = state.errors.filter(error => error.sourceAssessmentId === assessment.id && !error.resolved).map(error => error.id);
     recommendation.sourceAssessmentId = assessment.id;
   }
-  const updatedPlan = recommendation ? syncNearestPendingPlan(state, recommendation, assessment.date) : null;
+  const superseded = parsed.skill === 'writing' && (resolution.created || (resolution.session && state.sessions.some(item => item.parentSessionId === resolution.session?.id)));
+  const updatedPlan = recommendation && !superseded ? syncNearestPendingPlan(state, recommendation, assessment.date) : null;
   return { assessment, session: resolution.session, duplicate: false, resolution: resolution.reason, ...(recommendation ? { recommendation, updatedPlan } : {}) };
 }
 
@@ -493,10 +551,13 @@ export function assessmentPracticeMode(
 }
 
 export function assessmentIsComparable(
-  state: { sessions?: readonly { id?: string; practiceMode?: string }[] },
-  assessment?: { sessionId?: string | null; practiceMode?: string } | null,
+  state: { sessions?: readonly { id?: string; skill?: string; practiceMode?: string }[] },
+  assessment?: Partial<AssessmentRecord> | null,
 ): boolean {
-  return ['full', 'timed'].includes(assessmentPracticeMode(state, assessment));
+  if (!assessment || !['full', 'timed'].includes(assessmentPracticeMode(state, assessment))) return false;
+  if (assessment.skill === 'speaking') return true;
+  const source = state.sessions?.find(item => item.id === assessment.sessionId);
+  return linkedFeedback(assessment, source);
 }
 
 export function numericOveralls(

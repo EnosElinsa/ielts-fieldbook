@@ -8,6 +8,7 @@ import {
 } from 'react';
 import type { Location, NavigateFunction } from 'react-router-dom';
 import { buildAssessmentRequestWithVocabulary as buildAssessmentRequest } from '../domain/assessment';
+import { normalizedScript, writingErrorMatchesSource } from '../domain/writingFeedback';
 import { attemptSections } from '../domain/desk';
 import {
   completePlan,
@@ -41,6 +42,7 @@ import { deletePendingAudio } from '../storage/pendingAudio';
 import { writeDraftRecoveryEntry } from '../storage/recovery';
 import { accountId } from '../storage/remote';
 import type { ModalName, PendingAttempt } from './ModalContext';
+import type { FeedbackRetry } from './commitAssessment';
 import { FALLBACK_QUESTIONS } from './useFieldbookModules';
 import {
   type FieldbookPersistence,
@@ -167,6 +169,7 @@ export function useFieldbookDraftsAndAttempts({
 
   const attemptSubmittedAt = useRef<{ id: string; at: string } | null>(null);
   const startingTargetedPractice = useRef(false);
+  const failedImport = useRef<FeedbackRetry | null>(null);
 
   const accountLocation = latestAccountLocation.current;
   const accountRoute = accountLocation.pathname;
@@ -182,6 +185,8 @@ export function useFieldbookDraftsAndAttempts({
       : null;
   const writingQuestionId =
     standaloneQuestionId || (accountRoute === '/write' ? plannedWritingId : null) || selectedQuestionId;
+  const requestedId = standaloneQuestionId ?? (accountRoute === '/write' ? plannedWritingId : null);
+  const writingQuestionUnavailable = requestedId != null && !state.questions.some(q => String(q.id) === String(requestedId));
   const selectedQuestion =
     state.questions.find(q => String(q.id) === String(writingQuestionId)) ||
     state.questions[0] ||
@@ -388,6 +393,18 @@ export function useFieldbookDraftsAndAttempts({
       const speaking = currentPending.skill === 'speaking';
       const completionDrafts = structuredClone(draft.drafts);
       const question = currentPending.question;
+      const mock = currentPending.planId && draft.plans.some(item => item.id === currentPending.planId && item.kind === 'writing-mock');
+      const parent = !speaking && !mock && currentPending.practiceMode !== 'timed' && currentPending.parentSessionId
+        ? draft.sessions.find(item => item.id === currentPending.parentSessionId && item.skill === 'writing'
+            && String(item.questionId) === String(question.id) && String(item.type) === String((question as WritingQuestion).type))
+        : null;
+      // A desk reminder, a repeated question or a stale draft is not a targeted revision.
+      const targets = speaking ? currentPending.targetErrorIds || [] : !parent || mock ? []
+        : (currentPending.targetErrorIds || []).filter(id => {
+            const mistake = draft.errors.find(item => item.id === id);
+            return mistake && writingErrorMatchesSource(mistake, parent,
+              draft.assessments.find(item => item.id === mistake.sourceAssessmentId));
+          });
       // A retry after a lost response must send the identical payload, so the
       // same batch is replayed instead of being treated as new work.
       if (attemptSubmittedAt.current?.id !== currentPending.id) {
@@ -404,7 +421,7 @@ export function useFieldbookDraftsAndAttempts({
           sections: speaking ? undefined : currentPending.sections,
           focus: saveFields.focus,
           next: saveFields.next,
-          parentSessionId: currentPending.parentSessionId,
+          parentSessionId: speaking ? currentPending.parentSessionId : parent?.id,
           planId: currentPending.planId,
           skill: speaking ? 'speaking' : 'writing',
           part: speaking ? currentPending.part : '',
@@ -419,7 +436,7 @@ export function useFieldbookDraftsAndAttempts({
               }
             : {}),
           practiceMode: currentPending.practiceMode || currentDeskMode(),
-          targetErrorIds: currentPending.targetErrorIds || [],
+          targetErrorIds: targets,
         },
         { id: () => currentPending.id, now: () => submittedAt },
       );
@@ -446,7 +463,9 @@ export function useFieldbookDraftsAndAttempts({
       let matchedPlan = currentPending.planId
         ? completePlanIfMatched(draft, currentPending.planId, attempt)
         : null;
-      if (!speaking && currentPending.reviewErrorId) reviewError(draft, currentPending.reviewErrorId);
+      const reviewed = parent && currentPending.reviewErrorId && targets.includes(currentPending.reviewErrorId)
+        && normalizedScript(parent.essay) !== normalizedScript(attempt.essay) ? currentPending.reviewErrorId : null;
+      if (reviewed) reviewError(draft, reviewed, submittedAt);
       // Reviewing the exact mistakes a bound task targets finishes that task, even from a rewrite.
       const finishReviewTasks = (target: StudyState) =>
         (target.plans || [])
@@ -455,6 +474,7 @@ export function useFieldbookDraftsAndAttempts({
               plan.kind === 'review' &&
               plan.status === 'in_progress' &&
               plan.target?.type === 'error-review' &&
+              reviewed && plan.target.errorIds.includes(reviewed) &&
               errorReviewSatisfied(target, plan),
           )
           .forEach(plan => completePlan(target, plan.id, { completedAt: submittedAt }));
@@ -482,6 +502,7 @@ export function useFieldbookDraftsAndAttempts({
           ...current,
           text: '',
           parentSessionId: null,
+          targetErrorIds: [],
           sections: currentPending.keepPracticeNotes ? current.sections : undefined,
         };
       }
@@ -767,44 +788,19 @@ export function useFieldbookDraftsAndAttempts({
       if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) {
         return { saved: false };
       }
-      const { importAssessmentText } = await import('../domain/assessment');
-      if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) {
-        return { saved: false };
-      }
-      const draft = cloneCollections(stateRef.current, [
-        'sessions',
-        'assessments',
-        'errors',
-        'plans',
-        'activePlanId',
-        'settings',
-        'vocabularyStates',
-        'vocabularyEvidence',
-        'vocabularyReviews',
-        'vocabularyActivities',
-      ]);
-      const result = importAssessmentText(draft, text, filename);
-      if ('invalid' in result && result.invalid) return { ...result, saved: false };
-      let error = '';
-      const saved = await persistNow(draft, {
-        collections: [
-          'sessions',
-          'assessments',
-          'errors',
-          'plans',
-          'profile',
-          'vocabularyStates',
-          'vocabularyEvidence',
-          'vocabularyReviews',
-          'vocabularyActivities',
-        ],
-        onError: message => {
-          error = message;
-        },
-      });
-      return { ...result, saved, error };
+      const { commitAssessment, feedbackRequest } = await import('./commitAssessment');
+      const current = () => alive.current && owner === accountId() && epoch === loadEpoch.current;
+      if (!current()) return { saved: false };
+      const previous = failedImport.current;
+      const request = previous && previous.owner === owner && previous.epoch === epoch &&
+        previous.text === text && previous.filename === filename
+        ? previous : feedbackRequest(owner, epoch, text, filename);
+      const result = await commitAssessment(stateRef, setState, queueSave, current, request);
+      if (!current()) return { saved: false };
+      failedImport.current = result.saved || result.invalid ? null : request;
+      return result;
     },
-    [alive, ensureCompleteAccount, loadEpoch, persistNow, stateRef],
+    [alive, ensureCompleteAccount, loadEpoch, queueSave, setState, stateRef],
   );
 
   const openFeedbackImport = useCallback(() => openModal('assessment' satisfies ModalName), [openModal]);
@@ -863,17 +859,20 @@ export function useFieldbookDraftsAndAttempts({
             toast('The source question is unavailable. Your draft has been kept.');
             return false;
           }
-          const targetErrorIds = errorId
-            ? [errorId]
-            : stateRef.current.errors
-                .filter(error => error.sourceSessionId === session.id && !error.resolved)
-                .map(error => error.id);
-          const practiceMode = [
+          const targetErrorIds = stateRef.current.errors
+            .filter(error => error.sourceSessionId === session.id && (errorId ? error.id === errorId : speaking && !error.resolved))
+            .filter(error => speaking || writingErrorMatchesSource(error, session,
+              stateRef.current.assessments.find(report => report.id === error.sourceAssessmentId)))
+            .map(error => error.id);
+          if (errorId && !targetErrorIds.includes(errorId)) {
+            toast('This correction could not be matched to the saved response. Your draft has been kept.');
+            return false;
+          }
+          const practiceMode = (speaking && session.practiceMode === 'timed') || [
             'overview',
             'outline',
             'compare',
             'body',
-            'timed',
             'speak-blind',
             'speak-notes',
             'speak-full',
@@ -904,8 +903,10 @@ export function useFieldbookDraftsAndAttempts({
             speaking && targetedPrompt
               ? speakingResponseDraft(stateRef.current.drafts[id], targetedPrompt.promptKey)
               : normalizeDraft(stateRef.current.drafts[id]);
-          const content = (value: Draft) =>
-            JSON.stringify([value.text, value.transcript, value.notes, value.sections || null]);
+          const content = (value: Draft) => JSON.stringify([
+            value.text, value.transcript, value.notes, value.sections || null,
+            value.parentSessionId, value.practiceMode, value.targetErrorIds,
+          ]);
           const hasWork = Boolean(
             existing.text.trim() ||
               existing.transcript.trim() ||
@@ -942,7 +943,7 @@ export function useFieldbookDraftsAndAttempts({
               })
             : nextDraft;
           draft.settings.activeSkill = speaking ? 'speaking' : 'writing';
-          const saved = await persistNow(draft);
+          const saved = await persistNow(draft, { collections: ['drafts', 'profile'] });
           if (!alive.current || owner !== accountId() || epoch !== loadEpoch.current) return false;
           if (!saved) {
             toast('Could not save the new draft. Your copy is still here. Retry before continuing.');
@@ -1003,6 +1004,7 @@ export function useFieldbookDraftsAndAttempts({
 
   return {
     selectedQuestion,
+    writingQuestionUnavailable,
     selectedQuestionId,
     setSelectedQuestionId,
     chooseQuestion,

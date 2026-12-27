@@ -629,3 +629,6 @@ button.vocabulary-leech-badge {
 @media (max-width: 480px) {
   .vocabulary-progress-table > div { grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 12px; overflow-wrap: anywhere; }
 }
+@media (max-width: 400px) {
+  .vocabulary-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

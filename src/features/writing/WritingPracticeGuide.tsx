@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { WritingQuestion } from '../../domain/state';
-import { questionLesson } from './lessonMatch';
+import { instructionNote, questionLesson } from './lessonMatch';
 
 type Step = [title: string, instruction: string];
 
@@ -40,16 +40,11 @@ function reportPlan(question: WritingQuestion): Step[] {
 }
 
 function essayPlan(question: WritingQuestion): Step[] {
-  const type = questionLesson(question);
-  const focus = type === 'discussion' ? 'Write down each view separately. If the question asks for your opinion, make it clear which view you favour and why.'
-    : type === 'tradeoffs' ? 'Identify a benefit and a drawback. If asked which outweighs the other, compare their effects and explain which matters more.'
-    : type === 'opinion' ? 'Restate the claim precisely. Decide how far you agree. What is the strongest reason for that position?'
-    : type === 'solutions' ? 'Check whether the question asks for causes or problems. Match each one to a practical action. Who can take it and how would it help?'
-    : type === 'questions' ? 'Give each question its own one-sentence answer. Check which question asks for an explanation and which calls for your judgement.'
-    : 'Turn each instruction into a short question. Write a one-line answer to each, including your judgement whenever it is requested.';
+  const focus = instructionNote(question) ??
+    'Turn each instruction into a short question. Write a one-line answer to each, including your judgement whenever it is requested.';
   return [
     ['Identify every task', focus],
-    ['Choose ideas you can explain', 'Plan one point per paragraph. Can you picture a person or a place affected by each point? Choose examples you know well.'],
+    ['Choose ideas you can explain', 'Give each paragraph a clear focus. Can you picture a person or a place affected by each point? Choose examples you know well.'],
     ['Develop one point', 'State your point, explain how it works, then show it in a specific case. For instance, who benefits from the change and what can they now do?'],
     ['Check the thread', 'Read the opening and conclusion together. Do they answer the same question consistently? Cut any sentence that takes a paragraph away from its point.'],
   ];

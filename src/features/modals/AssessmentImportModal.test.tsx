@@ -10,6 +10,17 @@ vi.mock('../../storage/remote', () => ({ accountId: () => mock.owner }));
 beforeEach(() => { vi.clearAllMocks(); mock.owner = 'one'; });
 afterEach(cleanup);
 
+test('preview flags unverified quotations and separates exercise feedback from full bands', async () => {
+  render(<AssessmentImportModal />);
+  const text = 'skill: writing\npractice_mode: body\noverall: 6.5\n\n## Candidate response\nMy first idea.\n\n## Edits\n| Absent. | New. | Reason. | TR |';
+  fireEvent.change(screen.getByRole('textbox', { name: 'Feedback text' }), { target: { value: text } });
+  const preview = await screen.findByRole('region', { name: 'Feedback preview' });
+  expect(preview).toHaveTextContent('Focused exercise · No band');
+  expect(preview).toHaveTextContent('Only exact matches');
+  expect(preview).not.toHaveTextContent('6.5');
+  expect(mock.fb.importFeedback).not.toHaveBeenCalled();
+});
+
 test('failed file import shows live preview first, then retains content and original filename for retry', async () => {
   const user = userEvent.setup();
   mock.fb.importFeedback.mockResolvedValueOnce({ saved: false }).mockResolvedValueOnce({ saved: true, assessment: { id: 'score' } });

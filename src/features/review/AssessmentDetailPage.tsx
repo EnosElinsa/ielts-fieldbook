@@ -1,5 +1,10 @@
-import { Link, useParams } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { changedSpan } from '../../components/changedSpan';
 import { reconstructAssessmentMarkdown, isBandScore } from '../../domain';
+import { focusedWriting, linkedFeedback, matchesWritingExcerpt, usableCorrection, writingErrorMatchesSource } from '../../domain/writingFeedback';
+import type { Attempt } from '../../domain/state';
+import { lessonLabel, questionLesson } from '../writing/lessonMatch';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useModal, type VocabularySeed } from '../../context/ModalContext';
 import '../../styles/review.css';
@@ -25,11 +30,25 @@ function Lines({ text }: { text: string }) {
   );
 }
 
+function recheck(tag: string, task: string) {
+  if (/^GRA/.test(tag)) return 'Read the whole sentence aloud. Check the verb, the subject and where each clause ends.';
+  if (/^LR/.test(tag)) return 'Check the meaning and the words around the change. Can you express the same idea naturally another way?';
+  if (/^CC/.test(tag)) return 'Read the sentences on either side. Is the connection clear even without a linking phrase?';
+  return task === '1'
+    ? 'Check the change against the visual. Does it preserve the key feature, comparison or sequence?'
+    : 'Compare your sentence with the question. Does it explain how the evidence supports your point?';
+}
+
 export function AssessmentDetailPage() {
   const { id } = useParams();
   const fb = useCoreFieldbook();
   const { setEditingVocabularyId, setVocabularySeed, openModal } = useModal();
   const assessment = fb.state.assessments.find((item) => item.id === id);
+  const { hash } = useLocation();
+  const reportId = assessment?.id;
+  useEffect(() => {
+    if (reportId && /^#edit-\d+$/.test(hash)) document.getElementById(hash.slice(1))?.focus();
+  }, [hash, reportId]);
   if (!assessment) {
     return (
       <section className="view active">
@@ -41,16 +60,43 @@ export function AssessmentDetailPage() {
       </section>
     );
   }
-  const session = assessment.sessionId ? fb.state.sessions.find((item) => item.id === assessment.sessionId) : null;
+  const saved = assessment.sessionId ? fb.state.sessions.find((item) => item.id === assessment.sessionId) : null;
+  const session = linkedFeedback(assessment, saved) ? saved : null;
   const estimated =
     assessment.inventedPronunciation ||
     (assessment.criteria || []).some((item) => /pronunciation/i.test(item.name) && /unscored/i.test(item.score));
   const skillAttr =
     assessment.skill === 'speaking' || (session && session.skill === 'speaking') ? 'speaking' : 'writing';
-  const rewrites = session ? fb.state.sessions.filter((item) => item.parentSessionId === session.id).slice().sort((left, right) => String(left.date).localeCompare(String(right.date))) : [];
+  const sameQuestion = (item: Attempt) => session && sessionSkill(item) === skillAttr && item.questionId === session.questionId;
+  const rewrites = session ? fb.state.sessions.filter(item => item.parentSessionId === session.id && sameQuestion(item)).sort((left, right) => String(left.date).localeCompare(String(right.date))) : [];
   const latestRewrite = rewrites.at(-1);
-  const original = session?.parentSessionId ? fb.state.sessions.find(item => item.id === session.parentSessionId) : null;
-  const hasOverall = isBandScore(assessment.overall);
+  const original = session?.parentSessionId ? fb.state.sessions.find(item => item.id === session.parentSessionId && sameQuestion(item)) : null;
+  const feedbackFor = (attempt?: Attempt | null) => {
+    const report = attempt?.assessmentId && fb.state.assessments.find(item => item.id === attempt.assessmentId);
+    return report && linkedFeedback(report, attempt) ? report : null;
+  };
+  const previous = feedbackFor(original);
+  const next = feedbackFor(latestRewrite);
+  const writing = skillAttr === 'writing';
+  const mode = session?.practiceMode || assessment.practiceMode;
+  const focused = writing && focusedWriting(mode, assessment.reviewContractVersion);
+  const hasOverall = !focused && isBandScore(assessment.overall);
+  const edits = assessment.editRows || [];
+  const matching = edits.map(row => !writing || matchesWritingExcerpt(assessment, session, row.original));
+  const targets = edits.map((row, i) => writing && session && matching[i] && usableCorrection(row)
+    ? fb.state.errors?.find(item => item.id === `${assessment.id}-error-${i}` && writingErrorMatchesSource(item, session, assessment))
+    : undefined);
+  const open = targets.findIndex(item => item && !item.resolved);
+  const index = open >= 0 ? open : edits.findIndex((row, i) => writing && matching[i] && usableCorrection(row) && !targets[i]);
+  const focus = edits[index];
+  const mistake = targets[index];
+  const rewrite = () => session && void fb.startTargetedPractice(session, mistake?.id ?? null);
+  const question = session && writing ? fb.state.questions?.find(item => String(item.id) === session.questionId) : null;
+  const task = String(session?.type || question?.type || String(assessment.task || '').replace('Task ', ''));
+  const matchedLesson = question && task === String(question.type) && questionLesson(question);
+  const development = task === '2' && /^TR-DEVELOP/i.test(focus?.tag || '');
+  const lesson = development ? 'discussion' : matchedLesson || (task === '1' ? 'line' : 'discussion');
+  const practice = new URLSearchParams({ task, lesson, skill: '1', report: assessment.id, edit: String(index) });
 
   const quickVocabulary = (seed: Omit<VocabularySeed, 'sourceId' | 'sourceType' | 'sessionId' | 'context'>) => {
     setEditingVocabularyId(null);
@@ -68,13 +114,26 @@ export function AssessmentDetailPage() {
           </Link>
         </div>
         <div className="feedback-overview">
-          <div><span className="feedback-eyebrow">{skillAttr === 'speaking' ? 'Speaking feedback' : 'Writing feedback'}</span><h2>{session ? displayName(session.name) : assessment.task || 'Assessment'}</h2><p>{['overview', 'outline', 'compare', 'body'].includes(assessment.practiceMode) ? 'Focused exercise' : assessment.task || ''}{estimated ? ' · Pronunciation unscored' : ''}</p></div>
+          <div><span className="feedback-eyebrow">{skillAttr === 'speaking' ? 'Speaking feedback' : 'Writing feedback'}</span><h2>{session ? displayName(session.name) : assessment.task || 'Assessment'}</h2><p>{focused ? 'Focused exercise' : assessment.task || ''}{estimated ? ' · Pronunciation unscored' : ''}</p></div>
           <div className="feedback-band"><strong>{hasOverall ? assessment.overall : '—'}</strong><span>{hasOverall ? 'Overall band' : 'Exercise feedback'}</span></div>
-          <div className="actions"><button type="button" className="btn line" onClick={() => fb.downloadFile(assessment.filename || `assessment-${assessment.id}.md`, assessment.rawText || reconstructAssessmentMarkdown(assessment), 'text/markdown')}><Download size={16} aria-hidden="true" /> Feedback</button>{session ? <button type="button" className="btn primary" onClick={() => void fb.startTargetedPractice(session)}><RotateCcw size={16} aria-hidden="true" /> {skillAttr === 'speaking' ? 'Try again' : 'Rewrite'}</button> : null}</div>
+          <div className="actions"><button type="button" className="btn line" onClick={() => fb.downloadFile(assessment.filename || `assessment-${assessment.id}.md`, assessment.rawText || reconstructAssessmentMarkdown(assessment), 'text/markdown')}><Download size={16} aria-hidden="true" /> Feedback</button>{session ? <button type="button" className="btn primary" onClick={rewrite}><RotateCcw size={16} aria-hidden="true" /> {skillAttr === 'speaking' ? 'Try again' : 'Rewrite'}</button> : null}</div>
         </div>
-        {original?.assessmentId && <p><Link to={`/review/${original.assessmentId}`}><ArrowLeft size={15} aria-hidden="true" /> Previous feedback</Link></p>}
+        {previous && <p><Link to={`/review/${previous.id}`}><ArrowLeft size={15} aria-hidden="true" /> Previous feedback</Link></p>}
+        {writing && !session && <p className="file-hint warn-note">This report has no matching saved script. You can still read the original file. Its scores are excluded from writing trends.</p>}
         <div className="assessment-page-layout">
           <article className="assessment-main">
+            {session && focus && <section className="review-focus" aria-labelledby="review-focus-title">
+              <h3 id="review-focus-title">Revise one passage</h3>
+              <p><strong>Your words</strong> “{focus.original}”</p>
+              <p><strong>Marker’s concern</strong> {focus.reason}</p>
+              <p><strong>One option</strong> “{focus.revised}”</p>
+              <p>Use Rewrite to edit a copy in your own words. {recheck(focus.tag, task)}</p>
+              {latestRewrite && <a href="#revision-comparison">Compare your versions</a>}
+              {['1', '2'].includes(task) && <>
+                <p>Once you can explain the change, try another prompt. {development ? 'Develop one reason' : matchedLesson ? 'Suggested lesson' : 'Task example'} · {lessonLabel(task, lesson)}. You can choose a different lesson.</p>
+                <Link className="btn line" to={`/write/learn?${practice}`}>Practise a related skill <ArrowRight size={16} aria-hidden="true" /></Link>
+              </>}
+            </section>}
             <div className="assessment-summary">
               {assessment.inventedPronunciation ? (
                 <p className="file-hint warn-note">
@@ -99,7 +158,7 @@ export function AssessmentDetailPage() {
                   return (
                     <div className="criteria-card" key={index}>
                       <strong>{criterion.name}</strong>
-                      <span>{unscored ? 'Not scored (no audio)' : `Band ${criterion.score}`}</span>
+                      <span>{unscored ? 'Not scored (no audio)' : focused && isBandScore(criterion.score) ? 'Focused feedback' : isBandScore(criterion.score) ? `Band ${criterion.score}` : criterion.score}</span>
                       <p>{criterion.evidence}</p>
                     </div>
                   );
@@ -136,7 +195,7 @@ export function AssessmentDetailPage() {
                       </thead>
                       <tbody>
                         {assessment.editRows.map((row, index) => (
-                          <tr key={index}>
+                          <tr key={index} id={`edit-${index}`} tabIndex={-1}>
                             <td>{row.original}</td>
                             <td id={`edit-revision-${index}`}>{row.revised}</td>
                             <td>{row.reason}</td>
@@ -144,7 +203,7 @@ export function AssessmentDetailPage() {
                               <span className="pill red edit-tag">{row.tag}</span>
                             </td>
                             <td>
-                              <button
+                              {matching[index] && (!writing || usableCorrection(row)) ? <button
                                 className="btn line"
                                 type="button"
                                 aria-describedby={`edit-revision-${index}`}
@@ -159,7 +218,7 @@ export function AssessmentDetailPage() {
                                 }
                               >
                                 Add
-                              </button>
+                              </button> : <span>{matching[index] ? 'Incomplete suggestion' : 'Quote not found in the saved script'}</span>}
                             </td>
                           </tr>
                         ))}
@@ -178,7 +237,7 @@ export function AssessmentDetailPage() {
               <div>
                 {assessment.rewrittenResponse ? (
                   <>
-                    {assessment.rewriteTooShort ? (
+                    {assessment.rewriteTooShort && !focused ? (
                       <p className="file-hint warn-note">
                         The rewrite is only {assessment.rewriteWordCount} words, under the{' '}
                         {assessment.task === 'Task 2' ? 250 : 150}-word minimum, so it is not a full exam answer. Ask
@@ -249,9 +308,38 @@ export function AssessmentDetailPage() {
                   <p>Nothing recorded.</p>
                 )}
               </div>
-              {session ? <button type="button" className="btn primary" onClick={() => void fb.startTargetedPractice(session)}>Start targeted practice <ArrowRight size={16} aria-hidden="true" /></button> : null}
+              {session ? <button type="button" className="btn primary" onClick={rewrite}>{writing && !mistake ? 'Rewrite a copy' : 'Start targeted practice'} <ArrowRight size={16} aria-hidden="true" /></button> : null}
             </section>
-            {session && latestRewrite ? <section className="assessment-section"><h3>Your progress on this task</h3><div className="rewrite-comparison"><div><h4>Original attempt</h4><small>{formatDate(session.date, true)} · {session.words} words</small><pre>{session.essay}</pre></div><div><h4>Your latest {skillAttr === 'speaking' ? 'retake' : 'rewrite'}</h4><small>{formatDate(latestRewrite.date, true)} · {latestRewrite.words} words</small><pre>{latestRewrite.essay}</pre>{latestRewrite.assessmentId ? <Link className="btn line" to={`/review/${latestRewrite.assessmentId}`}>View new feedback <ArrowRight size={15} aria-hidden="true" /></Link> : <div className="history-actions"><button type="button" className="btn line" onClick={() => void exportAttemptRequest(fb, latestRewrite)}><Download size={16} aria-hidden="true" />Request feedback for {skillAttr === 'speaking' ? 'retake' : 'rewrite'}</button><button type="button" className="btn line" onClick={() => fb.openFeedbackImport()}>Import feedback</button></div>}</div></div></section> : null}
+            {session && latestRewrite && (
+              <section className="assessment-section" id="revision-comparison">
+                <h3>Your progress on this task</h3>
+                {writing && <>
+                  {Date.parse(latestRewrite.date) < Date.parse(assessment.date) &&
+                    <p className="file-hint warn-note">This rewrite was saved before this feedback arrived. The comments apply to the original.</p>}
+                  <p>{latestRewrite.essay === session.essay
+                    ? 'The wording is unchanged.'
+                    : 'The highlighted passage spans the first to last change. Check the original concern again before deciding whether the revision works.'}</p>
+                </>}
+                <div className="rewrite-comparison">
+                  <div>
+                    <h4>Original attempt</h4><small>{formatDate(session.date, true)} · {session.words} words</small>
+                    <pre>{writing ? changedSpan(session.essay, latestRewrite.essay) : session.essay}</pre>
+                  </div>
+                  <div>
+                    <h4>Your latest {writing ? 'rewrite' : 'retake'}</h4><small>{formatDate(latestRewrite.date, true)} · {latestRewrite.words} words</small>
+                    <pre>{writing ? changedSpan(latestRewrite.essay, session.essay) : latestRewrite.essay}</pre>
+                    {next
+                      ? <Link className="btn line" to={`/review/${next.id}`}>View new feedback <ArrowRight size={15} aria-hidden="true" /></Link>
+                      : <div className="history-actions">
+                        <button type="button" className="btn line" onClick={() => void exportAttemptRequest(fb, latestRewrite)}>
+                          <Download size={16} aria-hidden="true" />Request feedback for {writing ? 'rewrite' : 'retake'}
+                        </button>
+                        <button type="button" className="btn line" onClick={() => fb.openFeedbackImport()}>Import feedback</button>
+                      </div>}
+                  </div>
+                </div>
+              </section>
+            )}
           </article>
           <aside className="assessment-aside">
             <section>

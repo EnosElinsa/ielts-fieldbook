@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { emptyState, migrateState, persistShape } from '../domain';
+import { createAttempt, emptyState, migrateState, persistShape } from '../domain';
 import type { StudyPlan } from '../domain/plans';
 import { addVocabularyItem, recordVocabularyReview } from '../domain/vocabulary';
 import { ensureUnifiedPlans, mutateStudyPlan, previewBacklogChange, skillTask, speakingPlanTemplates, studyBudget } from './planTemplates';
@@ -94,7 +94,8 @@ test('complete writing responses retain spare minutes instead of adding a trivia
 
 test('weakness recommendations respect explicit part choices and complete-writing preference',()=>{
   const state=setup();
-  state.assessments=[{id:'weak',filename:'weak.md',sessionId:null,questionId:'q1',skill:'writing',date:'2026-10-14T09:00:00',practiceMode:'timed',targetErrorIds:[],overall:'6',contentHash:'weak',missingEssay:false,criteria:[{name:'Task Response',score:'5',evidence:''},{name:'Coherence and Cohesion',score:'7',evidence:''}]}];
+  const answer=createAttempt(state,{questionId:'q1',type:'2',essay:'A saved answer.',practiceMode:'timed'},{id:()=>'weak-answer',now:()=> '2026-10-14T08:00:00'});
+  state.assessments=[{id:'weak',filename:'weak.md',sessionId:answer.id,questionId:'q1',skill:'writing',date:'2026-10-14T09:00:00',practiceMode:'timed',targetErrorIds:[],overall:'6',contentHash:'weak',missingEssay:false,criteria:[{name:'Task Response',score:'5',evidence:''},{name:'Coherence and Cohesion',score:'7',evidence:''}]}];
   state.settings.focus='task1';
   expect(skillTask(state,'writing',20)).toMatchObject({kind:'1',deskMode:'timed'});
   state.settings.focus='task2';

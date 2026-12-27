@@ -1,3 +1,4 @@
+import { isGuideRoute } from '../features/guides/routes';
 import { PageLoadingState, PanelLoadingState, StateMessage } from './AsyncState';
 import { cloneElement, isValidElement, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -34,6 +35,7 @@ import { useConfirmationDialog } from './useConfirmationDialog';
 
 /** The loading skeleton follows the layout of the page that replaces it. */
 function loadingLayout(pathname: string) {
+  if (isGuideRoute(pathname)) return 'document';
   if (pathname === '/planning') return 'planning';
   if (/^\/(today)?$/.test(pathname)) return 'today';
   if (/^\/(reading|listening)$/.test(pathname)) return 'bank';
@@ -52,7 +54,8 @@ function WorkspaceRoute() {
   const {pathname, search, key} = useLocation();
   const title = pathname === '/planning' ? 'Planning' : /^\/(today)?$/.test(pathname) ? 'Today' : undefined;
   let modules: AccountModule[] = []; let banks: ('writing' | 'speaking')[] = []; let area = 'study data';
-  if (pathname === '/' || pathname === '/today' || pathname === '/planning') { modules = ['planning', 'vocabularyCore']; area = 'study plan'; }
+  if (isGuideRoute(pathname)) { area = 'lessons'; }
+  else if (pathname === '/' || pathname === '/today' || pathname === '/planning') { modules = ['planning', 'vocabularyCore']; area = 'study plan'; }
   else if (pathname.startsWith('/vocabulary')) { modules = [/^\/vocabulary\/(progress|import)(?:\/|$)/.test(pathname)?'vocabulary':'vocabularyCore']; area = 'vocabulary'; }
   else if (/^\/(reading|listening)/.test(pathname)) { modules = new URLSearchParams(search).get('planId') ? ['receptive','planning'] : ['receptive']; area = 'practice records'; }
   else if (pathname.startsWith('/progress')) { modules = ['productive','vocabulary','receptive']; area = 'progress'; }
@@ -61,7 +64,7 @@ function WorkspaceRoute() {
   else if (pathname.startsWith('/stories')) {modules=['productive'];banks=['speaking'];area='speaking records';}
   else if (pathname.startsWith('/review')) {modules=['productive','vocabulary'];area='review records';}
   else if (pathname.startsWith('/settings')) {modules=['planning','vocabularyCore'];area='settings';}
-  const teachingScope=pathname==='/'||pathname==='/today'||pathname==='/planning'||pathname.startsWith('/settings')||pathname.startsWith('/vocabulary/history')?[]:vocabularyTeachingScope(pathname,search);
+  const teachingScope=isGuideRoute(pathname)||pathname==='/'||pathname==='/today'||pathname==='/planning'||pathname.startsWith('/settings')||pathname.startsWith('/vocabulary/history')?[]:vocabularyTeachingScope(pathname,search);
   return <PageErrorBoundary resetKey={`${accountId()}:${key}`}><AccountDataBoundary modules={modules} banks={banks} vocabularyEntryIds={teachingScope} variant={loadingLayout(pathname)} title={title} area={area}><Outlet /></AccountDataBoundary></PageErrorBoundary>;
 }
 
@@ -74,9 +77,10 @@ const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 // The boot failure text set by FieldbookContext; the error state already says the same thing.
 const WORKSPACE_LOAD_ERROR = 'Could not load your workspace. Check your connection and retry.';
 
+const learnLink = (path: string) => ({ to: path + '/learn', label: 'Learn', icon: <BookOpen size={18} aria-hidden="true" /> });
 const studyLinks: Record<string, { to: string; label: string; icon: ReactNode }[]> = {
-  reading: [{to:'/reading',label:'Questions',icon:NavIcons.questions},{to:'/reading/review',label:'Review',icon:NavIcons.review}],
-  listening: [{to:'/listening',label:'Questions',icon:NavIcons.questions},{to:'/listening/review',label:'Review',icon:NavIcons.review}],
+  reading: [learnLink('/reading'), {to:'/reading',label:'Questions',icon:NavIcons.questions},{to:'/reading/review',label:'Review',icon:NavIcons.review}],
+  listening: [learnLink('/listening'), {to:'/listening',label:'Questions',icon:NavIcons.questions},{to:'/listening/review',label:'Review',icon:NavIcons.review}],
   writing: [
     { to: '/write/learn', label: 'Learn', icon: <BookOpen size={18} aria-hidden="true" /> },
     { to: '/write/questions', label: 'Questions', icon: NavIcons.questions },
@@ -84,6 +88,7 @@ const studyLinks: Record<string, { to: string; label: string; icon: ReactNode }[
     { to: '/review?skill=writing', label: 'Review', icon: NavIcons.review },
   ],
   speaking: [
+    learnLink('/speak'),
     { to: '/speak/questions', label: 'Questions', icon: NavIcons.questions },
     { to: '/stories', label: 'Stories', icon: NavIcons.stories },
     { to: '/speak', label: 'Practice', icon: NavIcons.speaking },
@@ -96,6 +101,7 @@ const EXAM_PATH = /^\/(reading|listening)(?:\/|$)/;
 function examTitle(pathname: string, name: string) {
   const [, , section = '', detail = ''] = pathname.split('/');
   if (!section) return name;
+  if (section === 'learn') return name + ' lessons';
   if (section === 'review') return detail ? `${name} result` : `${name} review`;
   if (section === 'source') return `${name} source`;
   if (section === 'mock') return `${name} mock test`;
@@ -117,6 +123,7 @@ function chromeFor(pathname: string, activeSkill: string, deskName: string, topi
   const speaking = effectiveSkill === 'speaking';
   if (pathname.startsWith('/review/')) return 'Score report';
   if (pathname.startsWith('/speak/topics/')) return topicName || 'Speaking topic';
+  if (pathname === '/speak/learn') return 'Speaking lessons';
   if (pathname === '/write/learn') return 'Writing lessons';
   if (pathname === '/write/questions') return 'Writing questions';
   if (pathname === '/write') return deskName;
@@ -124,6 +131,7 @@ function chromeFor(pathname: string, activeSkill: string, deskName: string, topi
   if (pathname === '/stories') return 'Your stories';
   if (pathname === '/speak') return topicName || 'Speaking practice';
   if (pathname === '/review') return speaking ? 'Attempts and scores' : 'Essays and scores';
+  if (pathname === '/vocabulary/learn') return 'Vocabulary lessons';
   if (pathname.startsWith('/vocabulary')) return 'Vocabulary';
   if (pathname === '/progress') return 'Progress';
   if (pathname === '/account') return 'Your account';
@@ -196,7 +204,7 @@ export function Shell() {
   const isCurrent = (id: string) => module === id && !(id === 'settings' && accountRoute);
   const secondaryLinks = studyLinks[module] || [];
   const vocabularyOwnHeading = location.pathname.startsWith('/vocabulary');
-  const ownHeading = /^\/(today)?$/.test(location.pathname) || location.pathname === '/planning' || EXAM_PATH.test(location.pathname) || location.pathname.startsWith('/speak/topics/');
+  const ownHeading = isGuideRoute(location.pathname) || /^\/(today)?$/.test(location.pathname) || location.pathname === '/planning' || EXAM_PATH.test(location.pathname) || location.pathname.startsWith('/speak/topics/');
   const streak = useMemo(
     () =>
       !fb.moduleStatus ||

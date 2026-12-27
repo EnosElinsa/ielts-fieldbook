@@ -1,3 +1,4 @@
+import { isGuideRoute } from '../features/guides/routes';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, Headphones, Library, NotebookTabs, PencilLine, Search, UserRound } from 'lucide-react';
@@ -112,12 +113,14 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       Icon,
       run: () => {
         const module = moduleFor(path.split('?')[0], path.includes('?') ? path.slice(path.indexOf('?')) : '', activeSkill);
-        if (['writing', 'speaking', 'reading', 'listening'].includes(module)) setSkill(module, path);
+        if (!isGuideRoute(path) && ['writing', 'speaking', 'reading', 'listening'].includes(module)) setSkill(module, path);
         else navigate(path);
       },
     });
     const primaryRaw: [string, string, IconComponent][] = workspaceModules.map(({ label, to, Icon }) => [label, to, Icon]);
     const secondaryRaw: [string, string, IconComponent][] = [
+      ['Listening lessons', '/listening/learn', Headphones], ['Reading lessons', '/reading/learn', BookOpen],
+      ['Speaking lessons', '/speak/learn', BookOpen], ['Vocabulary lessons', '/vocabulary/learn', BookOpen],
       ['Listening review', '/listening/review', Headphones],
       ['Reading review', '/reading/review', BookOpen], ['Writing questions', '/write/questions', Library],
       ['Writing practice', '/write', PencilLine],

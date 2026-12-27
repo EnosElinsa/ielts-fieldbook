@@ -1,3 +1,4 @@
+import { reviewLesson } from '../guides/routes';
 import { ExamBackLink, ExamStudyLink } from './ExamNavigation';
 import { withExamReturn } from '../../lib/examNavigation';
 import { questionEndNumber, questionLabel, questionNumberLabel, questionSlotCount } from '../../domain/exam/questionSlots';
@@ -365,7 +366,7 @@ export function ExamReviewPage({ skill }: { skill: ExamSkill }) {
 <label>Error reason for {questionLabel(question).toLowerCase()}<SelectField disabled={saving} value={annotation.reason} onChange={event => setNote(question.id, { reason: event.target.value })}>
 <option value="">Choose a reason</option>{(annotation.reason && !baseReasons.includes(annotation.reason) ? [...baseReasons, annotation.reason] : baseReasons).map(reason => <option key={reason} value={reason}>{reason}</option>)}</SelectField>
 </label>
-</div>}</ReviewNotes>{skill === 'listening' && <ExamStudyLink className="btn line" to={`/listening/intensive/${question.sectionId}${sentenceId ? `?sentence=${encodeURIComponent(sentenceId)}` : ''}`} returnHash={`#exam-review-${question.id}`}>
+</div>}</ReviewNotes>{!correct && !dirty && !saving && <ExamStudyLink className="btn text" to={reviewLesson(skill, question.type, annotation.reason)} returnHash={`#exam-review-${question.id}`}>Practise a related skill</ExamStudyLink>}{skill === 'listening' && <ExamStudyLink className="btn line" to={`/listening/intensive/${question.sectionId}${sentenceId ? `?sentence=${encodeURIComponent(sentenceId)}` : ''}`} returnHash={`#exam-review-${question.id}`}>
 <Headphones size={15} aria-hidden="true" />{sentenceId ? 'Practise this sentence' : 'Practise this listening part'}</ExamStudyLink>}</article>; })}</div>
 </div>
 {leaveDialog}

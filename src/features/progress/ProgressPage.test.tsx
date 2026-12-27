@@ -497,3 +497,15 @@ test('speaking criterion chart renders PR line for speaking-3 audio_assessed=tru
   fireEvent.click(sp3Toggle);
   await waitFor(() => expect(mock.lineProps.some(p => String(p.dataKey) === 'PR')).toBe(true));
 });
+
+test.each([['2026-11-02', 'q', 'Changed', 1], ['2026-11-04', 'q', 'Changed', 0],
+  ['2026-11-02', 'q2', 'Changed', 0], ['2026-11-02', 'q', 'Original', 0]] as const)(
+  'feedback before a changed rewrite is required for the loop %s %s %s', (date, questionId, essay, count) => {
+    mock.state.sessions = [
+      { id: 'a', assessmentId: 'report', skill: 'writing', date: '2026-11-01', questionId: 'q', type: '1', essay: 'Original' },
+      { id: 'b', parentSessionId: 'a', skill: 'writing', date: '2026-11-03', questionId, type: '1', essay },
+    ];
+    mock.state.assessments = [{ id: 'report', sessionId: 'a', date, questionId: 'q' }];
+    render(<MemoryRouter initialEntries={['/progress?category=writing&range=all']}><ProgressPage /></MemoryRouter>);
+    expect(screen.getByText('Feedback followed by practice').parentElement?.querySelector('strong')).toHaveTextContent(String(count));
+  });

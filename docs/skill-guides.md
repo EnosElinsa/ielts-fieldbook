@@ -1,0 +1,84 @@
+# Learning a skill before a full task
+
+Extension to [writing transfer](writing-transfer.md) on feat/writing-transfer, based on 11aec6a5. The follow-up request authorises a PR, squash merge and publication of this release.
+
+## Source and scope
+
+Checked the public [IELTS Advantage](https://www.ieltsadvantage.com/) resource listings and download links on 27 December 2026 local time. Ten non-writing or mixed PDF links yielded nine distinct binaries and eight distinct sets of page text. A follow-up check of the public score pages and 175 relevant blog posts located an older [standalone vocabulary plan](https://www.ieltsadvantage.com/wp-content/uploads/2020/01/Vocabulary-Improvement-Plan-1.pdf). Its pp. 3–7 cover the same sequence as Preparation pp. 230–235. The additional link is included in the download manifest. The two Reading editions (July and December 2025) have identical extracted text. The August and December synonym files have identical bytes. Use the latest linked copies below. Upload months are not edition guarantees. This inventory excludes private courses and unlisted material. The local download folder holds the originals, index and manifest with landing pages, lengths and SHA-256. No PDFs, named learners, scores, screenshots, copied questions or browser profiles are distributed with the application.
+
+[Preparation](https://www.ieltsadvantage.com/wp-content/uploads/2026/03/The-Complete-IELTS-Preparation-Guide.pdf) pp. 4–25, 66–109, 152–175 and 230–237 add active listening, selecting a reading strategy, interview development and a vocabulary routine. Its pp. 26–65 and 110–151 and the [Strategy guide](https://www.ieltsadvantage.com/wp-content/uploads/2026/03/The-Complete-IELTS-Strategy-Guide.pdf) pp. 2–83 and 111–150 overlap the standalones. Count them once. Commercial claims about bands, fixed sentence counts, success rates, review dates and an implied language threshold are unsuitable as assessment rules.
+
+| Teaching source and pages | Decision to practise and typical error | Transfer |
+| --- | --- | --- |
+| [Academic Reading](https://www.ieltsadvantage.com/wp-content/uploads/2025/12/The-Complete-A-to-Z-Guide-to-IELTS-Reading-2.pdf) 8–17, 25–32 | Predict a form, locate a paraphrase, check scope against every selected alternative. Match attribution, cause or ending. Trace a diagram endpoint, row, gap or process. Copy within the printed limit. A nearby noun may fill another slot. | Use the matching bank filter where available. No public Reading section has a map tag. A section can contain several types. |
+| Reading 18–24, 33–40 and Preparation 69–105 | Separate contradiction from missing evidence and the writer from a quoted person. Skim for purpose, scan for reference, check the entire proposition. For headings, a first sentence can be an example. Check the turn and conclusion as advised on pp. 94–96 before committing to the shortcut on p. 133. | Locate evidence and record the difference in the existing review. |
+| [Listening](https://www.ieltsadvantage.com/wp-content/uploads/2025/11/The-Complete-A-to-Z-Guide-to-IELTS-Listening.pdf) 3–23 | Predict the slot from a summary, form, table, sentence or question. Follow changes to a choice, a matched feature or a route from a landmark. The first plausible mention can be superseded. | First listen once. In training, replay or compare the transcript and name the missed change. Then use a full part or intensive listening. |
+| Listening 24–39 and Preparation 4–25 | Separate numbers, spelling and dates from nearby alternatives. Recover a short sound sequence and locate signposts. A single synthetic speaker allows repeatable decisions, with limited accent and interaction coverage. | Use natural recordings in the full bank. Paper transfer advice does not dictate computer timings. |
+| [Speaking report](https://www.ieltsadvantage.com/wp-content/uploads/2025/11/IELTS-Speaking-Test-Report.pdf) 1–8, Preparation 152–175 | Connect one recurring problem to a listener consequence. Respond directly, sustain an account from cues, develop and qualify an explanation under follow-up. On playback identify a contrast a listener might miss. A transcription error cannot establish faulty stress. | Part 1 topics, Part 2 card, or a Part 2 card containing Part 3 follow-ups. No part=3 topic filter exists. |
+| [Expressions](https://www.ieltsadvantage.com/wp-content/uploads/2025/11/100-Essential-Words-and-Phrases-for-Band-7-9-Success-2.pdf) 4–32, 34–40 and [Synonyms](https://www.ieltsadvantage.com/wp-content/uploads/2025/12/50-Synonyms-That-Actually-Boost-Your-Score-2.pdf) 2–5, 6–50 | Infer, verify a precise sense and record its partners. Reproduce the phrase from a cue, then change context. A narrower group, stronger claim, wrong register or altered collocation can change meaning. Use the [grammar notes](https://www.ieltsadvantage.com/2015/04/20/ielts-grammar-mistakes/) to select a repair, discarding percentage heuristics. | Apply to a personal example, return to My words, the review queue or productive practice. Keep [FSRS and verified retrieval](vocabulary-learning-rules.md) separate. |
+
+[Cambridge English](https://www.cambridgeenglish.org/exams-and-tests/ielts/test-format/) and [IDP Reading](https://ielts.idp.com/about/ielts-reading) govern format. Academic Reading has 40 questions over three sections in 60 minutes including checks. Twenty minutes per passage is a pacing experiment. Ordering depends on the task. Listening has four parts of ten, about 30 minutes, one hearing and several accents. The publisher groups question types differently from Cambridge and from the bank. [IDP Speaking](https://ielts.idp.com/about/ielts-speaking) and [scoring criteria](https://ielts.idp.com/results/scores/speaking) establish an 11–14 minute interview, with a minute to prepare a one to two minute turn. Fluency and coherence, lexical resource, grammatical range and accuracy, and pronunciation all matter. Word rarity and speed do not provide a score.
+
+## Product and technical decisions
+
+A static tip sheet is fast to browse but leaves no response to inspect. Adding hints inside a mock contaminates the attempt. Instead offer Learn from each skill and related methods from completed receptive review. Keep current primary workspaces and task launches. For a short visit choose a lesson, apply three steps after a separate worked example, or skip to a new prompt. For a return visit prefer unfinished work, then an unopened check at least 24 hours after the prior finish. Help, prior familiarity and replay remain visible. Once both checks are open, direct the learner to real practice or earlier work. Outside exposure is unknowable.
+
+Use the [learning evidence and its limits](writing-transfer.md#what-the-evidence-supports) for worked examples, fading, feedback and spacing. In particular [Shute](https://doi.org/10.3102/0034654307313795) motivates a specific retry cue before a full explanation. [Pan & Rickard](https://doi.org/10.1037/bul0000151) motivates changing context for retrieval. One day is a product choice. A corrected answer or self-check cannot establish transfer. Only compare constrained decisions with a key. Preserve a miss on retry. Let speakers and writers compare and revise their own output. Never infer a band, mastery, accent or plan completion. A later user study could compare delayed first responses on parallel material, separately report supported attempts, and blind-rate transfer to full tasks.
+
+Use lazy routes, stable lesson and prompt IDs, and versioned per-account, per-lesson browser recovery. Persist exposure before presenting material, compare the last saved snapshot before overwriting, block invalid reads, retain edits on write failure and allow a local copy. Never put answers in URLs. Media playback is user initiated. Microphone access is optional and tracks stop on exit. Keep recordings in memory with explicit local download. Leave cloud state v13, histories, plans, formal assessment, question resources and scheduling untouched.
+
+## Implementation ledger
+
+- [x] A. Inventory, validate each download, reconcile sources, inspect existing routes, design practice and transfer.
+- [x] B. Author and independently check four curricula, build original listening audio, verify every file.
+- [x] C. Implement and test persistence, feedback, independent checks, timers and media lifecycle.
+- [x] D. Integrate routes, review links, mobile layout, assistive labels and real practice exits.
+- [x] E. Exercise synthetic accounts in browsers, inspect screens, cross-review and correct regressions.
+- [x] F. Run serial verification, inspect the diff and prepare the feature branch for handoff. No production release.
+
+### B. Curriculum acceptance
+
+16 Reading, 12 Listening, 9 Speaking and 8 Vocabulary lessons each use three distinct contexts (135 items). A separate worked example is available in each guided version. 36 listening clips are locally synthesised from the English source fields with Microsoft Zira Desktop (guided rate −1, check rate 0), encoded as mono 24 kHz MP3, 56 kbps. Validate playback and independently verify the script if an item changes. The source asset name links it to the prompt. Vite supplies content-hashed release URLs. All clips passed duration checks. The cross-review caught an inferred complainant, too broad a lecture filter, patterned key positions and a confusing spelling cue. Revised these, regenerated the spelling clip and added a flow-chart set. The first curriculum and journal run after the content landed passed 18 tests. A word-limit test previously overlooked “with” in table instructions.
+
+### C–D. Local behaviour
+
+Learn is a secondary link in the receptive and speaking rails, in More on mobile and in the vocabulary tabs. Search also offers the lessons. The existing primary workspace opens as before. The menu groups lessons by skill or speaking part. Routes are /reading/learn, /listening/learn, /speak/learn and /vocabulary/learn, optionally with ?lesson= followed by a stable slug. A saved error reason in a completed receptive review can offer a specific drill. Other cases use the question family when possible. Hide this shortcut while notes are dirty or saving. Validate the return path and preserve the question anchor. No new aid is rendered on an active exam desk.
+
+Each account has a separate local **guides:v1** recovery key per lesson. One guided item, two new items and all their drafts, first attempts, optional follow-ups and notes remain local until browser cleanup or sign-out. The lesson offers a JSON download. An unseen prompt cannot open if its record fails to save. An unsaved edit keeps its in-memory draft and asks before leaving. The raw snapshot check detects an intervening write, subject to the limits of browser local storage. This is not a transaction between simultaneous writers. Change the content version if an existing ID gets a different question or key.
+
+Constrained tasks compare options or case- and whitespace-normalised exact responses. A first miss gives one specific retry and feedback then shows the accepted answer. Open work gets a comparison with one possible response. A separate written clue or revision records what the learner noticed. A speaking follow-up appears only after a first response. No speech recognition or microphone upload occurs. If a learner wants the audio, download each take before changing prompts. The timer is optional. Listening checks require either playback through the end or explicit transcript help. A failed or interrupted playback request counts conservatively towards replay support. Media requests load only for the selected item. The record cannot prove attention.
+
+### E. Browser acceptance
+
+All 135 prompts were completed with synthetic responses on a 320 px dark Chromium viewport. Every listening file reached its end during accelerated playback. This checks asset delivery and decoding. It cannot evaluate naturalness or a human listener’s comprehension. Also checked an entire clip at normal playback speed, simulated two in-memory microphone takes and playback, verified track release, and inspected light and dark screens. No axe violations in the sampled task and feedback views. A narrow vocabulary tab row was reflowed into two rows. The initial four guide routes imported URL metadata for all 36 clips in development. Switched to a per-item dynamic import and verified the route request log. The four permanent guide scenarios passed on Chromium, Firefox and WebKit. The first full test run identified an obsolete two-link listening menu assertion. It now also checks Learn, preserves Questions as the active intensive route and still excludes a duplicate Intensive entry.
+
+Additional Chromium checks confirmed that the review link returns to the same question and restores focus in both Reading and Listening. Also exercised microphone denial, missing lesson IDs, an off-site return target and mobile More → Learn.
+
+### F. Final verification and handoff
+
+The initial local acceptance revision was e7057bb3. The source and design record (0d40613b), content and audio (bef95cc6), practice and recovery (fa0ea74c), routes and review (b3ba5a79) and navigation regression test (e7057bb3) build on the [writing acceptance record](writing-transfer.md#delivery-ledger). All checks used local or synthetic data.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 314 files passed, 19,447 tests passed and one optional historical vocabulary comparison skipped. The legacy fixture directory was unavailable. The jsdom navigation warning remains. Browser tests exercised navigation. |
+| `npm run build` followed by `node scripts/check-bundle-budget.mjs` | Passed after unit tests. Login JavaScript was 154,469 bytes gzipped. Largest JS asset was 369,357 bytes. All 36 hashed MP3 files matched the sources, totalling 2,234,664 bytes. |
+| `npm run check:types`, `npm run check:lint`, `node scripts/audit-vocabulary-dictionary.mjs --check`, `npm run vocabulary:quality -- --check`, `npm run test:identities`, `npm run test:sql` | Passed. |
+| `deno check --no-lock supabase/functions/process-account-deletion/index.ts`, `node scripts/verify-csp-preview.mjs` | Passed. |
+| `npm run test:browser` | 252/252 passed with the default single worker in 45.8 minutes, 84 per engine on Chromium, Firefox and WebKit. An earlier three-worker run had a Firefox connection reset and a page crash. Both cases passed twice in isolation before the full rerun. |
+| `git diff --check` against the working tree and the branch base 9920dd57 | Passed. No private inputs, downloaded textbooks or generated audit files are included. |
+
+### Proposed pull request and release notes
+
+**feat(study): practise IELTS skills on new material and review earlier work**
+
+Learn adds guided practice and two fresh contexts for each of 45 lessons across Reading, Listening, Speaking and Vocabulary. Review a completed question, practise the relevant skill and return to that question. Listen to original clips, record an optional speaking take locally or compare a response to an example. The same branch extends all 13 writing lessons with independent practice and links feedback to its source.
+
+No schema migration or change to plan completion, formal exam history or vocabulary scheduling is required. Before signing out, export any local practice notes you want to keep. Save recordings before leaving the prompt. Physical microphone behaviour, natural accent coverage and delayed performance with real learners remain unverified.
+
+Publication of PR #52 was approved after the initial handoff. Follow the [contribution](contributing.md) and [deployment](deployment.md) procedures. To withdraw the UI, restore the previous Pages deployment while preserving account data, existing resource packs and local recovery keys. Older clients ignore the new guide records.
+
+### Pre-release follow-up
+
+On the preview, a failed browser write after opening a prompt could still reveal a cue, answer, follow-up or writing decision. Reloading then restored the earlier attempt without that help. Hold the transition until a successful write. Keep learner edits visible and downloadable, and supersede the pending action when text changes. A blocked audio start requires another press of Play. This leaves the local formats, historical entries and all formal activities unchanged.
+
+Two new writing component tests failed before the fix. All 55 focused unit tests passed afterwards. Seven synthetic Chromium failure cases reproduced on the original preview and passed locally after repair, covering reading hints, retry and answer, listening transcript, speaking follow-up, vocabulary retry and writing choices. The new persistent browser regression verified retry and reload in Chromium, Firefox and WebKit. See the checks on PR #52 for the release revision.

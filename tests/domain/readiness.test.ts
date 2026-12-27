@@ -81,8 +81,8 @@ describe('computeIeltsReadiness', () => {
       { id: 'r-unassisted', skill: 'reading', mode: 'mock', status: 'completed', score: 34, total: 40, completedAt: '2026-10-14T11:00:00Z' },
     ];
     state.sessions = [
-      { id: 'w-t1', skill: 'writing', type: '1', date: '2026-10-10T10:00:00Z' },
-      { id: 'w-t2', skill: 'writing', type: '2', date: '2026-10-11T10:00:00Z' },
+      { id: 'w-t1', skill: 'writing', practiceMode: 'full', type: '1', date: '2026-10-10T10:00:00Z' },
+      { id: 'w-t2', skill: 'writing', practiceMode: 'full', type: '2', date: '2026-10-11T10:00:00Z' },
       { id: 'sp-1', skill: 'speaking', part: '2', date: '2026-10-12T10:00:00Z' },
     ];
     state.assessments = [
@@ -134,4 +134,11 @@ describe('computeIeltsReadiness', () => {
     expect(roundOverallBand([6.0, 6.0, 6.0, 6.5])).toBe(6.0);
     expect(roundOverallBand([6.5, 6.5, 6.5, 7.0])).toBe(6.5);
   });
+});
+
+test('writing readiness excludes focused, unknown and unbound reports', () => {
+  const state = { sessions: [{ id: 'a', skill: 'writing', type: '1', practiceMode: 'overview' },
+    { id: 'b', type: '2', skill: 'writing' }],
+    assessments: ['a', 'b', 'absent'].map(sessionId => ({ sessionId, skill: 'writing', overall: '8', task: 'Task 1' })) };
+  expect(computeIeltsReadiness(state).skills.writing.band).toBeNull();
 });

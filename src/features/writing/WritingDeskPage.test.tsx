@@ -10,6 +10,7 @@ import type { Attempt, ErrorItem } from '../../domain/state';
 type WritingDeskExtraState = {
   sessions?: Partial<Attempt>[];
   errors?: Partial<ErrorItem>[];
+  drafts?: Record<string, { parentSessionId: string; targetErrorIds: string[] }>;
   activePlanId?: string;
   plans?: { id: string; kind: string; status: string }[];
 };
@@ -148,13 +149,20 @@ test('a Task 1 desk does not show a correction from a Task 2 essay', () => {
   saveState.type = '1';
   saveState.extra = task2Correction;
   render(<WritingDeskPage />);
-  expect(screen.queryByText(/Use this correction at least once/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Recheck your revision/)).not.toBeInTheDocument();
 });
 
-test('a Task 2 desk shows the due Task 2 correction', () => {
+test('an unrelated Task 2 desk does not borrow a due correction', () => {
   saveState.extra = task2Correction;
   render(<WritingDeskPage />);
-  expect(screen.getByText(/Use this correction at least once/)).toHaveTextContent('TR-DEVELOP · Develop each reason with a clearer cause and result.');
+  expect(document.querySelector('.correction-note')).toBeNull();
+});
+
+test('only a rewrite targeting the original error on this question gets a reminder', () => {
+  saveState.extra = { ...task2Correction, sessions: [{ ...task2Correction.sessions[0], questionId: '1' }],
+    drafts: { '1': { parentSessionId: 's-task2', targetErrorIds: ['e1'] } } };
+  render(<WritingDeskPage />);
+  expect(screen.getByText(/Recheck your revision/)).toHaveTextContent('TR-DEVELOP · Develop each reason with a clearer cause and result.');
 });
 
 test('earlier attempts label their attempt number', () => {
@@ -492,7 +500,11 @@ test('departure guard activates when timer is running or draft save failed, and 
   window.dispatchEvent(failedUnload);
   expect(failedUnload.defaultPrevented).toBe(true);
 
-  // Running timer activates guard across link, before-navigate, popstate, Another question, Continue, and Score
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(startTargetedPractice).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  // Running timer hides history and guards navigation.
   saveState.status = 'saved';
   view.rerender(
     <>
@@ -518,9 +530,8 @@ test('departure guard activates when timer is running or draft save failed, and 
   expect(chooseQuestion).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-  expect(startTargetedPractice).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Score' })).toBeNull();
 
   const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {});
   act(() => {
@@ -530,6 +541,9 @@ test('departure guard activates when timer is running or draft save failed, and 
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(backSpy).not.toHaveBeenCalled();
 
+  fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+  saveState.status = 'failed';
+  view.rerender(<WritingDeskPage />);
   fireEvent.click(screen.getByRole('button', { name: 'Score' }));
   expect(navigate).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: /Leave/i }));

@@ -144,6 +144,36 @@ test('targeted practice links the source attempt and specific mistake', async ()
   expect(mockFieldbook.current.startTargetedPractice).toHaveBeenCalledWith(mockFieldbook.current.state.sessions[1], 'e1');
 });
 
+test('review once opens the specific report that created the mistake, even after a second import', async () => {
+  const fb = mockFieldbook.current;
+  fb.stateRef = { current: fb.state };
+  fb.state.assessments.push({ id: 'earlier', sessionId: 'assessed', skill: 'writing', date: '2026-10-08T14:00:00Z',
+    editRows: [{ original: 'My second essay', revised: 'The next draft', reason: 'Connect the ideas.', tag: 'CC-ORG' }] });
+  fb.state.errors = [{ id: 'earlier-error-0', text: 'My second essay → The next draft', next: 'The next draft', code: 'CC-ORG', sourceSessionId: 'assessed', sourceAssessmentId: 'earlier' }];
+  fb.reviewError = vi.fn();
+  fb.persistNow = vi.fn().mockResolvedValue(true);
+  render(<MemoryRouter initialEntries={['/review']}><Routes>
+    <Route path="/review" element={<ReviewPage />} />
+    <Route path="/review/earlier" element={<p>Earlier report</p>} />
+    <Route path="/review/a1" element={<p>Newer report</p>} />
+  </Routes></MemoryRouter>);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'More actions for CC-ORG' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Review once' }));
+  expect(await screen.findByText('Earlier report')).toBeInTheDocument();
+});
+
+test('a missing quotation cannot seed a rewrite and a stale pointer cannot attach to another essay', () => {
+  const state = mockFieldbook.current.state;
+  state.sessions[0].assessmentId = 'a1';
+  state.assessments[0].editRows = [{ original: 'Not in the source.', revised: 'An alternative.', reason: 'Inaccurate.', tag: 'TA' }];
+  state.errors = [{ id: 'a1-error-0', text: 'Not in the source. → An alternative.', next: 'An alternative.', code: 'TA', sourceSessionId: 'assessed', sourceAssessmentId: 'a1' }];
+  mount();
+  expect(screen.queryByRole('button', { name: 'Practise this' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Copy feedback request' })).toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: 'Open feedback' })).toHaveLength(1);
+});
+
 test('reviewing and resolving mistakes save only errors, preserving unrelated drafts', async () => {
   const fb = mockFieldbook.current;
   fb.stateRef = { current: fb.state };
