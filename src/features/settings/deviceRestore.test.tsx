@@ -4,7 +4,9 @@ import { tracks } from '../writing/lessons/catalog';
 import { readWorkbook } from '../writing/lessons/course';
 import { begin, updateBook, readBook } from '../guides/journal';
 import { reading } from '../guides/reading';
-import { editionSkill, readJournal } from '../writing/transfer/journal';
+import { begin as openWriting, editionSkill, readJournal } from '../writing/transfer/journal';
+import { skills } from '../writing/transfer/materials';
+import { listening } from '../guides/listening';
 import { setAccountIdentity } from '../../storage/accountIdentity';
 import { deviceFile, deviceKeys } from '../../storage/deviceWork';
 import { clearAccountExamRecovery, writeExamRecovery } from '../../storage/examRecovery';
@@ -44,6 +46,13 @@ test('preview binds owner and generation, rejects damage and preserves interveni
   expect(deviceFile('one')).toContain('original');
   applyDevice(previewDevice(text, 'one'));
   expect(deviceKeys('one')).toHaveLength(2);
+  const bundle = JSON.parse(deviceFile('one'));
+  bundle.records.reverse();
+  clearAccountExamRecovery('one');
+  applyDevice(previewDevice(JSON.stringify(bundle),'one'));
+  expect(deviceKeys('one')).toHaveLength(2);
+  expect(readBook('one',guide).book.entries[0].notes).toBe('intervening');
+  expect(previewDevice(JSON.stringify(bundle),'one').identical).toBe(2);
 });
 
 test('an interrupted restore can resume and preserves the original writing option index', () => {
@@ -85,4 +94,17 @@ test('full courses and timed rewrites survive a clean restore without unlocking 
   const restored = createProgressStore('one');
   for (const c of courses) expect(restored.initial[c.id]).toMatchObject({support:'timed',book:{step:0,sentence:'My first sentence'},
     rewrite:{text:'My timed draft',seconds:19,phase:'paused'}});
+});
+
+test('cancelled edits remain portable, while failed playback cannot count as a completed listen', () => {
+  const item = skills.opinion.checks[0];
+  const reviewed = {...openWriting(item,false,5),phase:'review',first:'One Sunday',draft:'One Sunday',
+    completed:10,submitted:7,reflection:'checked',choices:[[item.decision.correct],[]]};
+  writeExamRecovery('one','writing:skills:v1:opinion',{edition:2,stamp:'1',current:item.id,entries:[reviewed]});
+  expect(previewDevice(deviceFile('one'),'one').invalid).toBe(0);
+  const lesson = listening[0];
+  const work = {...begin(lesson,lesson.items[1],4),plays:1,playedThrough:true,updated:7,
+    playback:[{event:'start',at:5},{event:'failure',at:7}]};
+  writeExamRecovery('one','guides:v1:l-choice',{edition:2,current:work.id,entries:[work]});
+  expect(previewDevice(deviceFile('one'),'one').invalid).toBe(1);
 });

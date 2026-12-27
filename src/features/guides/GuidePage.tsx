@@ -11,6 +11,9 @@ import { ExamBackLink } from '../exam/ExamNavigation';
 import { Exercise, itemName } from './Exercise';
 import { begin, persist, readBook, suggest, updateBook, type Work } from './journal';
 import { exportNotes } from './notes';
+import { useExposure } from '../practiceExposure';
+import { countChecks } from './practiceAdvice';
+import { practiceReturn } from './practiceOrigin';
 import { learnRoutes } from './routes';
 import type { Area, Item, Lesson } from './types';
 import '../../styles/skill-guides.css';
@@ -49,11 +52,14 @@ export default function GuidePage({ area }: { area: Area }) {
 }
 
 function Guide({ area, owner, lessons }: { area: Area; owner: string | null; lessons: Lesson[] }) {
+  const {state} = useLocation();
+  const back = practiceReturn(state);
   const [scope] = useState(accountSignal);
+  const exposure = useExposure(owner);
   const [params] = useSearchParams();
   const [index] = useState(() => lessons.map(lesson => {
     const snapshot = readBook(owner, lesson);
-    return { lesson, snapshot, ...suggest(lesson, snapshot.book, Date.now()) };
+    return { lesson, snapshot, ...suggest(lesson, snapshot.book, Date.now(), exposure.get('guides:v1:' + lesson.id)) };
   }));
   const requested = params.get('lesson');
   const selected = index.find(row => row.lesson.id === requested);
@@ -79,9 +85,10 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
   const origin = safeExamReturn(params.get('returnTo'));
   const fromReview = (area === 'reading' || area === 'listening') && origin.startsWith('/' + area + '/review/');
   const toLesson = (id: string) => learnRoutes[area] + '?lesson=' + id + (fromReview ? '&returnTo=' + encodeURIComponent(origin) : '');
+  const seen = exposure.get('guides:v1:' + lesson.id);
   const work = book.entries.find(e => e.id === book.current);
   const item = lesson.items.find(i => i.id === book.current);
-  const { unfinished, ready, due, fresh, marked } = suggest(lesson, book, Date.now());
+  const { unfinished, ready, due, fresh, marked } = suggest(lesson, book, Date.now(), seen);
   const guided = lesson.items[0];
   const tried = book.entries.some(w => w.id === guided.id);
   const ongoing = lesson.items.find(i => i.id === unfinished?.id);
@@ -143,8 +150,15 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
     if (practice && item === i) { setShowHistory(false); return; }
     leavePrompt(() => save(book.entries.find(e => e.id === i.id) ?? begin(lesson, i, Date.now()), i));
   }
+  const counts = countChecks(lesson,book,Date.now(),seen);
   const history = <div className="sg-history">
     <button className="sg-link" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>Your work ({book.entries.length}) <ChevronDown size={15} /></button>
+    {showHistory && <div>
+      {counts.open > 0 && <p>Open responses are for self-review. Compare your wording with each revision.</p>}
+      {lesson.items.slice(1).some(i => i.options || i.accepted) && <p>
+        {counts.independent ? counts.correct + ' of ' + counts.independent + ' independent first responses correct' : 'No verified independent first response yet'} · {counts.delayed} opened after at least 24 hours · {counts.assistedCorrect} correct with help · {counts.retried} retried · {counts.unanswered} opened without an answer · {counts.interrupted} submissions interrupted · {counts.unknown} familiar or unverified.
+        {' '}Only different checks opened here count. A retry with help can appear in both counts.</p>}
+    </div>}
     {showHistory && lesson.items.map(i => {
       const entry = book.entries.find(e => e.id === i.id);
       if (!entry) return null;
@@ -161,6 +175,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
 
   return <section className="view active skill-guides">
     {area === 'vocabulary' && <><h1 className="sr-only">Vocabulary lessons</h1><VocabularyNavigation /></>}
+    {back && <Link className="sg-link" to={back.path} state={back.state}>Return to {back.label}</Link>}
     {fromReview && <ExamBackLink fallback={review[area]} />}
     <header className="sg-row sg-between">
       <div className="sg-row"><BookOpen size={20} /><strong>{names[area]} lessons</strong></div>
@@ -174,9 +189,9 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
         <h3>{group}</h3>
         {index.filter(row => row.lesson.group === group).map(row => {
           const current = row.lesson === lesson;
-          const progress = current ? suggest(lesson, book, Date.now()) : row;
+          const progress = current ? suggest(lesson, book, Date.now(), seen) : suggest(row.lesson, row.snapshot.book, Date.now(),exposure.get('guides:v1:' + row.lesson.id));
           const records = current ? book.entries : row.snapshot.book.entries;
-          return <Link key={row.lesson.id} to={toLesson(row.lesson.id)} aria-current={current ? 'page' : undefined}
+          return <Link key={row.lesson.id} state={back && state} to={toLesson(row.lesson.id)} aria-current={current ? 'page' : undefined}
             data-practice-navigation={current && (!requested || selected) ? '' : undefined}
             onClick={event => { if (current && (!requested || selected)) { event.preventDefault(); setShowList(false); menu.current?.focus(); } }}>
             {row.lesson.title}
@@ -195,6 +210,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
         <p>{lesson.goal}</p>
       </div>
       {active.snapshot.damaged || !owner ? <p className="sg-alert" role="alert">The saved lesson cannot be read safely. No local work was replaced. Reload or choose a different lesson.</p> : null}
+      {!!seen?.size && <p className="sg-note">A separate copy includes work on this lesson. Those prompts count as familiar. Review the copy in Settings.</p>}
       {error && <div role="alert" className="sg-alert">
         <p>{error === 'conflict' ? 'The browser copy changed or could not be read. It has been preserved.' : 'Browser storage is unavailable or full.'}
           {opening ? ' The prompt has not opened.' : pending ? ' Save this step to continue. Editing your response replaces the pending step.' :
@@ -205,13 +221,13 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
         </div>
       </div>}
       {practice && item && work ? <div className="sg-body">
-        <Exercise key={work.id} {...{ item, area, owner, lesson, work, book, save, stopRecording, setRecording }} />
+        <Exercise key={work.id} {...{ item, area, owner, lesson, work, familiar:seen?.has(work.id), book, save, stopRecording, setRecording }} />
         {finished && <div className="sg-next">
           <h3>{work.reflection === 'unsure' ? 'Practise the same decision again' : 'Use it in another context'}</h3>
           {fresh && due && <p>{ready ? 'A different check is ready.' : 'For a spaced check, return after ' + new Date(due).toLocaleString('en-GB') + '. You can also practise now.'}</p>}
           {!fresh && !ongoing && <p>You have opened both checks. Apply the method in full practice or compare your earlier responses.</p>}
           <div className="sg-row">{ongoing ? action(ongoing, true) : fresh && action(fresh, true)}
-            {nextLesson && <Link className="sg-link" to={toLesson(nextLesson.id)}>Next lesson <ArrowRight size={15} /></Link>}
+            {nextLesson && <Link className="sg-link" state={back && state} to={toLesson(nextLesson.id)}>Next lesson <ArrowRight size={15} /></Link>}
           </div>
         </div>}
         <div className="sg-row sg-between">
@@ -229,7 +245,7 @@ function Guide({ area, owner, lessons }: { area: Area; owner: string | null; les
           <p>{ongoing ? 'Your response is saved in this browser. Open it to continue.' : ready ? 'It has been at least a day since you finished. Try the next prompt before looking at a model.' : lesson.trap}</p>
           {due && !ready && !ongoing && <small>Spaced check available after {new Date(due).toLocaleString('en-GB')}.</small>}
           {next && action(next, true)}
-          {!next && nextLesson && <Link className="btn primary" to={toLesson(nextLesson.id)}>Next lesson <ArrowRight size={16} /></Link>}
+          {!next && nextLesson && <Link className="btn primary" state={back && state} to={toLesson(nextLesson.id)}>Next lesson <ArrowRight size={16} /></Link>}
           {fresh && next !== fresh && action(fresh, false)}
           {next !== guided && !tried && action(guided, false)}
           {!fresh && !ongoing && <p>Both checks have been opened. Revisit your work or use the link to full practice.</p>}

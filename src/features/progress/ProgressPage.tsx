@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { accountId } from '../../storage/accountIdentity';
 import { readExamRecoveries } from '../../storage/examRecovery';
 import { shortPath } from '../writing/transfer/links';
+import { NextPractice } from '../guides/NextPractice';
 import { ProgressPlansPanel } from './ProgressPlansPanel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CheckCheck, FileCheck2, PenLine, Repeat2 } from 'lucide-react';
@@ -268,6 +269,9 @@ export function ProgressPage() {
           </p>))}
         </details>}
       </section>
+      {skill !== 'writing' && !fb.state.plans?.some(p => p.kind?.endsWith('-mock') && p.status === 'in_progress') &&
+        !fb.state.examAttempts?.some(e => e.mode === 'mock' && ['active','paused'].includes(e.status)) &&
+        <NextPractice key={owner + skill} from="progress" category={skill} attempts={fb.state.examAttempts} />}
       <div className="toolbar">
         <FilterMenu label="Progress skill" value={skill} onChange={selectCategory} options={[{ value: 'listening', label: 'Listening' }, { value: 'reading', label: 'Reading' }, { value: 'writing', label: 'Writing' }, { value: 'speaking', label: 'Speaking' }, { value: 'vocabulary', label: 'Vocabulary' }]} />
         <FilterMenu label="Time range" value={range} onChange={value => update('range', value)} options={[{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'all', label: 'All time' }]} />

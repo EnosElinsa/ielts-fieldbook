@@ -74,16 +74,25 @@ import {
   vocabularyForwardState,
   vocabularyReturnLabel,
 } from './VocabularyRouteLink';
+import { Link as LessonLink } from 'react-router-dom';
+import { practiceOrigin } from '../guides/practiceOrigin';
 import { VocabularySenseContent } from './VocabularySenseContent';
 import { VocabularySourceLinks } from './VocabularySourceLinks';
 import {
   groupPath,
+  rememberVocabularyPosition,
   practiceUrl,
   useVocabularyCatalog,
   useVocabularyPosition,
   useVocabularySearchParams,
 } from './vocabularyNavigation';
 import '../../styles/vocabulary-entry.css';
+
+function entryUrlForPractice(location: {pathname:string; search:string; hash:string}, sense:string) {
+  const params = new URLSearchParams(location.search);
+  params.set('senseId',sense);
+  return location.pathname + '?' + params + location.hash;
+}
 
 const statuses = ['new', 'unfamiliar', 'unstable', 'active', 'familiar', 'mastered'] as const;
 const label = (value: string) => value.replace(/^./, (char) => char.toUpperCase());
@@ -787,6 +796,13 @@ export function VocabularyEntryPage() {
           />
           <section className="vocabulary-learning-progress" aria-label="Learning progress">
             <h2>Learning progress</h2>
+            {primary && <p className="vocabulary-muted">
+              <LessonLink id="practice-word-form" to="/vocabulary/learn?lesson=v-forms"
+                state={practiceOrigin('vocabulary', entryUrlForPractice(location, primary.id))}
+                onClick={() => rememberVocabularyPosition(entryUrlForPractice(location,primary.id),'practice-word-form')}>
+                Practise word forms
+              </LessonLink> · Try a different context and return to this meaning. Your review date stays the same.
+            </p>}
             <div className="vocabulary-progress-overview">
               {nextPractice && primary ? (
                 <VocabularyNextPractice

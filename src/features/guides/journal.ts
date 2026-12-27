@@ -126,9 +126,9 @@ export function persist(owner: string | null, lesson: Lesson, token: string, nex
   return saved;
 }
 
-export function suggest(lesson: Lesson, book: Book, now: number) {
+export function suggest(lesson: Lesson, book: Book, now: number, seen?: Set<string>) {
   const unfinished = book.entries.filter(w => w.phase !== 'done').sort((a,b) => b.updated - a.updated)[0];
-  const fresh = lesson.items.slice(1).find(item => !book.entries.some(w => w.id === item.id));
+  const fresh = lesson.items.slice(1).find(item => !seen?.has(item.id) && !book.entries.some(w => w.id === item.id));
   const last = Math.max(0, ...book.entries.map(w => w.finished ?? 0));
   const due = last && fresh ? last + DAY : undefined;
   const marked = lesson.items.filter(item => book.entries.some(w =>

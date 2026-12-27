@@ -4,8 +4,8 @@ import type { Skill } from './types';
 export const day = 24 * 60 * 60 * 1000;
 type Action = 'start' | 'resume' | 'try' | 'due' | 'wait' | 'guide' | 'revise' | 'mixed' | 'extend' | 'empty' | 'lesson';
 
-export function recommend(skill: Skill, book: Journal, now: number) {
-  const rows = book.entries.map(entry => ({ entry, outcome: result(entry, skill) }));
+export function recommend(skill: Skill, book: Journal, now: number, seen?:Set<string>) {
+  const rows = book.entries.map(entry => ({ entry, outcome: result(seen?.has(entry.id) ? {...entry,imported:true} : entry, skill) }));
   const last = rows.find(row => row.entry.id === book.current);
   const pending = (row: typeof rows[number]) => row.entry.phase === 'revise' || row.outcome === 'pending';
   const unfinished = last && pending(last) ? last : rows.find(pending);
@@ -18,9 +18,15 @@ export function recommend(skill: Skill, book: Journal, now: number) {
     return prior.length > 0 && entry.opened <= now &&
       entry.opened - Math.max(...prior.map(row => row.entry.completed!)) >= day;
   }).length;
-  const next = unused(skill, book);
+  const checks = rows.filter(r => r.entry.id !== skill.practice.id);
+  const assisted = checks.filter(r => r.outcome === 'supported' && !r.entry.imported && !seen?.has(r.entry.id) &&
+    !r.entry.familiar && (r.entry.hint || r.entry.model)).length;
+  const unanswered = checks.filter(r => !r.entry.first).length;
+  const retried = checks.filter(r => r.entry.choices.some(c => c.length > 1)).length;
+  const interrupted = checks.filter(r => r.entry.interruptedAt).length;
+  const next = unused(skill, book, seen);
   const plan = (action: Action, reason: string, item?: string) =>
-    ({ action, reason, item, accurate: correct.length, independent: tried.length, delayed, remaining: Boolean(next) });
+    ({ action, reason, item, assisted, unanswered, retried, interrupted, accurate: correct.length, independent: tried.length, delayed, remaining: Boolean(next) });
   if (book.damaged) return plan('lesson', 'Saved work is unavailable. Use the full lesson.');
   if (unfinished) return plan('resume', unfinished.entry.phase === 'revise' ? 'Finish revising your copy.'
     : unfinished.entry.first ? 'Your text is saved. Finish checking your decision.'

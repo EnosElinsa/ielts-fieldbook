@@ -70,7 +70,8 @@ export function Listen({ item, work, save }: { item: Item; work: Work; save: (va
       </button>
       <small>Synthetic voice · {work.plays ? 'Play attempts ' + work.plays : 'Listen once.'}</small>
     </div>
-    {work.playback?.length ? <small>Playback history · {work.playback.map(p => p.event).join(' · ')}</small> : null}
+    {work.playback?.length ? <small>Playback history · {work.playback.map((p,i,events) =>
+      p.event === 'start' && (events[i+1]?.event === 'start' || (!playing && i === events.length-1)) ? 'interrupted' : p.event).join(' · ')}</small> : null}
     {!work.playedThrough && !transcript && !reviewing && <small>Listen to the end or open the transcript to check your answer.</small>}
     {failed && <p role="alert">Audio unavailable. Try again or use the transcript.</p>}
     {!reviewing && !transcript && <button type="button" className="sg-link" onClick={() => save(assist(work, 'transcript'))}>Show transcript with help</button>}

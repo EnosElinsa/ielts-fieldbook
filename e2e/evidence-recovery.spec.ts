@@ -83,3 +83,30 @@ test('a retry cannot replace the original 30/40 or create a missing skill', asyn
   await expect(card).toContainText('needs all four skills');
   await expect(card).not.toContainText('On target');
 });
+
+test('a retained copy marks previous exposure even in another open tab', async ({ page, context }) => {
+  await page.goto('/reading/learn?lesson=r-facts');
+  const panel = page.locator('.skill-guides');
+  await panel.getByText('Try a new prompt').click();
+  await panel.getByText('Show hint').click();
+  await page.goto('/settings/workspace');
+  const download = page.waitForEvent('download');
+  await page.getByText('Download practice package',{exact:true}).click();
+  const buffer = await readFile(await (await download).path());
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.endsWith(':guides:v1:r-facts')) localStorage.removeItem(key);
+  });
+  await page.goto('/reading/learn?lesson=r-facts');
+  await panel.getByText('Start guided practice').click();
+  const settings = await context.newPage();
+  await settings.goto('/settings/workspace');
+  const box = settings.getByRole('region',{name:'Practice on this device'});
+  await box.locator('input[type=file]').setInputFiles({name:'practice.json',mimeType:'application/json',buffer});
+  await expect(box).toContainText('1 conflicting');
+  await box.getByText('Restore practice',{exact:true}).click();
+  await expect(panel).toContainText('A separate copy');
+  await panel.getByText('Back to lesson').click();
+  await panel.getByText('Try a new prompt').click();
+  await expect(panel).toContainText('Cyclists paid nothing');
+  await expect(panel).not.toContainText('reservoirs');
+});

@@ -1,3 +1,4 @@
+import { NextPractice } from '../guides/NextPractice';
 import { PracticeLink } from '../writing/transfer/PracticeLink';
 import { PanelLoadingState } from '../../components/AsyncState';
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
@@ -113,8 +114,9 @@ function UnifiedToday() {
         {!next&&schedule.saving?<PanelLoadingState variant="document" message="Preparing your plan…"/>:<h3>{(next ? studyPlanTitle(next) : '') || (schedule.error?'Plan unavailable':laterToday?'Reviews available later today':budget===0?'Rest day':done.length?'Today is complete':'No tasks planned yet')}</h3>}
         {next&&<p>{studyTargetSummary(next)}</p>}
         {next ? <><div className="study-task-meta"><span className={`study-skill study-skill-${planSkill(next)}`}>{planSkill(next)}</span><span><Clock3 size={15} aria-hidden="true"/>{planMinutesLabel(next)}</span>{next.dateKey<today&&<span>Due {formatDateKey(next.dateKey)}</span>}</div><LearningTaskDetails plan={next} batchSize={fb.state.settings.vocabulary?.learningBatchSize||10}/><p>{next.description}</p><p className="study-completion-condition">{next.completion?.description}</p><TaskStartButton key={next.id} plan={next} now={now}/></> : <>{!schedule.saving&&!schedule.error&&!laterToday&&budget===0&&<p>You can still add a task in Planning.</p>}{upcoming&&<p>Next study day: {new Date(`${upcoming.dateKey}T00:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</p>}<Link className="btn line" to="/planning">Open plan <ArrowRight size={16} aria-hidden="true"/></Link></>}
-        {((next && planSkill(next) === 'writing') || (!next && skills.includes('writing') && !schedule.saving)) &&
-          <PracticeLink from="today" plan={next || undefined}/>}
+        {!plans.some(p => p.kind?.endsWith('-mock') && p.status === 'in_progress') && !examAttempts.some(row => row.mode === 'mock' && unfinishedExamSession(row)) &&
+          <NextPractice from="today" key={accountId()} fallback={((next && planSkill(next) === 'writing') ||
+            (!next && skills.includes('writing') && !schedule.saving)) && <PracticeLink from="today" plan={next || undefined}/>} />}
       </section>
       {!setup&&(counted.length>0||overdue.length>0)&&<section className="study-summary">
         {counted.length>0&&<>

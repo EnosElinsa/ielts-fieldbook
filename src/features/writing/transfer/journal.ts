@@ -13,6 +13,7 @@ export type Entry = {
   draft: string;
   first?: string;
   submitted?: number;
+  interruptedAt?: number;
   revisions: string[];
   choices: number[][];
   hint: boolean;
@@ -97,8 +98,8 @@ export function result(entry: Entry, skill: Skill) {
   return keys.every((key, i) => key.correct === entry.choices[i][0]) ? 'accurate' : 'missed';
 }
 
-export function unused(skill: Skill, journal: Journal) {
-  return skill.checks.find(m => !journal.entries.some(e => e.id === m.id));
+export function unused(skill: Skill, journal: Journal, seen?:Set<string>) {
+  return skill.checks.find(m => !seen?.has(m.id) && !journal.entries.some(e => e.id === m.id));
 }
 
 export function recordChoice(entry: Entry, index: number, value: number): Entry {

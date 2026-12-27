@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
+import { practiceOrigin } from '../guides/practiceOrigin';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { changedSpan } from '../../components/changedSpan';
+import { hasAudioPronunciationScore } from '../../domain/assessment';
 import { reconstructAssessmentMarkdown, isBandScore } from '../../domain';
 import { focusedWriting, linkedFeedback, matchesWritingExcerpt, usableCorrection, writingErrorMatchesSource } from '../../domain/writingFeedback';
 import type { Attempt } from '../../domain/state';
@@ -44,11 +46,13 @@ export function AssessmentDetailPage() {
   const fb = useCoreFieldbook();
   const { setEditingVocabularyId, setVocabularySeed, openModal } = useModal();
   const assessment = fb.state.assessments.find((item) => item.id === id);
-  const { hash } = useLocation();
+  const location = useLocation();
+  const { hash } = location;
   const reportId = assessment?.id;
   useEffect(() => {
+    if (reportId && location.state?.practiceFocus === 'speaking') document.getElementById('speak-reason')?.focus();
     if (reportId && /^#edit-\d+$/.test(hash)) document.getElementById(hash.slice(1))?.focus();
-  }, [hash, reportId]);
+  }, [hash, reportId, location.state]);
   if (!assessment) {
     return (
       <section className="view active">
@@ -62,9 +66,10 @@ export function AssessmentDetailPage() {
   }
   const saved = assessment.sessionId ? fb.state.sessions.find((item) => item.id === assessment.sessionId) : null;
   const session = linkedFeedback(assessment, saved) ? saved : null;
+  const criteria = Array.isArray(assessment.criteria) ? assessment.criteria.filter(Boolean) : [];
   const estimated =
-    assessment.inventedPronunciation ||
-    (assessment.criteria || []).some((item) => /pronunciation/i.test(item.name) && /unscored/i.test(item.score));
+    (assessment.skill === 'speaking' && !hasAudioPronunciationScore(assessment)) || assessment.inventedPronunciation ||
+    criteria.some((item) => /pronunciation/i.test(item.name) && /unscored/i.test(item.score));
   const skillAttr =
     assessment.skill === 'speaking' || (session && session.skill === 'speaking') ? 'speaking' : 'writing';
   const sameQuestion = (item: Attempt) => session && sessionSkill(item) === skillAttr && item.questionId === session.questionId;
@@ -95,7 +100,8 @@ export function AssessmentDetailPage() {
   const task = String(session?.type || question?.type || String(assessment.task || '').replace('Task ', ''));
   const matchedLesson = question && task === String(question.type) && questionLesson(question);
   const development = task === '2' && /^TR-DEVELOP/i.test(focus?.tag || '');
-  const lesson = development ? 'discussion' : matchedLesson || (task === '1' ? 'line' : 'discussion');
+  const scope = task === '2' && /^TR-SCOPE$/i.test(focus?.tag || '');
+  const lesson = scope ? 'opinion' : development ? 'discussion' : matchedLesson || (task === '1' ? 'line' : 'discussion');
   const practice = new URLSearchParams({ task, lesson, skill: '1', report: assessment.id, edit: String(index) });
 
   const quickVocabulary = (seed: Omit<VocabularySeed, 'sourceId' | 'sourceType' | 'sessionId' | 'context'>) => {
@@ -119,6 +125,11 @@ export function AssessmentDetailPage() {
           <div className="actions"><button type="button" className="btn line" onClick={() => fb.downloadFile(assessment.filename || `assessment-${assessment.id}.md`, assessment.rawText || reconstructAssessmentMarkdown(assessment), 'text/markdown')}><Download size={16} aria-hidden="true" /> Feedback</button>{session ? <button type="button" className="btn primary" onClick={rewrite}><RotateCcw size={16} aria-hidden="true" /> {skillAttr === 'speaking' ? 'Try again' : 'Rewrite'}</button> : null}</div>
         </div>
         {previous && <p><Link to={`/review/${previous.id}`}><ArrowLeft size={15} aria-hidden="true" /> Previous feedback</Link></p>}
+        {session && !writing && assessment.skill === 'speaking' && session.questionId === assessment.questionId && <p className="file-hint">
+          <Link id="speak-reason" to="/speak/learn?lesson=s-reason"
+            state={practiceOrigin('speaking',location.pathname + location.search + hash)}>Practise giving a reason</Link>
+          {' '}· Try a follow-up, then return to this response.
+        </p>}
         {writing && !session && <p className="file-hint warn-note">This report has no matching saved script. You can still read the original file. Its scores are excluded from writing trends.</p>}
         <div className="assessment-page-layout">
           <article className="assessment-main">
@@ -151,10 +162,10 @@ export function AssessmentDetailPage() {
             <section className="assessment-section">
               <h3>Assessment criteria</h3>
               <div className="criteria-grid">
-                {(assessment.criteria || []).map((criterion, index) => {
+                {criteria.map((criterion, index) => {
                   const unscored =
                     /pronunciation/i.test(criterion.name) &&
-                    (/unscored/i.test(criterion.score) || assessment.inventedPronunciation);
+                    (/unscored/i.test(criterion.score) || estimated);
                   return (
                     <div className="criteria-card" key={index}>
                       <strong>{criterion.name}</strong>

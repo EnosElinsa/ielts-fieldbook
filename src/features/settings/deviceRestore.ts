@@ -42,19 +42,24 @@ function restoreData(row: Row): unknown {
         dates(e.helpAt, 'guided hint familiar replay transcript') &&
         (key.includes(':l-') || (!e.plays && !e.playback?.length && !e.support.some(s => s === 'transcript' || s === 'replay'))) &&
         (b.edition !== 2 || (e.helpAt && Object.keys(e.helpAt).length === e.support.length &&
-          e.support.every(s => e.helpAt![s]! >= e.opened && e.helpAt![s]! <= e.updated))) &&
-        (e.playback === undefined || (Array.isArray(e.playback) && e.playback.every(p => fields(p, 'event at') &&
+          e.support.every(s => e.helpAt![s]! >= e.opened && e.helpAt![s]! <= e.updated) &&
+          e.answers.every(a => e.support.every(s => a.support.includes(s) ? e.helpAt![s]! <= a.at : e.helpAt![s]! >= a.at)) &&
+          (e.playback?.filter(p => p.event === 'start').length ?? 0) === e.plays &&
+          !!e.playback?.some(p => p.event === 'end') === e.playedThrough)) &&
+        (e.playback === undefined || (Array.isArray(e.playback) && e.playback.every((p,i,list) => fields(p, 'event at') &&
+          (p.event === 'start' || list[i-1]?.event === 'start') && (!i || list[i-1].at <= p.at) &&
           ['start','pause','end','failure'].includes(p.event) && Number.isSafeInteger(p.at) && p.at >= e.opened && p.at <= e.updated))))) return;
     return { ...b, entries: b.entries.map(e => ({ ...e, imported: true })) };
   }
   if (key.startsWith('writing:skills:')) {
     const j = data as Journal;
     if (!fields(j, 'current entries edition stamp') || !validJournal(j, key.split(':').at(-1)!) ||
-      !j.entries.every(e => fields(e, 'id opened imported supportAt order phase draft first submitted revisions choices hint model familiar reflection completed') &&
+      !j.entries.every(e => fields(e, 'id opened imported supportAt order phase draft first submitted interruptedAt revisions choices hint model familiar reflection completed') &&
+        (e.interruptedAt === undefined || (Number.isSafeInteger(e.interruptedAt) && e.interruptedAt >= e.opened)) &&
         dates(e.supportAt, 'hint model familiar') &&
         (j.edition !== 2 || (e.supportAt && (['model','hint','familiar'] as const).every(k =>
           e[k] ? e.supportAt![k]! >= e.opened : e.supportAt![k] === undefined))) &&
-        (!e.reflection || ['done','revise'].includes(e.phase)) && (!e.model || e.hint || e.familiar) &&
+        (!e.reflection || ['done','revise','review'].includes(e.phase)) && (!e.model || e.hint || e.familiar) &&
         (!e.revisions.length || !!e.completed))) return;
     return { ...j, entries: j.entries.map(e => ({ ...e, imported: true })) };
   }
@@ -123,6 +128,9 @@ export function previewDevice(text: string, owner: string): DevicePreview {
         destination: conflict ? conflictKey + crypto.randomUUID() : row.key, before: disk?.raw ?? null });
     } catch { preview.invalid++; }
   }
+  // A package may carry a current record plus a separate copy of the same key.
+  // Write copies first so the original destination precondition stays true.
+  preview.steps.sort((a,b) => Number(a.destination === a.key) - Number(b.destination === b.key));
   return preview;
 }
 
