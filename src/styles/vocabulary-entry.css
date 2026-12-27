@@ -12,6 +12,7 @@
 .vocabulary-entry-heading :is(h1,h2) { margin: 0; line-height: 1.2; overflow-wrap: anywhere; }
 .vocabulary-entry-heading .actions { flex-wrap: wrap; justify-content: flex-end; }
 .vocabulary-entry-hero .vocabulary-entry-practice { margin: 20px 0 0; padding-block-start: 20px; border-top: 1px solid var(--rule); }
+.vocabulary-entry-practice > .btn { align-self: stretch; }
 .vocabulary-entry :is(.vocabulary-entry-practice,.vocabulary-entry-heading) .btn { min-height: 44px; }
 .vocabulary-entry > .vocabulary-meaning-layout { padding: clamp(18px,3vw,28px); border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); }
 .vocabulary-entry > .vocabulary-meaning-layout > div { min-width: 0; }

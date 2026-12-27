@@ -44,6 +44,28 @@ test('Planning aligns daily values when a metric label wraps', async ({ page }) 
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
 });
 
+test('vocabulary practice actions stay level when just one label wraps', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 820 });
+  await page.goto('/vocabulary/entry/ve-7c716d46?senseId=kaikki%3Ad1a2c857e0039fdb14');
+  const actions = page.locator('.vocabulary-entry-practice > .btn');
+  await expect(actions).toHaveCount(2, { timeout: 30000 });
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [375, 320, 390, 412, 600, 1280]) {
+    await page.setViewportSize({ width, height: 820 });
+    const [primary, modes] = await actions.evaluateAll(buttons => buttons.map(button => {
+      const { top, height } = button.getBoundingClientRect();
+      return { top, height, overflow: button.scrollWidth - button.clientWidth };
+    }));
+    expect(primary.height).toBeGreaterThanOrEqual(44);
+    expect(primary.overflow).toBeLessThanOrEqual(1);
+    expect(modes.overflow).toBeLessThanOrEqual(1);
+    expect(modes.top).toBeCloseTo(primary.top, 1);
+    expect(modes.height).toBeCloseTo(primary.height, 1);
+  }
+  await page.getByRole('button', { name: 'Choose a mode' }).click();
+  await expect(page.getByRole('menuitem', { name: /Meaning recall/ })).toBeVisible();
+});
+
 test('Daily time presets and weekly totals stay aligned beside the navigation rails', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 320, height: 820 });
