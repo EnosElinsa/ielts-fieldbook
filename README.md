@@ -67,7 +67,7 @@ Reading and listening cover Cambridge IELTS 8–21 in an authenticated shared ca
 
 Source content and audio live in ignored local snapshots or the private Supabase catalog/storage. Public builds include metadata only. See [exam content and deployment](docs/exam-content.md) for acquisition, completeness audits, seeding and local sentence alignment.
 
-Requires Node.js 22 or newer.
+Use Node.js 22.18 or newer for native TypeScript imports in the exam tools.
 
 ```bash
 npm ci
@@ -93,11 +93,11 @@ JSON backups include study data but omit recordings. Recordings remain in privat
 
 ## Deploy
 
-Apply SQL migrations in `supabase/migrations` in timestamp order before releasing a frontend that depends on the new schema. Seed shared data with administrator credentials kept outside browser builds:
+Apply SQL migrations in `supabase/migrations` in timestamp order before releasing a frontend that depends on the new schema. Inspect shared data locally. These commands require no credentials and make no network requests. For a separately authorised update, follow the [seed controls](docs/evidence/exam.md#catalogue-operator-checklist).
 
 ```bash
-npm run seed:bank
-npm run seed:vocabulary
+npm run seed:bank -- --dry-run
+npm run seed:vocabulary -- --dry-run
 npm run seed:exams -- --dry-run
 ```
 

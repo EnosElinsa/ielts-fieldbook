@@ -8,7 +8,12 @@ export function createExamAttempt(sections: ExamSection[], questions: ExamQuesti
   const first = sections[0];
   if (sections.some(section => section.skill !== first.skill || section.paperId !== first.paperId)) throw new Error('An attempt must use one skill and one paper.');
   const selected = questions.filter(question => sections.some(section => section.id === question.sectionId));
+  const academicBank = sections.every(section =>
+    section.provenance.sourceVersion === 'ieltscb-2026-10'
+    && /^cambridge:(?:[89]|1[0-9]|2[01]):[1-4]$/.test(section.paperId));
   return {
+    ...(academicBank ? { examTrack: 'academic' as const } : {}),
+    answerRevealed: false, checkedQuestionIds: [],
     id: makeId('exam'), skill: first.skill, sourceId: first.paperId, sectionIds: [...new Set(sections.map(section => section.id))],
     mode, status: 'active', responses: {}, evidence: {}, keywords: {}, errorReasons: {},
     questionTypes: Object.fromEntries(selected.map(question => [question.id, question.type])),

@@ -142,7 +142,7 @@ export function ExamReviewQueuePage({ skill }: { skill: ExamSkill }) {
             <h4>{attemptTitle}</h4>
             <div className="exam-queue-meta">
               <span className="pill">{attempt.mode === 'mock' ? 'Full mock' : 'Practice'}</span>
-              {hasScore && <span>{attempt.score} / {attempt.total} marks</span>}
+              {hasScore && <span>{attempt.score} / {attempt.total} marks{attempt.pendingQuestionIds?.length ? ' · pending review' : ''}</span>}
               <span className={`pill${wrong ? ' red' : allCorrect ? ' green' : ''}`}>{wrong ? `${wrong} to revisit` : allCorrect ? 'All correct' : results.length || hasScore ? 'Review answers' : 'Results unavailable'}</span>
             </div>
             {reasons.length > 0 && <div className="exam-reason-pills">{reasons.map(reason => <span className="pill" key={reason}>{reason}</span>)}</div>}

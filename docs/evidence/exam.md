@@ -44,3 +44,48 @@ Static baseline inspection found that seed-bank reads an environment file, silen
 Use disposable synthetic sources and a memory adapter for absent, empty, sample, incomplete, duplicate and wrong-target inputs, truncated pages, upload interruption, partial writes, drift, prune failures and replay. The production client must be unreachable in local mode. Confirm no writes on invalid input and no deletion before full success. The input digest and remote comparison protect separate failure modes.
 
 An isolated instrumented copy of the old bank CLI, pointed only at synthetic public samples with the private directory absent, received --dry-run. The in-memory adapter recorded three single-row upserts and three single-ID deletes. Replacing the client and the two environment lookups in that copy prevented network and credential use. The flag was ineffective. This is a controlled reproduction of the old path, with no database changes.
+
+## Implementation and local replay
+
+The runtime and CLI share [answer rules](../../src/domain/exam/answerRules.ts) and [versioned source projections](../../src/domain/exam/questionRevisions.ts). The account store still uses schema v13. Fresh attempts on the identified 2026-10 Academic catalogue record the track and explicit initial help state. Unknown catalogues retain unknown category. Scoring freezes the question set and uses that set on submission. A terminal result is never recalculated, even when a score is absent. Historical limitations and disputed rows exclude the result from readiness.
+
+Replay with Node 22.18 or newer, pointing only at the directory containing the five shared exam table exports. The command reads no personal tables.
+
+~~~sh
+node scripts/audit-exam-integrity.mjs --database <local-shared-table-directory> --out local/audits/evidence-v1-exam-after.json
+npx vitest run tests/domain/seed-controls.test.ts tests/domain/exam-contract.test.ts tests/domain/exam.test.ts tests/domain/exam-import.test.ts tests/storage/examCatalog.test.ts src/features/exam --maxWorkers=1
+npm run test:browser -- e2e/exam-evidence.spec.ts --project=chromium
+~~~
+
+Rerun on 27 December covered all 4,757 trials without skipped rows. The old view had 8 failed primaries, 19 groups with at least one rejected alternative, 26 affected groups overall and 3 entirely rejected sets. On the revised view, 31 groups carry a scoped revision. All 4,206 primary keys and all 133 complete choice sets now pass direct replay. There are zero remaining number warnings and all 112 paper/skill pairs have precisely the slots 1–40. Per-question outcomes record the accepted flags before and after, the disposition and the whole-attempt cross-check. The audit preserves its raw warnings as well as revised ones. No bank row was modified.
+
+In addition to the eight and the two numbering corrections above, the reviewed rules preserve listed ordinal-date alternatives for 7292, 7328 and 8418. The limits for 1042 apply to all six later questions, the second block in 1043 changes the numeric allowance for 6–10, and both pages in 1024 provide the omitted one-word instruction. Local rendered markup, accessible source metadata and transcript strings were checked. No publisher reissue, live validation, manual audio adjudication or source edit is implied.
+
+**15 groups still require source adjudication.** In each, a primary passes but at least one listed alternative fails the instruction. Preserve the original key. Treat the whole group as pending in a new submission, retaining the response, total slots and other marks. Leave it out of wrong-answer retries. Do not present an accepted answer, band or learner error for that slot. A historical verdict stays on file with a warning. The count of pending attempts can fall only with separately reviewed new material.
+
+| IDs | Unresolved interpretation |
+| --- | --- |
+| 10237, 10321, 10399, 10908, 10989, 10995, 11195, 11273, 6461, 8390, 9211, 9485 | Written number, time, currency or unit expressions with multiple words. Do not silently ignore word counts or convert an arbitrary phrase to a digit. |
+| 11188, 11193 | Multiple additional date variants include articles and prepositions. The general date examples do not resolve every form for this slot. |
+| 6857 | Expanded possessive phrase exceeds the declared two words. |
+
+For each pending row, compare the declared key with the exact question range and the authorised original, verify alternate forms independently, bind a new correction to the reviewed edition, and replay both views. A new source version must not inherit an earlier exception. Prior snapshots and prior grades remain immutable.
+
+Initial golden checks failed 11 of 21 before implementation. Final targeted run passed 459 tests in 34 files. A first UI sweep exposed an empty alternative that should never be treated as meaningful content, and an independent navigation change blocking the intensive-listening return path. Both were repaired before the passing run. In Chromium at 320 px, the synthetic number-only hint rejected a word and cleared for a number. A disputed gap retained the typed response and denominator with 1/2 confirmed marks, no error retry or band. Local evidence is under %TEMP%/ielts54 in phase2-*.log and exam-e2e/pending.png. No browser tests exposed catalogue data.
+
+## Catalogue operator checklist
+
+Use the current Node 22 LTS release or newer. No seed is part of this local iteration. The isolated test suite supplies synthetic files and a memory adapter, including 1,003 stale rows, a simulated 77-row server cap, repeated and incomplete pages, drift, an interrupted upload, thrown and silent upsert failures, interrupted deletion, replay and changed confirmation. The CLI checks all local objects before constructing a remote adapter. Empty input, missing IDs, duplicate IDs, missing assets, unauthorised personal fields and the public bank samples are rejected. The bank only uploads the referenced assets. No CLI loads environment files or falls back to editorial or public samples.
+
+1. Obtain separate authorisation and backups before accessing a target. Review source, schema, content rights, counts and every unresolved issue. Use the same explicit paths and HTTPS origin in every step. Keep private output local. No service key is needed for the first check.
+2. Run the relevant script with the following arguments. The target is used locally to construct image URLs. Capture the returned input digest. Compare counts against the expected full release. Confirm incomplete topics with the curator. Use a new path for each optional exam manifest and omit that flag from subsequent steps.
+
+~~~sh
+node scripts/seed-bank.mjs --source <private-bank-directory> --target <origin> --dry-run
+node scripts/seed-vocabulary.mjs --source <reviewed-catalogue.json> --target <origin> --dry-run
+node scripts/seed-exams.mjs --catalog <catalog.json> --assets <directory> --audit <audit.json> --target <origin> --dry-run
+~~~
+
+3. For an authorised comparison only, provide SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the isolated job environment. Replace --dry-run with --compare --input <digest>. Inspect counts, the complete extra-ID list for bank pruning and the target-specific confirmation digest. Never copy credentials to command arguments. The exact origin must equal SUPABASE_URL.
+4. Under an exclusive maintenance window, replace --compare with --apply --confirm <difference-digest>, retaining --input. Apply re-reads the whole difference, uploads reviewed media and verifies the rows before any optional deletion. Exam and vocabulary tools never prune. Bank deletion additionally requires --prune --confirm-delete <deletion-digest>. Omit both to preserve extra rows. Recompare if any input or target row changes. The digest binds the complete prior state including payloads and reviewed local asset hashes.
+5. On any interruption inspect the partially applied catalogue and repeat the comparison. Upload and row batches are not atomic. A second administrator could still race an upsert or removal after the last read, so serialize administrator jobs. A storage object does not participate in a database transaction. Retain old media and backups for recovery. Do not use these tools to restore personal data.

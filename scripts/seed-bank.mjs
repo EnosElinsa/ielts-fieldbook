@@ -1,121 +1,67 @@
-import { createClient } from '@supabase/supabase-js';
-import fs from 'node:fs';
+#!/usr/bin/env node
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asRows, digest, runSeed, seedOptions } from './lib/seed.mjs';
 
+const options = seedOptions(process.argv.slice(2));
+if (options.help) {
+  console.log('seed-bank [--source DIRECTORY] [--dry-run | --compare | --apply] [--target ORIGIN --input DIGEST --confirm DIGEST] [--prune --confirm-delete DIGEST]. See docs/evidence/exam.md.');
+  process.exit(0);
+}
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const envFile = path.join(root, '.env');
-if (fs.existsSync(envFile)) {
-  for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
-    const match = line.match(/^([A-Za-z0-9_]+)=(.*)$/);
-    if (match && !process.env[match[1]]) process.env[match[1]] = match[2];
-  }
+const source = await fs.realpath(options.source || path.join(root, 'local/data/banks'));
+const samplesDir = path.join(root, 'public/sample');
+if (source === samplesDir) throw Error('Public samples cannot be seeded.');
+async function read(name) {
+  const file = await fs.realpath(path.join(source, name));
+  if (path.dirname(file) !== source) throw Error('Input leaves the source directory.');
+  const text = await fs.readFile(file, 'utf8');
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { throw Error('Invalid JSON in ' + name); }
+  const sample = JSON.parse(await fs.readFile(path.join(samplesDir, name), 'utf8'));
+  if (JSON.stringify(sample) === JSON.stringify(parsed)) throw Error('Public sample detected in ' + name);
+  return parsed;
 }
-const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-function readBank(name) {
-  const privatePath = path.join(root, 'local', 'data', 'banks', name);
-  const samplePath = path.join(root, 'public', 'sample', name);
-  return JSON.parse(fs.readFileSync(fs.existsSync(privatePath) ? privatePath : samplePath, 'utf8'));
+const writing = await read('questions.json');
+const speaking = await read('speaking-questions.json');
+const topics = Array.isArray(speaking) ? speaking : speaking.topics;
+const examples = (await read('speaking-samples.json')).byId;
+if (!Array.isArray(writing) || writing.some(q => !q?.prompt?.trim() || !['1','2'].includes(String(q.type))))
+  throw Error('Incomplete writing bank.');
+if (!Array.isArray(topics) || topics.some(q => !q?.title?.trim() || !(q.questions?.length || q.cueCard?.length)))
+  throw Error('Incomplete speaking bank.');
+if (!examples || Object.keys(examples).length !== topics.length || topics.some(({id}) => {
+  const item = examples[id];
+  return !item?.samples?.length && !item?.sampleAnswer?.length;
+})) throw Error('Speaking samples do not cover the supplied topics.');
+const types = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif' };
+const assets = [];
+for (const image of new Set(writing.map(row => row.image).filter(Boolean))) {
+  const contentType = types[path.extname(image).toLowerCase()];
+  if (!contentType || !/^question-assets\/[\w .-]+$/.test(image)) throw Error('Unexpected asset reference.');
+  const file = await fs.realpath(path.join(source, image));
+  if (file !== path.join(source, image)) throw Error('Asset outside the reviewed input.');
+  const bytes = await fs.readFile(file);
+  if (!bytes.length) throw Error('Empty asset.');
+  assets.push({ name: path.basename(file), digest: digest(bytes), bytes: bytes.length, contentType });
 }
-
-function rowsFromList(list) {
-  return list.map((item) => ({
-    id: String(item.id),
-    payload: item,
-    updated_at: new Date().toISOString(),
-  }));
-}
-
-async function prune(supabase, table, keepIds) {
-  const keep = new Set(keepIds);
-  const { data, error } = await supabase.from(table).select('id');
-  if (error) throw error;
-  const extra = (data || []).map((row) => row.id).filter((id) => !keep.has(id));
-  if (!extra.length) return 0;
-  const { error: deleteError } = await supabase.from(table).delete().in('id', extra);
-  if (deleteError) throw deleteError;
-  return extra.length;
-}
-
-function withPublicImages(questions) {
-  return questions.map((question) => {
-    const image = String((question && question.image) || '');
-    if (!image.startsWith('question-assets/')) return question;
-    const name = path.basename(image);
-    return Object.assign({}, question, {
-      image: `${url}/storage/v1/object/public/question-assets/${encodeURIComponent(name)}`,
+const tables = {
+  writing_questions: asRows(writing.map(q => q.image ? { ...q,
+    image: (options.target || '') + '/storage/v1/object/public/question-assets/' + encodeURIComponent(path.basename(q.image)),
+  } : q)),
+  speaking_topics: asRows(topics),
+  speaking_samples: Object.entries(examples).map(([id,payload]) => ({id,payload})),
+};
+const upload = async ({ storage }) => {
+  for (const asset of assets) {
+    const bytes = await fs.readFile(path.join(source, 'question-assets', asset.name));
+    if (digest(bytes) !== asset.digest) throw Error('Asset has changed since validation.');
+    const { error } = await storage.from('question-assets').upload(asset.name, bytes, {
+      upsert: true, contentType: asset.contentType, metadata: { sha256: asset.digest },
     });
-  });
-}
-
-function contentType(name) {
-  if (name.endsWith('.png')) return 'image/png';
-  if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
-  if (name.endsWith('.webp')) return 'image/webp';
-  if (name.endsWith('.gif')) return 'image/gif';
-  if (name.endsWith('.svg')) return 'image/svg+xml';
-  return 'application/octet-stream';
-}
-
-async function uploadQuestionAssets(supabase) {
-  const dir = path.join(root, 'local', 'data', 'banks', 'question-assets');
-  if (!fs.existsSync(dir)) return 0;
-  const names = fs.readdirSync(dir).filter((name) => fs.statSync(path.join(dir, name)).isFile());
-  const size = 8;
-  for (let index = 0; index < names.length; index += size) {
-    const chunk = names.slice(index, index + size);
-    await Promise.all(
-      chunk.map(async (name) => {
-        const bytes = fs.readFileSync(path.join(dir, name));
-        const { error } = await supabase.storage.from('question-assets').upload(name, bytes, {
-          upsert: true,
-          contentType: contentType(name),
-        });
-        if (error) throw error;
-      }),
-    );
+    if (error) throw Error('Asset upload interrupted. No rows removed.');
   }
-  return names.length;
-}
-
-async function upsert(supabase, table, rows) {
-  const size = 200;
-  for (let index = 0; index < rows.length; index += size) {
-    const chunk = rows.slice(index, index + size);
-    const { error } = await supabase.from(table).upsert(chunk, { onConflict: 'id' });
-    if (error) throw error;
-  }
-}
-
-if (!url || !key) {
-  console.error('Set VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before seeding.');
-  process.exit(1);
-}
-
-const writing = withPublicImages(readBank('questions.json'));
-const speaking = readBank('speaking-questions.json');
-const samples = readBank('speaking-samples.json');
-const topics = Array.isArray(speaking) ? speaking : speaking.topics || [];
-const byId = samples.byId || {};
-
-const supabase = createClient(url, key, { auth: { persistSession: false } });
-const uploaded = await uploadQuestionAssets(supabase);
-const writingRows = rowsFromList(writing);
-const topicRows = rowsFromList(topics);
-const sampleRows = Object.keys(byId).map((id) => ({
-  id,
-  payload: byId[id],
-  updated_at: new Date().toISOString(),
-}));
-await upsert(supabase, 'writing_questions', writingRows);
-await upsert(supabase, 'speaking_topics', topicRows);
-await upsert(supabase, 'speaking_samples', sampleRows);
-const removedWriting = await prune(supabase, 'writing_questions', writingRows.map((row) => row.id));
-const removedSpeaking = await prune(supabase, 'speaking_topics', topicRows.map((row) => row.id));
-const removedSamples = await prune(supabase, 'speaking_samples', sampleRows.map((row) => row.id));
-console.log(`Seeded ${writing.length} writing questions, ${topics.length} speaking topics, ${Object.keys(byId).length} sample sets. Uploaded ${uploaded} question images.`);
-if (removedWriting || removedSpeaking || removedSamples) {
-  console.log(`Removed ${removedWriting} writing, ${removedSpeaking} speaking, ${removedSamples} sample rows that are not in this bank.`);
-}
+};
+const result = await runSeed({ kind: 'bank', source, tables, assets, upload }, options);
+console.log(JSON.stringify({ ...result, incompleteTopics: topics.filter(t=>t.incomplete).length }, null, 2));

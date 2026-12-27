@@ -53,15 +53,9 @@ node scripts/seed-exams.mjs --dry-run --manifest local/data/exams/bank/seed-mani
 
 Dry run is the default and runs locally. It validates required material, provenance, asset paths and the saved audit. Map questions must reference an image record and FFmpeg must be able to decode each local image. The manifest records counts, checksums, asset size and timing warnings.
 
-To upload after reviewing the manifest, provide `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` through the deployment environment or the ignored `.env.local`/`.env` file. Existing environment variables take precedence. Before writing catalog rows, apply mode fetches each image via a private signed URL and compares its bytes to the decoded local file.
+Use the [catalogue operator checklist](evidence/exam.md#catalogue-operator-checklist) to compare and apply only an explicitly approved input, target, asset set and difference. A local dry run does not load environment files or construct a remote client. Use a fresh path for each optional dry-run manifest. Verify each unresolved warning with the authorized source before release.
 
-To check the published bank, run `node --env-file=.env scripts/audit-exam-integrity.mjs --published`. This reads the shared catalog and verifies the signed response, checksum and decoded frame for every published image.
-
-```powershell
-node scripts/seed-exams.mjs --apply
-```
-
-The explicit apply mode uploads media to the private bucket before seeding catalog tables. It upserts batches of at most 100 rows with no more than four workers. It never prunes unrelated or older rows and never edits private study history. A failed run can retry the same IDs and paths. Apply is not a single database transaction; a failure can leave some catalog tables updated. Re-run to finish, then verify authenticated reads and signed audio/image URLs. Production assets resolve through short-lived signed URLs. Development may use the local Vite overlay; shipping the public frontend alone does not publish the private bank.
+The explicit apply mode uploads media to the private bucket and verifies each image through a signed URL before changing catalogue rows. It upserts at most 100 rows per batch and never prunes exam rows. After any partial failure, compare again before retrying. These uploads are separate from deploying the frontend. Only if authorised, check the published bank with `node scripts/audit-exam-integrity.mjs --published` in the deployment environment. For an offline replay pass `--database DIRECTORY` pointing to an existing local shared catalogue snapshot and `--out local/audits/exam-replay.json`.
 
 Alternate bank paths are supported:
 

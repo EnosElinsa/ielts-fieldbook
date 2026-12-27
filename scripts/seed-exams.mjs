@@ -4,36 +4,35 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { createClient } from '@supabase/supabase-js';
+import { asRows, runSeed, seedOptions } from './lib/seed.mjs';
+import { reviewedQuestion } from '../src/domain/exam/questionRevisions.ts';
 import { validateCatalog } from './lib/exam-import.mjs';
 import { readPrivateExamImage, verifyImageBytes } from './lib/exam-images.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const args = process.argv.slice(2);
-if (args.includes('--help')) {
-  console.log('node scripts/seed-exams.mjs [--dry-run | --apply] [--catalog FILE] [--assets DIR] [--audit FILE] [--manifest FILE]\nDefaults: local/data/exams/bank/catalog.json, local/data/exams/bank/assets, sibling audit.json. Dry run validates every asset and prints counts/checksums. --apply requires SUPABASE_SERVICE_ROLE_KEY.');
+const flags = seedOptions(process.argv.slice(2), true);
+if (flags.help) {
+  console.log('seed-exams [--dry-run | --compare | --apply] [--catalog FILE --assets DIR --audit FILE --manifest FILE] [--target ORIGIN --input DIGEST --confirm DIGEST]. See docs/evidence/exam.md.');
   process.exit(0);
 }
-const options = { apply: false, catalog: path.join(root, 'local/data/exams/bank/catalog.json'), assets: path.join(root, 'local/data/exams/bank/assets'), audit: null, manifest: null };
-for (let index = 0; index < args.length; index++) {
-  const flag = args[index];
-  if (flag === '--apply') options.apply = true;
-  else if (flag === '--dry-run') { if (args.includes('--apply')) throw new Error('Choose --dry-run or --apply, not both.'); }
-  else if (['--catalog', '--assets', '--audit', '--manifest'].includes(flag)) {
-    const value = args[++index];
-    if (!value || value.startsWith('--')) throw new Error(`Missing value for ${flag}.`);
-    options[flag.slice(2)] = path.resolve(value);
-  } else throw new Error(`Unknown argument ${flag}.`);
-}
-
+const options = {
+  ...flags, catalog: path.resolve(flags.catalog || path.join(root, 'local/data/exams/bank/catalog.json')),
+  assets: path.resolve(flags.assets || path.join(root, 'local/data/exams/bank/assets')),
+};
+if ((flags.compare || flags.apply) && !(flags.catalog && flags.assets && flags.audit))
+  throw Error('Specify --catalog, --assets and --audit for remote operations.');
+if ((flags.compare || flags.apply) && flags.manifest) throw Error('Write a local manifest only in dry-run mode.');
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const bytes = await fs.readFile(options.catalog);
-const catalog = JSON.parse(bytes.toString('utf8'));
+let catalog;
+try { catalog = JSON.parse(bytes.toString('utf8')); } catch { throw Error('Invalid exam JSON.'); }
+catalog.questions = catalog.questions.map(reviewedQuestion);
 const validation = validateCatalog(catalog);
 if (validation.errors.length) throw new Error(`Catalog has ${validation.errors.length} audit errors; inspect its audit.json before seeding.`);
 let savedAudit;
 try { savedAudit = JSON.parse(await fs.readFile(options.audit || path.join(path.dirname(options.catalog), 'audit.json'), 'utf8')); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
+if ((flags.compare || flags.apply) && !Array.isArray(savedAudit?.errors)) throw Error('Missing the matching saved audit.');
 if (savedAudit?.errors?.length) throw new Error(`Saved audit has ${savedAudit.errors.length} errors; rebuild the bank before seeding.`);
 const tables = { exam_papers: catalog.papers, exam_sections: catalog.sections, exam_passages: catalog.passages, exam_questions: catalog.questions, exam_assets: catalog.assets };
 const paperIds = new Set(catalog.papers.map(paper => paper.id));
@@ -88,35 +87,12 @@ for (const asset of catalog.assets) {
   if (asset.kind === 'image') verifyImageBytes(buffer, asset.id);
   assets.push({ id:asset.id, storagePath: relative, file: filename, contentType, bytes: buffer.length, sha256: sha256(buffer) });
 }
-const manifest = { mode: options.apply ? 'apply' : 'dry-run', schemaVersion: 1, catalogSha256: sha256(bytes),
+const manifest = { schemaVersion: 1, catalogSha256: sha256(bytes),
   counts: Object.fromEntries(Object.entries(tables).map(([table, rows]) => [table, rows.length])),
   answerSlots: catalog.questions.reduce((sum, question) => sum + (question.points || 1), 0),
   assets: { count: assets.length, bytes: assets.reduce((sum, asset) => sum + asset.bytes, 0), sha256: sha256(JSON.stringify(assets.map(({ storagePath, sha256: digest }) => ({ storagePath, sha256: digest })).sort((a, b) => a.storagePath.localeCompare(b.storagePath)))) },
   warnings: validation.warnings,
 };
-if (options.manifest) {
-  await fs.mkdir(path.dirname(options.manifest), { recursive: true });
-  await fs.writeFile(options.manifest, JSON.stringify(manifest, null, 2));
-}
-console.log(JSON.stringify(manifest, null, 2));
-if (!options.apply) process.exit(0);
-
-// Environment variables win over local files. No secret or endpoint is printed.
-for (const envfile of ['.env.local', '.env']) {
-  let text;
-  try { text = await fs.readFile(path.join(root, envfile), 'utf8'); }
-  catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-  for (const line of text.split(/\r?\n/)) {
-    const pair = line.match(/^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (pair && !process.env[pair[1]]) process.env[pair[1]] = pair[2].replace(/^(['"])(.*)\1$/, '$2');
-  }
-}
-const endpoint = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!endpoint || !key) throw new Error('--apply requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.');
-const url = new URL(endpoint);
-if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw new Error('Remote seed endpoints must use HTTPS.');
-const client = createClient(endpoint, key, { auth: { persistSession: false, autoRefreshToken: false } });
 async function workers(items, action) {
   let index = 0, stopped = false;
   await Promise.all(Array.from({ length: Math.min(4, items.length) }, async () => {
@@ -126,32 +102,37 @@ async function workers(items, action) {
     }
   }));
 }
-let assetCount = 0, reusedCount = 0;
-await workers(assets, async asset => {
-  const bucket = client.storage.from('exam-assets');
-  const { data: existing } = await bucket.info(asset.storagePath);
-  if (existing?.metadata?.sha256 === asset.sha256 && existing.size === asset.bytes) reusedCount++;
-  else {
-    const buffer = await fs.readFile(asset.file);
-    for (let attempt = 0; ; attempt++) {
-      const { error } = await bucket.upload(asset.storagePath, buffer, { contentType: asset.contentType, upsert: true, metadata: { sha256: asset.sha256 } });
-      if (!error) break;
-      const status = Number(error.statusCode || 0);
-      if (attempt >= 3 || (status >= 400 && status < 500 && status !== 408 && status !== 429)) throw new Error(`Exam asset upload failed (${status || 'storage error'}). Catalog rows were not seeded; retry is safe.`);
-      await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt));
+async function upload(client) {
+  let assetCount = 0, reusedCount = 0;
+  await workers(assets, async asset => {
+    const bucket = client.storage.from('exam-assets');
+    const { data: existing } = await bucket.info(asset.storagePath);
+    if (existing?.metadata?.sha256 === asset.sha256 && existing.size === asset.bytes) reusedCount++;
+    else {
+      const buffer = await fs.readFile(asset.file);
+      if (sha256(buffer) !== asset.sha256) throw Error('Asset changed after validation.');
+      for (let attempt = 0; ; attempt++) {
+        const { error } = await bucket.upload(asset.storagePath, buffer, { contentType: asset.contentType, upsert: true, metadata: { sha256: asset.sha256 } });
+        if (!error) break;
+        const status = Number(error.statusCode || 0);
+        if (attempt >= 3 || (status >= 400 && status < 500 && status !== 408 && status !== 429)) throw new Error(`Exam asset upload failed (${status || 'storage error'}). Catalog rows were not seeded; retry is safe.`);
+        await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt));
+      }
     }
-  }
-  if (asset.contentType.startsWith('image/')) await readPrivateExamImage(bucket, asset, asset.sha256);
-  assetCount++;
-  if (assetCount % 10 === 0 || assetCount === assets.length) console.log(`Assets ready: ${assetCount}/${assets.length} (${reusedCount} verified unchanged).`);
-});
-for (const [table, records] of Object.entries(tables)) {
-  const batches = [];
-  for (let offset = 0; offset < records.length; offset += 100) batches.push(records.slice(offset, offset + 100).map(record => ({ id: record.id, payload: record, updated_at: new Date().toISOString() })));
-  await workers(batches, async rows => {
-    const { error } = await client.from(table).upsert(rows, { onConflict: 'id' });
-    if (error) throw new Error(`Exam seed failed for ${table} (${error.code || 'database error'}). No rows were pruned; retry is safe.`);
+    if (asset.contentType.startsWith('image/')) await readPrivateExamImage(bucket, asset, asset.sha256);
+    assetCount++;
+    if (assetCount % 10 === 0 || assetCount === assets.length) console.log(`Assets ready: ${assetCount}/${assets.length} (${reusedCount} verified unchanged).`);
   });
-  console.log(`Seeded ${table}: ${records.length} rows.`);
 }
-console.log('Seed complete. Private assets and shared catalog rows are uploaded; personal practice rows were untouched.');
+const result = await runSeed({
+  kind: 'exams', source: [await fs.realpath(options.catalog), await fs.realpath(options.assets), manifest.catalogSha256, savedAudit],
+  tables: Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, asRows(rows)])),
+  assets: assets.map(({ storagePath, sha256 }) => ({ storagePath, sha256 })),
+  upload,
+}, options);
+const report = { ...result, ...manifest };
+if (options.manifest) {
+  await fs.mkdir(path.dirname(options.manifest), { recursive: true });
+  await fs.writeFile(options.manifest, JSON.stringify(report, null, 2), { flag:'wx' });
+}
+console.log(JSON.stringify(report, null, 2));

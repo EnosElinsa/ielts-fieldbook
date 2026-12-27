@@ -1,3 +1,5 @@
+import { answerLimit, questionKeyAudit } from '../../src/domain/exam/answerRules.ts';
+import { reviewedQuestion } from '../../src/domain/exam/questionRevisions.ts';
 import { parseFragment } from 'parse5';
 import { createHash } from 'node:crypto';
 export const hash = value => createHash('sha256').update(typeof value === 'string' || ArrayBuffer.isView(value) ? value : JSON.stringify(value)).digest('hex');
@@ -83,8 +85,7 @@ export function normalizeSourceSection(raw) {
         const answerValues=String(q.option_names||'').split('|').map(htmlText).filter(Boolean);
         const answer=isText?answerValues[0]:answerIds.map(id=>opts.find(o=>o.id===id)?.text).filter(Boolean);
         const a=answers.find(a=>String(a.question_id)===String(q.id))?.analysis||analysis.find(a=>Number(a.sort)===number)||{};
-        const wordMatch=instructions.match(/(?:NO MORE THAN )?(ONE|TWO|THREE|FOUR|\d+)\s+WORDS?/i);
-        const wordLimit=wordMatch?({ONE:1,TWO:2,THREE:3,FOUR:4}[wordMatch[1].toUpperCase()]||Number(wordMatch[1])):undefined;
+        const wordLimit=answerLimit({ instructions }).maxWords;
         let prompt=htmlText(q.title);
         if(!prompt||/^\d+[.\s]*$/.test(prompt))prompt=`Question ${number} · Complete the marked gap in the ${type==='map'?'map':'text above'}.`;
         const evidenceText=htmlText(a.answer_en||a.en||'');
@@ -92,7 +93,7 @@ export function normalizeSourceSection(raw) {
         const item={id:`question:${q.id}`,paperId,sectionId,skill,number,type,prompt,instructions,stimulusHtml,groupTitle:page.title,groupId,answer:type==='multiple'?answer:typeof answer==='string'?answer:answer[0]||answerValues[0]||'',options:isText?undefined:options,alternatives:isText?answerValues.slice(1):undefined,maxWords:isText?wordLimit:undefined,points:type==='multiple'?section.questions.length:1,explanation:[evidenceText,a.related?`Paraphrase: ${htmlText(a.related)}`:''].filter(Boolean).join('\n'),evidence:evidenceText||found?{text:evidenceText||found.text,sentenceId:found?.id,start:found?.start,end:found?.end}:undefined,provenance};
         if(found)found.questionIds.push(item.id);
         if(htmlText(a.stem).length>1)item.sourceExplanation=htmlText(a.stem);
-        questions.push(item);
+        questions.push(reviewedQuestion(item));
       }
     }
   }
@@ -137,11 +138,12 @@ export function validateCatalog(catalog) {
       if (!asset || asset.kind !== 'image' || !asset.storagePath || asset.unavailable) errors.push(`Invalid source image reference ${q.id}`);
     }
     if(q.options?.length&&!(Array.isArray(q.answer)?q.answer:[q.answer]).every(a=>q.options.includes(a)))errors.push(`Answer outside options ${q.id}`);
-    if(q.maxWords!==undefined&&q.type!=='multiple') {
-      const permitsNumber=/\b(?:AND\s*\/\s*OR|AND|OR)\s+A\s+NUMBER\b/i.test(q.instructions||'');
-      const possible=[...(Array.isArray(q.answer)?q.answer:[q.answer]),...(q.alternatives||[])].filter(answer=>typeof answer==='string'&&answer.trim());
-      if(possible.length&&!possible.some(answer=>answer.trim().split(/\s+/).filter(word=>!permitsNumber||!/\d/.test(word)).length<=q.maxWords))warnings.push(`Answer conflicts with word limit ${q.id}`);
-    }
+    const audit=questionKeyAudit(q);
+    if(audit.multiple && audit.allRejected)warnings.push(`Invalid multiple answer set ${q.id}`);
+    if(!audit.multiple && audit.allRejected)warnings.push(`Answer conflicts with word limit ${q.id}`);
+    if(!audit.multiple && audit.primaryRejected && !audit.allRejected)warnings.push(`Rejected primary answer ${q.id}`);
+    if(audit.alternativeRejected)warnings.push(`Rejected alternative ${q.id}`);
+    if(audit.ambiguous)warnings.push(`Unclear answer limit ${q.id}`);
   }
   for(const s of catalog.sections||[]) {
     const questions=(catalog.questions||[]).filter(q=>q.sectionId===s.id);
