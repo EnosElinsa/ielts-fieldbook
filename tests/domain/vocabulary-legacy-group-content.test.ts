@@ -118,7 +118,7 @@ function legacyEntry(term: string, provider: 'guixue' | 'wordbook', scope = grou
 test.each(['guixue', 'wordbook'] as const)('legacy %s records use the group meaning and example in display and practice', provider => {
   for (const [term, definition, example] of [
     ['parlour', 'A sitting room used for receiving guests or relaxing.', 'The family gathered in the parlour after dinner.'],
-    ['eaves', 'The underside of a roof that extends beyond the external walls of a building.', 'Rainwater dripped from the eaves of the house.'],
+    ['eaves', 'The edges of a roof that extend beyond the walls of a building.', 'Rainwater dripped from the eaves of the house.'],
   ]) {
     const entry = legacyEntry(term, provider);
     const before = structuredClone(entry);

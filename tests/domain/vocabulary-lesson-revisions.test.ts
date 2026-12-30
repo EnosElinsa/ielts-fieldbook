@@ -180,7 +180,7 @@ test('practice scores the grammatical form and substitutions of the actual sente
 const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
 
 test('retired group coverage includes every previously replaced selection', () => {
-  expect(replaced.length).toBeGreaterThanOrEqual(160);
+  expect(replaced.length).toBeGreaterThanOrEqual(185);
 });
 
 test.each(replaced)('retired $term in $unitId keeps its last released text and update preview on a fresh account', row => {
@@ -231,17 +231,31 @@ test('a different public lesson with a shared sense ID is not a personal overrid
 
 test('fresh submissions recognise restored teaching and reject unrelated text under the same ID', () => {
   const checked = new Set<string>();
-  for (const row of lessons.filter(row => row.sense.id.startsWith('wiktionary:restored:'))) {
+  const descend = lessons.find(row => row.term === 'descend' && row.unitId === 'ielts-vocabulary-chapter-16-group-02')!;
+  const series = descend.previousSenses.at(-1)!;
+  expect(series.id).toBe('wiktionary:restored:48ccd117b63e9e223d');
+  expect(series.example).toBe('The figures in the table descend from 95 to 60.');
+  expect(descend.sense.id).toBe('editorial:curriculum:family-descent:ve-9e3cc11b:verb');
+  const restored = lessons.filter(row => row.sense.id.startsWith('wiktionary:restored:'));
+  for (const row of [...restored, { ...descend, sense: series }]) {
     const { bookId, unitId, entryId, sense, term } = row;
     const raw = toVocabularyEntry(getVocabularyCatalogEntryById(entryId)!);
     if (raw.senses.some(item => item.id === sense.id)) continue;
-    const entry = resolve(raw, { bookId, unitId }).entry;
+    const entry = resolve(raw, { bookId, unitId, senseId: sense === series ? series.id : undefined }).entry;
     if (bookId && unitId) entry.sources = [...entry.sources, { type: 'wordbook', bookId, unitId, id: unitId }];
     const cards = getVocabularyReviewQueue({ vocabulary: [entry] },
       { entryId, bookId, unitId, senseId: sense.id, mode: 'dictation', dueOnly: false });
     expect(cards, term).toHaveLength(1);
     const session = createVocabularySession(cards, 'dictation', {});
     session.answers[cards[0].id] = { response: term, answeredAt: session.startedAt, durationMs: 1100 };
+    if (sense === series) {
+      expect(cards[0].entry.senses[0]).toEqual(series);
+      for (const edit of [{ example: 'A different example.' }, { source: 'Personal note' }, { pos: 'noun' }]) {
+        const altered = structuredClone(session);
+        Object.assign(altered.cardSnapshots![0].entry.senses.find(item => item.id === series.id)!, edit);
+        expect(() => buildVocabularySessionCommit(emptyState(), altered, cards)).toThrow(/stale/);
+      }
+    }
     const committed = buildVocabularySessionCommit(emptyState(), session, cards);
     expect(committed.sessionRecord.results[0].senseId).toBe(sense.id);
     expect(committed.state.vocabulary[0].senses).toContainEqual(sense);
@@ -259,6 +273,7 @@ test('fresh submissions recognise restored teaching and reject unrelated text un
 });
 
 test.each([
+  ['grey', 'ielts-vocabulary-chapter-11-group-02', 'She chose a pale grey jacket for the interview.', 'dark grey coat'],
   ['carriage', 'ielts-vocabulary-chapter-14-group-01', 'We found seats in the front carriage.', 'A quiet carriage'],
   ['airline', 'ielts-vocabulary-chapter-14-group-01', 'The airline added a direct flight to Madrid.', 'between Dublin and Rome'],
   ['community', 'ielts-vocabulary-chapter-15-group-01', 'The local community shares a strong tradition of music and dance.', 'Spanish-speaking community'],
@@ -274,6 +289,27 @@ test.each([
   expect(saved.senses[0].example).toBe(oldExample);
   const edited = { ...previous, example: 'My own example for ' + term + '.' };
   expect(resolve({ ...saved, senses: [edited] }, { ...scope, senseId: previous.id }).sense?.example).toBe(edited.example);
+});
+
+test('a pinned transport cycle keeps the parked bicycle while the group teaches the verb', () => {
+  const scope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-14-group-01' };
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById('ve-a95f035')!);
+  const current = resolve(raw, scope);
+  expect(current.sense).toMatchObject({ id: 'kaikki:66fb1db7200c634040', pos: 'verb', example: 'Most of my classmates cycle to university along the canal.' });
+  const pinned = resolve(current.entry, { ...scope, senseId: 'kaikki:2b754fd8c7cae60643' });
+  expect(pinned.curriculumCurrent).toBe(false);
+  expect(pinned.sense).toMatchObject({ id: 'kaikki:2b754fd8c7cae60643', pos: 'noun', example: 'The cycle was parked beside the station.' });
+});
+
+test('the previous cream example upgrades in the default but a saved edit stays personal', () => {
+  const row = lessons.find(item => item.term === 'cream' && !item.unitId)!;
+  const previous = structuredClone(row.previousSenses.at(-1)!);
+  const saved = { ...toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!), senses: [previous] };
+  expect(previous.example).toBe('Add the cream to the soup and stir gently.');
+  expect(resolve(saved).sense?.example).toBe('Whip the cream until it forms soft peaks.');
+  const edited = { ...previous, example: 'I like a little cream with my tea.' };
+  expect(resolve({ ...saved, senses: [edited] }).sense?.example).toBe(edited.example);
+  expect(saved.senses[0]).toEqual(row.previousSenses.at(-1));
 });
 
 test('the two China and china lessons stay separate from tableware and the retired source selection', () => {
@@ -319,4 +355,18 @@ test('the passage for admission still recognises the previous museum wording and
   expect(latest.sense?.example).toContain('every home game');
   const edited = { ...earlier, example: 'My own admission example.' };
   expect(resolve({ ...raw, senses: [edited] }, { ...scope, senseId: earlier.id }).sense?.example).toBe(edited.example);
+});
+
+test('the two insure selections preserve both the certainty and financial meanings', () => {
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById('ve-5fb41413')!);
+  const scope = { bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-04-group-01' };
+  const certainty = resolve(raw, { ...scope, senseId: 'kaikki:dd8f02aed548fb1c79' });
+  const theft = resolve(certainty.entry, { ...scope, senseId: 'kaikki:f3398db12f594c7807' });
+  expect(certainty.curriculum?.basis).toBe('multiple');
+  expect(certainty.curriculum?.senses).toHaveLength(2);
+  expect(certainty.sense?.usage).toContain('Ensure');
+  expect(certainty.sense?.example).toContain('remains safe');
+  expect(theft.sense?.example).toContain('against theft');
+  expect(theft.sense?.register).toBe('transitive');
+  expect(resolve(raw).sense?.example).toContain('damage from fire');
 });

@@ -52,5 +52,23 @@
     "pos": "noun",
     "example": "I checked my mentions for posts that named or tagged my account.",
     "form": "mentions"
+  },
+  {
+    "entryId": "ve-7128c86c",
+    "senseId": "kaikki:57b3c4951a7adbeffb",
+    "term": "parcel",
+    "definition": "An individual item appearing on an invoice or receipt (only in the phrase bill of parcels).",
+    "pos": "noun",
+    "example": "The merchant sent a bill of parcels showing the price of each roll of cloth.",
+    "form": "parcels"
+  },
+  {
+    "entryId": "ve-b30edda",
+    "senseId": "kaikki:c4297b6f1c0d090aac",
+    "term": "power",
+    "definition": "In Christian angelology, an intermediate level of angels, ranked above archangels, but exact position varies by classification scheme.",
+    "pos": "noun",
+    "example": "The painting shows the Powers as a choir of angels ranked above the archangels.",
+    "form": "Powers"
   }
 ]

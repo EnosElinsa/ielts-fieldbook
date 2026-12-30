@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
+import { vocabularyTeaching } from '../../src/domain/vocabulary/runtimeData';
 import { resolveVocabularyLearningContext, VOCABULARY_CONTEXT_VERSION } from '../../src/domain/vocabulary/context';
 import { getVocabularyReviewQueue, normalizeVocabularyCollections } from '../../src/domain/vocabulary';
 import { learningTask } from '../../src/domain/vocabulary/content';
@@ -147,7 +148,18 @@ test('known fragment review keeps explicit dictionary IDs and honest uncertain g
   expect(resolve('rock', 'ielts-vocabulary-chapter-09-group-02').sense?.id).toBe('kaikki:2f15f9e0d26b9cc74f');
   expect(resolve('courtship', 'ielts-vocabulary-chapter-03-group-01').sense?.id).toBe('editorial:courtship:animal-mating');
   expect(resolveVocabularyLearningContext(entry('Mandarin'), { bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-02-group-13' })).toMatchObject({ status: 'unresolved', contentReviewed: true });
-  expect(resolveVocabularyLearningContext(entry('heaven')).sense?.usage).toContain('dated');
+  const raw = entry('heaven');
+  const sky = resolveVocabularyLearningContext(raw).sense;
+  expect(sky).toMatchObject({
+    id: 'kaikki:f23ad8a75848c2c8b8', register: 'literary, usually plural',
+    usage: 'Literary descriptions often use the heavens for the sky.',
+    example: 'The stars shone brightly in the heavens.',
+  });
+  const previous = vocabularyTeaching.lessons!.find(row => row.entryId === raw.id && !row.unitId)?.previousSenses?.[0];
+  expect(previous).toMatchObject({ id: sky!.id, usage: 'dated, plural-normally, poetic' });
+  expect(resolve('heaven', 'ielts-vocabulary-chapter-01-group-04').sense).toMatchObject({
+    id: 'kaikki:a4d66f679ddf38ebab', definition: 'A place or experience that gives someone great pleasure.',
+  });
 });
 
 test('gizmo keeps its source identity and personal edits alongside the informal lesson', () => {

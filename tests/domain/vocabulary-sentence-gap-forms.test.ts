@@ -1,15 +1,25 @@
 import { expect, test } from 'vitest';
 import forms from '../../src/domain/vocabulary/sentenceGapForms.json';
-import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
+import { vocabularyTeaching } from '../../src/domain/vocabulary/runtimeData';
 import catalog from '../../scripts/data/vocabulary-catalog.json';
 import { learningTask, hasVocabularySenseEdits } from '../../src/domain/vocabulary/content';
 import { supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { createVocabularySession, evaluateVocabularySessionAnswer, buildVocabularySessionCommit } from '../../src/domain/vocabulary/session';
 import { getVocabularyReviewQueue } from '../../src/domain/vocabulary';
 import type { VocabularyEntry, VocabularyStore } from '../../src/domain/vocabulary/types';
+import { ensureVocabularyTeachingRegistered } from '../helpers/vocabDataCache';
+
+ensureVocabularyTeachingRegistered();
+const correctionFor = (row: typeof forms[number]) => {
+ const matches = vocabularyTeaching.readiness.corrections.filter(c =>
+  c.entryId === row.entryId && c.senseId === row.senseId && c.example === row.example);
+ expect(matches, row.term).toHaveLength(1);
+ expect(matches[0].originalSense?.id).toBe(row.senseId);
+ return matches[0];
+};
 const select = (row: typeof forms[number]) => {
- const correction = corrections.find(c => c.entryId === row.entryId && c.senseId === row.senseId)!;
- const sense = supplementVocabularySense(row.entryId, correction.originalSense, [], hasVocabularySenseEdits);
+ const correction = correctionFor(row);
+ const sense = supplementVocabularySense(row.entryId, correction.originalSense!, [], hasVocabularySenseEdits);
  const raw = catalog.entries.find(e => e.id === row.entryId)!;
  return { ...raw, senses: [sense] } as VocabularyEntry;
 };
@@ -54,13 +64,13 @@ test('a sentence-gap task and accepted form remain frozen when the saved learnin
 });
 
 test('each authored form has one scoped reviewed sentence and an inflected target', () => {
- expect(forms).toHaveLength(6);
+ expect(forms).toHaveLength(8);
  expect(new Set(forms.map(row=>row.entryId+'|'+row.senseId)).size).toBe(forms.length);
  for(const row of forms){
-  const correction = corrections.find(c=>c.entryId===row.entryId&&c.senseId===row.senseId)!;
+  const correction = correctionFor(row);
   expect(correction.example).toBe(row.example);
   expect(correction.definition).toBe(row.definition);
-  expect(correction.originalSense.pos).toBe(row.pos);
+  expect(correction.originalSense!.pos).toBe(row.pos);
   expect(correction).not.toHaveProperty('exampleKind');
   expect(row.form).not.toBe(row.term);
   expect(row.example.split(row.form)).toHaveLength(2);
