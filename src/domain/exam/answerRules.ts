@@ -86,7 +86,9 @@ export function gradeQuestion(question: ExamQuestion, response: string | string[
   const actualComparable = comparable(question, actual);
   return answers.some(answer => {
     const expectedComparable = comparable(question, normalizeAnswer(answer));
-    return Boolean(expectedComparable) && (expectedComparable === actualComparable || matchesDictationSpelling(expectedComparable, actualComparable));
+    // No lesson sense is available here. Only the answer key can authorise
+    // an ambiguous substitution such as story → storey.
+    return Boolean(expectedComparable) && matchesDictationSpelling(expectedComparable, actualComparable, {});
   });
 }
 

@@ -39,8 +39,8 @@ test('core binds distinct geography and fruit senses without changing notes or I
 
 test.each([
   ['vegetable', 'ielts-vocabulary-chapter-12-group-02', /eaten as food/], ['fruit', 'ielts-vocabulary-chapter-12-group-02', /edible/],
-  ['fruit', 'ielts-vocabulary-chapter-02-group-01', /flower.*seeds/], ['strip', 'ielts-vocabulary-chapter-12-group-02', /piece of material/],
-  ['peel', 'ielts-vocabulary-chapter-12-group-02', /skin or outer layer/], ['peel', 'ielts-vocabulary-chapter-20-group-02', /remove the skin/],
+  ['strip', 'ielts-vocabulary-chapter-12-group-02', /piece of material/],
+  ['peel', 'ielts-vocabulary-chapter-12-group-02', /skin or outer layer/],
   ['order', 'ielts-vocabulary-chapter-12-group-01', /request for food/], ['order', 'ielts-vocabulary-chapter-18-group-03', /command/],
   ['recipe', 'ielts-vocabulary-chapter-12-group-01', /preparing a dish/],
 ])('resolves %s in %s to complete contextual content', (term, unit, expected) => {
@@ -49,6 +49,29 @@ test.each([
   expect(result.sense?.example).toMatch(/[.!?]$/);
   expect(result.sense?.collocations?.length).toBeGreaterThan(1);
   expect(result.reviewed).toBe(true);
+});
+
+test.each([
+  ['fruit', 'ielts-vocabulary-chapter-02-group-01', 'kaikki:00bcd1d9fd758d0560', /flower.*seeds/, /plant or tree to produce crops/],
+  ['peel', 'ielts-vocabulary-chapter-20-group-02', 'kaikki:da496b67dad14f5a59', /remove the skin/, /come off a surface/],
+] as const)('retains reviewed %s for an explicit historical target and teaches the new group verb independently', (term, unitId, senseId, previous, current) => {
+  const originalLesson = resolveVocabularyLearningContext(entry(term), { bookId: 'ielts-vocabulary', unitId, senseId });
+  expect(originalLesson.sense?.id).toBe(senseId);
+  expect(originalLesson.sense?.definition).toMatch(previous);
+  expect(originalLesson.sense?.example).toMatch(/[.!?]$/);
+  expect(originalLesson.sense?.collocations?.length).toBeGreaterThan(1);
+  expect(originalLesson.reviewed).toBe(true);
+  expect(originalLesson.curriculumCurrent).toBe(false);
+
+  const lesson = resolve(term, unitId);
+  expect(lesson.sense?.id).not.toBe(senseId);
+  expect(lesson.sense?.pos).toBe('verb');
+  expect(lesson.sense?.definition).toMatch(current);
+  expect(lesson.sense?.example).toMatch(/[.!?]$/);
+  expect(lesson.sense?.collocations?.length).toBeGreaterThan(1);
+  expect(lesson.curriculumCurrent).toBe(true);
+  expect(lesson.contentReviewed).toBe(true);
+  expect(lesson.reviewed).toBe(false);
 });
 
 test('the food curriculum recommends a treat as food without relabelling the previous medical-care sense', () => {

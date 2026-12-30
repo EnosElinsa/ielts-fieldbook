@@ -52,4 +52,14 @@ describe('word limits that allow a number', () => {
     expect(gradeQuestion(question({ type: 'matching', options: ['colour', 'shape'], answer: 'colour' }), 'color')).toBe(false);
     expect(gradeQuestion(question({ type: 'gap', options: ['colour', 'shape'], answer: 'colour' }), 'color')).toBe(false);
   });
+
+  test('gap answers keep the source alternatives without guessing a different meaning', () => {
+    expect(gradeQuestion(question({ answer: 'story' }), 'storey')).toBe(false);
+    expect(gradeQuestion(question({ answer: 'practice' }), 'practise')).toBe(false);
+    expect(gradeQuestion(question({ answer: 'practice', alternatives: ['practise'] }), 'practise')).toBe(true);
+    expect(gradeQuestion(question({ answer: 'practise' }), 'practice')).toBe(true);
+    expect(gradeQuestion(question({ answer: 'licence' }), 'license')).toBe(true);
+    expect(gradeQuestion(question({ answer: 'programme' }), 'program')).toBe(true);
+    expect(gradeQuestion(question({ answer: 'safety check', maxWords: 2 }), 'safety cheque')).toBe(false);
+  });
 });

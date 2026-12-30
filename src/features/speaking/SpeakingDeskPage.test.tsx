@@ -60,6 +60,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); readPend
 
 test('the speaking footer shows all five scoped draft statuses and retry without leaking another prompt status', () => {
   const [first] = speakingPrompts({ title: 'Your home', questions: ['Where do you live?', 'What do you like about your home?'] }, '1');
+  desk.drafts[first.promptKey] = { transcript: 'I live near the station.' };
   desk.statuses[first.promptKey] = 'unsaved';
   const view = render(<SpeakingDeskPage />);
   expect(view.container.querySelector('.editor-foot [role="status"]')).toHaveTextContent('Draft has unsaved changes.');
@@ -71,7 +72,7 @@ test('the speaking footer shows all five scoped draft statuses and retry without
   expect(view.container.querySelector('.editor-foot [role="status"]')).toHaveTextContent('Draft could not be saved.');
   expect(screen.getByRole('button', { name: 'Retry save' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '2. What do you like about your home?' }));
-  expect(view.container.querySelector('.editor-foot [role="status"]')).toHaveTextContent('Draft saved.');
+  expect(view.container.querySelector('.editor-foot [role="status"]')).toHaveTextContent('Autosave enabled.');
   fireEvent.click(screen.getByRole('button', { name: '1. Where do you live?' }));
   expect(view.container.querySelector('.editor-foot [role="status"]')).toHaveTextContent('Draft could not be saved.');
   desk.statuses[first.promptKey] = 'saved'; view.rerender(<SpeakingDeskPage />);

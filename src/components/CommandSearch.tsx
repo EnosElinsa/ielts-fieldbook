@@ -1,4 +1,5 @@
 import { isGuideRoute } from '../features/guides/routes';
+import { regionalSpellingForms } from '../domain/vocabulary/spelling';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, Headphones, Library, NotebookTabs, PencilLine, Search, UserRound } from 'lucide-react';
@@ -216,7 +217,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
         path,
         title: p.term,
         kind: shortMeaning ? `Vocabulary · ${shortMeaning}` : 'Vocabulary entry',
-        searchText: [p.term, p.meaning, ...definitions, ...synonyms, 'Vocabulary entry'].filter(Boolean).join(' ').toLowerCase(),
+        searchText: [p.term, p.meaning, ...definitions, ...synonyms, ...regionalSpellingForms(p.term, senses[0]), 'Vocabulary entry'].filter(Boolean).join(' ').toLowerCase(),
         Icon: BookOpen,
         run: () => navigate(path),
       };

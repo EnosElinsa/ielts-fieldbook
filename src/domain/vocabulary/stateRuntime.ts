@@ -461,11 +461,12 @@ function contentTokens(text: string, exclude: Set<string>): string[] {
   return [...new Set((normalizeAnswer(text).match(/[a-z]{3,}/g) || []).filter(token => !PRODUCTION_STOPWORDS.has(token) && !exclude.has(token)))];
 }
 
-export function termOccurs(text: string, term: string, pos?: string): boolean {
+export function termOccurs(text: string, term: string, pos?: string, definition?: string): boolean {
   const normalizedText = normalizeAnswer(text);
   const normalizedTerm = normalizeAnswer(term);
   if (!normalizedText || !normalizedTerm) return false;
-  const forms = [normalizedTerm, ...regularWordForms(normalizedTerm, pos)];
+  const forms = [normalizedTerm, ...regularWordForms(normalizedTerm, pos === 'expression' ? undefined : pos)];
+  const context = { pos, definition };
   const escaped = forms.map(form => form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   if (new RegExp(`(^|[^a-z])(?:${escaped})(?=$|[^a-z])`, 'i').test(normalizedText)) return true;
   const termParts = normalizedTerm.split(' ').filter(Boolean);
@@ -475,13 +476,13 @@ export function termOccurs(text: string, term: string, pos?: string): boolean {
   if (termParts.length === 1) {
     const uniqueTokens = new Set(textTokens);
     for (const token of uniqueTokens) {
-      if (forms.some(form => matchesDictationSpelling(form, token))) return true;
+      if (forms.some(form => matchesDictationSpelling(form, token, context))) return true;
     }
     return false;
   }
   for (let i = 0; i <= textTokens.length - termParts.length; i += 1) {
     const phrase = textTokens.slice(i, i + termParts.length).join(' ');
-    if (forms.some(form => matchesDictationSpelling(form, phrase))) return true;
+    if (forms.some(form => matchesDictationSpelling(form, phrase, context))) return true;
   }
   return false;
 }
@@ -490,12 +491,13 @@ export function selectProductionSense(
   entry: VocabularyEntry,
   attempt: { skill?: VocabularySource['skill']; essay: string },
 ): VocabularySense | undefined {
-  if (entry.senses.length <= 1) return entry.senses[0];
+  const candidates = entry.senses.filter(sense => termOccurs(attempt.essay, entry.term, sense.pos, sense.definition));
+  if (candidates.length <= 1) return candidates[0];
   const termTokens = new Set(normalizeAnswer(entry.term).match(/[a-z]+/g) || []);
   const essayTokens = new Set(contentTokens(attempt.essay, termTokens));
-  let best = entry.senses[0];
+  let best = candidates[0];
   let bestScore = -1;
-  for (const sense of entry.senses) {
+  for (const sense of candidates) {
     let score = 0;
     for (const collocation of sense.collocations || []) {
       if (collocation.trim() && termOccurs(attempt.essay, collocation, sense.pos)) score += 10 + collocation.trim().split(/\s+/).length;
@@ -532,8 +534,8 @@ export function collectVocabularyProduction(
   attempt: { id: string; skill?: VocabularySource['skill']; essay: string; date: string; vocabularyTargets?: unknown[] },
 ) {
   ensureStore(state);
-  const matches = state.vocabulary.filter(entry => !entry.tags.includes('archived') && termOccurs(attempt.essay, entry.term));
-  const targets = matches.flatMap(entry => {
+  const targets = state.vocabulary.flatMap(entry => {
+    if (entry.tags.includes('archived')) return [];
     const sense = selectProductionSense(entry, attempt);
     return sense ? [{ entryId: entry.id, senseId: sense.id, term: entry.term, definition: sense.definition }] : [];
   });

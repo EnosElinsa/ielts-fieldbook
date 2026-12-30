@@ -65,10 +65,9 @@ export function Pronunciation({ entry, sense: selectedSense, accent = 'uk', opti
     if (activeAction === action) { player.stop(); setActiveAction(null); setPlayback(null); setMessage('Stopped.'); return; }
     const token = generation.current; setActiveAction(action); setMessage(''); setPlayback(null);
     if (!recording && !deviceOnly) setFailedAccent(undefined);
-    const [result] = await Promise.all([
-      player.play(entry, { ...options, sense, accent: requestedAccent, recording, deviceOnly: deviceOnly || options.deviceOnly }),
-      compact ? ensureMediaLoaded() : Promise.resolve(),
-    ]);
+    // The compact button should follow playback, even if credits are still loading.
+    if (compact) void ensureMediaLoaded();
+    const result = await player.play(entry, { ...options, sense, accent: requestedAccent, recording, deviceOnly: deviceOnly || options.deviceOnly });
     if (token !== generation.current || attempt !== playAttempt.current) return;
     setActiveAction(null); setPlayback(result); setMessage(playbackMessage(result));
     if (!result.ok && result.reason !== 'cancelled' && !recording && !deviceOnly) setFailedAccent(requestedAccent);

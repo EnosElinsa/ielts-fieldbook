@@ -10,17 +10,18 @@ export function resolveRegionalSpellingWrongWords(state: VocabularyStore, at = n
     if (!wrong?.active) continue;
     const entry = state.vocabulary.find(item => item.id === learning.entryId);
     if (!entry) continue;
+    const sense = entry.senses.find(row => row.id === learning.senseId);
     const sameSense = (row: { entryId: string; senseId?: string }) => row.entryId === entry.id && (!row.senseId || row.senseId === learning.senseId);
     const failures = [...(state.vocabularyReviews || []), ...(state.vocabularyEvidence || [])]
       .filter(row => sameSense(row) && row.mode === 'dictation' && row.result === 'failure');
-    if (!failures.length || failures.some(row => !isRegionalSpellingDifference(entry.term, row.response))) continue;
+    if (!failures.length || failures.some(row => !isRegionalSpellingDifference(entry.term, row.response, row.senseId ? sense ?? {} : {}))) continue;
     if (wrong.lastFailureAt && !failures.some(row => row.occurredAt && Date.parse(row.occurredAt) === Date.parse(wrong.lastFailureAt!))) continue;
     const imported = (state.vocabularyImportBatches || []).flatMap(batch =>
       Array.isArray(batch.summaries) ? batch.summaries as { entryId: string; currentlyWrong?: boolean; undatedHistory?: { correct?: boolean; response?: string }[] }[] : []
     ).filter(summary => summary.entryId === entry.id && summary.currentlyWrong);
     if (!wrong.lastFailureAt && imported.length && imported.some(summary => {
       const failed = summary.undatedHistory?.filter(event => event.correct === false) || [];
-      return !failed.length || failed.some(event => !isRegionalSpellingDifference(entry.term, event.response));
+      return !failed.length || failed.some(event => !isRegionalSpellingDifference(entry.term, event.response, {}));
     })) continue;
     wrong.active = false; wrong.resolvedAt = at; wrong.successesSinceFailure = 0;
     const active = Object.values(learning.wrong.modes).filter(mode => mode?.active);

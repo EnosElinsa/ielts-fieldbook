@@ -7,11 +7,17 @@ import type { Story } from '../../domain/stories';
 import { StoriesPage } from './StoriesPage';
 const identity = vi.hoisted(() => ({
   owner: 'one',
+  openModal: vi.fn(),
+  setEditingStoryId: vi.fn(),
+  setStoryPresetTopicIds: vi.fn(),
   stories: [{ id: 'one', title: 'Mountain trip', event: 'A quiet hike', tags: ['Travel'], topicIds: [], createdAt: '2026-10-10' }] as Array<Partial<Story>>,
 }));
 vi.mock('../../storage/remote', () => ({accountId: () => identity.owner}));
 vi.mock('../../context/FieldbookContext', () => ({useFieldbook: () => ({
   state:{speakingTopics:[],stories: identity.stories},
+  openModal: identity.openModal,
+  setEditingStoryId: identity.setEditingStoryId,
+  setStoryPresetTopicIds: identity.setStoryPresetTopicIds,
 })}));
 beforeEach(() => {
   sessionStorage.clear();
@@ -19,6 +25,26 @@ beforeEach(() => {
   identity.stories = [{ id: 'one', title: 'Mountain trip', event: 'A quiet hike', tags: ['Travel'], topicIds: [], createdAt: '2026-10-10' }];
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+test('empty stories offers one new story action and filtered stories retain recovery', async () => {
+  const user = userEvent.setup();
+  const saved = identity.stories;
+  identity.stories = [];
+  const view = render(<StoriesPage />);
+  expect(screen.getByText('No stories yet.')).toBeInTheDocument();
+  const create = screen.getByRole('button', { name: 'Write a story' });
+  expect(create).toHaveClass('primary');
+  await user.click(create);
+  expect(identity.setEditingStoryId).toHaveBeenCalledWith(null);
+  expect(identity.setStoryPresetTopicIds).toHaveBeenCalledWith([]);
+  expect(identity.openModal).toHaveBeenCalledWith('story');
+  identity.stories = saved;
+  view.rerender(<StoriesPage />);
+  await user.type(screen.getByRole('textbox', { name: 'Search stories' }), 'absent');
+  expect(screen.getByText('No stories match your filters.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Write a story' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.getByText('Mountain trip')).toBeVisible();
+});
 test('story filters return after remount and remain isolated between accounts', async () => {
   const user = userEvent.setup(); const first=render(<StoriesPage />);
   await user.type(screen.getByRole('textbox', {name:'Search stories'}), 'Mountain');

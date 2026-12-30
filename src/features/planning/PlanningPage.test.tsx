@@ -356,6 +356,7 @@ test('waiting selection protects started tasks and keeps failed bulk saves retry
  await userEvent.click(screen.getByRole('button',{name:'Select this page'}));
  await userEvent.click(screen.getByRole('button',{name:'Preview skip'}));
  expect(screen.getByRole('dialog',{name:'Review task changes'})).toHaveTextContent('Old pending');
+ expect(screen.getByRole('dialog')).toHaveAccessibleDescription('1 selected task · 0 related schedule changes.');
  mocks.bulk.mockResolvedValueOnce(false);await userEvent.click(screen.getByRole('button',{name:'Save task changes'}));expect(await screen.findByRole('alert')).toHaveTextContent(/could not be saved/i);
  await userEvent.click(screen.getByRole('button',{name:'Save task changes'}));expect(mocks.bulk).toHaveBeenCalledTimes(2);
 });
@@ -369,6 +370,8 @@ test('automatic replan preview distinguishes selected tasks from related schedul
  const dialog=screen.getByRole('dialog',{name:'Review task changes'});
  expect(within(dialog).getAllByText('Selected task')).toHaveLength(1);
  expect(within(dialog).getAllByText('Related schedule change').length).toBeGreaterThan(0);
+ expect(dialog).toHaveAccessibleDescription(/^1 selected task · .* Tasks that cannot fit remain waiting\.$/);
+ expect(dialog).not.toHaveTextContent('Unarchiving');
   expect(dialog).toHaveTextContent('30 → 24 min');
   expect(dialog).toHaveTextContent('Scheduled using the current study budget and progress.');
 });

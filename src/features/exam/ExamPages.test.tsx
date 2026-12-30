@@ -200,6 +200,19 @@ test('Cambridge 18 choice instructions and option letters have separate readable
   });
 });
 
+test('an imported title is shown once and keeps its original annotation anchor and text', async () => {
+  mocks.catalog.passages[0].title = 'A city garden (1874—1900)';
+  mocks.catalog.passages[0].paragraphs = [
+    { id:'title', text:'A city garden (1874-1900)' },
+    { id:'body', text:'A city garden (1874-1900) was the model for the park.' },
+  ];
+  practice();
+  const heading = await screen.findByRole('heading', {name:'A city garden (1874-1900)'});
+  expect(heading.querySelector('[data-source-block="passage:passage:title"]')).toHaveTextContent('A city garden (1874-1900)');
+  expect(document.querySelectorAll('.exam-passage p')).toHaveLength(1);
+  expect(screen.getByText(/was the model for the park/)).toBeVisible();
+});
+
 test('legacy letter and question markers restore real paragraphs without changing annotation anchors', async () => {
   mocks.catalog.passages[0].paragraphs = [
     { id: 'old-0', text: 'A 14' }, { id: 'old-1', text: 'The garden opened.' }, { id: 'old-2', text: 'It was green.' },

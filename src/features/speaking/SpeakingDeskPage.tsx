@@ -977,7 +977,7 @@ export function SpeakingDeskPage() {
           {audioUrl ? <RecordingPlayer src={audioUrl} label="Current recording" onPlaybackChange={() => setPhase('playback')} /> : null}
           {uploadError ? (
             <div className="recording-upload-error" role="alert">
-              <p>The recording could not upload. It remains available until you leave this practice.</p>
+              <p>Recording upload failed. Retry or download your recording before leaving.</p>
               <div className="btn-row">
                 <button type="button" className="btn line" disabled={uploading} onClick={() => finishAttempt()}>
                   <RotateCcw size={16} aria-hidden="true" /> Retry upload
@@ -1061,8 +1061,8 @@ export function SpeakingDeskPage() {
                       ? 'Waiting to save draft...'
                       : saveStatus === 'saving'
                         ? 'Saving draft...'
-                        : saveStatus === 'saved'
-                          ? 'Draft saved. Synced to your account.'
+                        : saveStatus === 'saved' && (transcript.trim() || notes.trim())
+                          ? 'Draft saved.'
                           : 'Autosave enabled.'}{' '}
               {saveStatus !== 'saved' && (device === false ? 'No device copy. Keep this tab open. ' : device ? 'Device copy written. ' : '')}
               {audioBlob && !audioSaved

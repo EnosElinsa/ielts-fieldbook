@@ -236,18 +236,34 @@ export function buildVocabularyResources(
   const lessons: NonNullable<VocabularyTeachingData['lessons']> = data('lessonRevisions');
   // Evidence hashes and unchanged-ID rationales belong to the source audit.
   // Preserve the entire earlier text and provenance for frozen targets.
-  const current = lessons.map(row => {
+  const compactLesson = (row: typeof lessons[number]) => {
     const fields = Object.entries(row).filter(([key]) =>
       !['beforeDisplayHash', 'sourceHash'].includes(key) &&
       (key !== 'term' || row.form || row.substitution) &&
       (key !== 'reason' || row.sense.id !== row.previousSenses[0].id));
     return Object.fromEntries(fields) as typeof row;
-  });
-  // Keep recent dictionary-only revisions out of every historical catalogue.
+  };
+  const current = lessons.map(compactLesson);
   const additions = compactCorrections(data('dictionaryDisplayRevisions'));
   const readiness = { ...base.readiness, corrections: [...base.readiness.corrections, ...additions] };
   const generated = buildResourceCatalog(source, { ...base, readiness, lessons: current }, cache, resources, true);
   if (!includeHistory) return generated;
+  // Releases 53 and 54 used the same ordered lesson and dictionary tables.
+  // Both now have append-only additions, plus a few replaced lesson rows.
+  const prior = readHistory('resourceLessonBaseline') as {
+    lessonCount: number; dictionaryCount: number;
+    previous: { index: number; row: typeof lessons[number] }[];
+  };
+  const previousLessons = current.slice(0, prior.lessonCount);
+  for (const { index, row } of prior.previous) {
+    const active = previousLessons[index];
+    if (active?.entryId !== row.entryId || active.unitId !== row.unitId || active.bookId !== row.bookId) {
+      throw new Error('Cannot restore historical lesson at index ' + index);
+    }
+    previousLessons[index] = compactLesson(row);
+  }
+  const previousReadiness = { ...base.readiness, corrections: [...base.readiness.corrections, ...additions.slice(0, prior.dictionaryCount)] };
+  buildResourceCatalog(source, { ...base, readiness: previousReadiness, lessons: previousLessons }, cache, resources, true);
   // Release 52 already used compact packs. Older snapshots predate compaction.
   buildResourceCatalog(source, base, cache, resources, true);
   // Reverse each published correction batch in order to preserve its exact URLs and bytes.

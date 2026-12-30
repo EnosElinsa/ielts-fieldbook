@@ -554,13 +554,16 @@ function normalizeQuoteText(value: unknown): string {
     .trim();
 }
 
-export function syncProductionVocabularyEvidence(state: VocabularyStore, assessment: { id: string; date: string; vocabularyEvidenceRows?: { term: string; result: string; evidence: string }[] }, attempt: { id: string; essay: string; skill?: VocabularySource['skill']; vocabularyTargets?: { entryId: string; senseId: string; term: string }[] }) {
+export function syncProductionVocabularyEvidence(state: VocabularyStore, assessment: { id: string; date: string; vocabularyEvidenceRows?: { term: string; result: string; evidence: string }[] }, attempt: { id: string; essay: string; skill?: VocabularySource['skill']; vocabularyTargets?: { entryId: string; senseId: string; term: string; definition?: string }[] }) {
   const normalizedEssay = normalizeQuoteText(attempt.essay).toLocaleLowerCase('en');
   (assessment.vocabularyEvidenceRows || []).forEach(row => {
     const target = attempt.vocabularyTargets?.find(target => normalizeAnswer(target.term) === normalizeAnswer(row.term));
     const quote = row.evidence.trim();
     const normalizedQuote = normalizeQuoteText(quote);
-    if (!target || !normalizedQuote || !normalizedEssay.includes(normalizedQuote.toLocaleLowerCase('en')) || !termOccurs(normalizedQuote, target.term) || !['success', 'partial', 'failure'].includes(row.result)) return;
+    if (!target || !normalizedQuote || !normalizedEssay.includes(normalizedQuote.toLocaleLowerCase('en')) || !['success', 'partial', 'failure'].includes(row.result)) return;
+    const sense = state.vocabulary.find(entry => entry.id === target.entryId)?.senses.find(item =>
+      item.id === target.senseId && item.definition === target.definition);
+    if (!termOccurs(normalizedQuote, target.term, sense?.pos, target.definition)) return;
     recordVocabularyReview(state, { id: `assessed:${assessment.id}:${target.entryId}`, entryId: target.entryId, senseId: target.senseId, skill: attempt.skill || 'writing', mode: 'production', result: row.result as VocabularyResult, response: quote, sourceType: 'assessment', sourceId: assessment.id, occurredAt: assessment.date, verification: 'assessed' });
   });
 }

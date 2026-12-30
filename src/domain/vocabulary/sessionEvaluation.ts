@@ -68,7 +68,7 @@ export function evaluateVocabularySessionAnswer(
     result =
       Boolean(normalizedText) &&
       !isDistractorOption &&
-      card.task.acceptedAnswers.some(answer => matchesDictationSpelling(answer, text))
+      card.task.acceptedAnswers.some(answer => matchesDictationSpelling(answer, text, card.mode === 'cloze' ? sense : { pos: sense?.pos }))
         ? 'success'
         : 'failure';
     if (!normalizedText) errorType = 'unanswered';
@@ -82,14 +82,14 @@ export function evaluateVocabularySessionAnswer(
     result =
       Boolean(normalizedText) &&
       !isDistractorOption &&
-      accepted.some(answer => matchesDictationSpelling(answer, text))
+      accepted.some(answer => matchesDictationSpelling(answer, text, { pos: sense?.pos }))
         ? 'success'
         : 'failure';
     if (!normalizedText) errorType = 'unanswered';
   } else {
     result = (
       ['dictation', 'definition', 'cloze', 'synonym', 'distinction'].includes(card.mode)
-        ? matchesDictationSpelling(expectedAnswer, text)
+        ? matchesDictationSpelling(expectedAnswer, text, sense ?? {})
         : normalizedText === normalizeAnswer(expectedAnswer) && Boolean(normalizedText)
     )
       ? 'success'

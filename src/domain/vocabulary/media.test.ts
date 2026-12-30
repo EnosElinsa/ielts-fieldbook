@@ -11,6 +11,22 @@ ensureVocabularyTeachingRegistered();
 const core = { id: 've-7c70dbbe', term: 'core', senses: [supplements.bindings.find(item => item.entryId === 've-7c70dbbe' && item.unitId === 'ielts-vocabulary-chapter-01-group-01')!.originalSense] } as unknown as VocabularyEntry;
 afterEach(() => vi.unstubAllGlobals());
 describe('sense-bound vocabulary media', () => {
+ test('a stalled audio metadata response times out for all waiters and the next play retries', async () => {
+  vi.useFakeTimers();
+  try {
+   const entry = { id: 'timeout-pronunciation', term: 'say' } as VocabularyEntry;
+   const fetcher = vi.fn().mockResolvedValueOnce({ ok: true, json: () => new Promise(() => {}) })
+    .mockResolvedValue({ ok: true, json: async () => ({ [entry.id]: { version: 'recovered', recordings: [] } }) });
+   vi.stubGlobal('fetch', fetcher);
+   const pending = [getVocabularyMedia(entry, {retry:true}), getVocabularyMedia(entry)];
+   await vi.advanceTimersByTimeAsync(10_001);
+   expect(fetcher).toHaveBeenCalledTimes(1);
+   expect(fetcher.mock.calls[0][1]?.signal.aborted).toBe(true);
+   expect((await Promise.all(pending)).every(result => result.loadError)).toBe(true);
+   expect((await getVocabularyMedia(entry)).version).toBe('recovered');
+   expect(fetcher).toHaveBeenCalledTimes(2);
+  } finally { vi.useRealTimers(); }
+ });
  test('drawn food concepts need the selected concrete noun definition', () => {
   const resolved = resolveVocabularyLearningContext(core);
   const as = (term: string, definition: string, pos = 'noun') => ({ ...resolved, entry: { ...resolved.entry, term }, sense: { ...resolved.sense!, definition, pos } });
@@ -90,7 +106,8 @@ describe('sense-bound vocabulary media', () => {
   const rejected = manifest.recordings.filter(item => item.wordformConfirmed === false);
   expect(rejected.length).toBeGreaterThan(0);
   expect(rejected.every(item => item.aliases?.length)).toBe(true);
-  const resolved = await getVocabularyMedia(entry);
+  // Load this test's real shard even when a synthetic entry hashed to the same cache key.
+  const resolved = await getVocabularyMedia(entry, { retry: true });
   expect(resolved.recordings).toEqual(manifest.recordings);
   expect(resolved.recordings.filter(item => item.wordformConfirmed !== false).some(item => /currant|baa/i.test(item.url))).toBe(false);
   // Looking up the original canonical URL also preserves the same rejected evidence.

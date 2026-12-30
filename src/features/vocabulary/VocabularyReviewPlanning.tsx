@@ -5,6 +5,7 @@ import { DateField } from '../../components/ui';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { TaskStartButton } from '../planning/StudySchedule';
 import { dateKey } from '../../domain/utils';
+import { upcomingReviewTime } from '../../lib/planCatalog';
 import { normalizeReviewScope } from '../../domain/vocabulary/reviewPlanning';
 import { modeLabel } from './practicePresentation';
 import type { VocabularyPracticeController } from './useVocabularyPracticeController';
@@ -23,15 +24,34 @@ function reviewRange(plan:StudyPlan){
 export function PlannedReviewList(){
  const fb=useCoreFieldbook();
  const tasks=((fb.state.plans||[]) as StudyPlan[]).filter(plan=>plan.skill==='vocabulary'&&plan.target?.type==='vocabulary'&&plan.target.mode==='due-review'&&!plan.archivedAt&&!plan.onHold&&['pending','in_progress'].includes(plan.status)).sort((a,b)=>a.dateKey.localeCompare(b.dateKey));
- const today=dateKey(new Date());
- const current=tasks.filter(plan=>plan.dateKey<=today),upcoming=tasks.filter(plan=>plan.dateKey>today);
+ const [, refresh] = useState(0);
+ const now = new Date();
+ const today = dateKey(now);
+ const current: StudyPlan[] = [], upcoming: StudyPlan[] = [];
+ let boundary = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+ for (const plan of tasks) {
+   const available = upcomingReviewTime(plan, now);
+   if (plan.dateKey > today || available) upcoming.push(plan);
+   else current.push(plan);
+   if (available) boundary = Math.min(boundary, available.getTime());
+ }
+ const hasUpcoming = upcoming.length > 0;
+ useEffect(() => {
+   if (!hasUpcoming) return;
+   const update = () => refresh(value => value + 1);
+   const timer = window.setTimeout(update, Math.max(1, boundary - Date.now() + 1));
+   window.addEventListener('focus', update);
+   return () => {
+     window.clearTimeout(timer);
+     window.removeEventListener('focus', update);
+   };
+ }, [boundary, hasUpcoming]);
  const row=(plan:StudyPlan)=><article key={plan.id}><div><h4>{plan.title}</h4><p>{plan.target.type==='vocabulary'?modeLabel(plan.target.assessmentMode):''} · {plan.target.type==='vocabulary'&&plan.target.binding==='frozen'?`${plan.target.cards.length} fixed questions · ${new Set(plan.target.cards.map(ref=>ref.entryId)).size} words`:`Up to ${plan.quantity||plan.estimatedMinutes} questions`}</p><p>{plan.origin==='manual'?'User arranged':'System arranged'} · {formatDateKey(plan.dateKey)} · {reviewRange(plan)}</p></div><TaskStartButton plan={plan}/></article>;
  return <section className="practice-planned-list" aria-label="Planned review">
-  <header><h3>Planned review</h3><p>{current.length?`${current.length} ready today`:'No reviews planned for today.'}</p></header>
+  <header><h3>Planned review</h3><p>{current.length?`${current.length} ready today`:hasUpcoming?'No reviews ready yet.':'No planned reviews.'}</p></header>
   {current.slice(0,2).map(row)}
   {current.length>2&&<details><summary>More ready reviews · {current.length-2}</summary>{current.slice(2).map(row)}</details>}
   {upcoming.length>0&&<details><summary>Upcoming reviews · {upcoming.length}</summary>{upcoming.map(row)}</details>}
-  {!tasks.length&&<p>No planned reviews. Start a self-directed session or arrange one below.</p>}
  </section>;
 }
 
@@ -52,6 +72,7 @@ export function ReviewStartButton({controller:c,disabled,label}:{controller:Voca
   const identities=new Set(c.queue.map(card=>JSON.stringify([card.entryId,card.senseId])));
   const type=c.wrongOnly?'wrong':c.dueOnly?'due':'custom';
   const matches=((c.state.plans||[]) as StudyPlan[]).filter(plan=>{
+    if (upcomingReviewTime(plan)) return false;
     if(plan.kind!=='vocabulary'||!['pending','in_progress'].includes(plan.status)||plan.archivedAt||plan.onHold||plan.target?.type!=='vocabulary'||plan.target.mode!=='due-review'||plan.target.assessmentMode!==c.mode)return false;
     if(plan.target.binding==='frozen')return plan.target.cards.length>0&&plan.target.cards.every(ref=>identities.has(JSON.stringify([ref.entryId,ref.senseId])));
     const target=plan.target as typeof plan.target&{reviewType?:string;reviewFilter?:unknown};

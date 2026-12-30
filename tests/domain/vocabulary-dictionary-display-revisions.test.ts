@@ -4,7 +4,7 @@ import { hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabula
 import { isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { vocabularySensePresentation } from '../../src/domain/vocabulary/dictionaryPresentation';
 import type { ReadinessSupplement } from '../../src/domain/vocabulary/runtimeData';
-import { getVocabularyCatalogEntryById, toVocabularyEntry } from '../helpers/vocabDataCache';
+import { getDictionaryEntryData, getVocabularyCatalogEntryById, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 const revisions = JSON.parse(readFileSync('src/domain/vocabulary/dictionaryDisplayRevisions.json', 'utf8')) as ReadinessSupplement[];
 
@@ -25,7 +25,8 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 });
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
-  expect(revisions).toHaveLength(403);
+  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(403);
+  expect(revisions).toHaveLength(763);
   for (const row of revisions) {
     const source = row.originalSense!;
     const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
@@ -45,5 +46,40 @@ test('dictionary wording changes stay with one source and leave explicit learner
       const edited = { ...source, ...edit };
       expect(supplementVocabularySense(row.entryId, edited, [source], hasVocabularySenseEdits, { kind: 'dictionary-source' }, source)).toEqual(edited);
     }
+  }
+});
+
+test.each([
+  ['kaikki:62217996750878f54f', /delegates from five countries/, /ceasefire/],
+  ['kaikki:814204adfc9d8b50e9', /researchers/i, /child development/],
+  ['kaikki:9a0f59970d730aed3e', /photograph the stars/, /expose the film for several minutes/],
+] as const)('keeps the example specific to dictionary sense %s', (senseId, context, use) => {
+  const row = revisions.find(item => item.senseId === senseId)!;
+  const source = row.originalSense!;
+  const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
+  const { example } = vocabularySensePresentation(current);
+  expect(example).toMatch(context);
+  expect(example).toMatch(use);
+});
+
+test('new dictionary examples fill blank source fields and support a gap without changing any other field', () => {
+  const batch = revisions.filter(row => row.variantId?.startsWith('dictionary-sentence:01:'));
+  expect(batch).toHaveLength(360);
+  expect(new Set(batch.map(row => row.example)).size).toBe(batch.length);
+  for (const row of batch) {
+    const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+    const source = getDictionaryEntryData(entry.term.toLowerCase()).senses.find(sense => sense.id === row.senseId)!;
+    expect(source, entry.term).toEqual(row.originalSense);
+    expect(source.example, entry.term).toBe('');
+    const current = supplementVocabularySense(entry.id, source, [source], hasVocabularySenseEdits);
+    expect(current, entry.term).toEqual({
+      ...source, example: row.example,
+      editorial: { source: 'Fieldbook core content review', license: 'CC-BY-4.0', attribution: 'Fieldbook editorial contributors' },
+    });
+    const task = learningTask({ ...entry, senses: [current] }, current, 'cloze');
+    expect(task?.acceptedAnswers, entry.term).toEqual([entry.term]);
+    expect(task?.prompt.replace('_____', entry.term).toLowerCase(), entry.term).toBe(row.example.toLowerCase());
+    const cleared = { ...current, source: 'Personal note', example: '' };
+    expect(supplementVocabularySense(entry.id, cleared, [source], hasVocabularySenseEdits, { kind: 'dictionary-source' }, source)).toEqual(cleared);
   }
 });

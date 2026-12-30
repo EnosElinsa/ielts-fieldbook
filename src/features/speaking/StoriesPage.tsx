@@ -268,17 +268,18 @@ function StoriesPageInner({ routerLocation }: { routerLocation: ReturnType<typeo
               </article>
             );
           })
-        ) : (
+        ) : fb.state.stories.length ? (
           <Empty
-            message={fb.state.stories.length ? 'No stories match your filters.' : 'No stories yet.'}
-            label={fb.state.stories.length ? 'Clear filters' : 'Write a story'}
+            message="No stories match your filters."
+            label="Clear filters"
             onAction={() => {
-              if (fb.state.stories.length) { setSearch(''); setTag('all'); setTopic('all'); return; }
-              setEditingStoryId(null);
-              setStoryPresetTopicIds([]);
-              openModal('story');
+              setSearch('');
+              setTag('all');
+              setTopic('all');
             }}
           />
+        ) : (
+          <Empty message="No stories yet." />
         )}
       </div>
       {dialog}

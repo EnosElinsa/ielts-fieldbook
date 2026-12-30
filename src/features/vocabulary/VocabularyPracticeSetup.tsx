@@ -69,13 +69,13 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
       <div className="practice-context">
         {!locked && (study || explicitEntry) ? <>
           <h3>{study ? selectedBook?.title || 'Choose a wordbook' : focused?.entry.term || queue[0]?.entry.term || 'Practise this word'}</h3>
-          <p>{study ? [chapter?.title, selectedUnit?.title].filter(Boolean).join(' / ') || 'Choose a group below to begin.' : !catalogReady ? preparing ? 'Loading your selected meaning…' : 'Retry loading to see your selected meaning.' : selectedMeaning?.definition || 'This selected meaning is unavailable.'}</p>
+          <p>{study ? [chapter?.title, selectedUnit?.title].filter(Boolean).join(' / ') || (selectedBook ? 'Choose a group below to begin.' : 'Select a wordbook under Word source, then choose a group.') : !catalogReady ? preparing ? 'Loading your selected meaning…' : 'Retry loading to see your selected meaning.' : selectedMeaning?.definition || 'This selected meaning is unavailable.'}</p>
         </> : !locked ? <p>Review due words, retry mistakes, or build a custom review.</p> : null}
         {mode === 'dictation' && !batchOptions ? <p>British and American spellings are both accepted.</p> : null}
         {mode === 'production' ? <p>Your sentences are saved for review. A self-rating does not verify correct usage.</p> : null}
-        {!locked && wrongOnly && (study || explicitEntry) ? <p>Mistake recovery needs 3 correct retries in the same mode, with at least 24 hours between the first and last.</p> : null}
+        {!locked && wrongOnly && (study || explicitEntry) ? <p>For recovery, answer correctly three times in the same mode, at least 24 hours apart.</p> : null}
         {!locked && explicitEntry && dueOnly ? <button type="button" className="btn line" onClick={()=>controller.setReviewPreset('custom')} aria-label="Remove due filter">Due for review · Remove filter</button> : null}
-        {controller.batchRequest ? <strong>{queue.length} words in this batch</strong> : study && unitQueue ? <strong>{unitQueue.totalWords} words in this group · {unitQueue.eligibleWords} ready for {modeLabel(mode).toLowerCase()}</strong> : null}
+        {controller.batchRequest ? <strong>{queue.length} words in this batch</strong> : study && unitQueue && selectedUnit ? <strong>{unitQueue.totalWords} words in this group · {unitQueue.eligibleWords} ready for {modeLabel(mode).toLowerCase()}</strong> : null}
         {!locked && controller.filter.sourceId ? <p>Source Part: {controller.filter.sourceId} · {queue.length} matching {queue.length === 1 ? 'word' : 'words'}</p> : null}
         {controller.learningBatch.error ? <p role="alert">{controller.learningBatch.error}</p> : null}
         {controller.planFailure === 'no-longer-due' ? <p role="status">These words are no longer due. This task was skipped without marking it complete.</p> : null}
@@ -85,7 +85,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
       </div>
       {batchOptions ? <details className="practice-review-help"><summary>How review works</summary>
         <p>Each planned session follows one task's assigned mode and complete question list. Submit every planned answer to complete the task; mistakes stay in your review schedule.</p>
-        <p>{wrongOnly?'Words to retry includes unresolved mistakes in this mode, even before their due date. Recovery requires three correct attempts spanning at least 24 hours.':dueOnly?'Due for review includes meanings whose saved schedule for this mode is due. Submitting assessed answers creates or updates that schedule.':'Choose saved or learned words and meanings for this session.'}</p>
+        <p>{wrongOnly?'Words to retry includes unresolved mistakes in this mode, even before their due date. For recovery, answer correctly three times in the same mode, at least 24 hours apart.':dueOnly?'Due for review includes meanings whose saved schedule for this mode is due. Submitting assessed answers creates or updates that schedule.':'Choose saved or learned words and meanings for this session.'}</p>
         {mode === 'dictation' ? <p>British and American spellings are both accepted.</p> : null}
       </details> : null}
       {locked ? <section className="practice-planned-task" aria-label="Planned task">
@@ -110,7 +110,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
           label="Wordbook"
           value={bookId}
           options={[
-            { value: "all", label: "My saved and learned words" },
+            { value: "all", label: study ? "Choose a wordbook" : "Saved and learned words" },
             ...books.map((book) => ({
               value: book.id,
               label: String(book.title),
@@ -159,7 +159,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
                 }),
               )
             }
-          /></div> : study && !locked ? <span className="practice-switch">Wordbook source order · {controller.batchRequest ? 'selected batch' : 'whole group'}</span> : null}
+          /></div> : study && !locked && selectedUnit ? <span className="practice-switch">Wordbook order · {controller.batchRequest ? 'selected batch' : 'whole group'}</span> : null}
           <div className="practice-field"><span className="practice-field-label">Feedback timing</span><FilterMenu
             label="Feedback"
             value={preferences.feedback}
@@ -230,7 +230,7 @@ export function VocabularyPracticeSetup({ controller }: { controller: Vocabulary
           <p role={preparing ? 'status' : undefined}>
             {preparing ? 'Preparing practice…' : !catalogReady ? 'Retry loading the wordbook to prepare practice.' : queue.length
               ? `${launchCount} ${locked ? launchCount === 1 ? 'prompt' : 'prompts' : launchCount === 1 ? 'word' : 'words'} · ${preferences.layout === "list" ? "List" : "Focus"} · ${preferences.feedback === "end" ? "Results after submission" : "Feedback after each answer"}`
-              : locked ? 'This planned task cannot start. Use the recovery action above.' : unsupportedMode ? 'No exercise is available for this meaning in this mode.' : "No words match these filters."}
+              : locked ? 'This planned task cannot start. Use the recovery action above.' : study && !selectedUnit ? 'Choose a group to prepare your session.' : unsupportedMode ? 'No exercise is available for this meaning in this mode.' : "No words match these filters."}
           </p>
           {!locked && !study && controller.filter.scheduledOnly ? <p className="vocabulary-muted">Only saved meanings with an existing review schedule are included.</p> : null}
           {fallbackMode ? <button type="button" className="btn line" onClick={() => changeMode(fallbackMode)}>Try {modeLabel(fallbackMode)}</button> : null}

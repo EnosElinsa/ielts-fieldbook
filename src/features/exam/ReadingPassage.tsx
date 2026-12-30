@@ -70,12 +70,19 @@ export function QuestionReference({ label, count, children }: { label: string; c
   </details>;
 }
 
+const titleKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[–—]/g, '-').replace(/[‘’]/g, "'");
+
 export function ReadingPassage({ passage, sourceView = false, evidenceRanges = {} }: { passage: ExamPassage; sourceView?: boolean; evidenceRanges?: Record<string, EvidenceRange[]> }) {
   const Heading = sourceView ? 'h3' : 'h4';
   const version = passage.provenance.contentHash || passage.provenance.sourceVersion;
+  const groups = readingParagraphs(passage.paragraphs);
+  const first = groups[0]?.fragments[0];
+  // Render the source block as the heading so selections, notes and evidence keep their original offsets.
+  const titleBlock = first && groups[0].fragments.length === 1 && !groups[0].marker && !groups[0].prefixLength && first.text.trim()
+    && titleKey(first.text) === titleKey(passage.title) ? `passage:${passage.id}:${first.id}` : '';
   return <article className="exam-passage">
-    <Heading>{passage.title}</Heading>
-    {readingParagraphs(passage.paragraphs).map(group => <Fragment key={group.marker?.id || group.fragments[0]?.id}>
+    <Heading>{titleBlock ? <AnnotatedText blockId={titleBlock} text={first.text} version={version} evidenceRanges={evidenceRanges[titleBlock]} /> : passage.title}</Heading>
+    {(titleBlock ? groups.slice(1) : groups).map(group => <Fragment key={group.marker?.id || group.fragments[0]?.id}>
       {group.marker && <span hidden aria-hidden="true"><AnnotatedText blockId={`passage:${passage.id}:${group.marker.id}`} text={group.marker.text} version={version} /></span>}
       <p>{group.label && <><span className="exam-paragraph-id" role="img" aria-label={`Paragraph ${group.label}`}>{group.label}</span>{' '}</>}
       {group.fragments.map((fragment, index) => <span key={fragment.id}>{index > 0 && ' '}<AnnotatedText blockId={`passage:${passage.id}:${fragment.id}`} text={fragment.text} version={version} hiddenPrefixLength={index === 0 ? group.prefixLength : 0} evidenceRanges={evidenceRanges[`passage:${passage.id}:${fragment.id}`]} /></span>)}

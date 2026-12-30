@@ -1,6 +1,6 @@
 import type { VocabularyEntry, VocabularySense } from '../../domain/vocabulary/types';
 import { getVocabularyPronunciation, type FrozenVocabularyPronunciation } from '../../domain/vocabulary/sensePronunciation';
-import { getVocabularyMedia, type VocabularyAccent, type VocabularyRecording } from '../../domain/vocabulary/audioMedia';
+import { getVocabularyMedia, localVocabularyRecording, type VocabularyAccent, type VocabularyRecording } from '../../domain/vocabulary/audioMedia';
 import { preferredDeviceVoice, subscribeDeviceVoices } from './deviceVoices';
 let activeOwner: { stop(): void } | undefined;
 
@@ -151,9 +151,13 @@ export function createVocabularyPlayback(loadMedia = getVocabularyMedia): { play
       cancelPlay = cancel;
       const run = async () => {
         if (!text) { finish({ ok: false, source: 'none', reason: 'unavailable' }); return; }
-        const media = recordingEligible && !pronunciation.required ? await loadMedia(entry) : { recordings: [] };
+        // Keep the user gesture for audio already known at click time. A homograph
+        // must always go through its meaning-specific candidate list.
+        const local = localVocabularyRecording(entry);
+        const immediate = options.recording ?? (local?.accent === accent ? local : undefined);
+        const candidates = pronunciation.required ? pronunciation.recordings
+          : !recordingEligible ? [] : immediate ? [immediate] : (await loadMedia(entry)).recordings;
         if (token !== generation) { finish(cancelled()); return; }
-        const candidates = pronunciation.required ? pronunciation.recordings : media.recordings;
         const selected = !recordingEligible ? undefined : options.recording
           ? pronunciation.required ? candidates.find(item => item.url === options.recording!.url) : options.recording
           : candidates.find(item => item.accent === accent && item.status === 'verified' && item.availability !== 'failed');

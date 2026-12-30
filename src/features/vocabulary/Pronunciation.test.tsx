@@ -15,6 +15,17 @@ const record={...entry,id:'ve-7e9f7328',term:'record',senses:[noun,verb],pronunc
 beforeEach(() => { state.load.mockReset(); state.play.mockReset(); state.stop.mockReset(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe('pronunciation controls', () => {
+ test('a blocked fallback requests a user gesture even after a recording timeout', () => {
+  expect(playbackMessage({ ok:false, source:'none', reason:'blocked', fallbackReason:'recording-timeout' })).toContain('Press Play');
+ });
+ test('metadata delay does not leave a compact player stuck on Stop after playback finishes',async()=>{
+  state.load.mockImplementationOnce(() => new Promise(() => {}));
+  state.play.mockResolvedValue({ok:true,source:'recording',accent:'uk'});
+  render(<Pronunciation compact entry={entry}/>);
+  await act(async () => fireEvent.click(screen.getByRole('button',{name:'Play UK pronunciation of vegetable'})));
+  expect(screen.queryByRole('button',{name:'Stop UK pronunciation of vegetable'})).toBeNull();
+  expect(screen.getByRole('status').textContent).toBe('UK recording');
+ });
  test('a verified meaning recording with a failed availability check offers an explicit retry',async()=>{
   const audio={url:'https://example.org/matched.ogg',title:'Matched reading',accent:'us' as const,status:'verified' as const,availability:'failed' as const,wordformConfirmed:true,sourceUrl:'https://example.org/revision',author:'Speaker',license:'CC0',licenseUrl:'https://creativecommons.org/publicdomain/zero/1.0/',changes:'None',reason:'HTTP 429 observed.'};
   const lookup=vi.spyOn(sensePronunciation,'getVocabularyPronunciation').mockReturnValue({required:true,recordings:[audio]});

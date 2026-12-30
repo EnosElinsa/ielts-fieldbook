@@ -286,7 +286,20 @@
 .vocabulary-group-words-heading {
   margin: 18px 0 24px;
 }
+.vocabulary-group-words-heading .actions {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  gap: 8px;
+}
+@media (max-width: 360px) {
+  .vocabulary-group-words-heading .actions,
+  .vocabulary-group-words-heading .actions .btn {
+    width: 100%;
+  }
+}
 .vocabulary-group-word-table {
+  container-type: inline-size;
   width: 100%;
   border: 1px solid var(--rule);
   border-radius: 8px;
@@ -321,12 +334,8 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-/* A short meaning: two lines here, the full meaning on the word's details page. */
 .vocabulary-group-word-meaning p {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  overflow-wrap: break-word;
   line-height: 1.45;
 }
 .vocabulary-group-word-meaning p small {
@@ -590,16 +599,21 @@
 .practice-results .practice-word-sources a { font-size: 11px; font-weight: 500; line-height: 1.6; color: var(--muted); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
 .practice-results .practice-word-sources a:hover { color: var(--blue); }
 .practice-results .practice-word-sources a { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
-@media (max-width: 760px) {
+/* The navigation rail can leave less room on a tablet than a narrow phone. */
+@container (max-width: 680px) {
   .vocabulary-group-word-head {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
   }
   .vocabulary-group-word-row {
     grid-template-columns: 24px minmax(0, 1fr) 44px;
-    gap: 4px 8px;
     align-items: start;
-    gap: 2px 8px;
-    padding: 8px 8px 8px 12px;
+    gap: 4px 8px;
+    padding: 12px 8px 12px 12px;
   }
   .vocabulary-group-word-row > .vocabulary-word-index {
     grid-column: 1;
@@ -623,6 +637,8 @@
     grid-row: 1 / span 3;
     align-self: center;
   }
+}
+@media (max-width: 760px) {
   .vocabulary-pagination {
     gap: 8px;
     flex-wrap: wrap;

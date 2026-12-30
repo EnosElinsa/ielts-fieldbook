@@ -79,12 +79,52 @@ function normalized(value: unknown) {
 function canonical(value: string) {
   return value.replace(/[a-z]+/g, token => aliases.get(token) || token);
 }
-export function matchesDictationSpelling(expected: unknown, response: unknown) {
-  const answer = normalized(response);
-  return Boolean(answer) && canonical(normalized(expected)) === canonical(answer);
+type SpellingContext = { pos?: string; definition?: string };
+
+// The same US headword can correspond to different British words. An answer
+// must fit the assessed reading, including in a frozen session. The general
+// matcher remains available to callers without a vocabulary lesson.
+function allowsVariant(token: string, context: SpellingContext) {
+  const pos = context.pos?.trim().toLowerCase();
+  const verb = /^(v\.?|verb|verb phrase)$/.test(pos || '');
+  const noun = /^(n\.?|noun|noun phrase)$/.test(pos || '');
+  const definition = context.definition || '';
+  if (/^practices?$/.test(token)) return verb;
+  if (/^licenses?$/.test(token)) return noun;
+  if (/^programs?$/.test(token)) return noun && !/\b(comput\w*|software|code|instructions|apps?)\b/i.test(definition);
+  if (/^checks?$/.test(token)) return noun && /\b(cheques?|bank|banking)\b/i.test(definition) && /\b(cheques?|pay\w*|money)\b/i.test(definition);
+  if (/^stor(y|ies)$/.test(token)) return noun && /\b(floors?|storeys?|levels?)\b/i.test(definition) && /\b(buildings?|houses?|ships?)\b/i.test(definition);
+  if (/^tires?$/.test(token)) return noun && /\b(wheels?|rubber)\b/i.test(definition);
+  if (/^curbs?$/.test(token)) return noun && /\b(streets?|roads?|sidewalks?|pavements?)\b/i.test(definition);
+  if (/^meters?$/.test(token)) return noun && /\b(length|distance|metres?)\b/i.test(definition) && !/\b(device|instrument)\b/i.test(definition);
+  return true;
 }
-export function isRegionalSpellingDifference(expected: unknown, response: unknown) {
-  return normalized(expected) !== normalized(response) && matchesDictationSpelling(expected, response);
+
+const britishForms = new Map<string, string>();
+for (const [uk, us] of aliases) if (uk !== us) britishForms.set(us, uk);
+
+/** Search offers another spelling without changing the entry or its chosen sense. */
+export function regionalSpellingForms(term: string, context: SpellingContext = {}) {
+  const key = normalized(term);
+  const replace = (british: boolean) => key.replace(/[a-z]+/g, token => {
+    const us = aliases.get(token);
+    if (!us || !allowsVariant(token, context)) return token;
+    return british ? britishForms.get(us) ?? token : us;
+  });
+  return [...new Set([replace(true), replace(false)])].filter(form => form !== key);
+}
+
+export function matchesDictationSpelling(expected: unknown, response: unknown, context?: SpellingContext) {
+  const target = normalized(expected);
+  const answer = normalized(response);
+  if (!answer || answer === target) return Boolean(answer);
+  if (canonical(target) !== canonical(answer)) return false;
+  if (!context) return true;
+  const tokens = answer.match(/[a-z]+/g) || [];
+  return (target.match(/[a-z]+/g) || []).every((word, i) => word === tokens[i] || allowsVariant(word, context));
+}
+export function isRegionalSpellingDifference(expected: unknown, response: unknown, context?: SpellingContext) {
+  return normalized(expected) !== normalized(response) && matchesDictationSpelling(expected, response, context);
 }
 
 // Surface only reviewed headword variants. Accepted dictation variants can be

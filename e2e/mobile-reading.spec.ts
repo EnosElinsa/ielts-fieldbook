@@ -14,10 +14,10 @@ const attempt = {
 };
 const passage = {
   id: 'audit-wetlands', sectionId: sections[0].id, title: 'Restoring city wetlands', provenance,
-  paragraphs: Array.from({ length: 8 }, (_, index) => ({
+  paragraphs: [...Array.from({ length: 8 }, (_, index) => ({
     id: String.fromCharCode(65 + index),
     text: 'Restored wetlands can store floodwater in the hours after a storm. In some cities, engineers have lowered small sections of parkland to let water collect before it reaches roads and houses. The land dries slowly and can be used as a public open space during the rest of the year. The plants in these parks also create habitat for birds and insects.',
-  })),
+  })), { id: 'source', text: 'Source: https://example.test/wetlands/cityparkconservationandsustainableurbandevelopment' }],
 };
 const questions = Array.from({ length: 6 }, (_, index) => ({
   id: 'audit-reading-question-' + (index + 1), sectionId: sections[0].id, paperId: paper.id,
@@ -65,6 +65,8 @@ test('mobile reading keeps the panel switch reachable and restores each panel po
   const paragraph = page.locator('#exam-panel-source .exam-passage p').nth(3);
   const y = (target: typeof paragraph) => target.evaluate(element => element.getBoundingClientRect().top);
   await expect(passageSwitch).toHaveAttribute('aria-pressed', 'true');
+  const reference = page.locator('.exam-passage p').last();
+  expect(await reference.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   await paragraph.scrollIntoViewIfNeeded();
   const passageY = await y(paragraph);
   expect(await y(panels)).toBeGreaterThanOrEqual(0);

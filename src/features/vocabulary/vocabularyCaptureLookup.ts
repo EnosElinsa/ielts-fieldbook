@@ -1,5 +1,6 @@
 import { vocabularyKey, type VocabularyEntry, type VocabularySense } from '../../domain/vocabulary';
 import { reviewedEntry } from '../../domain/vocabulary/content';
+import { regionalSpellingForms } from '../../domain/vocabulary/spelling';
 import { lookupReleasedVocabularyTerms } from '../../storage/vocabularyCatalog';
 import { loadDictionaryIndex, loadTermDictionary, resetDictionaryCache } from './dictionary';
 import { requestTimeout } from '../../lib/requestTimeout';
@@ -17,7 +18,7 @@ export function vocabularyLookupForms(term: string): string[] {
     if (key.endsWith('es')) forms.push(key.slice(0, -2));
     if (key.endsWith('s') && !key.endsWith('ss')) forms.push(key.slice(0, -1));
   }
-  return [...new Set(forms.filter(Boolean))];
+  return [...new Set([...forms, ...forms.flatMap(form => regionalSpellingForms(form))].filter(Boolean))];
 }
 
 export async function lookupVocabularyCapture(term: string, saved: VocabularyEntry[], options: { force?: boolean } = {}): Promise<VocabularyCaptureLookup> {

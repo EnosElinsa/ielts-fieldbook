@@ -44,6 +44,23 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('vocabulary playback', () => {
+  test('a verified local recording can start in the click handler without waiting for metadata', async () => {
+    const load = vi.fn(async () => ({ version: 'test', recordings }));
+    const player = createVocabularyPlayback(load);
+    const word = { ...entry, id: 've-3cd002f2', term: 'hierarchy' };
+    const playing = player.play(word, { accent: 'us' });
+    expect(FakeAudio.instances[0]?.src).toMatch(/^\/vocabulary-media\/recordings\/hierarchy-us\./);
+    expect(load).not.toHaveBeenCalled();
+    FakeAudio.instances[0].onended!();
+    await expect(playing).resolves.toMatchObject({ ok: true, source: 'recording', accent: 'us' });
+    for (const [term, accent] of [['hierarchy', 'uk'], ['my word', 'us']] as const) {
+      const next = player.play({ ...word, term }, { accent });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(FakeAudio.instances.at(-1)?.src).toBe(`https://example.com/${accent}.mp3`);
+      FakeAudio.instances.at(-1)!.onended!();
+      await expect(next).resolves.toMatchObject({ ok: true, accent });
+    }
+  });
   test('selected noun recording wins over an entry-level verified verb recording', async () => {
     const player=createVocabularyPlayback(async()=>({version:'test',recordings:[{...recordings[1],url:'https://example.org/record-verb.ogg'}]}));
     const result=player.play(recordEntry,{accent:'us',sense:recordNoun});

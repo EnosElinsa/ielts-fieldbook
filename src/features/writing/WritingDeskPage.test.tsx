@@ -15,8 +15,10 @@ type WritingDeskExtraState = {
   plans?: { id: string; kind: string; status: string }[];
 };
 
-const { persistNow, flushDraftPersist, toast, navigate, chooseQuestion, startTargetedPractice, saveState } = vi.hoisted(() => ({
+const { persistNow, setWritingDraft, scheduleDraftPersist, flushDraftPersist, toast, navigate, chooseQuestion, startTargetedPractice, saveState } = vi.hoisted(() => ({
   persistNow: vi.fn(),
+  setWritingDraft: vi.fn(),
+  scheduleDraftPersist: vi.fn(),
   flushDraftPersist: vi.fn(() => null),
   toast: vi.fn(),
   navigate: vi.fn(),
@@ -51,8 +53,8 @@ vi.mock('../../context/FieldbookContext', () => ({
       writingDraft: () => '',
       speakingDraft: () => ({ parentSessionId: null }),
       wordCount: (value: string) => (String(value || '').trim() ? String(value).trim().split(/\s+/).length : 0),
-      setWritingDraft: vi.fn(),
-      scheduleDraftPersist: vi.fn(),
+      setWritingDraft,
+      scheduleDraftPersist,
       flushDraftPersist,
       persistNow,
       toast,
@@ -76,6 +78,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   persistNow.mockReset();
+  setWritingDraft.mockReset();
+  scheduleDraftPersist.mockReset();
   flushDraftPersist.mockReset();
   flushDraftPersist.mockReturnValue(null);
   toast.mockReset();
@@ -327,6 +331,25 @@ test('focus mode is reversible and the panel width preference survives remountin
   expect(restored).toHaveAttribute('aria-pressed', 'true');
   await userEvent.click(restored);
   expect(restored).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('changing prompt width before or after typing never schedules another draft save', async () => {
+  const user = userEvent.setup();
+  render(<WritingDeskPage />);
+  const layout = screen.getByRole('button', { name: 'Wider prompt' });
+  const answer = screen.getByRole('textbox', { name: 'Writing answer' });
+  layout.focus();
+  await user.keyboard('[Space]');
+  expect(layout).toHaveAttribute('aria-pressed', 'true');
+  expect(setWritingDraft).not.toHaveBeenCalled();
+  expect(scheduleDraftPersist).not.toHaveBeenCalled();
+  fireEvent.change(answer, { target: { value: 'Only this edit should save.' } });
+  await user.click(layout);
+  expect(layout).toHaveAttribute('aria-pressed', 'false');
+  expect(answer).toHaveValue('Only this edit should save.');
+  expect(setWritingDraft).toHaveBeenCalledTimes(1);
+  expect(scheduleDraftPersist).toHaveBeenCalledTimes(1);
+  expect(persistNow).not.toHaveBeenCalled();
 });
 
 test('Save draft toasts only after the account write succeeds', async () => {
