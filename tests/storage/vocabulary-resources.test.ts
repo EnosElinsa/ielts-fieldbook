@@ -19,6 +19,7 @@ beforeAll(() => { release = buildVocabularyResources(process.cwd()); }, resource
 test.each([
   [54, '0a6ed65abf229499', '330a017421f3a1cc', '7fd6d6dc04a45451'],
   [55, 'c90176234607fa97', '697a37d5328e37a3', '16649bcaae781385'],
+  [56, '21c8f5c8012525ca', '70e41da834c7d122', '9e0cd7e8616cd805'],
 ] as const)('open PR %i clients retain both exact manifests, the teaching index and every referenced pack', (_, manifest, earlier, index) => {
   const url = `/vocabulary-resources/manifest.${manifest}.json`;
   const previous = JSON.parse(release.resources.get(url)!);
@@ -137,11 +138,15 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   expect(fightRow(release.manifest)).toMatchObject({ ...newFight, pos: 'verb' });
   expect(greyRow(unit.teachingResource!).sense).toMatchObject(newGrey);
   const currentFightPackUrl = release.manifest.entryTeachingResources[release.manifest.entryShards[fightId]];
-  const prior = JSON.parse(release.resources.get('/vocabulary-resources/manifest.c90176234607fa97.json')!);
-  const priorFight = prior.entryTeachingResources[prior.entryShards[fightId]];
-  const priorGrey = prior.units.find((row: { id: string }) => row.id === unit.id)!.teachingResource!;
-  expect(fightRow(prior)).toMatchObject(newFight);
-  expect(greyRow(priorGrey).sense).toMatchObject(newGrey);
+  const priorFight: string[] = [], priorGrey: string[] = [];
+  for (const hash of ['c90176234607fa97', '21c8f5c8012525ca']) {
+    const prior: typeof release.manifest = JSON.parse(release.resources.get(`/vocabulary-resources/manifest.${hash}.json`)!);
+    const grey = prior.units.find(row => row.id === unit.id)!.teachingResource!;
+    priorFight.push(prior.entryTeachingResources[prior.entryShards[fightId]]);
+    priorGrey.push(grey);
+    expect(fightRow(prior)).toMatchObject(newFight);
+    expect(greyRow(grey).sense).toMatchObject(newGrey);
+  }
   const lessonsManifest = JSON.parse(release.resources.get('/vocabulary-resources/manifest.0a6ed65abf229499.json')!);
   const lessonsFight = lessonsManifest.entryTeachingResources[lessonsManifest.entryShards[fightId]];
   const lessonsGrey = lessonsManifest.units.find((row: { id: string }) => row.id === unit.id)!.teachingResource!;
@@ -159,10 +164,10 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   // Compare bytes: decoding the whole retained corpus into strings exhausts the heap.
   const packs = (prefix: string, excludeUrls: string[], ...needles: string[]) => [...release.resources.byteEntries()]
     .filter(([url, bytes]) => url.startsWith(prefix) && !excludeUrls.includes(url) && needles.every(needle => bytes.includes(needle)));
-  const previousFight = packs('/vocabulary-resources/teaching/entries/', [currentFightPackUrl, priorFight, postFixFightUrl, compactFight, lessonsFight], JSON.stringify(oldFight.example), JSON.stringify(oldFight.definition));
+  const previousFight = packs('/vocabulary-resources/teaching/entries/', [currentFightPackUrl, ...priorFight, postFixFightUrl, compactFight, lessonsFight], JSON.stringify(oldFight.example), JSON.stringify(oldFight.definition));
   expect(previousFight.length).toBeGreaterThan(0);
   expect(previousFight.every(([, bytes]) => !bytes.includes(JSON.stringify(newFight.definition)))).toBe(true);
-  const previousGrey = packs('/vocabulary-resources/teaching/groups/', [unit.teachingResource!, priorGrey, postFixGreyUrl, compactGrey, lessonsGrey], JSON.stringify(oldGrey.example), JSON.stringify(oldGrey.definition));
+  const previousGrey = packs('/vocabulary-resources/teaching/groups/', [unit.teachingResource!, ...priorGrey, postFixGreyUrl, compactGrey, lessonsGrey], JSON.stringify(oldGrey.example), JSON.stringify(oldGrey.definition));
   expect(previousGrey.length).toBeGreaterThan(0);
   expect(previousGrey.every(([, bytes]) => !bytes.includes(JSON.stringify(newGrey.definition)))).toBe(true);
 });

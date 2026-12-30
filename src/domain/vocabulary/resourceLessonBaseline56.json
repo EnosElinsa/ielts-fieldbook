@@ -1,0 +1,390 @@
+{
+  "lessonCount": 6643,
+  "dictionaryCount": 1056,
+  "previous": [
+    {
+      "index": 6071,
+      "row": {
+        "entryId": "ve-add554c",
+        "term": "trend",
+        "bookId": "ielts-listening-practice-20",
+        "unitId": "ielts-listening-practice-20-chapter-02-group-04",
+        "beforeDisplayHash": "3f1a6b6d1c548b2c0b63f5b0f10f32aa5252c57e455f4d2bd7a9891a2d4f8130",
+        "sourceHash": "a26e18fbcf1203690d7cff320db1930fd3d3c1efc4780c673b9409a021cb0f4c",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:e04ec05b5161e45a81",
+            "definition": "An inclination in a particular direction.",
+            "example": "The results show a trend towards lower energy use.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [
+              "a trend towards something",
+              "follow a trend"
+            ],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "antitrend",
+              "buck the trend",
+              "cephalocaudal trend",
+              "countertrend",
+              "detrend",
+              "downtrend",
+              "gigatrend",
+              "macrotrend",
+              "megatrend",
+              "microtrend",
+              "minitrend",
+              "on trend",
+              "subtrend",
+              "trendbait",
+              "trend-busting",
+              "trendify",
+              "trendite",
+              "trendle",
+              "trendless",
+              "trendlet",
+              "trend line",
+              "trendoid",
+              "trend piece",
+              "trendsetter",
+              "trendsetting",
+              "trendspotter",
+              "trendspotting",
+              "trendwatcher",
+              "trendwhore",
+              "trickle-up trend"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/trend#English",
+            "license": "CC-BY-SA-4.0",
+            "distinctions": [
+              "Trend here describes a tendency in a direction; a single occurrence does not necessarily establish a trend."
+            ],
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:e04ec05b5161e45a81",
+          "definition": "An inclination in a particular direction.",
+          "example": "The results show a trend towards lower energy use.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [
+            "a trend towards something",
+            "follow a trend"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "trendy"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/trend#English",
+          "license": "CC-BY-SA-4.0",
+          "distinctions": [
+            "Trend here describes a tendency in a direction; a single occurrence does not necessarily establish a trend."
+          ],
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 6279,
+      "row": {
+        "entryId": "ve-b542bc8",
+        "term": "venue",
+        "bookId": "ielts-listening-practice-21",
+        "unitId": "ielts-listening-practice-21-chapter-03-group-02",
+        "beforeDisplayHash": "6cddfdcb9bd9d1cbd3b627bd70b699d6facf0ac5a9bd88acaaf3901a08399df9",
+        "sourceHash": "7ed6c0e0e8384d4c05d3e7d151253e8de58b9b18912c907a35659a79344ef4aa",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:977307796a11188607",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/venue#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "A theater, auditorium, arena, or other area designated for sporting or entertainment events.",
+            "example": "The concert venue can hold five hundred people.",
+            "pos": "noun",
+            "collocations": [
+              "a concert venue",
+              "choose a venue"
+            ],
+            "usage": "",
+            "synonyms": [],
+            "antonyms": [],
+            "distinctions": [
+              "A venue is where an event takes place; a programme describes what will happen there."
+            ],
+            "wordFamily": [
+              "change of venue",
+              "multivenue",
+              "sex-on-premises venue"
+            ],
+            "register": ""
+          }
+        ],
+        "sense": {
+          "id": "kaikki:977307796a11188607",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/venue#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "A theater, auditorium, arena, or other area designated for sporting or entertainment events.",
+          "example": "The concert venue can hold five hundred people.",
+          "pos": "noun",
+          "collocations": [
+            "a concert venue",
+            "choose a venue"
+          ],
+          "usage": "",
+          "synonyms": [],
+          "antonyms": [],
+          "distinctions": [
+            "A venue is where an event takes place; a programme describes what will happen there."
+          ],
+          "wordFamily": [],
+          "register": ""
+        }
+      }
+    },
+    {
+      "index": 307,
+      "row": {
+        "entryId": "ve-a79261f",
+        "term": "basic",
+        "bookId": "ielts-listening-practice-21",
+        "unitId": "ielts-listening-practice-21-chapter-01-group-01",
+        "beforeDisplayHash": "dbbedd26eb6c633e3525116f09b42473745e70c4b6338f07846b6f96395447f9",
+        "sourceHash": "a77dc4e247fbb33179567dcc0ae204d78d190d9d98b2d9dd4a796276d39f930b",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:25280adc6ebfe98495",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/basic#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "Necessary, essential for life or some process.",
+            "example": "Flour is a basic ingredient of bread.",
+            "pos": "adj",
+            "collocations": [
+              "basic needs",
+              "a basic requirement"
+            ],
+            "usage": "",
+            "synonyms": [
+              "essential",
+              "necessary",
+              "indispensable"
+            ],
+            "antonyms": [],
+            "distinctions": [
+              "Here basic means necessary or essential; it does not merely judge something plain or uninteresting."
+            ],
+            "wordFamily": [
+              "basically",
+              "basicness"
+            ],
+            "register": ""
+          }
+        ],
+        "sense": {
+          "id": "kaikki:25280adc6ebfe98495",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/basic#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "Necessary, essential for life or some process.",
+          "example": "Flour is a basic ingredient of bread.",
+          "pos": "adj",
+          "collocations": [
+            "basic needs",
+            "a basic requirement"
+          ],
+          "usage": "",
+          "synonyms": [
+            "essential",
+            "necessary",
+            "indispensable"
+          ],
+          "antonyms": [],
+          "distinctions": [
+            "Here basic means necessary or essential; it does not merely judge something plain or uninteresting."
+          ],
+          "wordFamily": [
+            "basically",
+            "basics"
+          ],
+          "register": ""
+        }
+      }
+    },
+    {
+      "index": 739,
+      "row": {
+        "entryId": "ve-56640db4",
+        "term": "circular",
+        "bookId": "ielts-listening-practice-21",
+        "unitId": "ielts-listening-practice-21-chapter-02-group-02",
+        "beforeDisplayHash": "3976f93e0b92100e211e712132a5558c1a124d91a397e5be68ba06f0b07aa720",
+        "sourceHash": "bdc93da7716dd3f219e760aa8b72865ec1ff5459904ba6b497b82e23fb29b749",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:595f33929777b8db70",
+            "definition": "Of or relating to a circle.",
+            "example": "The children sat around a circular table.",
+            "pos": "adj",
+            "synonyms": [
+              "annular",
+              "circular",
+              "cyclic",
+              "discoid",
+              "round",
+              "rounded"
+            ],
+            "antonyms": [
+              "sharp",
+              "square",
+              "thin"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "anticircular",
+              "bicircular",
+              "circular angle",
+              "circular arc",
+              "circular argument",
+              "circular breathing",
+              "circular buffer",
+              "circular canon",
+              "circular cone",
+              "circular dichroism",
+              "circular economy",
+              "circular fashion",
+              "circular file",
+              "circular filing cabinet",
+              "circular function",
+              "circular graph",
+              "Circular Head",
+              "circularin",
+              "circularise",
+              "circularism",
+              "circularity",
+              "circularization",
+              "circularize",
+              "circular knitting",
+              "circular logic",
+              "circularly",
+              "circular mil",
+              "circular needle",
+              "circularness",
+              "circular note"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/circular#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:595f33929777b8db70",
+          "definition": "Of or relating to a circle.",
+          "example": "The children sat around a circular table.",
+          "pos": "adj",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "anticircular",
+            "bicircular",
+            "circular angle",
+            "circular arc",
+            "circular argument",
+            "circular breathing",
+            "circular buffer",
+            "circular canon",
+            "circular cone",
+            "circular dichroism",
+            "circular economy",
+            "circular fashion",
+            "circular file",
+            "circular filing cabinet",
+            "circular function",
+            "circular graph",
+            "Circular Head",
+            "circularin",
+            "circularise",
+            "circularism",
+            "circularity",
+            "circularization",
+            "circularize",
+            "circular knitting",
+            "circular logic",
+            "circularly",
+            "circular mil",
+            "circular needle",
+            "circularness",
+            "circular note"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/circular#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    }
+  ]
+}

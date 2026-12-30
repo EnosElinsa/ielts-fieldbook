@@ -105,10 +105,20 @@ test.each([
   ['charge', '21-02-01', 'noun', 'kaikki:0753afdde8cf8be72d', 'kaikki:0ca8269d19272bde96'],
   ['extensive', '21-01-03', 'adj', 'kaikki:05e8f8ebbbd141bc9e', 'kaikki:5243a562d5586b1a82'],
   ['manufacture', '21-03-03', 'noun', 'kaikki:b9d97780c5700399d8', 'kaikki:ee841329608f1c323e'],
+  ['refund', '20-03-03', 'noun', 'kaikki:fd87fd74ee3ca86bd6', 'kaikki:0c16cb87c30c3de5da'],
+  ['refund', '21-03-01', 'noun', 'kaikki:fd87fd74ee3ca86bd6', 'kaikki:0c16cb87c30c3de5da'],
+  ['trend', '20-02-04', 'noun', 'kaikki:cf87b552badf461a92', 'kaikki:e04ec05b5161e45a81'],
+  ['venue', '21-03-02', 'noun', 'kaikki:9fb511d0b88968ca27', 'kaikki:977307796a11188607'],
+  ['waste', '21-01-02', 'verb', 'kaikki:d3761acd1645d5e7e3', 'kaikki:828af156da61b69db3'],
+  ['access', '21-02-02', 'verb', 'kaikki:753f059c4bbb66e03d', 'kaikki:bd3db7714248d0d058'],
+  ['barbecue', 'essentials-02-12', 'noun', 'kaikki:efcefe2e42a30880e9', 'kaikki:8a9bfcf8895d0681fd'],
+  ['basic', '21-01-01', 'adj', 'kaikki:d618e4ca3b55971f7f', 'kaikki:25280adc6ebfe98495'],
+  ['border', '20-03-02', 'noun', 'kaikki:5d31f1d8f911c9fc3a', 'kaikki:efb691d596db0b9d4e'],
+  ['circular', '21-02-02', 'adj', 'kaikki:7271cb51d1fb9e4ebc', 'kaikki:595f33929777b8db70'],
 ] as const)('%s uses the lesson meaning across cards, explicit links and exercises', (word, code, pos, senseId, oldId) => {
   const raw = lookup(word);
   const [book, chapter, unit] = code.split('-');
-  const bookId = `ielts-listening-practice-${book}`;
+  const bookId = book === 'essentials' ? 'ielts-listening-essentials' : `ielts-listening-practice-${book}`;
   const scope = unit ? { bookId, unitId: `${bookId}-chapter-${chapter}-group-${unit}` } : group(code);
   const live = resolveVocabularyLearningContext(raw, scope);
   expect(live.sense).toMatchObject({ id: senseId, pos });
@@ -128,6 +138,19 @@ test.each([
   const edited = { ...raw, senses: [{ ...old.sense!, example: 'My own example.' }] };
   expect(currentGroupLearningRef({ vocabulary: [edited] }, scope, card)).toEqual(card);
   expect(resolveVocabularyLearningContext(edited, scope).sense?.example).toBe('My own example.');
+});
+
+test('the banking group uses a bank cashier without changing the default lesson', () => {
+  const entry = lookup('cashier');
+  const scope = { bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-02-group-07' };
+  const live = resolveVocabularyLearningContext(entry, scope);
+  expect(live.sense).toMatchObject({
+    id: 'kaikki:85c64ad17f4f3f30ea',
+    example: 'The bank cashier counted the notes and handed me a receipt.',
+  });
+  expect(resolveVocabularyLearningContext(entry, { ...scope, senseId: live.sense!.id }).sense).toEqual(live.sense);
+  expect(resolveVocabularyLearningContext(entry, {}).sense?.definition).not.toEqual(live.sense!.definition);
+  expect(learningTask(live.entry, live.sense!, 'cloze')?.acceptedAnswers).toEqual(['cashier']);
 });
 
 test('permit keeps its reading and meaning in each group, including a previous teaching snapshot', () => {
