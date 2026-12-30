@@ -79,15 +79,23 @@ const effective = new Map(lessons.map(row => [routeKey(row.entryId, row.scope, r
 const used = new Set<string>();
 // Replaced lessons must retain the exact earlier release in the same position.
 // The first sense remains the curriculum anchor for passage and source checks.
-const baseline: { previous: { index: number; row: typeof revisions[number] }[] } = data('resourceLessonBaseline59');
-const replaced = new Map<number, typeof revisions[number]>();
-for (const { index, row } of baseline.previous) {
-  const next = revisions[index];
-  if (!next || replaced.has(index) || next.entryId !== row.entryId || next.bookId !== row.bookId ||
-    next.unitId !== row.unitId || !isDeepStrictEqual(next.previousSenses, [...row.previousSenses, row.sense])) {
-    throw new Error('Invalid published lesson history at index ' + index);
+type PublishedLesson = typeof revisions[number];
+const replaced = new Map<number, PublishedLesson>();
+// Work backwards so a lesson changed twice is checked against each immediate successor.
+for (const name of ['resourceLessonBaseline60', 'resourceLessonBaseline59']) {
+  const baseline: { lessonCount: number; previous: { index: number; row: PublishedLesson }[] } = data(name);
+  const seen = new Set<number>();
+  for (const { index, row } of baseline.previous) {
+    const next = replaced.get(index) ?? revisions[index];
+    if (!next || index >= baseline.lessonCount || seen.has(index) ||
+      next.entryId !== row.entryId || next.bookId !== row.bookId || next.unitId !== row.unitId ||
+      next.beforeDisplayHash !== row.beforeDisplayHash || next.sourceHash !== row.sourceHash ||
+      !isDeepStrictEqual(next.previousSenses, [...row.previousSenses, row.sense])) {
+      throw new Error('Invalid published lesson history in ' + name + ' at index ' + index);
+    }
+    seen.add(index);
+    replaced.set(index, row);
   }
-  replaced.set(index, row);
 }
 for (const [index, row] of revisions.entries()) {
   const [prior] = row.previousSenses;
@@ -98,7 +106,7 @@ for (const [index, row] of revisions.entries()) {
   if (used.has(key) || !current || displayHash(current) !== displayHash(row.sense) ||
     !row.reason?.trim() || entries.get(row.entryId)?.term !== row.term ||
     row.sense.editorial?.source !== LESSON_EDITORIAL_SOURCE ||
-    (!replaced.has(index) && row.previousSenses.length !== 1) || displayHash(prior) !== row.beforeDisplayHash ||
+    (replaced.get(index) ?? row).previousSenses.length !== 1 || displayHash(prior) !== row.beforeDisplayHash ||
     previousHash !== row.sourceHash || (changedSource && !sourceHashes.has(JSON.stringify([row.entryId, row.sense.id])))) {
     throw new Error('Invalid lesson revision or source binding: ' + key);
   }

@@ -26,7 +26,7 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
   expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(410);
-  expect(revisions).toHaveLength(3044);
+  expect(revisions).toHaveLength(3758);
   // The bird-song source row contains only the heading shared by two narrower meanings.
   expect(revisions.some(row => row.senseId === 'kaikki:7a625c8c8964c994bd')).toBe(false);
   for (const row of revisions) {
@@ -57,6 +57,8 @@ test.each([
   ['kaikki:9a0f59970d730aed3e', /photograph the stars/, /expose the film for several minutes/],
   ['kaikki:f4ab4bf4a026df14a1', /revenue from its gift shop/, /fund school visits/],
   ['kaikki:f197b561c9659a777b', /layers of ash and clay/, /vertical section/],
+  ['kaikki:826ae9decd53231106', /contact details/, /certificates/],
+  ['kaikki:e23c54cc18bc619dbf', /trim-cut/, /hedges/],
 ] as const)('keeps the example specific to dictionary sense %s', (senseId, context, use) => {
   const row = revisions.find(item => item.senseId === senseId)!;
   const source = row.originalSense!;
@@ -71,6 +73,7 @@ const batches = [
   ['01', 360], ['02', 165], ['03', 128], ['04', 139], ['05', 150], ['06', 135],
   ['07', 140], ['08', 150], ['09', 150], ['10', 150], ['11', 116], ['12', 115],
   ['13', 140], ['14', 150], ['15', 150], ['16', 149], ['17', 147],
+  ['18', 150], ['19', 150], ['20', 150], ['21', 150], ['22', 114],
 ] as const;
 
 test('dictionary examples belong to a known batch and stay unique across all batches', () => {

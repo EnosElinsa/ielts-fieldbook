@@ -23,6 +23,7 @@ test.each([
   [57, '069eebcb9adeb676', 'b56b6d10663a738d', '3d3fc0811e92512b'],
   [58, '40e34bba8e65d751', 'c4cd9a98703e939e', '63b2ee171375c1b2'],
   [59, '06161a2b4518748a', '384e90a5eda8fa80', 'b5fa4cd10002f108'],
+  [60, '523e8a5fff220621', '5f81eb0701d52d0c', 'e2c3c694918cdd55'],
 ] as const)('open PR %i clients retain both exact manifests, the teaching index and every referenced pack', (_, manifest, earlier, index) => {
   const url = `/vocabulary-resources/manifest.${manifest}.json`;
   const previous = JSON.parse(release.resources.get(url)!);
@@ -142,7 +143,7 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   expect(greyRow(unit.teachingResource!).sense).toMatchObject(newGrey);
   const currentFightPackUrl = release.manifest.entryTeachingResources[release.manifest.entryShards[fightId]];
   const priorFight: string[] = [], priorGrey: string[] = [];
-  for (const hash of ['c90176234607fa97', '21c8f5c8012525ca', '069eebcb9adeb676', '40e34bba8e65d751', '06161a2b4518748a']) {
+  for (const hash of ['c90176234607fa97', '21c8f5c8012525ca', '069eebcb9adeb676', '40e34bba8e65d751', '06161a2b4518748a', '523e8a5fff220621']) {
     const prior: typeof release.manifest = JSON.parse(release.resources.get(`/vocabulary-resources/manifest.${hash}.json`)!);
     const grey = prior.units.find(row => row.id === unit.id)!.teachingResource!;
     priorFight.push(prior.entryTeachingResources[prior.entryShards[fightId]]);
