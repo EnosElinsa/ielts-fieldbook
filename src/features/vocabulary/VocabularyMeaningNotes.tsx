@@ -1,13 +1,13 @@
 import type { VocabularySense } from '../../domain/vocabulary/types';
 import { dictionaryDisplayText, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
-import { isVocabularyMeaningGroup, isVocabularyUsageReference } from '../../domain/vocabulary/readiness';
+import { isVocabularyMeaningGroup, isVocabularyUsageReference, previousDictionaryExample } from '../../domain/vocabulary/readiness';
 import '../../styles/vocabulary-learning-notes.css';
 
 export function VocabularyMeaningNotes({ sense, entryId, example, showDistinctions = false, expanded = false, headingLevel = 3 }: {
   sense: VocabularySense; entryId?: string; example?: string; showDistinctions?: boolean; expanded?: boolean; headingLevel?: 3 | 4;
 }) {
   const Heading = headingLevel === 4 ? 'h4' : 'h3';
-  const content = vocabularySensePresentation(sense);
+  const content = vocabularySensePresentation(sense, previousDictionaryExample(entryId, sense));
   const seen = new Set([content.definition, example || content.example, content.usage].filter(Boolean).map(value => value!.toLowerCase()));
   const distinctions = showDistinctions ? (sense.distinctions || []).map(dictionaryDisplayText).filter(note => {
     const key = note.toLowerCase();

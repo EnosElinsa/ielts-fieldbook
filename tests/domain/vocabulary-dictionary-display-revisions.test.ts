@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabulary/content';
-import { isVocabularyReadingNote, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
+import { isVocabularyPracticeReference, isVocabularyReadingNote, isVocabularyUsageReference, markVocabularyContentScope, previousDictionaryExample, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { vocabularySensePresentation } from '../../src/domain/vocabulary/dictionaryPresentation';
 import type { ReadinessSupplement } from '../../src/domain/vocabulary/runtimeData';
 import { getDictionaryEntryData, getVocabularyCatalogEntryById, toVocabularyEntry } from '../helpers/vocabDataCache';
@@ -25,8 +25,8 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 });
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
-  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(425);
-  expect(revisions).toHaveLength(7753);
+  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(654);
+  expect(revisions).toHaveLength(9558);
   // The bird-song source row contains only the heading shared by two narrower meanings.
   expect(revisions.some(row => row.senseId === 'kaikki:7a625c8c8964c994bd')).toBe(false);
   for (const row of revisions) {
@@ -41,8 +41,8 @@ test('dictionary wording changes stay with one source and leave explicit learner
       expect(learningTask({ ...entry, senses: [current] }, current, 'cloze'), row.senseId).toBeUndefined();
     }
     for (const scope of [{ kind: 'default' }, { kind: 'group', bookId: 'other', unitId: 'other' }] as const) {
-      // The restored sine meaning already had an editorial credit before the dictionary example.
-      const prior = row.senseId === 'wiktionary:restored:5b201df8bc7e65f30d' ? row.previousSenses![0] : source;
+      // Restored source meanings can already have editorial credit before a new example.
+      const prior = row.senseId.startsWith('wiktionary:restored:') ? row.previousSenses![0] : source;
       expect(supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits, scope)).toEqual(prior);
     }
     for (const edit of [{ source: 'Personal note' }, { definition: 'My own meaning.' }, { example: 'My own sentence.' },
@@ -91,6 +91,56 @@ test('the restored trigonometric meaning keeps its attribution and only gains a 
   expect(supplementVocabularySense(entry.id, edited, [source], hasVocabularySenseEdits, { kind: 'dictionary-source' }, before)).toEqual(edited);
 });
 
+test('dictionary sentences preserve the relations and usage previously shown in place of examples', () => {
+  const metadata = revisions.slice(7753).filter(row => row.previousSenses![0].example);
+  expect(metadata).toHaveLength(213);
+  let relations = 0;
+  for (const row of metadata) {
+    const source = row.originalSense!;
+    const before = vocabularySensePresentation(row.previousSenses![0]);
+    expect(before.example, row.senseId).toBe('');
+    const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
+    const previous = previousDictionaryExample(row.entryId, current);
+    const after = vocabularySensePresentation(current, previous);
+    expect(after.relations, row.senseId).toEqual(before.relations);
+    expect(after.usage, row.senseId).toBe(before.usage);
+    expect(after.example).toBe(row.example);
+    if (before.relations.length) relations++;
+    expect(previousDictionaryExample(row.entryId, { ...current, source: 'Personal note' })).toBeUndefined();
+    expect(previousDictionaryExample(row.entryId, { ...current, usage: 'My own note.' })).toBeUndefined();
+    expect(previousDictionaryExample(row.entryId, markVocabularyContentScope({ ...current }, { kind: 'default' }))).toBeUndefined();
+    expect(previousDictionaryExample('other', current)).toBeUndefined();
+    const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+    const task = learningTask({ ...entry, senses: [current] }, current, 'cloze');
+    expect(task?.acceptedAnswers, entry.term).toEqual([entry.term]);
+    expect(task?.prompt.replace('_____', entry.term).toLowerCase()).toBe(current.example.toLowerCase());
+  }
+  expect(relations).toBe(198);
+});
+
+test('a dictionary of phrases is a reading reference for both old and updated source text', () => {
+  const rows = revisions.filter(row => row.usageReference);
+  expect(rows.map(row => row.usageReference!.sourceGloss)).toEqual([
+    '# {{used in phrasal verbs|drink down|drink in|drink off|drink out|drink to|drink up|lang=en}}',
+    '# {{used in phrasal verbs|take in|take off|take on|take out|take to|take something to|take up|lang=en}}',
+  ]);
+  for (const row of rows) {
+    const source = row.originalSense!;
+    const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
+    const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+    expect(current.collocations?.join(', ') + '.').toBe(source.definition.replace('Used in phrasal verbs: ', ''));
+    expect(isVocabularyReadingNote(row.entryId, current)).toBe(true);
+    expect(isVocabularyUsageReference(row.entryId, { ...current, source: 'Personal note' })).toBe(false);
+    for (const sense of [source, current]) {
+      expect(isVocabularyUsageReference(row.entryId, sense)).toBe(true);
+      expect(isVocabularyPracticeReference(row.entryId, sense)).toBe(true);
+      for (const mode of ['cloze', 'synonym', 'definition', 'distinction']) {
+        expect(learningTask({ ...entry, senses: [sense] }, sense, mode)).toBeUndefined();
+      }
+    }
+  }
+});
+
 const examples = revisions.filter(row => row.variantId?.startsWith('dictionary-sentence:'));
 const batches = [
   ['01', 360], ['02', 165], ['03', 128], ['04', 139], ['05', 150], ['06', 135],
@@ -102,6 +152,8 @@ const batches = [
   ['31', 102], ['32', 128], ['33', 133], ['34', 146], ['35', 163], ['36', 167],
   ['37', 154], ['38', 151], ['39', 169], ['40', 165], ['41', 172], ['42', 164],
   ['43', 168], ['44', 172], ['45', 176], ['46', 202], ['47', 195], ['48', 197],
+  ['49', 184], ['50', 201], ['51', 190], ['52', 196],
+  ['53', 204], ['54', 199], ['55', 195], ['56', 207],
 ] as const;
 
 test('dictionary examples belong to a known batch and stay unique across all batches', () => {
@@ -169,4 +221,20 @@ test.each([
   const task = learningTask({ ...entry, senses: [sense] }, sense, 'cloze');
   expect(task?.acceptedAnswers).toEqual([term]);
   expect(task?.prompt.replace('_____', term).toLowerCase()).toBe(sense.example.toLowerCase());
+});
+
+test('the algebraic sense of natural retains the source credit and has a single usable gap', () => {
+  const row = revisions.find(item => item.senseId === 'wiktionary:restored:5294edd65fa478fd90')!;
+  const source = row.originalSense!;
+  const prior = row.previousSenses![0];
+  expect(source.sourceUrl).toBe('https://en.wiktionary.org/w/index.php?title=natural&oldid=93709359');
+  expect(prior.definition).toContain('injective hulls');
+  expect(prior.example).toBe('');
+  const sense = supplementVocabularySense(row.entryId, prior, [source], hasVocabularySenseEdits);
+  expect(sense).toEqual({ ...prior, example: row.example });
+  expect(sense.example).toContain('natural class of modules');
+  const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+  const task = learningTask({ ...entry, senses: [sense] }, sense, 'cloze');
+  expect(task?.acceptedAnswers).toEqual(['natural']);
+  expect(task?.prompt.replace('_____', 'natural')).toBe(sense.example);
 });

@@ -131,7 +131,7 @@ test.each([
 });
 
 test.each([
-  ['courtship', /attracts a mate/], ['Mandarin', /standard form of Chinese/], ['bull', /adult male bovine/],
+  ['courtship', /attracts a mate/], ['Mandarin', /standard form of Chinese/], ['bull', /adult male of domestic cattle/],
   ['cock', /male chicken/], ['appliance', /electrical device/], ['temple', /religious worship/],
   ['rock', /hard natural material/], ['paste', /mixture/], ['democracy', /voting/],
   ['warn', /possible danger/], ['commitment', /promise/], ['heaven', /sky/],

@@ -44,7 +44,7 @@ test.each([
   ['organisation', 'A group of people working together for a particular purpose.', 'The organisation provides advice to local councils.'],
   ['association', 'A group of people organised for a shared purpose.', 'The association represents local government employees.'],
   ['union', 'A group of countries, states, or organisations joined for a shared purpose.', 'The two countries formed a union to coordinate trade policy.'],
-  ['community', 'A group sharing common characteristics, such as the same language, law, religion, or tradition.', 'The local community shares a strong tradition of music and dance.'],
+  ['community', 'A group of people with a shared interest, background or language.', 'The library runs a reading club for the local Spanish-speaking community.'],
   ['throne', 'The position of a king or queen.', 'The prince succeeded to the throne after his father died.'],
 ])('government group teaches the contextual %s meaning from saved snapshots', (term, definition, example) => {
   const original = legacyEntry(term, 'guixue', government);
@@ -88,7 +88,7 @@ test('express teaches the transport adjective in the travel group and retains th
 });
 
 test.each([
-  ['airline', 'The airline added a direct flight to Madrid.'],
+  ['airline', 'The airline now operates three flights a week between Dublin and Rome.'],
   ['route', 'The bus follows a different route on Sundays.'],
   ['passage', 'The sea passage from Dover to Calais was the shortest part of our journey.'],
   ['signpost', 'We followed the signpost pointing to the ferry terminal.'],

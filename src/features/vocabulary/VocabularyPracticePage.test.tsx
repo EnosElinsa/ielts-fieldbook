@@ -811,6 +811,44 @@ test("235-word group submits one frozen full-group attempt beyond the old cap", 
   expect(prepared.vocabularySessions[0].selection).toEqual({ kind: 'unit', bookId: 'test-book', unitId: 'test-group' });
 }, 15_000);
 
+test('a single-word draft waits for the missing catalogue entry before accepting a submission', async () => {
+  const user = userEvent.setup();
+  groupFixture(1);
+  fb.current.state.vocabulary = [];
+  const savedCatalog = { ...VOCABULARY_CATALOG };
+  const view = mount('?entryId=group-entry-0&bookId=test-book&unitId=test-group&senseId=group-sense-0&dueOnly=false&mode=definition');
+  await user.click(await readyStart());
+  await user.type(await screen.findByRole('textbox', { name: 'Answer 1' }), 'word0');
+  await user.click(screen.getByRole('button', { name: 'Exit session' }));
+  await user.click(await screen.findByRole('button', { name: 'Keep progress' }));
+  view.unmount();
+  Object.assign(VOCABULARY_CATALOG, originalCatalog);
+  const load = fb.current.loadVocabularyCatalog!;
+  load.mockClear().mockImplementation(async (_book, options) => !options?.entryIds);
+  mount();
+  await user.click(await screen.findByRole('button', { name: 'Resume session' }));
+  expect(load).toHaveBeenCalledWith('test-book', { unitId: 'test-group', entryIds: ['group-entry-0'] });
+  expect(await screen.findByText(/The saved review could not be loaded/)).toBeInTheDocument();
+  expect(fb.current.persistVocabularySession).not.toHaveBeenCalled();
+  let release: () => void;
+  load.mockImplementationOnce(() => new Promise<boolean>(resolve => {
+    release = () => { Object.assign(VOCABULARY_CATALOG, savedCatalog); resolve(true); };
+  }));
+  await user.click(screen.getByRole('button', { name: 'Resume session' }));
+  expect(load).toHaveBeenLastCalledWith('test-book', { unitId: 'test-group', entryIds: ['group-entry-0'] });
+  expect(screen.getByRole('button', { name: 'Loading session…' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Submit session' })).not.toBeInTheDocument();
+  release!();
+  expect(await screen.findByRole('textbox', { name: 'Answer 1' })).toHaveValue('word0');
+  await user.click(screen.getByRole('button', { name: 'Submit session' }));
+  await waitFor(() => expect(fb.current.persistVocabularySession).toHaveBeenCalledTimes(1));
+  const [prepared] = fb.current.persistVocabularySession.mock.calls[0];
+  expect(prepared.vocabularySessions[0]).toMatchObject({
+    selection: { kind: 'batch' },
+    results: [{ entryId: 'group-entry-0', senseId: 'group-sense-0', response: 'word0', result: 'success' }],
+  });
+});
+
 test("catalog-only draft recovery waits for the saved book and retains answers when loading fails", async () => {
   const user = userEvent.setup();
   groupFixture(235);

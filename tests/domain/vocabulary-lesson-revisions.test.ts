@@ -180,7 +180,7 @@ test('practice scores the grammatical form and substitutions of the actual sente
 const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
 
 test('retired group coverage includes every previously replaced selection', () => {
-  expect(replaced.length).toBeGreaterThanOrEqual(139);
+  expect(replaced.length).toBeGreaterThanOrEqual(160);
 });
 
 test.each(replaced)('retired $term in $unitId keeps its last released text and update preview on a fresh account', row => {
@@ -256,4 +256,67 @@ test('fresh submissions recognise restored teaching and reject unrelated text un
     checked.add(term);
   }
   expect([...checked]).toEqual(expect.arrayContaining(['cater', 'cotton', 'descend', 'metal']));
+});
+
+test.each([
+  ['carriage', 'ielts-vocabulary-chapter-14-group-01', 'We found seats in the front carriage.', 'A quiet carriage'],
+  ['airline', 'ielts-vocabulary-chapter-14-group-01', 'The airline added a direct flight to Madrid.', 'between Dublin and Rome'],
+  ['community', 'ielts-vocabulary-chapter-15-group-01', 'The local community shares a strong tradition of music and dance.', 'Spanish-speaking community'],
+])('%s recognises the previous group text without overwriting a personal example', (term, unitId, oldExample, newExcerpt) => {
+  const scope = { bookId: 'ielts-vocabulary', unitId };
+  const row = lessons.find(item => item.term === term && item.unitId === unitId)!;
+  const previous = structuredClone(row.previousSenses.at(-1)!);
+  expect(previous.example).toBe(oldExample);
+  expect(previous.id).toBe(row.sense.id);
+  const saved = { ...toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!), senses: [previous] };
+  const current = resolve(saved, { ...scope, senseId: previous.id });
+  expect(current.sense?.example).toContain(newExcerpt);
+  expect(saved.senses[0].example).toBe(oldExample);
+  const edited = { ...previous, example: 'My own example for ' + term + '.' };
+  expect(resolve({ ...saved, senses: [edited] }, { ...scope, senseId: previous.id }).sense?.example).toBe(edited.example);
+});
+
+test('the two China and china lessons stay separate from tableware and the retired source selection', () => {
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById('ve-a8d9e88')!);
+  const scope = { bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-04-group-01' };
+  const country = resolve(raw, { ...scope, senseId: 'editorial:curriculum:china:country' });
+  const material = resolve(country.entry, { ...scope, senseId: 'kaikki:354cf374ae6ff6cd10' });
+  expect(country.curriculum?.basis).toBe('multiple');
+  expect(country.curriculum?.senses).toHaveLength(2);
+  expect(country.sense?.example).toContain('capital of China');
+  expect(material.sense?.example).toContain('made of fine china');
+  expect(resolve(raw).sense?.example).toContain('packed the china');
+  const retired = resolve(material.entry, { ...scope, senseId: 'kaikki:899613efdc2b75ddca' });
+  expect(retired.curriculumCurrent).toBe(false);
+  expect(retired.sense?.example).toContain('decorative china and glassware');
+});
+
+test('the listening chain keeps its own lesson without claiming a registered passage', () => {
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById('ve-a8dbfe8')!);
+  const programme = resolve(raw, {
+    bookId: 'ielts-listening-practice-20', unitId: 'ielts-listening-practice-20-chapter-02-group-04',
+  });
+  expect(programme.sense?.example).toContain('coffee chain');
+  expect(programme.contentReviewed).toBe(true);
+  expect(programme.curriculum?.basis).toBe('common');
+  expect(programme.reviewed).toBe(false);
+  const retail = resolve(programme.entry, { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01' });
+  expect(retail.sense?.example).toContain('supermarket chain');
+  expect(retail.sense?.id).not.toBe(programme.sense?.id);
+  expect(resolve(raw).sense?.example).toContain('gold chain');
+});
+
+test('the passage for admission still recognises the previous museum wording and respects edits', () => {
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById('ve-6f00f92c')!);
+  const scope = { bookId: 'ielts-listening-practice-20', unitId: 'ielts-listening-practice-20-chapter-04-group-02' };
+  const old = vocabularyTeaching.readiness.corrections.find(row =>
+    row.senseId === 'editorial:source-curriculum:admission:noun' && row.contentVariant?.scopes.some(route =>
+      route.kind === 'group' && route.unitId === scope.unitId))!;
+  const earlier = { ...old.previousSenses![0], ...old.contentVariant!.afterContent };
+  const latest = resolve({ ...raw, senses: [earlier] }, scope);
+  expect(earlier.example).toContain('museum');
+  expect(latest.reviewed).toBe(true);
+  expect(latest.sense?.example).toContain('every home game');
+  const edited = { ...earlier, example: 'My own admission example.' };
+  expect(resolve({ ...raw, senses: [edited] }, { ...scope, senseId: earlier.id }).sense?.example).toBe(edited.example);
 });
