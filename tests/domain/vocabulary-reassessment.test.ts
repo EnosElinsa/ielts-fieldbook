@@ -17,6 +17,23 @@ const group = (code: string) => ({
 beforeEach(() => { Object.assign(VOCABULARY_CATALOG, { entries, books, units, memberships }); });
 afterEach(() => { Object.assign(VOCABULARY_CATALOG, initial); });
 
+test('currency form illustrates forms of money while keeping the original learning identity', () => {
+  const entry = lookup('currency form');
+  const { sense } = resolveVocabularyLearningContext(entry, {});
+  expect(sense).toMatchObject({
+    id: 'sense-f26b512e',
+    pos: 'noun',
+    example: 'The museum displays shells and metal coins that once served as forms of currency.',
+  });
+  expect(sense?.usage).toContain('form of currency is clearer');
+  const groupLesson = resolveVocabularyLearningContext(entry, {
+    bookId: 'ielts-listening-vocabulary',
+    unitId: 'ielts-listening-vocabulary-chapter-03-group-03',
+    senseId: sense!.id,
+  });
+  expect(groupLesson.sense).toEqual(sense);
+});
+
 test.each([
   ['dust', 'ielts-listening-vocabulary-chapter-01-group-03', 'building site'],
   ['fire a gun', 'ielts-listening-essentials-chapter-03-group-03', 'pull the trigger'],
