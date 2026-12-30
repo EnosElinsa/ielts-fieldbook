@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SessionOwnerContext, signedBackIn } from '../../auth/sessionOwner';
 import { PageLoadingState } from '../../components/AsyncState';
 import { clearAccountLocalState } from '../../storage/accountCleanup';
@@ -35,7 +35,8 @@ function OwnerGate({ owner, children }: { owner: string; children: ReactNode }) 
   }, []);
 
   // A notice is only a hint. A different tab cannot authorize a deletion.
-  useEffect(() => {
+  // Subscribe before the active workspace paints or runs its initial effects.
+  useLayoutEffect(() => {
     if (status?.state !== 'active') return;
     let check: AbortController | undefined;
     function onStorage(event: StorageEvent) {
