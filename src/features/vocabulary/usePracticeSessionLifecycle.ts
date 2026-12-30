@@ -729,20 +729,31 @@ export function usePracticeSessionLifecycle({
           return;
         }
         if (!owned() || recoveryOwner !== accountId()) return;
-      }
-      if (activeResume.selection?.kind === 'planned-review') {
-        try {
-          const loaded = await fb.loadVocabularyCatalog?.(undefined, {
-            entryIds: [...new Set(activeResume.selection.cards.map((ref) => ref.entryId))],
-          });
-          if (loaded === false) throw new Error('Resource unavailable');
-        } catch {
-          if (owned() && recoveryOwner === accountId()) {
-            setError('The saved review could not be loaded. Your answers are still here. Retry resuming.');
-          }
-          return;
+      } else {
+        // A single-word or retry draft can contain frozen cards for entries the
+        // learner has never saved. The setup page may still be fetching them.
+        const planned = activeResume.selection?.kind === 'planned-review' ? activeResume.selection.cards : undefined;
+        const entryIds = new Set((planned ?? activeResume.cardIds).map((ref) => ref.entryId));
+        if (!planned) {
+          for (const entry of fb.stateRef.current.vocabulary) entryIds.delete(entry.id);
+          for (const entry of VOCABULARY_CATALOG.entries) entryIds.delete(entry.id);
         }
-        if (!owned() || recoveryOwner !== accountId()) return;
+        if (entryIds.size) {
+          const { bookId, unitId } = activeResume.filter ?? {};
+          try {
+            const loaded = await fb.loadVocabularyCatalog?.(planned ? undefined : bookId, {
+              entryIds: [...entryIds],
+              ...(!planned && unitId ? { unitId } : {}),
+            });
+            if (loaded === false) throw new Error('Resource unavailable');
+          } catch {
+            if (owned() && recoveryOwner === accountId()) {
+              setError('The saved review could not be loaded. Your answers are still here. Retry resuming.');
+            }
+            return;
+          }
+          if (!owned() || recoveryOwner !== accountId()) return;
+        }
       }
       const recoveryState = fb.stateRef.current;
       const frozen =
