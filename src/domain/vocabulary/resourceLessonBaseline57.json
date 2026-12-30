@@ -1,0 +1,285 @@
+{
+  "lessonCount": 6650,
+  "dictionaryCount": 1345,
+  "previous": [
+    {
+      "index": 1413,
+      "row": {
+        "entryId": "ve-9c80233d",
+        "term": "directly",
+        "bookId": "ielts-listening-practice-21",
+        "unitId": "ielts-listening-practice-21-chapter-02-group-02",
+        "beforeDisplayHash": "ff003bbba78e9bf1b643d12c697a5ce691f00d5137e8b097a4505b77441fbe0b",
+        "sourceHash": "e902e5d96042d117b6354f3c53557d396a72efb85ede8ef8a9fa7da5cc03cd78",
+        "reason": "Use only close equivalents for this meaning and remove misleading source relations.",
+        "previousSenses": [
+          {
+            "id": "kaikki:1ffd7601cb68a1d1a9",
+            "definition": "In a direct manner; in a straight line or course.",
+            "example": "He drove directly to the office, and didn't stop off at the petrol station.",
+            "pos": "adv",
+            "synonyms": [
+              "straightwise",
+              "undeviatingly"
+            ],
+            "antonyms": [
+              "circuitously",
+              "indirectly",
+              "later"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "directly proportional"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/directly#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:1ffd7601cb68a1d1a9",
+          "definition": "In a direct manner; in a straight line or course.",
+          "example": "He drove directly to the office, and didn't stop off at the petrol station.",
+          "pos": "adv",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "directly proportional"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/directly#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 2828,
+      "row": {
+        "entryId": "ve-555cc15d",
+        "term": "indulge",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-05-group-01",
+        "beforeDisplayHash": "74157fb90343b75425bc0dc03f08a0a6f832cd816372ee64cc4651bcd763be65",
+        "sourceHash": "e9ef7accb12430f2b3823ac517f4cf02689f0d6f159a3b1f022777f2f61133db",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:4be760891a87027016",
+            "definition": "To yield to a temptation or desire.",
+            "example": "He looked at the chocolate but didn't indulge.",
+            "pos": "verb",
+            "synonyms": [
+              "baby",
+              "cocker",
+              "featherbed",
+              "indulge",
+              "mollycoddle",
+              "mother",
+              "namby-pamby",
+              "nanny",
+              "posset"
+            ],
+            "antonyms": [
+              "drive",
+              "push",
+              "work"
+            ],
+            "collocations": [],
+            "usage": "often",
+            "register": "intransitive, often",
+            "wordFamily": [
+              "indulgeable",
+              "indulgee",
+              "indulgement",
+              "indulgingly",
+              "overindulge",
+              "reindulge",
+              "underindulge"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/indulge#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:4be760891a87027016",
+          "definition": "To yield to a temptation or desire.",
+          "example": "He looked at the chocolate but didn't indulge.",
+          "pos": "verb",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "often",
+          "register": "intransitive, often",
+          "wordFamily": [
+            "indulgeable",
+            "indulgee",
+            "indulgement",
+            "indulgingly",
+            "overindulge",
+            "reindulge",
+            "underindulge"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/indulge#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 3042,
+      "row": {
+        "entryId": "ve-b10461c",
+        "term": "judge",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-01-group-05",
+        "beforeDisplayHash": "11ebb235ff3909ddd074e7cd4cb46ef0a6c5df07bcd817a56166265b4dd7cec7",
+        "sourceHash": "694ea65f4f1ae599e2a26187c9063de97c9c7e9584f6cd42c3e5d64c17f595c4",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:2312b54dabe764e67b",
+            "definition": "A public official whose duty it is to administer the law, especially by presiding over trials and rendering judgments; a justice.",
+            "example": "The judge asked the witness to explain what had happened.",
+            "pos": "noun",
+            "synonyms": [
+              "magistrate",
+              "justice",
+              "justiciar",
+              "justiciary",
+              "chief justice",
+              "Chief Justiciar",
+              "Capital Justiciary",
+              "Chief Justiciary",
+              "justiciar",
+              "justiciary",
+              "justicer",
+              "sheriff",
+              "bailiff",
+              "reeve",
+              "doomsman"
+            ],
+            "antonyms": [
+              "nonjudge"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "activist judge",
+              "back judge",
+              "be judge and jury",
+              "chief judge",
+              "fighting little judge",
+              "the East German judge",
+              "goal judge",
+              "grave as a judge",
+              "hanging judge",
+              "interjudge",
+              "intrajudge",
+              "Judge",
+              "judge advocate",
+              "judgecraft",
+              "judgedom",
+              "judgeful",
+              "judge, jury and executioner",
+              "judgeless",
+              "judgelike",
+              "judgeling",
+              "judgely",
+              "judge-made",
+              "judge-made law",
+              "judge of fact",
+              "judge-rapporteur",
+              "Judges",
+              "judgeship",
+              "judgess",
+              "judgy",
+              "Judgy McJudgerson"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/judge#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:2312b54dabe764e67b",
+          "definition": "A public official whose duty it is to administer the law, especially by presiding over trials and rendering judgments; a justice.",
+          "example": "The judge asked the witness to explain what had happened.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "activist judge",
+            "back judge",
+            "be judge and jury",
+            "chief judge",
+            "fighting little judge",
+            "the East German judge",
+            "goal judge",
+            "grave as a judge",
+            "hanging judge",
+            "interjudge",
+            "intrajudge",
+            "Judge",
+            "judge advocate",
+            "judgecraft",
+            "judgedom",
+            "judgeful",
+            "judge, jury and executioner",
+            "judgeless",
+            "judgelike",
+            "judgeling",
+            "judgely",
+            "judge-made",
+            "judge-made law",
+            "judge of fact",
+            "judge-rapporteur",
+            "Judges",
+            "judgeship",
+            "judgess",
+            "judgy",
+            "Judgy McJudgerson"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/judge#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    }
+  ]
+}

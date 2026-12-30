@@ -394,12 +394,12 @@ test('matching questions with a diagram show it beside the answers and step thro
   mocks.catalog.questions = [1, 2].map(number => ({ ...catalog.questions[0], id: `q${number}`, number, type: 'matching', maxWords: undefined, groupId: 'diagram', prompt: `Part ${number}`, options: ['A', 'B'], answer: 'B', instructions: 'Label the diagram below.', stimulusHtml: '<p>\u00a0\u00a0</p><p>Water Heater</p><p><img src="exam-asset:map" alt="Water heater"></p>' }));
   practice();
   await screen.findByRole('combobox', { name: 'Answer 1' });
-  expect(screen.getByRole('img', { name: 'Water heater' })).toBeVisible();
+  expect(await screen.findByRole('img', { name: 'Water heater' })).toBeVisible();
   expect(document.querySelector('.exam-group-instructions img')).toBeNull();
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'View diagram for question 1' }));
   const dialog = screen.getByRole('dialog', { name: 'Diagram reference' });
-  expect(within(dialog).getByRole('img', { name: 'Water heater' })).toBeVisible();
+  expect(await within(dialog).findByRole('img', { name: 'Water heater' })).toBeVisible();
   expect(within(dialog).getByText('1 of 2')).toBeInTheDocument();
   expect(within(dialog).getByRole('button', { name: 'Previous question' })).toBeDisabled();
   await user.click(within(dialog).getByRole('button', { name: 'Next question' }));
