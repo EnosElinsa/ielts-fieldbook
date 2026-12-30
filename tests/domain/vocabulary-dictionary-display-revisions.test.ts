@@ -26,7 +26,7 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
   expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(403);
-  expect(revisions).toHaveLength(1620);
+  expect(revisions).toHaveLength(1920);
   for (const row of revisions) {
     const source = row.originalSense!;
     const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
@@ -53,6 +53,8 @@ test.each([
   ['kaikki:62217996750878f54f', /delegates from five countries/, /ceasefire/],
   ['kaikki:814204adfc9d8b50e9', /researchers/i, /child development/],
   ['kaikki:9a0f59970d730aed3e', /photograph the stars/, /expose the film for several minutes/],
+  ['kaikki:f4ab4bf4a026df14a1', /revenue from its gift shop/, /fund school visits/],
+  ['kaikki:f197b561c9659a777b', /layers of ash and clay/, /vertical section/],
 ] as const)('keeps the example specific to dictionary sense %s', (senseId, context, use) => {
   const row = revisions.find(item => item.senseId === senseId)!;
   const source = row.originalSense!;
@@ -71,6 +73,8 @@ test('new dictionary examples fill blank source fields and support a gap without
   expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:05:'))).toHaveLength(150);
   expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:06:'))).toHaveLength(135);
   expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:07:'))).toHaveLength(140);
+  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:08:'))).toHaveLength(150);
+  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:09:'))).toHaveLength(150);
   expect(new Set(batch.map(row => row.example)).size).toBe(batch.length);
   for (const row of batch) {
     const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);

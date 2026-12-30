@@ -1,4 +1,32 @@
 import { expect, test, vi } from 'vitest';
+import type { LessonRevision, VocabularyTeachingData } from '../../src/domain/vocabulary/runtimeData';
+
+test('a passage revision requires its exact earlier text and ordered source sentences, even when packs arrive separately', async () => {
+  vi.resetModules();
+  const { registerVocabularyTeaching, vocabularyTeaching } = await import('../../src/domain/vocabulary/runtimeData');
+  const { lessonRevisions, vocabularyCurriculumBaselines, publishedLessonSnapshot } = await import('../../src/domain/vocabulary/curriculum');
+  const scope = { bookId: 'book', unitId: 'group', entryId: 'word', term: 'vegetarian' };
+  const prior = { id: 'general', pos: 'adj', definition: 'Meat-free.', example: 'A vegetarian lunch.' };
+  const passage = { ...scope, sense: prior, sectionId: 'part1', sentenceIds: ['1', '2'], reason: 'Listening passage' };
+  const revision: LessonRevision = {
+    ...passage, previousSenses: [prior], reason: 'The adjective describes a person.',
+    sense: { id: 'diet', pos: 'adj', definition: 'Eating no meat.', example: 'She is vegetarian.' },
+  };
+  const register = (source: VocabularyTeachingData['curriculum']['source']) => registerVocabularyTeaching({
+    ...vocabularyTeaching, curriculum: { ...vocabularyTeaching.curriculum, source }, lessons: [revision],
+  });
+  const current = () => lessonRevisions(scope.entryId, scope.bookId, scope.unitId);
+  for (const source of [[], [{ ...passage, sectionId: 'part2' }], [{ ...passage, sentenceIds: ['2', '1'] }],
+    [{ ...passage, sentenceIds: ['1'] }], [{ ...passage, sense: { ...prior, example: 'A vegetarian dish.' } }]]) {
+    register(source);
+    expect(current()).toHaveLength(0);
+    expect(publishedLessonSnapshot(scope.entryId, revision.sense)).toBeUndefined();
+    expect(vocabularyCurriculumBaselines(scope.entryId, revision.sense.id)).toEqual([]);
+  }
+  register([passage]);
+  expect(current()).toEqual([revision]);
+  expect(publishedLessonSnapshot(scope.entryId, revision.sense)).toBe(revision);
+});
 
 test('registerVocabularyTeaching merges incrementally in O(|incoming|) without re-scanning existing rows', async () => {
   vi.resetModules();

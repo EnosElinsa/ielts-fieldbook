@@ -135,6 +135,24 @@ test.each([
   ['intensive', '21-03-03', 'adj', 'kaikki:81b201ad47dc931b32', 'kaikki:191551c59a63ec8392'],
   ['involve', '20-03', 'verb', 'kaikki:5abf9b51494507e6ab', 'kaikki:1a59df232aed713641'],
   ['judge', 'dictation-01-05', 'noun', 'kaikki:4e0865707d7bb74f98', 'kaikki:2312b54dabe764e67b'],
+  ['order', 'dictation-01-06', 'noun', 'kaikki:dfc65b99e33c759d59', 'kaikki:14055df8f9ff9265dc'],
+  ['password', 'essentials-02-07', 'noun', 'kaikki:d366053e024d72bf51', 'kaikki:985f210cae8f2cc68f'],
+  ['physical', 'dictation-02-02', 'adj', 'kaikki:df8b0c3f0311b455b7', 'kaikki:7956160fbcb2c64822'],
+  ['potential', 'dictation-02-03', 'adj', 'kaikki:f1b1de4e435cb6f8b9', 'kaikki:7feb707da17d3a10ef'],
+  ['power', 'dictation-01-07', 'noun', 'kaikki:765a4be44b969ba75b', 'kaikki:e6085d2f5d25276c5b'],
+  ['register', 'essentials-02-12', 'verb', 'kaikki:941b43b67c131007f8', 'kaikki:65aac915b6c92275d4'],
+  ['reproduce', 'dictation-01-07', 'verb', 'kaikki:f11f630124d068f776', 'kaikki:c7de6230951545d4ca'],
+  ['revenue', '20-04-04', 'noun', 'kaikki:f4ab4bf4a026df14a1', 'general'],
+  ['southwest', '21-02-02', 'adj', 'kaikki:a99eb1dcda760924e3', 'kaikki:aad7b05d9849379427'],
+  ['strike', 'dictation-01-08', 'noun', 'kaikki:ccfafa2da8c8c941ab', 'kaikki:9d9e4492596991c7d8'],
+  ['surrounding', 'dictation-03-12', 'adjective', 'editorial:curriculum:natural-geography:ve-d7f79793:adjective', 'kaikki:f1c434d73b285f22c3'],
+  ['tape', '20-04-02', 'noun', 'kaikki:eede00a382be306e37', 'kaikki:d6a5a21b3e36a163a2'],
+  ['tape', 'dictation-01-08', 'noun', 'kaikki:db294952cdcab372f4', 'kaikki:d6a5a21b3e36a163a2'],
+  ['update', '21-02-04', 'verb', 'kaikki:d40cacd47fd3be591d', 'kaikki:e70c623be13f881fba'],
+  ['vegan', '21-02-03', 'noun', 'kaikki:67763f944c20d8db5d', 'kaikki:577fdec6cc2744ef15'],
+  ['vegetarian', '20-04-01', 'adj', 'kaikki:a92996e77bc8480ca4', 'editorial:source-curriculum:vegetarian:adj'],
+  ['view', 'dictation-01-09', 'noun', 'wiktionary:restored:e879402d9e6ec46e72', 'kaikki:0f8d5cfce26d208886'],
+  ['time priority', 'dictation-03-11', 'noun phrase', 'editorial:time-priority:chronological-precedence', 'sense-d91fe918'],
 ] as const)('%s uses the lesson meaning across cards, explicit links and exercises', (word, code, pos, senseId, oldId) => {
   const raw = lookup(word);
   const [book, chapter, unit] = code.split('-');
@@ -159,6 +177,34 @@ test.each([
   const edited = { ...raw, senses: [{ ...old.sense!, example: 'My own example.' }] };
   expect(currentGroupLearningRef({ vocabulary: [edited] }, scope, card)).toEqual(card);
   expect(resolveVocabularyLearningContext(edited, scope).sense?.example).toBe('My own example.');
+});
+
+test('only the passage about a relative uses the adjective for a person’s diet', () => {
+  const entry = lookup('vegetarian');
+  const lesson = (book: string, unit: string) => {
+    const bookId = 'ielts-listening-practice-' + book;
+    return resolveVocabularyLearningContext(entry, { bookId, unitId: bookId + '-chapter-' + unit });
+  };
+  const person = lesson('20', '04-group-01');
+  expect(person.status).toBe('reviewed');
+  expect(person.curriculum?.basis).toBe('source');
+  expect(person.sense?.example).toContain('My brother is vegetarian');
+  for (const food of [lesson('20', '01-group-01'), lesson('21', '03-group-02')]) {
+    expect(food.sense).toMatchObject({ id: 'editorial:source-curriculum:vegetarian:adj', example: 'The cafe offers a vegetarian lunch.' });
+  }
+});
+
+test('time priority means earlier requests take precedence while the saved lesson retains its original wording', () => {
+  const entry = lookup('time priority');
+  const scope = { bookId: 'ielts-listening-vocabulary', unitId: 'ielts-listening-vocabulary-chapter-03-group-11' };
+  const live = resolveVocabularyLearningContext(entry, {});
+  expect(live.sense).toMatchObject({
+    id: 'editorial:time-priority:chronological-precedence',
+    definition: 'Priority given to an earlier request over a later one when other conditions are equal.',
+  });
+  expect(resolveVocabularyLearningContext(entry, scope).sense).toEqual(live.sense);
+  const original = resolveVocabularyLearningContext(entry, { ...scope, senseId: 'sense-d91fe918' });
+  expect(original.sense?.example).toBe('She gives urgent assignments priority when planning her day.');
 });
 
 test('the banking group uses a bank cashier without changing the default lesson', () => {

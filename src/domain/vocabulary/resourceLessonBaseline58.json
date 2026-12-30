@@ -1,0 +1,304 @@
+{
+  "lessonCount": 6675,
+  "dictionaryCount": 1620,
+  "previous": [
+    {
+      "index": 4041,
+      "row": {
+        "entryId": "ve-5d876f9a",
+        "term": "password",
+        "bookId": "ielts-listening-essentials",
+        "unitId": "ielts-listening-essentials-chapter-02-group-07",
+        "beforeDisplayHash": "17d51e2c2f1c92848f5e0d0233738b7cc8b5cdbb4b57ded57ae6d8678a044d3e",
+        "sourceHash": "6fdca276dfccdd288e7b768828c1baf12fe34accfbc823c6216b93e9e0b9798d",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:985f210cae8f2cc68f",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/password#English",
+            "license": "CC-BY-SA-4.0",
+            "definition": "A word relayed to a person to gain admittance to a place or to gain access to information.",
+            "example": "The guard asked each visitor for the password.",
+            "pos": "noun",
+            "collocations": [
+              "give the password",
+              "know the password"
+            ],
+            "usage": "Military or security watchword relayed to a person.",
+            "synonyms": [
+              "passcode",
+              "keyword",
+              "abbreviations: pw",
+              "pwd",
+              "pword",
+              "pass"
+            ],
+            "antonyms": [],
+            "distinctions": [
+              "This sense is a watchword communicated to a person; a computing password is a separate character-string sense."
+            ],
+            "wordFamily": [
+              "counter-password",
+              "duress password",
+              "passwordable",
+              "password child",
+              "passwordless",
+              "passwordlike",
+              "password salting",
+              "password wallet",
+              "what is the Wi-Fi password"
+            ],
+            "register": "",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:985f210cae8f2cc68f",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/password#English",
+          "license": "CC-BY-SA-4.0",
+          "definition": "A word relayed to a person to gain admittance to a place or to gain access to information.",
+          "example": "The guard asked each visitor for the password.",
+          "pos": "noun",
+          "collocations": [
+            "give the password",
+            "know the password"
+          ],
+          "usage": "Military or security watchword relayed to a person.",
+          "synonyms": [],
+          "antonyms": [],
+          "distinctions": [
+            "This sense is a watchword communicated to a person; a computing password is a separate character-string sense."
+          ],
+          "wordFamily": [
+            "counter-password",
+            "duress password",
+            "passwordable",
+            "password child",
+            "passwordless",
+            "passwordlike",
+            "password salting",
+            "password wallet",
+            "what is the Wi-Fi password"
+          ],
+          "register": "",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 4333,
+      "row": {
+        "entryId": "ve-a4fad6f5",
+        "term": "potential",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-02-group-03",
+        "beforeDisplayHash": "0d2ffc86e12278174279aa810edc92e37474a2957cd8061a673304c380fc1948",
+        "sourceHash": "1f6000cd8aca0ceaf317b555eedd3ff1123443b580b375b63e07d16749453a58",
+        "reason": "Remove the inaccurate label adposition for infinitival to.",
+        "previousSenses": [
+          {
+            "id": "kaikki:7feb707da17d3a10ef",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/potential#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "A currently unrealized ability (with the most common adposition being to).",
+            "example": "Even from a young age it was clear that she had the potential to become a great musician.",
+            "pos": "noun",
+            "collocations": [
+              "the potential to improve",
+              "realise your potential"
+            ],
+            "usage": "",
+            "synonyms": [
+              "noumenon",
+              "spirit"
+            ],
+            "antonyms": [
+              "matter",
+              "phenomenon"
+            ],
+            "distinctions": [
+              "Potential concerns ability that may develop; achievement concerns what has already been accomplished."
+            ],
+            "wordFamily": [
+              "after-potential",
+              "afterpotential",
+              "biopotential",
+              "eigenpotential",
+              "electropotential",
+              "geopotential",
+              "hydropotential",
+              "multipotential",
+              "myopotential",
+              "overpotential",
+              "postpotential",
+              "prepotential",
+              "pseudopotential",
+              "quasipotential",
+              "subpotential",
+              "superpotential",
+              "tripotential",
+              "underpotential",
+              "vectorpotential",
+              "zetapotential"
+            ],
+            "register": "countable, uncountable"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:7feb707da17d3a10ef",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/potential#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "An ability that has not yet been fully developed.",
+          "example": "Even from a young age it was clear that she had the potential to become a great musician.",
+          "pos": "noun",
+          "collocations": [
+            "the potential to improve",
+            "realise your potential"
+          ],
+          "usage": "",
+          "synonyms": [
+            "capacity"
+          ],
+          "antonyms": [],
+          "distinctions": [
+            "Potential concerns ability that may develop; achievement concerns what has already been accomplished."
+          ],
+          "wordFamily": [
+            "after-potential",
+            "afterpotential",
+            "biopotential",
+            "eigenpotential",
+            "electropotential",
+            "geopotential",
+            "hydropotential",
+            "multipotential",
+            "myopotential",
+            "overpotential",
+            "postpotential",
+            "prepotential",
+            "pseudopotential",
+            "quasipotential",
+            "subpotential",
+            "superpotential",
+            "tripotential",
+            "underpotential",
+            "vectorpotential",
+            "zetapotential"
+          ],
+          "register": "countable, uncountable"
+        }
+      }
+    },
+    {
+      "index": 4804,
+      "row": {
+        "entryId": "ve-15da6048",
+        "term": "reproduce",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-01-group-07",
+        "beforeDisplayHash": "17a02a1738807997323e3c6f6852a65804818fdbda66161d92d6857032a256fb",
+        "sourceHash": "89f056d61c2c0a4e62959df197ffbb706f74d42c5f362362a8f6ac8da476e780",
+        "reason": "Use only close equivalents for this meaning and remove misleading source relations.",
+        "previousSenses": [
+          {
+            "id": "kaikki:c7de6230951545d4ca",
+            "definition": "To produce an image or copy of.",
+            "example": "The printer can reproduce photographs in full colour.",
+            "pos": "verb",
+            "synonyms": [
+              "manifold"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "transitive",
+            "wordFamily": [
+              "nonreproduced",
+              "nonreproducing",
+              "outreproduce",
+              "photoreproduce",
+              "reproduceable",
+              "reproducer",
+              "reproducibility",
+              "reproducible",
+              "reproducing piano",
+              "reprography",
+              "unreproduced"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/reproduce#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:c7de6230951545d4ca",
+          "definition": "To produce an image or copy of.",
+          "example": "The printer can reproduce photographs in full colour.",
+          "pos": "verb",
+          "synonyms": [
+            "copy",
+            "duplicate"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "transitive",
+          "wordFamily": [
+            "nonreproduced",
+            "nonreproducing",
+            "outreproduce",
+            "photoreproduce",
+            "reproduceable",
+            "reproducer",
+            "reproducibility",
+            "reproducible",
+            "reproducing piano",
+            "reprography",
+            "unreproduced"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/reproduce#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    }
+  ]
+}
