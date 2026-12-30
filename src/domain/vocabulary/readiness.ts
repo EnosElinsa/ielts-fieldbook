@@ -240,6 +240,16 @@ export function isRegisteredRestoredVocabularySense(entryId: string, sense: Voca
     .some(baseline => baseline.definition === sense.definition && baseline.pos === sense.pos);
 }
 
+// Before the catalog arrives a retained lesson can be the only known text for
+// this ID. Recognise only the exact empty import for a registered core sense.
+export function isPendingCoreImport(entryId: string, sense: VocabularySense): boolean {
+ if (sense.source !== 'Definition pending' || sense.editorial || sense.license !== '' ||
+     sense.definition !== '' || sense.example !== '' || sense.pos !== 'expression') return false;
+ ensureReadiness();
+ return core.has(identity(entryId, sense.id)) && vocabularyEditableSenseFields.every(field =>
+  field === 'definition' || field === 'example' || field === 'pos' || sense[field] === undefined);
+}
+
 export function vocabularyReadinessBaselines(entryId:string,senseId:string):VocabularySense[] {
  ensureReadiness();
  const selected=preferred.get(entryId);

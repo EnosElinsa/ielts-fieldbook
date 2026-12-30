@@ -9,11 +9,17 @@ import { getVocabularyCatalogData } from '../helpers/vocabDataCache';
 
 let release: ReturnType<typeof buildVocabularyResources>;
 const resourceBuildTimeout = 120_000;
-// Every assertion reads the same release. Generate it once; the determinism test
-// still compares a second independent build of the complete retained corpus.
-// This includes every archived teaching release, not only the current pack.
-// Full-suite runs have taken around 50 s for a single build. These checks
-// verify content and historical bytes; the bundle budget is checked separately.
+// Build the complete corpus twice with independent caches. Keep only the first
+// build's digests so both historical byte stores need not be resident together.
+let firstBuild: { manifestUrl: string; hashes: Map<string, string> };
+beforeAll(() => {
+  const { manifestUrl, resources } = buildVocabularyResources(process.cwd());
+  const hashes = new Map<string, string>();
+  for (const [url, bytes] of resources.byteEntries()) {
+    hashes.set(url, createHash('sha256').update(bytes).digest('hex'));
+  }
+  firstBuild = { manifestUrl, hashes };
+}, resourceBuildTimeout);
 beforeAll(() => { release = buildVocabularyResources(process.cwd()); }, resourceBuildTimeout);
 
 test.each([
@@ -26,6 +32,7 @@ test.each([
   [60, '523e8a5fff220621', '5f81eb0701d52d0c', 'e2c3c694918cdd55'],
   [61, '1bdc918598a14a38', 'e5bdc30c3094a9a0', '88e87f088afb27f1'],
   [62, '614f0a2723f8a821', '02bb69e93322dc44', '698b567540724ca1'],
+  [63, '676a321cea00c1d3', '6bce19804a6b0bd0', '71169b0cf6c9a93c'],
 ] as const)('open PR %i clients retain both exact manifests, the teaching index and every referenced pack', (_, manifest, earlier, index) => {
   const url = `/vocabulary-resources/manifest.${manifest}.json`;
   const previous = JSON.parse(release.resources.get(url)!);
@@ -145,7 +152,7 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   expect(greyRow(unit.teachingResource!).sense).toMatchObject(newGrey);
   const currentFightPackUrl = release.manifest.entryTeachingResources[release.manifest.entryShards[fightId]];
   const priorFight: string[] = [], priorGrey: string[] = [];
-  for (const hash of ['c90176234607fa97', '21c8f5c8012525ca', '069eebcb9adeb676', '40e34bba8e65d751', '06161a2b4518748a', '523e8a5fff220621', '1bdc918598a14a38', '614f0a2723f8a821']) {
+  for (const hash of ['c90176234607fa97', '21c8f5c8012525ca', '069eebcb9adeb676', '40e34bba8e65d751', '06161a2b4518748a', '523e8a5fff220621', '1bdc918598a14a38', '614f0a2723f8a821', '676a321cea00c1d3']) {
     const prior: typeof release.manifest = JSON.parse(release.resources.get(`/vocabulary-resources/manifest.${hash}.json`)!);
     const grey = prior.units.find(row => row.id === unit.id)!.teachingResource!;
     priorFight.push(prior.entryTeachingResources[prior.entryShards[fightId]]);
@@ -315,13 +322,13 @@ test('active release compaction strips authoring-only metadata while preserving 
 });
 
 test('resources use deterministic content-addressed URLs', () => {
-  const first = release;
-  const second = buildVocabularyResources(process.cwd());
-  expect(second.manifestUrl).toBe(first.manifestUrl);
-  expect(first.manifestUrl).toMatch(/manifest\.[a-f0-9]{16}\.json$/);
-  for (const [url, content] of first.resources.byteEntries()) {
-    const hash = createHash('sha256').update(content).digest('hex').slice(0, 16);
-    expect(url.endsWith(`.${hash}.json`)).toBe(true);
+  expect(release.manifestUrl).toBe(firstBuild.manifestUrl);
+  expect(release.manifestUrl).toMatch(/manifest\.[a-f0-9]{16}\.json$/);
+  expect(release.resources.size).toBe(firstBuild.hashes.size);
+  for (const [url, content] of release.resources.byteEntries()) {
+    const hash = createHash('sha256').update(content).digest('hex');
+    expect(hash, url).toBe(firstBuild.hashes.get(url));
+    expect(url.endsWith(`.${hash.slice(0, 16)}.json`)).toBe(true);
     // Pages decodes paths before looking up files. A request must continue to
     // name the emitted file after one or more URL decoding passes.
     expect(url).toMatch(/^\/[a-zA-Z0-9._/-]+$/);

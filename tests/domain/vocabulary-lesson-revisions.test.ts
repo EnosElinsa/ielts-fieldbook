@@ -87,6 +87,35 @@ test('every revised public lesson resolves in its own scope, retains frozen IDs 
   expect(failures.slice(0, 30), `${failures.length} lesson checks failed`).toEqual([]);
 }, 120_000);
 
+test('payment receipts keep their distinction task while medical recipes stay separate', () => {
+  const receipt = toVocabularyEntry(getVocabularyCatalogEntryById('vocab:receipt')!);
+  for (const scope of [{}, { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-16-group-01' }]) {
+    const { entry, sense } = resolve(receipt, scope);
+    expect(sense?.id).toBe('general');
+    expect(learningTask(entry, sense!, 'distinction')).toEqual({
+      prompt: 'Keep the _____ as proof that you paid.',
+      acceptedAnswers: ['receipt'],
+      options: ['receipt', 'recipe'],
+      explanation: 'Receipt is proof of payment. Recipe gives cooking instructions.',
+    });
+    const personal = { ...sense!, definition: 'My own definition.', source: 'Personal note' };
+    delete personal.distinctionTask;
+    const edited = resolve({ ...receipt, senses: [personal] }, scope);
+    expect(edited.sense?.definition).toBe(personal.definition);
+    expect(learningTask(edited.entry, edited.sense!, 'distinction')).toBeUndefined();
+  }
+  const recipe = toVocabularyEntry(getVocabularyCatalogEntryById('ve-7e9f49ed')!);
+  const medical = resolve(recipe, {
+    bookId: 'ielts-listening-vocabulary', unitId: 'ielts-listening-vocabulary-chapter-01-group-07',
+  });
+  expect(medical.sense?.definition).toContain('medicine');
+  expect(learningTask(medical.entry, medical.sense!, 'distinction')).toBeUndefined();
+  const food = resolve(recipe, { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-12-group-01' });
+  expect(learningTask(food.entry, food.sense!, 'distinction')).toMatchObject({
+    prompt: 'The chef followed a _____ for vegetable soup.', acceptedAnswers: ['recipe'],
+  });
+});
+
 test.each([
   ['ve-90e9d9c7', '01-group-02', 'two maps', 'researchers'],
   ['ve-2fc2ebdf', '03-group-03', 'article', 'ship crossed'],
@@ -100,6 +129,9 @@ test.each([
   ['ve-a67c48a', '01-group-05', 'her portrait', 'scale model'],
   ['ve-f39215ff', '03-group-08', 'go on sale tomorrow', 'down from the usual price'],
   ['ve-7c75de36', '01-group-06', 'emergency exits', 'reduce food waste'],
+  ['ve-e291a897', '03-group-12', 'the steep slopes', 'terraced garden'],
+  ['ve-aca1d37a', '03-group-11', 'top-shelf service', 'box on the top shelf'],
+  ['ve-2068578e', '03-group-11', 'grinds small food scraps', 'household waste disposal'],
 ])('listening and default examples resolve to distinct senses for %s', (id, group, ordinary, listening) => {
   const raw = toVocabularyEntry(getVocabularyCatalogEntryById(id)!);
   const main = resolve(raw);
@@ -120,6 +152,8 @@ test.each([
   ['ve-5857760b', 'lost his temper'], ['ve-51ac088', 'make and model'],
   ['ve-7574285c', 'number of exposures'], ['ve-a1f39962', 'on my own'],
   ['ve-999085b2', 'pick your brain'], ['ve-232f08e', 'pick you up'],
+  ['ve-ae544f1c', 'took advantage of'], ['ve-43b89963', 'twinkling'],
+  ['ve-4c0be531', 'take your blood pressure'], ['ve-e554e241', 'take my blood pressure'],
 ])('the current sentence for %s determines the exact answer form', (id, form) => {
   const { entry, sense } = resolve(toVocabularyEntry(getVocabularyCatalogEntryById(id)!));
   const task = learningTask(entry, sense!, 'cloze');
@@ -146,7 +180,7 @@ test('practice scores the grammatical form and substitutions of the actual sente
 const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
 
 test('retired group coverage includes every previously replaced selection', () => {
-  expect(replaced.length).toBeGreaterThanOrEqual(96);
+  expect(replaced.length).toBeGreaterThanOrEqual(139);
 });
 
 test.each(replaced)('retired $term in $unitId keeps its last released text and update preview on a fresh account', row => {

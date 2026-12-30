@@ -2,7 +2,7 @@ import { LESSON_EDITORIAL_SOURCE, contextRows, vocabularyTeaching } from './runt
 import { VOCABULARY_CATALOG } from './catalog';
 import { publishedLessonSnapshot, vocabularyCurriculumBaselines } from './curriculum';
 import type { VocabularyEntry, VocabularySense } from './types';
-import { applyVocabularyContentVariant, applyVocabularyReadiness, exactVocabularyContent, hasVocabularyReadinessContext, isVocabularyReadingNote, isVocabularyPracticeReference, supplementVocabularySense, vocabularyReadinessBaselines, VOCABULARY_READINESS_VERSION } from './readiness';
+import { applyVocabularyContentVariant, applyVocabularyReadiness, exactVocabularyContent, hasVocabularyReadinessContext, isPendingCoreImport, isVocabularyReadingNote, isVocabularyPracticeReference, supplementVocabularySense, vocabularyReadinessBaselines, VOCABULARY_READINESS_VERSION } from './readiness';
 import { dictionaryExampleText, isDictionaryExcerpt, vocabularySensePresentation } from './dictionaryPresentation';
 import sentenceGapForms from './sentenceGapForms.json';
 import { regularWordForms } from './wordForms';
@@ -187,7 +187,7 @@ export function hasVocabularySenseEdits(sense: VocabularySense, baselines: (Voca
 
 /** A saved public default can include earlier editorial additions to the source sense. */
 export function hasVocabularyLearningEdits(entryId: string, sense: VocabularySense, baselines: (VocabularySense | undefined | null)[]): boolean {
- if (!hasVocabularySenseEdits(sense, baselines)) return false;
+ if (!hasVocabularySenseEdits(sense, baselines) || isPendingCoreImport(entryId, sense)) return false;
  if (sense.source === 'Personal note') return true;
  const defaults = baselines.filter((item): item is VocabularySense => Boolean(item)).map(item => supplementVocabularySense(entryId, item, [item], () => false, {kind:'default'}));
  return hasVocabularySenseEdits(sense, defaults);

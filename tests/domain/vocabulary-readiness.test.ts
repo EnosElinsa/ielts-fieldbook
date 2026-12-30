@@ -38,6 +38,12 @@ test.each([
    expect(resolved.sense?.id).toBe('kaikki:288abf3e6592023cf1');
    expect(resolved.sense?.definition).toMatch(/home/);
    expect(resolveVocabularyLearningContext(raw, { bookId: general!.bookId, unitId: general!.unitId, senseId: id }).sense?.definition).toMatch(definition);
+  } else if (term === 'shuttle' && 'unitId' in request && request.unitId === 'ielts-listening-vocabulary-chapter-03-group-12') {
+   expect(resolved.sense?.id).toBe('kaikki:cb26220300fc029f5e');
+   expect(resolved.sense?.definition).toMatch(/thread.*loom/);
+   const earlier=resolveVocabularyLearningContext(raw,{bookId:'ielts-listening-vocabulary',unitId:request.unitId,senseId:id});
+   expect(earlier.sense?.id).toBe(id);
+   expect(earlier.sense?.definition).toMatch(definition);
   } else {
    expect(resolved.sense?.id).toBe(id);
    expect(resolved.sense?.definition).toMatch(definition);
@@ -159,6 +165,21 @@ test('an existing pending word receives its core content before the full public 
  Object.assign(VOCABULARY_CATALOG,original);
  delete (VOCABULARY_CATALOG as Record<string,unknown>).sourceVerifiedAt;
  expect(resolveVocabularyLearningContext(raw).sense?.definition).toContain('flower');
+});
+test('an unloaded catalog distinguishes original blanks from edits and cleared published examples',()=>{
+ const raw=structuredClone(byTerm('short-day'));
+ const published=resolveVocabularyLearningContext(raw).entry;
+ const originalSense=structuredClone(raw.senses[0]);
+ Object.assign(VOCABULARY_CATALOG,original);
+ delete (VOCABULARY_CATALOG as Record<string,unknown>).sourceVerifiedAt;
+ expect(resolveVocabularyLearningContext(raw).sense).toEqual(published.senses[0]);
+ expect(raw.senses[0]).toEqual(originalSense);
+ for(const edit of [{definition:'My garden note.'},{example:'An example from class.'},{usage:'My note.'},{usage:''},{source:'Personal note'}]){
+  const saved={...originalSense,...edit};
+  expect(resolveVocabularyLearningContext({...raw,senses:[saved]}).sense).toEqual(saved);
+ }
+ const cleared={...published.senses[0],example:''};
+ expect(resolveVocabularyLearningContext({...published,senses:[cleared]}).sense).toEqual(cleared);
 });
 test('same-ID example supplements work before catalog loading while protecting notes',()=>{
  const raw=structuredClone(byTerm('hydrosphere'));

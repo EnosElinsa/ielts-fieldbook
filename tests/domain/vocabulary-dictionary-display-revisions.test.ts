@@ -25,8 +25,8 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 });
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
-  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(412);
-  expect(revisions).toHaveLength(5655);
+  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(425);
+  expect(revisions).toHaveLength(7753);
   // The bird-song source row contains only the heading shared by two narrower meanings.
   expect(revisions.some(row => row.senseId === 'kaikki:7a625c8c8964c994bd')).toBe(false);
   for (const row of revisions) {
@@ -100,6 +100,8 @@ const batches = [
   ['23', 150], ['24', 114], ['25', 150], ['26', 150],
   ['27', 96], ['28', 126], ['29', 140], ['30', 130],
   ['31', 102], ['32', 128], ['33', 133], ['34', 146], ['35', 163], ['36', 167],
+  ['37', 154], ['38', 151], ['39', 169], ['40', 165], ['41', 172], ['42', 164],
+  ['43', 168], ['44', 172], ['45', 176], ['46', 202], ['47', 195], ['48', 197],
 ] as const;
 
 test('dictionary examples belong to a known batch and stay unique across all batches', () => {
@@ -137,6 +139,19 @@ test.each([
   ['mantle', 'f04bc72e93f643e8c0', /to spread its wings/, /hawk mantle/],
   ['slide', '4a93288626117cb3ca', /tubing/, /extended the slide/],
   ['shear', '16c843ef5bb5d6f844', /machine used for cutting sheet metal/, /hydraulic shear cuts steel sheets/],
+  ['central', '0a9df6c9647db18d2c', /centre of an algebraic structure/, /commutes with every element/],
+  ['flat', '58e3d53637db53a9f5', /tensoring preserves exact sequences/, /free module is flat/],
+  ['cancel', 'bea426ffe9015fd031', /replacement leaf/, /title leaf was a cancel/],
+  ['comedy', 'f0682b02c1f89e783e', /humour or satire/, /silent comedy/],
+  ['domain', '45b91e4d4bd04b287d', /magnetised region/, /a tiny magnetised domain/],
+  ['embryo', 'f89564e6bc00b2eb44', /eight weeks after fertilisation/, /six weeks of pregnancy/],
+  ['layer', '9cb30d27642a06d806', /Open Systems Interconnection/, /transport layer/],
+  ['loom', '95216b06d59550b8da', /distorted appearance/, /loom of a distant headland/],
+  ['monsoon', '4df8dca991e614280b', /winds change direction/, /seasonal wind reversals/],
+  ['overlap', '26aaf5e438b9b6610e', /overlaps or is overlapped/, /overlap between the two metal sheets/],
+  ['passage', '857873bab1a200a86a', /tight brushwork/, /short brushstrokes/],
+  ['spectrum', '78789b0c55d84b0b1b', /Zariski topology/, /prime ideals/],
+  ['stake', '71002c00d2b88bf92a', /upright post/, /side of the trailer/],
 ] as const)('pairs the corrected %s meaning with just one source-bound example', (term, id, definition, example) => {
   const matches = revisions.filter(row => row.senseId === 'kaikki:' + id);
   expect(matches).toHaveLength(1);
@@ -149,6 +164,7 @@ test.each([
   expect(sense.example).toMatch(example);
   if (term === 'slide' || term === 'dominant') expect(sense.synonyms).toEqual([]);
   if (term === 'mantle') expect(sense.wordFamily).toEqual([]);
+  if (term === 'loom' || term === 'overlap') expect(sense.register).toBe('');
   const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
   const task = learningTask({ ...entry, senses: [sense] }, sense, 'cloze');
   expect(task?.acceptedAnswers).toEqual([term]);
