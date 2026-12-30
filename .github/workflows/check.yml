@@ -20,7 +20,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/4 --maxWorkers=1
+      # Avoid overlapping historical resource builds and large vocabulary fixtures.
+      - run: npm test -- --shard=${{ matrix.shard }}/4 --maxWorkers=1 --no-file-parallelism
   check:
     runs-on: ubuntu-latest
     steps:

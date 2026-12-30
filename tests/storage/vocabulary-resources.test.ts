@@ -9,18 +9,27 @@ import { getVocabularyCatalogData } from '../helpers/vocabDataCache';
 
 let release: ReturnType<typeof buildVocabularyResources>;
 const resourceBuildTimeout = 120_000;
+const oldFight = { definition: 'A physical conflict in which people or animals try to hurt one another.', example: 'The argument ended in a fight outside the station.' };
+const oldGrey = { definition: 'A neutral colour between black and white.', example: 'The jacket is a pale shade of grey.' };
+const fightPacks: string[] = [], greyPacks: string[] = [];
+const containsText = (bytes: Buffer, text: typeof oldFight) =>
+  bytes.includes(JSON.stringify(text.example)) && bytes.includes(JSON.stringify(text.definition));
 // Build the complete corpus twice with independent caches. Keep only the first
-// build's digests so both historical byte stores need not be resident together.
+// build's digests and matching URLs so we need not decode the full archive again.
 let firstBuild: { manifestUrl: string; hashes: Map<string, string> };
 beforeAll(() => {
-  const { manifestUrl, resources } = buildVocabularyResources(process.cwd());
+  const { manifestUrl, resources } = buildVocabularyResources(process.cwd(), { compressResources: true });
   const hashes = new Map<string, string>();
   for (const [url, bytes] of resources.byteEntries()) {
     hashes.set(url, createHash('sha256').update(bytes).digest('hex'));
+    if (url.startsWith('/vocabulary-resources/teaching/entries/') && containsText(bytes, oldFight)) fightPacks.push(url);
+    if (url.startsWith('/vocabulary-resources/teaching/groups/') && containsText(bytes, oldGrey)) greyPacks.push(url);
   }
   firstBuild = { manifestUrl, hashes };
 }, resourceBuildTimeout);
-beforeAll(() => { release = buildVocabularyResources(process.cwd()); }, resourceBuildTimeout);
+beforeAll(() => {
+  release = buildVocabularyResources(process.cwd(), { compressResources: true });
+}, resourceBuildTimeout);
 
 const retainedTeachingReleases = [
   [54, '0a6ed65abf229499', '330a017421f3a1cc', '7fd6d6dc04a45451'],
@@ -146,8 +155,6 @@ test('learning priority is delivered in scoped teaching while the preceding comp
 
 test('the fight and grey audit fixes serve the corrected packs and retain the previous immutable packs', () => {
   const fightId = 've-a34f2f1', greyId = 've-7c6ebecc';
-  const oldFight = { definition: 'A physical conflict in which people or animals try to hurt one another.', example: 'The argument ended in a fight outside the station.' };
-  const oldGrey = { definition: 'A neutral colour between black and white.', example: 'The jacket is a pale shade of grey.' };
   const newFight = { definition: 'To take part in a physical struggle or battle against an opponent.', example: 'Soldiers fought the invading army for three days.' };
   const newGrey = { definition: 'Of a neutral colour between black and white.', example: 'She chose a pale grey jacket for the interview.' };
   const fightRow = (manifest: typeof release.manifest) => JSON.parse(release.resources.get(manifest.entryTeachingResources[manifest.entryShards[fightId]])!).teaching.readiness.corrections.find((row: { entryId: string }) => row.entryId === fightId);
@@ -174,15 +181,17 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   const postFixFightUrl = postFixManifest.entryTeachingResources[postFixManifest.entryShards[fightId]];
   const postFixGreyUrl = postFixManifest.units.find((row: { id: string }) => row.id === unit.id)!.teachingResource!;
   // Pre-fix packs keep pre-fix content without newFight/newGrey (current & post-fix packs also hold previousSenses for learner history upgrades).
-  // Compare bytes: decoding the whole retained corpus into strings exhausts the heap.
-  const packs = (prefix: string, excludeUrls: string[], ...needles: string[]) => [...release.resources.byteEntries()]
-    .filter(([url, bytes]) => url.startsWith(prefix) && !excludeUrls.includes(url) && needles.every(needle => bytes.includes(needle)));
-  const previousFight = packs('/vocabulary-resources/teaching/entries/', [currentFightPackUrl, ...priorFight, postFixFightUrl, compactFight], JSON.stringify(oldFight.example), JSON.stringify(oldFight.definition));
-  expect(previousFight.length).toBeGreaterThan(0);
-  expect(previousFight.every(([, bytes]) => !bytes.includes(JSON.stringify(newFight.definition)))).toBe(true);
-  const previousGrey = packs('/vocabulary-resources/teaching/groups/', [unit.teachingResource!, ...priorGrey, postFixGreyUrl, compactGrey], JSON.stringify(oldGrey.example), JSON.stringify(oldGrey.definition));
-  expect(previousGrey.length).toBeGreaterThan(0);
-  expect(previousGrey.every(([, bytes]) => !bytes.includes(JSON.stringify(newGrey.definition)))).toBe(true);
+  const checkPacks = (urls: string[], excluded: string[], old: typeof oldFight, current: typeof newFight) => {
+    const previous = urls.filter(url => !excluded.includes(url));
+    expect(previous.length).toBeGreaterThan(0);
+    for (const url of previous) {
+      const bytes = release.resources.getBytes(url)!;
+      expect(containsText(bytes, old), url).toBe(true);
+      expect(bytes.includes(JSON.stringify(current.definition)), url).toBe(false);
+    }
+  };
+  checkPacks(fightPacks, [currentFightPackUrl, ...priorFight, postFixFightUrl, compactFight], oldFight, newFight);
+  checkPacks(greyPacks, [unit.teachingResource!, ...priorGrey, postFixGreyUrl, compactGrey], oldGrey, newGrey);
 });
 
 test('the light right left table batch retains the entire preceding teaching release', () => {
