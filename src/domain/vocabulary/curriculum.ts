@@ -25,18 +25,32 @@ function ensureCurriculum() {
  revision = vocabularyTeachingRevision;
  topics.clear(); sources.clear(); repairRows.clear(); modernRows.clear(); commonRows.clear(); baselines.clear();
  lessons.clear(); lessonSnapshots.clear();
+ const {common,topics:topicData,source,repairs,modern} = vocabularyTeaching.curriculum;
+ for (const row of source) sources.set(key(row.bookId!,row.unitId!,row.entryId),row);
+ const activeLessons: LessonRevision[] = [];
  for (const row of vocabularyTeaching.lessons || []) {
+   const scope = key(row.bookId || '', row.unitId || '', row.entryId);
+   // A passage revision must cite the same section, ordered sentences and earlier meaning.
+   // Ignore it on partial or older packs that lack its corresponding source row.
+   const passage = sources.get(scope);
+   if (passage || row.sectionId || row.sentenceIds) {
+     const [prior] = row.previousSenses;
+     if (!passage?.sectionId || passage.sectionId !== row.sectionId ||
+       passage.sense.id !== prior.id || passage.sense.pos !== prior.pos ||
+       passage.sense.definition !== prior.definition || passage.sense.example !== prior.example ||
+       !passage.sentenceIds?.length ||
+       passage.sentenceIds.length !== row.sentenceIds?.length ||
+       !passage.sentenceIds.every((id, index) => id === row.sentenceIds?.[index])) continue;
+   }
+   activeLessons.push(row);
    const snapshots = lessonSnapshots.get(row.entryId);
    if (snapshots) snapshots.push(row);
    else lessonSnapshots.set(row.entryId, [row]);
-   const scope = key(row.bookId || '', row.unitId || '', row.entryId);
    const list = lessons.get(scope);
    if (list) list.push(row);
    else lessons.set(scope, [row]);
  }
- const {common,topics:topicData,source,repairs,modern} = vocabularyTeaching.curriculum;
  for (const row of topicData) topics.set(key(row.bookId!,row.unitId!,row.entryId),row);
- for (const row of source) sources.set(key(row.bookId!,row.unitId!,row.entryId),row);
  for (const row of repairs) repairRows.set(JSON.stringify([row.entryId,row.sense.id]),row);
  for (const row of modern) modernRows.set(row.entryId,row);
 for (const row of common) {
@@ -44,7 +58,7 @@ for (const row of common) {
   if(!rows.some(item=>item.sense.id===row.sense.id)) rows.push(row);
   commonRows.set(row.entryId,rows);
 }
-for (const row of [...topicData,...sources.values(),...repairRows.values(),...modernRows.values(),...common,...(vocabularyTeaching.lessons || [])]) {
+for (const row of [...topicData,...sources.values(),...repairRows.values(),...modernRows.values(),...common,...activeLessons]) {
   for (const sense of [row.sense,row.originalSense,...(row.previousSenses || [])]) {
     if (!sense) continue;
     const id=JSON.stringify([row.entryId,sense.id]);
@@ -90,7 +104,7 @@ export function vocabularyCurriculum(entry:VocabularyEntry, request:{bookId?:str
   const originalRows=sourceRow?[sourceRow]:topicRow?[topicRow]:!theme?multiple&&commonChoices.length?commonChoices:modernRow?[modernRow]:commonChoices.length?commonChoices:repair?[repair]:[]:[];
   // Keep attested passages and every position of a multiple-meaning unit.
   // Earlier corrections remain eligible for an explicit, learner-initiated update.
-  const changes = sourceRow ? [] : lessonRevisions(entry.id, bookId, unitId);
+  const changes = lessonRevisions(entry.id, bookId, unitId);
   const rows: CurriculumRow[] = changes.length
     ? originalRows.length ? originalRows.map(row => {
         const change = changes.find(item => item.previousSenses[0].id === row.sense.id);

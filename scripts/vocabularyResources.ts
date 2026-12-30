@@ -254,7 +254,7 @@ export function buildVocabularyResources(
   };
   // Undo row replacements in reverse release order before truncating the next snapshot.
   let previousLessons = current;
-  for (const name of ['resourceLessonBaseline57', 'resourceLessonBaseline56', 'resourceLessonBaseline55', 'resourceLessonBaseline']) {
+  for (const name of ['resourceLessonBaseline58', 'resourceLessonBaseline57', 'resourceLessonBaseline56', 'resourceLessonBaseline55', 'resourceLessonBaseline']) {
     const prior = readHistory(name) as LessonBaseline;
     previousLessons = previousLessons.slice(0, prior.lessonCount);
     for (const { index, row } of prior.previous) {
