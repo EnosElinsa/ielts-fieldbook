@@ -148,7 +148,27 @@ test('known fragment review keeps explicit dictionary IDs and honest uncertain g
   expect(resolve('courtship', 'ielts-vocabulary-chapter-03-group-01').sense?.id).toBe('editorial:courtship:animal-mating');
   expect(resolveVocabularyLearningContext(entry('Mandarin'), { bookId: 'ielts-listening-essentials', unitId: 'ielts-listening-essentials-chapter-02-group-13' })).toMatchObject({ status: 'unresolved', contentReviewed: true });
   expect(resolveVocabularyLearningContext(entry('heaven')).sense?.usage).toContain('dated');
-  expect(resolveVocabularyLearningContext(entry('gizmo')).sense?.definition).toBe(entry('gizmo').senses[0].definition);
+});
+
+test('gizmo keeps its source identity and personal edits alongside the informal lesson', () => {
+  const raw = entry('gizmo');
+  const before = structuredClone(raw);
+  expect(raw.senses[0]).toMatchObject({
+    id: 'kaikki:74eadf801dcf349c3d',
+    definition: 'Something, generally a device or gadget, whose real name is unknown or forgotten.',
+  });
+  for (const scope of [{}, { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-06-group-01' }]) {
+    const lesson = resolveVocabularyLearningContext(raw, scope);
+    expect(lesson.sense).toMatchObject({
+      id: raw.senses[0].id, register: 'informal',
+      definition: 'A small device, especially one whose name you do not know or remember.',
+      example: 'This little gizmo measures the moisture in plant pots.',
+    });
+    expect(raw).toEqual(before);
+    const edited = structuredClone(raw);
+    edited.senses[0].definition = 'My device for measuring soil moisture.';
+    expect(resolveVocabularyLearningContext(edited, scope).sense?.definition).toBe(edited.senses[0].definition);
+  }
 });
 
 test('explicit sense route overrides group binding and missing explicit identity does not fall back', () => {
