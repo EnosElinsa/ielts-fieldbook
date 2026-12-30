@@ -130,19 +130,21 @@ test('practice scores the grammatical form and substitutions of the actual sente
   }
 });
 
-test('retired group links and update previews use the last released text even on a fresh account', () => {
-  const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
-  expect(replaced.length).toBeGreaterThanOrEqual(19);
-  for (const row of replaced) {
-    const old = row.previousSenses.at(-1)!;
-    const scope = { bookId: row.bookId!, unitId: row.unitId! };
-    const raw = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
-    expect(resolve(raw, { ...scope, senseId: old.id }).sense, row.term).toEqual(old);
-    const cards = [{ entryId: row.entryId, senseId: old.id }];
-    const preview = previewLearningMeaningUpdate({}, { kind: 'learning-batch', ...scope, batchIndex: 0, batchSize: 10, cards }, 'definition');
-    expect(preview?.changes[0]?.from, row.term).toEqual({ senseId: old.id, pos: old.pos, definition: old.definition });
-    expect(cards[0].senseId).toBe(old.id);
-  }
+const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
+
+test('retired group coverage includes every previously replaced selection', () => {
+  expect(replaced.length).toBeGreaterThanOrEqual(48);
+});
+
+test.each(replaced)('retired $term in $unitId keeps its last released text and update preview on a fresh account', row => {
+  const old = row.previousSenses.at(-1)!;
+  const scope = { bookId: row.bookId!, unitId: row.unitId! };
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+  expect(resolve(raw, { ...scope, senseId: old.id }).sense, row.term).toEqual(old);
+  const cards = [{ entryId: row.entryId, senseId: old.id }];
+  const preview = previewLearningMeaningUpdate({}, { kind: 'learning-batch', ...scope, batchIndex: 0, batchSize: 10, cards }, 'definition');
+  expect(preview?.changes[0]?.from, row.term).toEqual({ senseId: old.id, pos: old.pos, definition: old.definition });
+  expect(cards[0].senseId).toBe(old.id);
 });
 
 test('both retired crazy meanings keep their own text, edits and optional upgrade path', () => {
