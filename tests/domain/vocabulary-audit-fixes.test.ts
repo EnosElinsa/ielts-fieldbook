@@ -36,6 +36,8 @@ const newGrey = {
   example: 'She chose a pale grey jacket for the interview.',
 };
 
+const clothingGrey = { ...newGrey, example: 'He wore a dark grey coat over a white shirt.' };
+
 function entryFor(id: string, scope: { bookId: string; unitId: string }): VocabularyEntry {
   const entry: VocabularyEntry = structuredClone(toVocabularyEntry(getVocabularyCatalogEntryById(id)!));
   entry.senses = entry.senses.map(sense => ({ ...sense, distinctions: sense.distinctions || [] }));
@@ -57,16 +59,18 @@ test('grey teaches an adjective definition and example that match its adjective 
   const row = topicsB.find(item => item.entryId === greyId)!;
   expect(row.sense).toMatchObject({ ...newGrey, pos: 'adj' });
   const sense = resolveVocabularyLearningContext(entryFor(greyId, clothing), clothing).sense!;
-  expect(sense).toMatchObject({ ...newGrey, pos: 'adj' });
+  expect(sense).toMatchObject({ ...clothingGrey, pos: 'adj' });
+  expect(resolveVocabularyLearningContext(entryFor(greyId, clothing)).sense).toMatchObject({ ...newGrey, pos: 'adj' });
   expect(sense.definition).toMatch(/^Of /);
   // The old example used grey as a noun ("a shade of grey") under an adjective sense.
   expect(sense.example).not.toMatch(/shade of grey/);
-  expect(sense.example).toMatch(/\bgrey jacket\b/);
+  expect(row.sense.example).toMatch(/\bgrey jacket\b/);
+  expect(sense.example).toMatch(/\bgrey coat\b/);
 });
 
 test.each([
   ['fight', fightId, listening, oldFight, newFight],
-  ['grey', greyId, clothing, oldGrey, newGrey],
+  ['grey', greyId, clothing, oldGrey, clothingGrey],
 ] as const)('a saved %s lesson holding the previous public text is upgraded, while a personal edit is kept', (_term, id, scope, previous, next) => {
   const original = entryFor(id, scope);
   const saved = normalizeVocabularyCollections({ vocabulary: [reviewedEntry(original)] }).vocabulary[0];

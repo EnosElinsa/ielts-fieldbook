@@ -82,7 +82,7 @@ const used = new Set<string>();
 type PublishedLesson = typeof revisions[number];
 const replaced = new Map<number, PublishedLesson>();
 // Work backwards so a lesson changed twice is checked against each immediate successor.
-for (const name of ['resourceLessonBaseline64', 'resourceLessonBaseline63', 'resourceLessonBaseline62', 'resourceLessonBaseline61', 'resourceLessonBaseline60', 'resourceLessonBaseline59']) {
+for (const name of ['resourceLessonBaseline65', 'resourceLessonBaseline64', 'resourceLessonBaseline63', 'resourceLessonBaseline62', 'resourceLessonBaseline61', 'resourceLessonBaseline60', 'resourceLessonBaseline59']) {
   const baseline: { lessonCount: number; previous: { index: number; row: PublishedLesson }[] } = data(name);
   const seen = new Set<number>();
   for (const { index, row } of baseline.previous) {

@@ -109,7 +109,7 @@ test.each([
 test.each([
  ['delete','Please delete the duplicate file from the folder.'],
  ['effectively','The new system processes applications more effectively.'],
- ['cream','Add the cream to the soup and stir gently.'],
+ ['cream','Whip the cream until it forms soft peaks.'],
  ['supplement','The grant provides a supplement to her regular income.'],
 ])('the %s example illustrates its definition without a fragment or unrelated quotation', (term,example) => {
  const raw=byTerm(term);

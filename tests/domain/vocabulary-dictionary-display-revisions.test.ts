@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { hasVocabularySenseEdits, learningTask } from '../../src/domain/vocabulary/content';
+import { hasVocabularySenseEdits, learningTask, reviewedExampleForm } from '../../src/domain/vocabulary/content';
 import { isVocabularyPracticeReference, isVocabularyReadingNote, isVocabularyUsageReference, markVocabularyContentScope, previousDictionaryExample, supplementVocabularySense } from '../../src/domain/vocabulary/readiness';
 import { vocabularySensePresentation } from '../../src/domain/vocabulary/dictionaryPresentation';
 import type { ReadinessSupplement } from '../../src/domain/vocabulary/runtimeData';
@@ -25,8 +25,8 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 });
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
-  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(654);
-  expect(revisions).toHaveLength(9558);
+  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(659);
+  expect(revisions).toHaveLength(11234);
   // The bird-song source row contains only the heading shared by two narrower meanings.
   expect(revisions.some(row => row.senseId === 'kaikki:7a625c8c8964c994bd')).toBe(false);
   for (const row of revisions) {
@@ -154,6 +154,8 @@ const batches = [
   ['43', 168], ['44', 172], ['45', 176], ['46', 202], ['47', 195], ['48', 197],
   ['49', 184], ['50', 201], ['51', 190], ['52', 196],
   ['53', 204], ['54', 199], ['55', 195], ['56', 207],
+  ['57', 205], ['58', 200], ['59', 207], ['60', 219],
+  ['61', 209], ['62', 218], ['63', 201], ['64', 212],
 ] as const;
 
 test('dictionary examples belong to a known batch and stay unique across all batches', () => {
@@ -237,4 +239,42 @@ test('the algebraic sense of natural retains the source credit and has a single 
   const task = learningTask({ ...entry, senses: [sense] }, sense, 'cloze');
   expect(task?.acceptedAnswers).toEqual(['natural']);
   expect(task?.prompt.replace('_____', 'natural')).toBe(sense.example);
+});
+
+test.each([
+  ['parcel', 'kaikki:57b3c4951a7adbeffb', 'parcels', 'a bill of _____ showing the price'],
+  ['power', 'kaikki:c4297b6f1c0d090aac', 'Powers', 'the _____ as a choir of angels'],
+])('the dictionary gap for %s uses only the reviewed plural in the original sentence', (term, id, form, excerpt) => {
+  const row = revisions.find(item => item.senseId === id)!;
+  const source = row.originalSense!;
+  const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
+  const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+  expect(entry.term).toBe(term);
+  expect(reviewedExampleForm(row.entryId, entry.term, current)).toBe(form);
+  const gap = learningTask({ ...entry, senses: [current] }, current, 'cloze')!;
+  expect(gap.prompt).toContain(excerpt);
+  expect(gap.acceptedAnswers).toEqual([form]);
+  expect(reviewedExampleForm(row.entryId, term, source)).toBeUndefined();
+  expect(reviewedExampleForm('other', term, current)).toBeUndefined();
+  expect(reviewedExampleForm(row.entryId, 'other', current)).toBeUndefined();
+  for (const edit of [{ id: 'other' }, { definition: 'A different meaning.' }, { pos: 'verb' },
+    { example: 'I wrote a separate example.' }, { source: 'Personal note' }]) {
+    expect(reviewedExampleForm(row.entryId, term, { ...current, ...edit })).toBeUndefined();
+  }
+});
+
+test.each([
+  ['kaikki:20911c4f78e377eed8', 'air', 'the word for what we breathe', 'nonstandard'],
+  ['kaikki:0f7a94c88daa605cde', 'mark', 'from 10 metres to 15 metres', 'Australian rules football'],
+  ['kaikki:0fe69288c6002807e4', 'wind', '1913', 'regional English'],
+])('the specialised use of %s carries a precise cue and register', (id, answer, clue, label) => {
+  const row = revisions.find(item => item.senseId === id)!;
+  const source = row.originalSense!;
+  const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
+  const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+  const task = learningTask({ ...entry, senses: [current] }, current, 'cloze')!;
+  expect(current.register).toContain(label);
+  expect(current.wordFamily).toEqual([]);
+  expect(task.acceptedAnswers).toEqual([answer]);
+  expect(answer === 'air' ? task.prompt : current.usage).toContain(clue);
 });

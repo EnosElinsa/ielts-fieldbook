@@ -247,6 +247,10 @@ export function isRegisteredRestoredVocabularySense(entryId: string, sense: Voca
  const row = additions.get(identity(entryId,sense.id));
  if (!(row?.dictionaryParentSenseId || row?.dictionarySourceAnchorSenseId) || (row.dictionaryParentSenseId && row.dictionarySourceAnchorSenseId) || row.originalSense?.id !== sense.id || sense.source === 'Personal note') return false;
  return publishedCurriculumSenseIds(entryId, sense).includes(sense.id) ||
+  // Retired group lessons can have their own wording. Match the exact released
+  // text without assigning the retired ID to the current lesson.
+  vocabularyCurriculumBaselines(entryId, sense.id).some(baseline =>
+    baseline.source === sense.source && exactVocabularyContent(baseline, sense)) ||
   [row.originalSense, ...(row.previousSenses || []), { definition: row.definition, pos: row.pos || row.originalSense.pos }]
     .some(baseline => baseline.definition === sense.definition && baseline.pos === sense.pos);
 }
