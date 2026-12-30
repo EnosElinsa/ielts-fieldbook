@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { buildVocabularyResources } from '../../scripts/vocabularyResources';
 import { loadReleasedVocabulary } from '../../src/storage/vocabularyCatalog';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
@@ -164,18 +164,32 @@ test('account teaching prefetch loads known entries while allowing custom accoun
   await expect(loadTeaching({ bookId: 'ielts-vocabulary', unitId: 'missing-group', allowMissingEntryIds: true })).rejects.toThrow(/group/i);
 });
 
-test('account teaching prefetch preserves standalone content semantics before any catalog entries are loaded', async () => {
-  vi.resetModules();
-  const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
-  const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
-  const { reviewedEntry } = await import('../../src/domain/vocabulary/content');
-  const released = cloneVocabularyCatalogData();
-  resourceFetch();
-  await loadTeaching({ entryIds: released.entries.map((entry) => entry.id), allowMissingEntryIds: true });
-  const sparse = new Map(released.entries.map((entry) => [entry.id, JSON.stringify(reviewedEntry(entry as unknown as VocabularyEntry))]));
-  Object.assign(VOCABULARY_CATALOG, released);
-  const differences = released.entries.filter((entry) => sparse.get(entry.id) !== JSON.stringify(reviewedEntry(entry as unknown as VocabularyEntry))).map((entry) => entry.term);
-  expect(differences.slice(0, 20)).toEqual([]);
+describe('account teaching prefetch across the released catalog', () => {
+  let released: ReturnType<typeof cloneVocabularyCatalogData>;
+  let sparse: Map<string, string>;
+
+  beforeAll(async () => {
+    vi.resetModules();
+    const { loadReleasedVocabularyTeaching: loadTeaching } = await import('../../src/storage/vocabularyCatalog');
+    const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
+    const { reviewedEntry } = await import('../../src/domain/vocabulary/content');
+    released = cloneVocabularyCatalogData();
+    const starterIds = VOCABULARY_CATALOG.entries.map(entry => entry.id);
+    resourceFetch();
+    const teaching = await loadTeaching({ entryIds: released.entries.map(entry => entry.id), allowMissingEntryIds: true });
+    expect(teaching.entries).toHaveLength(0);
+    expect(VOCABULARY_CATALOG.entries.map(entry => entry.id)).toEqual(starterIds);
+    sparse = new Map(released.entries.map(entry => [entry.id, JSON.stringify(reviewedEntry(entry as unknown as VocabularyEntry))]));
+    expect(sparse.size).toBe(released.entries.length);
+  }, 5_000);
+
+  test('standalone content matches every entry after the catalog loads', async () => {
+    const { VOCABULARY_CATALOG } = await import('../../src/domain/vocabulary/catalog');
+    const { reviewedEntry } = await import('../../src/domain/vocabulary/content');
+    Object.assign(VOCABULARY_CATALOG, released);
+    const differences = released.entries.filter(entry => sparse.get(entry.id) !== JSON.stringify(reviewedEntry(entry as unknown as VocabularyEntry))).map(entry => entry.term);
+    expect(differences.slice(0, 20)).toEqual([]);
+  });
 });
 
 test('account teaching prefetch restores source-group curriculum without loading entry bodies', async () => {

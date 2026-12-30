@@ -1163,6 +1163,29 @@ test("the first answer's deferred focus respects a learner who already chose ano
   }
 });
 
+test('answer focus never reclaims focus after the learner moves to practice settings', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const user = userEvent.setup();
+  mount();
+  const start = await readyStart();
+  const frames: FrameRequestCallback[] = [];
+  const schedule = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+  try {
+    await user.click(start);
+    const nextFrame = () => act(() => {
+      for (const callback of frames.splice(0)) callback(performance.now());
+    });
+    nextFrame();
+    expect(screen.getByRole('textbox', { name: 'Answer 1' })).toHaveFocus();
+    const settings = screen.getByRole('button', { name: 'Practice settings' });
+    act(() => settings.focus());
+    nextFrame();
+    expect(settings).toHaveFocus();
+  } finally {
+    schedule.mockRestore();
+  }
+});
+
 test("central settings departure preserves an active session through the practice guard", async () => {
   // Returning focus to the settings button mounts its Radix tooltip in jsdom.
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });

@@ -87,6 +87,33 @@ test('every revised public lesson resolves in its own scope, retains frozen IDs 
   expect(failures.slice(0, 30), `${failures.length} lesson checks failed`).toEqual([]);
 }, 120_000);
 
+test.each([
+  ['ve-90e9d9c7', '01-group-02', 'two maps', 'researchers'],
+  ['ve-2fc2ebdf', '03-group-03', 'article', 'ship crossed'],
+  ['ve-148e6ea0', '03-group-03', 'warehouse', 'librarian'],
+  ['ve-9d9d5fc7', '03-group-03', 'report details', 'full details'],
+  ['ve-9fcebee8', '01-group-03', 'chemical elements', 'successful partnership'],
+])('listening and default examples resolve to distinct senses for %s', (id, group, ordinary, listening) => {
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById(id)!);
+  const main = resolve(raw);
+  const scoped = resolve(main.entry, {
+    bookId: 'ielts-listening-vocabulary', unitId: 'ielts-listening-vocabulary-chapter-' + group,
+  });
+  expect(main.sense?.example).toContain(ordinary);
+  expect(scoped.sense?.example).toContain(listening);
+  expect(scoped.sense?.id).not.toBe(main.sense?.id);
+  expect(scoped.curriculumCurrent).toBe(true);
+});
+
+test.each([
+  ['ve-9cd6849', 'drove'], ['ve-194cbdc2', 'dropped out'], ['ve-879708a7', 'employee'],
+])('the current sentence for %s determines the exact answer form', (id, form) => {
+  const { entry, sense } = resolve(toVocabularyEntry(getVocabularyCatalogEntryById(id)!));
+  const task = learningTask(entry, sense!, 'cloze');
+  expect(task?.acceptedAnswers).toEqual([form]);
+  expect(task?.prompt.replace('_____', form)).toEqual(sense?.example);
+});
+
 test('practice scores the grammatical form and substitutions of the actual sentence', () => {
   const lesson = lessons.find(row => row.term === 'increase' && !row.unitId)!;
   const raw = toVocabularyEntry(getVocabularyCatalogEntryById(lesson.entryId)!);
@@ -103,19 +130,21 @@ test('practice scores the grammatical form and substitutions of the actual sente
   }
 });
 
-test('retired group links and update previews use the last released text even on a fresh account', () => {
-  const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
-  expect(replaced.length).toBeGreaterThanOrEqual(19);
-  for (const row of replaced) {
-    const old = row.previousSenses.at(-1)!;
-    const scope = { bookId: row.bookId!, unitId: row.unitId! };
-    const raw = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
-    expect(resolve(raw, { ...scope, senseId: old.id }).sense, row.term).toEqual(old);
-    const cards = [{ entryId: row.entryId, senseId: old.id }];
-    const preview = previewLearningMeaningUpdate({}, { kind: 'learning-batch', ...scope, batchIndex: 0, batchSize: 10, cards }, 'definition');
-    expect(preview?.changes[0]?.from, row.term).toEqual({ senseId: old.id, pos: old.pos, definition: old.definition });
-    expect(cards[0].senseId).toBe(old.id);
-  }
+const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
+
+test('retired group coverage includes every previously replaced selection', () => {
+  expect(replaced.length).toBeGreaterThanOrEqual(48);
+});
+
+test.each(replaced)('retired $term in $unitId keeps its last released text and update preview on a fresh account', row => {
+  const old = row.previousSenses.at(-1)!;
+  const scope = { bookId: row.bookId!, unitId: row.unitId! };
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+  expect(resolve(raw, { ...scope, senseId: old.id }).sense, row.term).toEqual(old);
+  const cards = [{ entryId: row.entryId, senseId: old.id }];
+  const preview = previewLearningMeaningUpdate({}, { kind: 'learning-batch', ...scope, batchIndex: 0, batchSize: 10, cards }, 'definition');
+  expect(preview?.changes[0]?.from, row.term).toEqual({ senseId: old.id, pos: old.pos, definition: old.definition });
+  expect(cards[0].senseId).toBe(old.id);
 });
 
 test('both retired crazy meanings keep their own text, edits and optional upgrade path', () => {

@@ -53,6 +53,15 @@ type SessionLog = Prepared['sessionRecord'];
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
+// A new question can replace its trigger before the frame runs. Let a later
+// focus choice (including the settings button or a dialog) take precedence.
+function deferAnswerFocus(focus: () => void) {
+  const previous = document.activeElement;
+  requestAnimationFrame(() => {
+    if (document.activeElement === previous || document.activeElement === document.body) focus();
+  });
+}
+
 export function usePracticeSessionLifecycle({
   fb,
   owned,
@@ -689,7 +698,7 @@ export function usePracticeSessionLifecycle({
     }
     replaceSession(next);
     if (chosenMode === 'audio' && chosenPreferences.autoPlay) void runAudioLoop(0);
-    requestAnimationFrame(() => answerFields.current[0]?.focus());
+    deferAnswerFocus(() => answerFields.current[0]?.focus());
   }
 
   async function recover(selectedResume = resume) {
@@ -806,7 +815,7 @@ export function usePracticeSessionLifecycle({
         });
       }
       replaceSession(next);
-      requestAnimationFrame(() => answerFields.current[next.index]?.focus());
+      deferAnswerFocus(() => answerFields.current[next.index]?.focus());
     } finally {
       recoveringRef.current = false;
       if (mounted.current) setRecovering(false);
@@ -906,7 +915,7 @@ export function usePracticeSessionLifecycle({
         void playCardRef.current(index);
       }
       if (!focusAnswer) return;
-      requestAnimationFrame(() => {
+      deferAnswerFocus(() => {
         const field = answerFields.current[index];
         field?.focus();
         field?.closest('.practice-answer-row')?.scrollIntoView?.({ block: 'nearest' });
