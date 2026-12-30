@@ -3,6 +3,41 @@ import { expect, test } from './fixture';
 
 test.describe.configure({ timeout: 90_000 });
 
+test('group search accepts a regional spelling while the saved result keeps the exact lesson', async ({ page }) => {
+  const path = '/vocabulary/wordbooks/ielts-vocabulary/groups/ielts-vocabulary-chapter-11-group-02';
+  await page.goto(path + '/words');
+  const search = page.getByLabel('Search group words');
+  await expect(search).toBeVisible({ timeout: 30000 });
+  await search.fill('color');
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'colour', exact: true }) });
+  await expect(row).toContainText('The visual quality');
+  for (const width of [320, 768, 844]) {
+    await page.setViewportSize({ width, height: width === 844 ? 390 : 900 });
+    await expect(row).toBeVisible();
+    expect(await row.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    expect(await page.locator('.vocabulary-group-words-heading').evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    await expect(row.getByRole('button', { name: /pronunciation of colour/ })).toBeVisible();
+  }
+  await row.getByRole('link', { name: 'colour', exact: true }).click();
+  await expect(page.locator('.vocabulary-primary-meaning mark').first()).toHaveText('colour');
+  await start(page, /Meaning recall/);
+  await expect(await submit(page, 'color', 'colour')).toContainText('The visual quality');
+});
+
+test('the sports card, details and submitted result keep the batting meaning', async ({ page }) => {
+  await page.goto('/vocabulary/wordbooks/ielts-vocabulary/groups/ielts-vocabulary-chapter-09-group-03/learn?word=ve-b107ee7');
+  const card = page.getByRole('article', { name: 'Current learning word' });
+  await expect(card).toContainText('To hit a ball into play', { timeout: 30000 });
+  await expect(card.locator('mark').filter({ hasText: 'knocked' }).first()).toBeVisible();
+  await page.getByRole('link', { name: /Word details/ }).click();
+  await expect(page.locator('.vocabulary-primary-meaning')).toContainText('The batter knocked');
+  await start(page, /Meaning recall/);
+  await expect(page.getByText(/To hit a ball into play/).first()).toBeVisible();
+  const save = page.waitForRequest(r => r.url().endsWith('/rpc/commit_vocabulary_session') && r.method() === 'POST');
+  await expect(await submit(page, 'knock')).toContainText('The batter knocked');
+  expect((await save).postDataJSON().batch.session.results[0].senseId).toBe('kaikki:511a82c9c3559a8041');
+});
+
 async function start(page: Page, mode: RegExp) {
   await page.getByRole('button', { name: 'Choose a mode' }).click();
   await page.getByRole('menuitem', { name: mode }).click();

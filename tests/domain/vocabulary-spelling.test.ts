@@ -9,6 +9,32 @@ import type { VocabularySessionRecord } from '../../src/domain/vocabulary/sessio
 
 const fresh = (): VocabularyStore => ({ vocabulary: [], vocabularyStates: [], vocabularyEvidence: [], vocabularyReviews: [], vocabularyActivities: [], wordbookProgress: [], wordbookEnrollments: [], vocabularyImportBatches: [] });
 test.each([
+  ['practice', 'practise', 'noun', 'Repeated exercise.', 'failure'],
+  ['practice', 'practise', 'verb', 'To rehearse a skill.', 'success'],
+  ['license', 'licence', 'verb', 'To give permission.', 'failure'],
+  ['license', 'licence', 'noun', 'A permit.', 'success'],
+  ['tire', 'tyre', 'verb', 'To become weary.', 'failure'],
+  ['story', 'storey', 'noun', 'An account of real or fictional events.', 'failure'],
+  ['story', 'storey', 'noun', 'A floor of a building.', 'success'],
+  ['program', 'programme', 'noun', 'Instructions for a computer.', 'failure'],
+  ['check', 'cheque', 'noun', 'An inspection or examination.', 'failure'],
+  ['check', 'cheque', 'noun', 'A written instruction to a bank to pay a specific amount of money.', 'success'],
+])('grades %s / %s in the assessed %s sense (%s)', (term, response, pos, definition, result) => {
+  const state = fresh();
+  const entry = addVocabularyItem(state, { term, senses: [{ id: 'target', pos, definition, example: '' }] }).item!;
+  const card = getVocabularyReviewQueue(state, { mode: 'dictation', dueOnly: false })[0];
+  expect(evaluateVocabularySessionAnswer(card, response).result).toBe(result);
+  expect(evaluateVocabularySessionAnswer({ ...card, mode: 'definition' }, response).result).toBe(result);
+  expect(evaluateVocabularySessionAnswer({ ...card, mode: 'cloze', task: { prompt: '____', explanation: '', acceptedAnswers: [term] } }, response).result).toBe(result);
+  const row = { ...evaluateVocabularySessionAnswer(card, response), result: 'failure' };
+  const record = { mode: 'dictation', summary: {}, results: [row], cardSnapshots: [card] } as unknown as VocabularySessionRecord;
+  expect(presentVocabularySession(record).results[0].result).toBe(result);
+  expect(row.result).toBe('failure');
+  recordVocabularyReview(state, { entryId: entry.id, senseId: card.senseId, mode: 'dictation', result: 'failure', response, occurredAt: '2026-01-01T12:00:00Z' });
+  expect(resolveRegionalSpellingWrongWords(state)).toHaveLength(result === 'failure' ? 0 : 1);
+});
+
+test.each([
   ['colour', 'COLOR'], ['organisations', 'organizations'], ['travelling', 'traveling'],
   ['shopping centre', 'shopping center'], ['theatres', 'theaters'], ['cancelled', 'canceled'],
   ['analyse', 'analyze'], ['grey-coloured', 'gray-colored'], ['metres', 'meters'],

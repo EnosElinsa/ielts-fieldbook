@@ -41,3 +41,16 @@ test('pointer outside closes the popup without changing the selection',async()=>
   await waitFor(()=>expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
   expect(change).not.toHaveBeenCalled();
 });
+
+test('closing a choice leaves focus on the next answer when the learner has moved on', async () => {
+  render(<><SelectField aria-label="Practice" defaultValue="one" options={options} /><input aria-label="Next answer" /></>);
+  const next = screen.getByRole('textbox', { name: 'Next answer' });
+  fireEvent.click(screen.getByRole('combobox', { name: 'Practice' }));
+  const option = screen.getByRole('option', { name: 'Second' });
+  fireEvent.keyDown(option, { key: 'Enter' });
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  next.focus();
+  // The select's focus restoration runs in the next task after closing.
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(next).toHaveFocus();
+});

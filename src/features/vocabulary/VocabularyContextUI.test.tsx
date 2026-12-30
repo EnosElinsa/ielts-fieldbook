@@ -672,7 +672,9 @@ test('legacy notes absent from every stored sense remain available without dicti
   mount(`/vocabulary/entry/${raw.id}?bookId=ielts-vocabulary&unitId=ielts-vocabulary-chapter-01-group-01`);
   expect(screen.getByText('Original notes')).toBeInTheDocument();
   expect(screen.getByText('My geology meaning.')).toBeInTheDocument();
-  expect(screen.getByText('We examined the core from the borehole.')).toBeInTheDocument();
+  const example = screen.getByText('Original notes').parentElement!.querySelector('blockquote')!;
+  expect(example.textContent).toBe('We examined the core from the borehole.');
+  expect(example.querySelector('mark')?.textContent).toBe('core');
 });
 test('word detail preserves exact exam occurrences and links to the original source', async () => {
   const raw = structuredClone(core());

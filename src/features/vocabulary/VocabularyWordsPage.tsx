@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { regionalSpellingForms } from '../../domain/vocabulary/spelling';
 import { ArrowLeft, ArrowRight, Check, Pencil, Plus, Upload } from 'lucide-react';
 import { useCoreFieldbook } from '../../context/useCoreFieldbook';
 import { useModal } from '../../context/ModalContext';
@@ -197,7 +198,7 @@ export function VocabularyWordsView({ wordsOnly = true }: { wordsOnly?: boolean 
     for (const entry of scopeEntries) {
       map.set(
         entry.id,
-        [entry.term, entry.meaning, entry.example, ...(entry.tags || [])].join(' ').toLowerCase(),
+        [entry.term, entry.meaning, entry.example, ...(entry.tags || []), ...regionalSpellingForms(entry.term, entry.senses?.[0])].join(' ').toLowerCase(),
       );
     }
     return map;
@@ -324,30 +325,34 @@ export function VocabularyWordsView({ wordsOnly = true }: { wordsOnly?: boolean 
       if (accountId() === owner) setBulkSaving(false);
     }
   };
-  const hasVocabulary = Boolean((fb.state.vocabulary || []).length || scope !== 'all');
+  const title = wordsOnly ? 'My words' : 'Vocabulary workspace';
+  const actions = (
+    <>
+      <button type="button" className="btn line" onClick={() => modalActions.openModal('vocabularyImport')}>
+        <Upload size={16} aria-hidden="true" />
+        Import
+      </button>
+      <button type="button" className="btn primary" onClick={() => editEntry(modalActions)}>
+        <Plus size={16} aria-hidden="true" />
+        Add vocabulary
+      </button>
+    </>
+  );
+  const filteredView = searchInput || [scope, status, source, skill, readiness].some(value => value !== 'all');
+  if (!rawVocabulary?.length && !filteredView) {
+    return (
+      <VocabularyLayout>
+        <div className="page-tools"><h1>{title}</h1></div>
+        <StateMessage message="No vocabulary saved yet.">{actions}</StateMessage>
+      </VocabularyLayout>
+    );
+  }
   return (
     <TooltipProvider delayDuration={250}>
       <VocabularyLayout>
         <div className="page-tools">
-          <h1>{wordsOnly ? 'My words' : 'Vocabulary workspace'}</h1>
-          <div className="actions">
-            <button
-              type="button"
-              className="btn line"
-              onClick={() => modalActions.openModal('vocabularyImport')}
-            >
-              <Upload size={16} aria-hidden="true" />
-              Import
-            </button>
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() => editEntry(modalActions)}
-            >
-              <Plus size={16} aria-hidden="true" />
-              Add vocabulary
-            </button>
-          </div>
+          <h1>{title}</h1>
+          <div className="actions">{actions}</div>
         </div>
         <h2 className="vocabulary-section-title">My vocabulary</h2>
         <VocabularyStats
@@ -681,37 +686,30 @@ export function VocabularyWordsView({ wordsOnly = true }: { wordsOnly?: boolean 
             ) : null}
           </>
         ) : (
-          <StateMessage
-            message={
-              hasVocabulary ? 'No vocabulary matches these filters.' : 'No vocabulary saved yet.'
-            }
-          >
+          <StateMessage message="No vocabulary matches these filters.">
             <button
               type="button"
               className="btn line"
               onClick={() => {
-                if (!hasVocabulary) editEntry(modalActions);
-                else {
-                  if (searchTimer.current !== null) {
-                    window.clearTimeout(searchTimer.current);
-                    searchTimer.current = null;
-                  }
-                  pendingSearch.current = null;
-                  setSearchInput('');
-                  setWordParams(
-                    (current) => {
-                      const next = new URLSearchParams(current);
-                      ['scope', 'search', 'status', 'source', 'skill', 'readiness', 'page'].forEach(
-                        (key) => next.delete(key),
-                      );
-                      return next;
-                    },
-                    { replace: true, state: location.state },
-                  );
+                if (searchTimer.current !== null) {
+                  window.clearTimeout(searchTimer.current);
+                  searchTimer.current = null;
                 }
+                pendingSearch.current = null;
+                setSearchInput('');
+                setWordParams(
+                  (current) => {
+                    const next = new URLSearchParams(current);
+                    ['scope', 'search', 'status', 'source', 'skill', 'readiness', 'page'].forEach(
+                      (key) => next.delete(key),
+                    );
+                    return next;
+                  },
+                  { replace: true, state: location.state },
+                );
               }}
             >
-              {hasVocabulary ? 'Clear filters' : 'Add vocabulary'}
+              Clear filters
             </button>
           </StateMessage>
         )}

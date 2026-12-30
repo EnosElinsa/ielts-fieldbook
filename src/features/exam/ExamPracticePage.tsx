@@ -6,7 +6,7 @@ import { useWorkspacePageState } from '../../lib/workspacePageState';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { InlineLoadingState, PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Play, Send, NotebookPen, Map as MapIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Play, Send, NotebookPen, Map as MapIcon, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
 import { formatDateTime, plural } from '../../lib/format';
 import type { ExamAsset, ExamAttempt, ExamQuestion, ExamSkill } from '../../domain/exam/types';
 import { answerLimit, exceedsWordLimit, disputedQuestionIds } from '../../domain/exam/scoring';
@@ -133,6 +133,27 @@ export function hasVisualStimulus(question: Pick<ExamQuestion, 'type' | 'stimulu
   return question.type === 'map' || /<img\b/i.test(question.stimulusHtml || '');
 }
 const visualName = (question: Pick<ExamQuestion, 'type'>) => question.type === 'map' ? 'map' : 'diagram';
+
+function VisualReference({ html, assets }: { html: string; assets: ExamAsset[] }) {
+  const [zoomed, setZoomed] = useState(false);
+  const picture = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const pane = picture.current;
+    if (!pane) return;
+    pane.scrollLeft = zoomed ? (pane.scrollWidth - pane.clientWidth) / 2 : 0;
+    pane.scrollTop = zoomed ? (pane.scrollHeight - pane.clientHeight) / 2 : 0;
+  }, [zoomed]);
+  const zoomLabel = zoomed ? 'Fit image' : 'Zoom in';
+  return <>
+    <button type="button" className="icon-button exam-map-zoom" aria-label={zoomLabel} title={zoomLabel} onClick={() => setZoomed(!zoomed)}>
+      {zoomed ? <ZoomOut size={19} aria-hidden="true" /> : <ZoomIn size={19} aria-hidden="true" />}
+    </button>
+    <div ref={picture} className={`exam-map-picture${zoomed ? ' is-zoomed' : ''}`} tabIndex={0} role="region" aria-label="Source picture">
+      <ExamStimulus html={html} assets={assets} blockPrefix="map-preview" />
+    </div>
+  </>;
+}
+
 export function examWordLimitLabel(question: Pick<ExamQuestion, 'maxWords' | 'instructions'>) {
   const { maxWords, permitsNumber, exclusive, ambiguous } = answerLimit(question);
   if (ambiguous) return 'Check the source instructions. This item needs review.';
@@ -643,7 +664,14 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     mapTrigger.current = visualToggle(next.id) || mapTrigger.current;
     setMapPreview(next); setFocusedQuestion(next.id);
   };
-  const closeVisual = () => { setMapPreview(null); requestAnimationFrame(() => mapTrigger.current?.focus({ preventScroll: true })); };
+  const closeVisual = () => {
+    setMapPreview(null);
+    requestAnimationFrame(() => {
+      const trigger = mapTrigger.current;
+      trigger?.focus({ preventScroll: true });
+      trigger?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+    });
+  };
   return <section ref={workspaceRoot} className={`view active exam-workspace exam-workspace-${skill}`} onKeyDown={handleShortcut}><div className="exam-workspace-head"><ExamBackLink fallback={`/${skill}`} fallbackLabel="Bank" /><div className="exam-workspace-title"><span className="exam-eyebrow">{paper ? `Cambridge ${paper.book} · Test ${paper.test}` : skill} · {mode === 'mock' ? 'Full mock' : `${sectionLabel} practice`}</span><h2>{mode === 'mock' ? paper?.title || 'Full mock' : activeSection?.title}</h2>{sessionStatus && <p className="exam-session-status">{sessionStatus}</p>}</div><ExamTimer subscribeClock={controller.subscribeClock} getClockSeconds={controller.getClockSeconds} mode={mode} timeLimit={timeLimit} hasAttempt={Boolean(attempt)} /></div>
     <SaveFailure failed={Boolean(controller.error)} role="alert" message={controller.error} saving={controller.saving} onRetry={attempt?.status !== 'completed' ? () => void controller.retrySave() : () => void controller.submit()} />
     {mode === 'mock' && !attempt ? <div className="exam-start"><div className="exam-start-copy"><span className="exam-eyebrow">Exam conditions</span><h3>Settle in before you start.</h3><p>{skill === 'reading' ? 'You have 60 minutes for all three passages.' : 'The recording plays continuously, followed by two minutes to check your answers.'} The clock continues if you leave this page. Method notes and answer checks become available after submission.</p></div>
@@ -702,7 +730,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
     <ModalFrame open={confirmSubmit} onClose={() => setConfirmSubmit(false)} title="Submit with unanswered questions?" header="Check before submitting" description={`${answerSlots - answered} answer${answerSlots - answered === 1 ? '' : 's'} still missing. Missing answers receive no marks; your current selections are kept.`} footer={<><button type="button" className="btn line" onClick={goToUnanswered}>Return to unanswered</button><button type="button" className="btn primary" disabled={controller.saving} onClick={() => { setConfirmSubmit(false); void controller.submit(); }}>Submit anyway</button></>}><p>Unanswered: {unanswered.map(question => `${questionNumberLabel(question)}${questionSlotCount(question) > 1 ? ` (${questionSlotCount(question) - questionAnsweredSlots(question, attempt?.responses[question.id])} more selection${questionSlotCount(question) - questionAnsweredSlots(question, attempt?.responses[question.id]) === 1 ? '' : 's'} needed)` : ''}`).join(', ')}</p></ModalFrame>
     <ModalFrame open={Boolean(mapPreview && mapPreview.sectionId === activeSection?.id)} onClose={closeVisual} title={mapPreview ? `${visualName(mapPreview) === 'map' ? 'Map' : 'Diagram'} reference` : 'Map reference'} size="lg"
       footer={mapPreview && <div className="exam-map-dialog-answer">
-        <p><strong>{questionLabel(mapPreview)}</strong>{mapPreview.prompt && <span>{mapPreview.prompt}</span>}</p>
+        <p><strong>{questionLabel(mapPreview)}</strong>{mapPreview.prompt && <span>{mapPreview.prompt.slice(questionNumberPrefixLength(mapPreview.prompt, mapPreview.number, questionEndNumber(mapPreview)))}</span>}</p>
         <ExamAnswerInput question={mapPreview} value={attempt?.responses[mapPreview.id] || ''} disabled={disabled} compactOptions onChange={value => response(mapPreview, value)} />
         {visualGroup.length > 1 && <div className="exam-map-stepper" role="group" aria-label="Questions for this picture">
           <button type="button" className="btn line" aria-label="Previous question" disabled={visualIndex <= 0} onClick={() => stepVisual(-1)}><ChevronLeft size={16} aria-hidden="true" />Prev</button>
@@ -710,7 +738,7 @@ export function ExamPracticePage({ skill }: { skill: ExamSkill }) {
           <button type="button" className="btn line" aria-label="Next question" disabled={visualIndex < 0 || visualIndex >= visualGroup.length - 1} onClick={() => stepVisual(1)}>Next<ChevronRight size={16} aria-hidden="true" /></button>
         </div>}
       </div>}>
-      <ExamStimulus html={mapPreview?.stimulusHtml || ''} assets={catalog.assets} blockPrefix="map-preview" />
+      {mapPreview && <VisualReference html={mapPreview.stimulusHtml || ''} assets={catalog.assets} />}
     </ModalFrame>
   </section>;
 }

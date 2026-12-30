@@ -7,6 +7,17 @@ vi.mock('./dictionary', () => ({ loadDictionaryIndex: mocks.dictionary, loadTerm
 afterEach(() => { vi.resetAllMocks(); vi.useRealTimers(); });
 const sense = { id: 's', definition: 'Public meaning.', example: 'Public example.', pos: 'noun' };
 const entry = { id: 'e', term: 'locker', senses: [sense], tags: [], sources: [] } as unknown as VocabularyEntry;
+test('regional forms suggest an explicit choice without assigning another word’s meaning', async () => {
+  mocks.catalog.mockResolvedValue([{...entry, term: 'colour'}]);
+  mocks.dictionary.mockResolvedValue({});
+  const result = await lookupVocabularyCapture('color', []);
+  expect(result.suggestions).toEqual(['colour']);
+  expect(result.matches).toEqual([]);
+  expect(result.entries).toEqual([]);
+  expect(vocabularyLookupForms('shopping centre')).toContain('shopping center');
+  expect(vocabularyLookupForms('travelling')).toContain('traveling');
+  expect(vocabularyLookupForms('story')).not.toContain('storey');
+});
 test('dictionary-form suggestions never silently change the selected form', async () => {
   mocks.catalog.mockResolvedValue([entry]); mocks.dictionary.mockResolvedValue({ locker: 'abc.json' });
   const result = await lookupVocabularyCapture('lockers', []);

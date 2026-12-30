@@ -16,6 +16,25 @@ const resourceBuildTimeout = 120_000;
 // verify content and historical bytes; the bundle budget is checked separately.
 beforeAll(() => { release = buildVocabularyResources(process.cwd()); }, resourceBuildTimeout);
 
+test('open PR 54 clients retain both exact manifests, the teaching index and every referenced pack', () => {
+  const url = '/vocabulary-resources/manifest.0a6ed65abf229499.json';
+  const previous = JSON.parse(release.resources.get(url)!);
+  expect(release.manifestUrl).not.toBe(url);
+  const paths = new Set<string>([
+    url, '/vocabulary-resources/manifest.330a017421f3a1cc.json',
+    '/vocabulary-resources/teaching-index.7fd6d6dc04a45451.json',
+    previous.termIndexUrl,
+    ...Object.values(previous.entryResources) as string[],
+    ...Object.values(previous.entryTeachingResources) as string[],
+    ...previous.units.flatMap((unit: { resource?: string; teachingResource?: string }) => [unit.resource, unit.teachingResource]).filter(Boolean),
+  ]);
+  for (const resource of paths) {
+    const bytes = release.resources.getBytes(resource);
+    expect(bytes, resource).toBeDefined();
+    expect(resource).toContain('.' + createHash('sha256').update(bytes!).digest('hex').slice(0, 16) + '.json');
+  }
+});
+
 test('the review-pass group context audit retains the preceding PR #44 production manifest and all its resources', () => {
   const url = '/vocabulary-resources/manifest.3ce90c4c5b58aa11.json';
   const bytes = release.resources.getBytes(url);
@@ -115,6 +134,11 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   expect(fightRow(release.manifest)).toMatchObject({ ...newFight, pos: 'verb' });
   expect(greyRow(unit.teachingResource!).sense).toMatchObject(newGrey);
   const currentFightPackUrl = release.manifest.entryTeachingResources[release.manifest.entryShards[fightId]];
+  const lessonsManifest = JSON.parse(release.resources.get('/vocabulary-resources/manifest.0a6ed65abf229499.json')!);
+  const lessonsFight = lessonsManifest.entryTeachingResources[lessonsManifest.entryShards[fightId]];
+  const lessonsGrey = lessonsManifest.units.find((row: { id: string }) => row.id === unit.id)!.teachingResource!;
+  expect(fightRow(lessonsManifest)).toMatchObject(newFight);
+  expect(greyRow(lessonsGrey).sense).toMatchObject(newGrey);
   const compactManifest = JSON.parse(release.resources.get('/vocabulary-resources/manifest.c5d5268a5217c70d.json')!);
   const compactFight = compactManifest.entryTeachingResources[compactManifest.entryShards[fightId]];
   const compactGrey = compactManifest.units.find((row: { id: string }) => row.id === unit.id)!.teachingResource!;
@@ -127,10 +151,10 @@ test('the fight and grey audit fixes serve the corrected packs and retain the pr
   // Compare bytes: decoding the whole retained corpus into strings exhausts the heap.
   const packs = (prefix: string, excludeUrls: string[], ...needles: string[]) => [...release.resources.byteEntries()]
     .filter(([url, bytes]) => url.startsWith(prefix) && !excludeUrls.includes(url) && needles.every(needle => bytes.includes(needle)));
-  const previousFight = packs('/vocabulary-resources/teaching/entries/', [currentFightPackUrl, postFixFightUrl, compactFight], JSON.stringify(oldFight.example), JSON.stringify(oldFight.definition));
+  const previousFight = packs('/vocabulary-resources/teaching/entries/', [currentFightPackUrl, postFixFightUrl, compactFight, lessonsFight], JSON.stringify(oldFight.example), JSON.stringify(oldFight.definition));
   expect(previousFight.length).toBeGreaterThan(0);
   expect(previousFight.every(([, bytes]) => !bytes.includes(JSON.stringify(newFight.definition)))).toBe(true);
-  const previousGrey = packs('/vocabulary-resources/teaching/groups/', [unit.teachingResource!, postFixGreyUrl, compactGrey], JSON.stringify(oldGrey.example), JSON.stringify(oldGrey.definition));
+  const previousGrey = packs('/vocabulary-resources/teaching/groups/', [unit.teachingResource!, postFixGreyUrl, compactGrey, lessonsGrey], JSON.stringify(oldGrey.example), JSON.stringify(oldGrey.definition));
   expect(previousGrey.length).toBeGreaterThan(0);
   expect(previousGrey.every(([, bytes]) => !bytes.includes(JSON.stringify(newGrey.definition)))).toBe(true);
 });

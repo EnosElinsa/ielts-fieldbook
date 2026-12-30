@@ -4,8 +4,13 @@ import type { VocabularySessionRecord } from './session';
 // Historical submissions are immutable; apply today's spelling policy to their view.
 export function presentVocabularySession(record: VocabularySessionRecord): VocabularySessionRecord {
   if (record.mode !== 'dictation') return record;
+  const cards = new Map(record.cardSnapshots?.map(card => [card.id, card]));
   const results = record.results.map(row => {
-    if (row.result !== 'failure' || !isRegionalSpellingDifference(row.expectedAnswer || row.term, row.response)) return row;
+    if (row.result !== 'failure') return row;
+    const card = cards.get(row.cardId);
+    const saved = card?.entryId === row.entryId && card?.senseId === row.senseId
+      ? card?.entry.senses.find(sense => sense.id === row.senseId) : undefined;
+    if (!isRegionalSpellingDifference(row.expectedAnswer || row.term, row.response, saved ?? {})) return row;
     const { errorType: _errorType, ...answer } = row;
     return { ...answer, result: 'success' as const };
   });

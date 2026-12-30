@@ -1,4 +1,5 @@
 import { useVocabularySearchParams } from './vocabularyNavigation';
+import { regionalSpellingForms } from '../../domain/vocabulary/spelling';
 import { normalizeVocabularyScope } from '../../domain/vocabulary/identities';
 import { PageLoadingState, StateMessage } from '../../components/AsyncState';
 import { VocabularyLink as Link, VocabularyBackLink } from './VocabularyRouteLink';
@@ -143,7 +144,7 @@ export function VocabularyGroupWordsPage() {
         ? words.filter((row) =>
             `${row.entry.term} ${row.resolved.sense?.definition || ""}`
               .toLowerCase()
-              .includes(q),
+              .includes(q) || regionalSpellingForms(row.entry.term, row.resolved.sense).some(form => form.includes(q)),
           )
         : words;
     },

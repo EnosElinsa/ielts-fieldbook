@@ -251,7 +251,7 @@ export function VocabularyPracticeResults({ controller, results }: {
               const frozenAudio = frozen?.pronunciation !== undefined && frozen.pronunciation !== 'legacy';
               const audioEntry = frozenAudio ? frozen!.entry : {...current.raw,term:row.term};
               const expected = closestAcceptedAnswer(row.response,row.expectedAnswer,frozen?.task?.acceptedAnswers);
-              const diff = !['production','audio'].includes(results.mode) && row.result === 'failure' && Boolean(row.response.trim()) && !isRegionalSpellingDifference(expected,row.response) && row.response.normalize('NFKC').toLocaleLowerCase() !== expected.normalize('NFKC').toLocaleLowerCase();
+              const diff = !['production','audio'].includes(results.mode) && row.result === 'failure' && Boolean(row.response.trim()) && row.response.normalize('NFKC').toLocaleLowerCase() !== expected.normalize('NFKC').toLocaleLowerCase();
               const learningState = learningStateByKey.get(`${row.entryId}\0${row.senseId}`);
               const rowMastery = masteryIndex.getMastery(row.entryId, row.senseId);
               const productive = deriveProductiveUseStatus(learningState, rowMastery);
@@ -329,7 +329,7 @@ export function VocabularyPracticeResults({ controller, results }: {
                         : "Unplayed"
                       : row.errorType === 'unanswered' ? 'Unanswered' : resultName(row.result)}
                   </span>
-                  {results.mode === 'dictation' && row.result === 'success' && isRegionalSpellingDifference(row.expectedAnswer || row.term, row.response) ? <small className="practice-result-explanation">UK/US spelling accepted</small> : null}
+                  {results.mode === 'dictation' && row.result === 'success' && isRegionalSpellingDifference(row.expectedAnswer || row.term, row.response, current.saved ?? {}) ? <small className="practice-result-explanation">UK/US spelling accepted</small> : null}
                   {row.errorType ? <small className="practice-result-explanation">{row.errorType === 'unanswered' ? 'No response submitted' : row.errorType}</small> : null}
                   {row.explanation ? <small className="practice-result-explanation">{row.explanation}</small> : null}
                 </td>

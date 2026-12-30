@@ -1,0 +1,2174 @@
+{
+  "lessonCount": 6578,
+  "dictionaryCount": 403,
+  "previous": [
+    {
+      "index": 469,
+      "row": {
+        "entryId": "ve-5a3c38da",
+        "term": "broken",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-21-group-03",
+        "beforeDisplayHash": "5b45bcc9dc3c2f685a837e15d8f655a47357f0a79bc88a9a5d48b8eec341a441",
+        "sourceHash": "d5bc964244d4bff8f57417a4d93fa010f8957054f9ba25d268869b06dfbd5058",
+        "reason": "Practise two common combinations that fit this meaning.",
+        "previousSenses": [
+          {
+            "id": "kaikki:ad7b0c9de51b41fca4",
+            "definition": "Damaged or separated into pieces; the past participle of break.",
+            "example": "The scan confirmed that he had broken a bone in his wrist.",
+            "pos": "verb",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "form-of, participle, past",
+            "register": "form-of, participle, past",
+            "wordFamily": [],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/broken#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:ad7b0c9de51b41fca4",
+          "definition": "Damaged or separated into pieces; the past participle of break.",
+          "example": "The scan confirmed that he had broken a bone in his wrist.",
+          "pos": "verb",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [
+            "has broken a bone",
+            "had broken her wrist"
+          ],
+          "usage": "",
+          "register": "participle, past",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/broken#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 687,
+      "row": {
+        "entryId": "ve-a8db07c",
+        "term": "cheer",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-21-group-05",
+        "beforeDisplayHash": "4b7fe94d9b2ee0e2971be31c0836f93049c0b6671a7f36aaad728e153b4709e8",
+        "sourceHash": "a5d4fbf8c207a9043b572ece0a125888952a8fb70a48809d4d023c0e1d9812d4",
+        "reason": "Practise two common combinations that fit this meaning.",
+        "previousSenses": [
+          {
+            "id": "kaikki:9b5cd44e4fbb239522",
+            "definition": "A cheerful attitude; happiness; a good, happy, or positive mood.",
+            "example": "The room was full of good cheer as old friends caught up.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "uncountable",
+            "wordFamily": [
+              "bellycheer",
+              "Bronx cheer",
+              "cheerful",
+              "cheerish",
+              "cheerleader",
+              "cheerless",
+              "cheerly",
+              "cheermaster",
+              "cheersome",
+              "Christmas cheer",
+              "countercheer",
+              "cup that cheers",
+              "encheer",
+              "good cheer",
+              "three cheers",
+              "what cheer",
+              "wotcher"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/cheer#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:9b5cd44e4fbb239522",
+          "definition": "A cheerful attitude; happiness; a good, happy, or positive mood.",
+          "example": "The room was full of good cheer as old friends caught up.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [
+            "good cheer",
+            "spread a little cheer"
+          ],
+          "usage": "",
+          "register": "uncountable",
+          "wordFamily": [
+            "bellycheer",
+            "Bronx cheer",
+            "cheerful",
+            "cheerish",
+            "cheerleader",
+            "cheerless",
+            "cheerly",
+            "cheermaster",
+            "cheersome",
+            "Christmas cheer",
+            "countercheer",
+            "cup that cheers",
+            "encheer",
+            "good cheer",
+            "three cheers",
+            "what cheer",
+            "wotcher"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/cheer#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 896,
+      "row": {
+        "entryId": "ve-75e8bfdb",
+        "term": "compromise",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-18-group-04",
+        "beforeDisplayHash": "3e3c8084e7fea74e202c08f8186deecc8297c059d53ae20fd2481790c72d5d77",
+        "sourceHash": "15e75a6040390acb704bea0270e88ab03f5897e7d9b78ec42828cb70d9779849",
+        "reason": "Practise two common combinations that fit this meaning.",
+        "previousSenses": [
+          {
+            "id": "kaikki:0f4b4ce9503cb2cbad",
+            "definition": "The settlement of differences by arbitration or by consent reached by mutual concessions.",
+            "example": "The two sides reached a compromise after agreeing to share the cost.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "countable, uncountable",
+            "wordFamily": [
+              "compromise effect",
+              "compromiseless",
+              "immunocompromise",
+              "procompromise"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/compromise#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:0f4b4ce9503cb2cbad",
+          "definition": "The settlement of differences by arbitration or by consent reached by mutual concessions.",
+          "example": "The two sides reached a compromise after agreeing to share the cost.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [
+            "reach a compromise",
+            "a fair compromise"
+          ],
+          "usage": "",
+          "register": "countable, uncountable",
+          "wordFamily": [
+            "compromise effect",
+            "compromiseless",
+            "immunocompromise",
+            "procompromise"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/compromise#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 1317,
+      "row": {
+        "entryId": "ve-661d9924",
+        "term": "desolate",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-01-group-04",
+        "beforeDisplayHash": "d9d4b60ae91dbfd813ad311a9b80b3a8af7264fb6179220e1690a93d62a7b3e2",
+        "sourceHash": "db7a027c20edc6ace39c86bc7ff677dc18dd2dae488f16415b5e850f3408c53a",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:d1e47ded19bf52046a",
+            "definition": "Deserted and devoid of inhabitants.",
+            "example": "Few plants grow in this desolate stretch of desert.",
+            "pos": "adjective",
+            "synonyms": [
+              "peopleless",
+              "uninhabited",
+              "abandoned",
+              "derelict",
+              "desert",
+              "deserted",
+              "desolate",
+              "discarded",
+              "dropped",
+              "forlorn",
+              "forsaken",
+              "high and dry",
+              "left behind",
+              "orphaned",
+              "beingless",
+              "desert",
+              "deserted",
+              "howling",
+              "desolate",
+              "disinhabited",
+              "inhabitantless",
+              "inhabited",
+              "lifeless",
+              "peopleless",
+              "solitary",
+              "tenantless",
+              "unhabited",
+              "uninhabited",
+              "unoccupied",
+              "unpeopled",
+              "unpopulated",
+              "untenanted",
+              "vacant",
+              "wasteful"
+            ],
+            "antonyms": [
+              "inhabited",
+              "populated"
+            ],
+            "collocations": [
+              "desolate landscape",
+              "desolate region"
+            ],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "desolately",
+              "desolateness",
+              "desolater",
+              "desolatory"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/desolate#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:d1e47ded19bf52046a",
+          "definition": "Deserted and devoid of inhabitants.",
+          "example": "Few plants grow in this desolate stretch of desert.",
+          "pos": "adjective",
+          "synonyms": [
+            "deserted",
+            "uninhabited"
+          ],
+          "antonyms": [
+            "inhabited"
+          ],
+          "collocations": [
+            "desolate landscape",
+            "desolate region"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "desolately",
+            "desolateness",
+            "desolater",
+            "desolatory"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/desolate#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 1535,
+      "row": {
+        "entryId": "ve-4348b570",
+        "term": "double",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-05-group-04",
+        "beforeDisplayHash": "95ebca7646b473d04cc72b80afc19863b89af600863d522efd715ad7c8065b44",
+        "sourceHash": "2d9e556e0f8fb3774879848ede62c0bab95db037332d2d70483c49d6a4f5aa2a",
+        "reason": "Practise two common combinations that fit this meaning.",
+        "previousSenses": [
+          {
+            "id": "kaikki:6d03112bc12a615c09",
+            "definition": "Consisting of two matching or complementary parts.",
+            "example": "The science timetable includes a double lesson on Thursdays.",
+            "pos": "adj",
+            "synonyms": [
+              "binary"
+            ],
+            "antonyms": [
+              "half",
+              "half"
+            ],
+            "collocations": [],
+            "usage": "not-comparable",
+            "register": "not-comparable",
+            "wordFamily": [
+              "a-double-s",
+              "aitch ee double hockey sticks",
+              "back-double",
+              "back double biceps",
+              "B-double",
+              "bidouble",
+              "British Double Summer Time",
+              "cocked hat double",
+              "double acrostic",
+              "double act",
+              "double-acting",
+              "double-action",
+              "double action",
+              "double acute accent",
+              "double adapter",
+              "double adaptor",
+              "double-A",
+              "double A",
+              "double agent",
+              "double agentry",
+              "double angle quotation mark",
+              "double angle quote",
+              "double annulus",
+              "double appointment",
+              "double articulation",
+              "double A-side",
+              "double aunt",
+              "double back",
+              "double-bagger",
+              "double-banded courser"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/double#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:6d03112bc12a615c09",
+          "definition": "Consisting of two matching or complementary parts.",
+          "example": "The science timetable includes a double lesson on Thursdays.",
+          "pos": "adj",
+          "synonyms": [],
+          "antonyms": [
+            "single"
+          ],
+          "collocations": [
+            "a double lesson",
+            "a double period"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "a-double-s",
+            "aitch ee double hockey sticks",
+            "back-double",
+            "back double biceps",
+            "B-double",
+            "bidouble",
+            "British Double Summer Time",
+            "cocked hat double",
+            "double acrostic",
+            "double act",
+            "double-acting",
+            "double-action",
+            "double action",
+            "double acute accent",
+            "double adapter",
+            "double adaptor",
+            "double-A",
+            "double A",
+            "double agent",
+            "double agentry",
+            "double angle quotation mark",
+            "double angle quote",
+            "double annulus",
+            "double appointment",
+            "double articulation",
+            "double A-side",
+            "double aunt",
+            "double back",
+            "double-bagger",
+            "double-banded courser"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/double#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 1562,
+      "row": {
+        "entryId": "ve-9cd56b6",
+        "term": "dress",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-11-group-01",
+        "beforeDisplayHash": "94080a908afbf6dcea030bdee3f911fd63bfba5cd28ea65c0c4632478f6e47f7",
+        "sourceHash": "17e0d5a5e0eef7302d5105438250e42e0d85cdf1128089ab8eadaf74516a2a2f",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:541c47e24229693725",
+            "definition": "To put clothes (or, formerly, armour) on (oneself or someone, a doll, a mannequin, etc.); to clothe.",
+            "example": "He was dressed in the latest fashions.",
+            "pos": "verb",
+            "synonyms": [
+              "attire",
+              "don",
+              "accouter",
+              "address",
+              "apparel",
+              "array",
+              "attire",
+              "beclothe",
+              "clothe",
+              "dight",
+              "don",
+              "garment",
+              "dress",
+              "enrobe",
+              "equip",
+              "invest",
+              "put on",
+              "robe",
+              "slip on",
+              "vest"
+            ],
+            "antonyms": [
+              "strip",
+              "undress",
+              "denude",
+              "despoil",
+              "dismantle",
+              "disrobe",
+              "divest",
+              "doff",
+              "peel",
+              "put off",
+              "strip",
+              "strip down",
+              "strip off",
+              "unclothe",
+              "undress"
+            ],
+            "collocations": [],
+            "usage": "also, figuratively, reflexive",
+            "register": "also, figuratively, reflexive, transitive",
+            "wordFamily": [
+              "bride dress",
+              "dressable",
+              "dress down",
+              "dressed",
+              "dresser",
+              "dressing",
+              "dressing down",
+              "dressing-down",
+              "dress off",
+              "dress out",
+              "dress the part",
+              "dress up",
+              "field dress",
+              "hairdresser",
+              "outdress",
+              "overdress",
+              "redress",
+              "undress",
+              "undresser",
+              "undressing",
+              "xdress",
+              "hairdress",
+              "underdress"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/dress#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:541c47e24229693725",
+          "definition": "To put clothes (or, formerly, armour) on (oneself or someone, a doll, a mannequin, etc.); to clothe.",
+          "example": "He was dressed in the latest fashions.",
+          "pos": "verb",
+          "synonyms": [
+            "clothe"
+          ],
+          "antonyms": [
+            "undress"
+          ],
+          "collocations": [],
+          "usage": "also, figuratively, reflexive",
+          "register": "also, figuratively, reflexive, transitive",
+          "wordFamily": [
+            "bride dress",
+            "dressable",
+            "dress down",
+            "dressed",
+            "dresser",
+            "dressing",
+            "dressing down",
+            "dressing-down",
+            "dress off",
+            "dress out",
+            "dress the part",
+            "dress up",
+            "field dress",
+            "hairdresser",
+            "outdress",
+            "overdress",
+            "redress",
+            "undress",
+            "undresser",
+            "undressing",
+            "xdress",
+            "hairdress",
+            "underdress"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/dress#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "dressed"
+      }
+    },
+    {
+      "index": 1794,
+      "row": {
+        "entryId": "ve-461c758a",
+        "term": "esteem",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-05-group-02",
+        "beforeDisplayHash": "60634bafb07be25b28f7322546e1cd443410650541e3c68639ec5834fcb22c96",
+        "sourceHash": "0625ec586ca7750ca25d32d6a52a8cb7f4cb1e51125c8724acd22f6c49f6efed",
+        "reason": "Remove duplicated punctuation and centre the collocation high esteem.",
+        "previousSenses": [
+          {
+            "id": "kaikki:3ce3a7f102cdb5941b",
+            "definition": "Assessment, estimation, or regard; especially; favourable estimation or regard.",
+            "example": "We hold her in high esteem.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "usually",
+            "register": "uncountable, usually",
+            "wordFamily": [],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/esteem#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:3ce3a7f102cdb5941b",
+          "definition": "Respect and admiration for someone.",
+          "example": "We hold her in high esteem.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "usually",
+          "register": "uncountable, usually",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/esteem#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 2560,
+      "row": {
+        "entryId": "ve-1c50453",
+        "term": "high-definition",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-06-group-02",
+        "beforeDisplayHash": "5514e411d4730131e6cb082a1c0a63ab308603a3e94264a7dde05d3d14321a2f",
+        "sourceHash": "4d405504a284b0159b57b4d9139c9c8a9f474798e766b2951f339015fb275b42",
+        "reason": "Clarify the different spelling of the noun in the example.",
+        "previousSenses": [
+          {
+            "id": "kaikki:4c68d74ab3a8176cdc",
+            "definition": "A picture format providing a high level of detail and resolution.",
+            "example": "The documentary is available in high definition.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "High definition is normally unhyphenated as a noun; high-definition is usually an adjective before a noun.",
+            "register": "alt-of, alternative, uncountable, usually",
+            "wordFamily": [],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/high-definition#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:4c68d74ab3a8176cdc",
+          "definition": "A picture format providing a high level of detail and resolution.",
+          "example": "The documentary is available in high definition.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "Write in high definition as a noun phrase. Use a hyphen before a noun, as in high-definition video.",
+          "register": "Usually uncountable",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/high-definition#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "high definition"
+      }
+    },
+    {
+      "index": 2608,
+      "row": {
+        "entryId": "ve-b874f32",
+        "term": "hop",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-09-group-03",
+        "beforeDisplayHash": "708c8c34482161d24c7e0d8ab1928a82fcdaff4e6c4e51d676487c25a87b8590",
+        "sourceHash": "ed48074082b930a6d7c5d2d3b22d7369edc3b8bd3bba0637aabb8a40af00cae2",
+        "reason": "Practise two common combinations that fit this meaning.",
+        "previousSenses": [
+          {
+            "id": "kaikki:6a385a1be5d196f28b",
+            "definition": "A short jump.",
+            "example": "The dancer moved across the stage in a series of quick hops.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "bad hop",
+              "bunny hop",
+              "car hop",
+              "caught on the hop",
+              "hip-hop",
+              "hippety-hop",
+              "hop and bop",
+              "hop clover",
+              "hop merchant",
+              "hoptree",
+              "hop trefoil",
+              "in-between hop",
+              "Lindy Hop",
+              "long hop",
+              "multihop",
+              "off the hop",
+              "on the hop",
+              "pro hop",
+              "record hop",
+              "short hop",
+              "side-straddle hop",
+              "sock hop",
+              "spyhop"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/hop#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:6a385a1be5d196f28b",
+          "definition": "A short jump.",
+          "example": "The dancer moved across the stage in a series of quick hops.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [
+            "a little hop",
+            "a hop on one foot"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "bad hop",
+            "bunny hop",
+            "car hop",
+            "caught on the hop",
+            "hip-hop",
+            "hippety-hop",
+            "hop and bop",
+            "hop clover",
+            "hop merchant",
+            "hoptree",
+            "hop trefoil",
+            "in-between hop",
+            "Lindy Hop",
+            "long hop",
+            "multihop",
+            "off the hop",
+            "on the hop",
+            "pro hop",
+            "record hop",
+            "short hop",
+            "side-straddle hop",
+            "sock hop",
+            "spyhop"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/hop#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "hops"
+      }
+    },
+    {
+      "index": 2713,
+      "row": {
+        "entryId": "ve-5a446883",
+        "term": "illegal",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-02-group-02",
+        "beforeDisplayHash": "fa21b81c6fcf41278b7650b26a2b3b185300840b78d519b18d5ea96afdc4c71d",
+        "sourceHash": "d27d896d006da12c055e079902eae9620f06b801391d618eb2cbc36790d3a0aa",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:af8a1b7e3fc88afa53",
+            "definition": "Contrary to, forbidden, or not authorized by law, especially criminal law.",
+            "example": "This is illegal, you know!",
+            "pos": "adj",
+            "synonyms": [
+              "criminal",
+              "felonious",
+              "illicit",
+              "irregular",
+              "crimeful",
+              "criminal",
+              "illegal",
+              "illegitimate",
+              "illicit",
+              "lawbreaking",
+              "nonlawful",
+              "outlawed",
+              "unlawful",
+              "wrongful"
+            ],
+            "antonyms": [
+              "lawful",
+              "legal",
+              "de jure",
+              "lawful",
+              "legal",
+              "legitimate",
+              "licit",
+              "rightful"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "illegal alien",
+              "illegal combatant",
+              "illegal forward kick",
+              "illegal immigrant",
+              "illegal immigration",
+              "illegalisation",
+              "illegalise",
+              "illegalism",
+              "illegalist",
+              "illegalize",
+              "illegalness",
+              "illegal number",
+              "illegal prime"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/illegal#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:af8a1b7e3fc88afa53",
+          "definition": "Contrary to, forbidden, or not authorized by law, especially criminal law.",
+          "example": "This is illegal, you know!",
+          "pos": "adj",
+          "synonyms": [
+            "unlawful"
+          ],
+          "antonyms": [
+            "legal"
+          ],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "illegal alien",
+            "illegal combatant",
+            "illegal forward kick",
+            "illegal immigrant",
+            "illegal immigration",
+            "illegalisation",
+            "illegalise",
+            "illegalism",
+            "illegalist",
+            "illegalize",
+            "illegalness",
+            "illegal number",
+            "illegal prime"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/illegal#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 2841,
+      "row": {
+        "entryId": "ve-36be61b2",
+        "term": "inflection",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-08-group-01",
+        "beforeDisplayHash": "4535d9775afbbade3ed287b610eee7268e685eafc3bb969e38433d01ee885057",
+        "sourceHash": "516d0906a654f2513531c7de7c5a1c2ea98301d48d3847ca61b94cecc96286a9",
+        "reason": "Practise two common combinations that fit this meaning.",
+        "previousSenses": [
+          {
+            "id": "kaikki:9321e10e58479ee1a4",
+            "definition": "A change in the form of a word to show grammatical information such as tense, number or case.",
+            "example": "Adding -ed to walk is an example of inflection that marks the past tense.",
+            "pos": "noun",
+            "synonyms": [
+              "flection",
+              "flexion"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "uncountable",
+            "wordFamily": [
+              "inflectional",
+              "inflectionless",
+              "inflection point",
+              "overinflection",
+              "transflection"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/inflection#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:9321e10e58479ee1a4",
+          "definition": "A change in the form of a word to show grammatical information such as tense, number or case.",
+          "example": "Adding -ed to walk is an example of inflection that marks the past tense.",
+          "pos": "noun",
+          "synonyms": [
+            "flection",
+            "flexion"
+          ],
+          "antonyms": [],
+          "collocations": [
+            "a grammatical inflection",
+            "a plural inflection"
+          ],
+          "usage": "",
+          "register": "uncountable",
+          "wordFamily": [
+            "inflectional",
+            "inflectionless",
+            "inflection point",
+            "overinflection",
+            "transflection"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/inflection#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 3031,
+      "row": {
+        "entryId": "ve-b8767a7",
+        "term": "jog",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-09-group-03",
+        "beforeDisplayHash": "10700bc79e0e719220ee7f977f6fbb815530eeb8ffd640315a46ad1283411a28",
+        "sourceHash": "e858d5d2416814c320b48544974635ebf4822b9cd006f48b1c06620f349ee14a",
+        "reason": "A jog is itself a kind of run.",
+        "previousSenses": [
+          {
+            "id": "kaikki:9448476b89a1ca5333",
+            "definition": "An energetic trot, slower than a run, often used as a form of exercise.",
+            "example": "I went for a short jog around the park before breakfast.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/jog#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:9448476b89a1ca5333",
+          "definition": "A short, gentle run, often taken for exercise.",
+          "example": "I went for a short jog around the park before breakfast.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/jog#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 3362,
+      "row": {
+        "entryId": "ve-c96a11c7",
+        "term": "malfunction",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-13-group-02",
+        "beforeDisplayHash": "3c8242162a570095b229a9d48c7e14002d27f91c4259425468698428c5c9d5e3",
+        "sourceHash": "bc0e9e0c92384d6a44473274148302d852a12b7f4338942591355d8434244ae5",
+        "reason": "Avoid defining the noun using only a closely related word.",
+        "previousSenses": [
+          {
+            "id": "kaikki:c3ed4893d861b57bdb",
+            "definition": "Faulty functioning.",
+            "example": "An electrical malfunction stopped the lift between floors.",
+            "pos": "noun",
+            "synonyms": [
+              "dysfunction",
+              "misfunction"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "malfunction routine",
+              "malfunction junction",
+              "wardrobe malfunction"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/malfunction#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:c3ed4893d861b57bdb",
+          "definition": "A failure of a machine or system to work properly.",
+          "example": "An electrical malfunction stopped the lift between floors.",
+          "pos": "noun",
+          "synonyms": [
+            "dysfunction",
+            "misfunction"
+          ],
+          "antonyms": [],
+          "collocations": [
+            "a technical malfunction",
+            "an equipment malfunction"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "malfunction routine",
+            "malfunction junction",
+            "wardrobe malfunction"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/malfunction#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 3378,
+      "row": {
+        "entryId": "ve-2e6c4c8a",
+        "term": "manifest",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-05-group-08",
+        "beforeDisplayHash": "cc8d5c130e2e23d6cc2575a5b827af58d222d17a4d40c3dbf8fd49634bd1f983",
+        "sourceHash": "cd372657c7c6d915851a2288d277b90a888261809e515a357fc56452d1ee00f0",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:7d0c048a5047cfd4fd",
+            "definition": "Evident to the senses, especially to the sight; apparent; distinctly perceived.",
+            "example": "The difference between the two samples was manifest to everyone in the laboratory.",
+            "pos": "adj",
+            "synonyms": [
+              "apparent",
+              "plain",
+              "clear",
+              "distinct",
+              "obvious",
+              "palpable",
+              "patent"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "immanifest",
+              "manifest destiny",
+              "manifestly",
+              "manifestness",
+              "nonmanifest",
+              "premanifest",
+              "unmanifest"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/manifest#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:7d0c048a5047cfd4fd",
+          "definition": "Evident to the senses, especially to the sight; apparent; distinctly perceived.",
+          "example": "The difference between the two samples was manifest to everyone in the laboratory.",
+          "pos": "adj",
+          "synonyms": [
+            "clear",
+            "obvious"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "immanifest",
+            "manifest destiny",
+            "manifestly",
+            "manifestness",
+            "nonmanifest",
+            "premanifest",
+            "unmanifest"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/manifest#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 3532,
+      "row": {
+        "entryId": "ve-2d7a4a49",
+        "term": "million",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-03-group-12",
+        "beforeDisplayHash": "685b797059cd8ba0b3dccc0da9d88d622771a91be12584a43d3b04f5b63b79f5",
+        "sourceHash": "3e2dcc91d85dbb6ef6078a4518428a604f1104836461c95b181c906f5d14520b",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:0a3fb72a55f23791ff",
+            "definition": "The cardinal number 1 000 000: 10⁶; a thousand thousand (1,000²).",
+            "example": "The population has grown to more than a million.",
+            "pos": "num",
+            "synonyms": [
+              "mega-",
+              "mul:M-"
+            ],
+            "antonyms": [],
+            "collocations": [
+              "one million",
+              "million people"
+            ],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "centimillion",
+              "decamillion",
+              "hectomillion",
+              "hundred million",
+              "like a million bucks",
+              "like a million dollars",
+              "like a million pounds",
+              "megamillion",
+              "millionaire",
+              "million and one",
+              "millionary",
+              "million city",
+              "million-dollar",
+              "million-dollar question",
+              "million dollar question",
+              "millioned",
+              "millionennium",
+              "millionfold",
+              "Milliongate",
+              "millionheiress",
+              "millionism",
+              "millionist",
+              "millionize",
+              "million million",
+              "millionocracy",
+              "millionth",
+              "millionty",
+              "multi-million",
+              "multimillion",
+              "never in a million years"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/million#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:0a3fb72a55f23791ff",
+          "definition": "The cardinal number 1 000 000: 10⁶; a thousand thousand (1,000²).",
+          "example": "The population has grown to more than a million.",
+          "pos": "num",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [
+            "one million",
+            "million people"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "centimillion",
+            "decamillion",
+            "hectomillion",
+            "hundred million",
+            "like a million bucks",
+            "like a million dollars",
+            "like a million pounds",
+            "megamillion",
+            "millionaire",
+            "million and one",
+            "millionary",
+            "million city",
+            "million-dollar",
+            "million-dollar question",
+            "million dollar question",
+            "millioned",
+            "millionennium",
+            "millionfold",
+            "Milliongate",
+            "millionheiress",
+            "millionism",
+            "millionist",
+            "millionize",
+            "million million",
+            "millionocracy",
+            "millionth",
+            "millionty",
+            "multi-million",
+            "multimillion",
+            "never in a million years"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/million#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 3637,
+      "row": {
+        "entryId": "ve-57692bdb",
+        "term": "motion",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-09-group-03",
+        "beforeDisplayHash": "d1737253b1a5cfec6c84092e8a6fa30ed70fd4942fb3e8b21e68532542c9a905",
+        "sourceHash": "b2f901d9bd8a0417161aebc556ac2ae562cd708a47c1946a456d6dc4670a01d4",
+        "reason": "Practise two common combinations that fit this meaning.",
+        "previousSenses": [
+          {
+            "id": "kaikki:a0a51b788acc6f49a5",
+            "definition": "A change whereby something goes from one place to another; a state of progression from one place to another; a change of position with respect to time.",
+            "example": "The coach filmed the skater's motion across the ice.",
+            "pos": "noun",
+            "synonyms": [
+              "move",
+              "movement"
+            ],
+            "antonyms": [
+              "rest",
+              "stasis"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "countable, uncountable",
+            "wordFamily": [
+              "accelerated motion",
+              "all motion and no meat",
+              "angular motion",
+              "biomotion",
+              "Brownian motion",
+              "canon by contrary motion",
+              "Clayton motion",
+              "confidence motion",
+              "countermotion",
+              "Daubert motion",
+              "diurnal motion",
+              "early day motion",
+              "egomotion",
+              "electromotion",
+              "electro-motion",
+              "equation of motion",
+              "flow motion",
+              "flowmotion",
+              "full motion video",
+              "full-motion video",
+              "go through the motions",
+              "gyromotion",
+              "harmonic motion",
+              "ideomotion",
+              "idiomotion",
+              "in motion",
+              "link motion",
+              "loose motion",
+              "lost motion",
+              "man in motion"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/motion#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:a0a51b788acc6f49a5",
+          "definition": "A change whereby something goes from one place to another; a state of progression from one place to another; a change of position with respect to time.",
+          "example": "The coach filmed the skater's motion across the ice.",
+          "pos": "noun",
+          "synonyms": [
+            "move",
+            "movement"
+          ],
+          "antonyms": [
+            "rest",
+            "stasis"
+          ],
+          "collocations": [
+            "a smooth motion",
+            "in slow motion"
+          ],
+          "usage": "",
+          "register": "countable, uncountable",
+          "wordFamily": [
+            "accelerated motion",
+            "all motion and no meat",
+            "angular motion",
+            "biomotion",
+            "Brownian motion",
+            "canon by contrary motion",
+            "Clayton motion",
+            "confidence motion",
+            "countermotion",
+            "Daubert motion",
+            "diurnal motion",
+            "early day motion",
+            "egomotion",
+            "electromotion",
+            "electro-motion",
+            "equation of motion",
+            "flow motion",
+            "flowmotion",
+            "full motion video",
+            "full-motion video",
+            "go through the motions",
+            "gyromotion",
+            "harmonic motion",
+            "ideomotion",
+            "idiomotion",
+            "in motion",
+            "link motion",
+            "loose motion",
+            "lost motion",
+            "man in motion"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/motion#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 5071,
+      "row": {
+        "entryId": "ve-56580b4d",
+        "term": "seasonal",
+        "beforeDisplayHash": "3f3d9fa0a486be2e08332cfbbab412c85b0a7291702fad360f8be83ebb0c62cb",
+        "sourceHash": "d7ac4bb7e90f102294df40af8e71c7867d2af3ab02be442f37f5738f87476343",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:41b1c57e4581e30164",
+            "definition": "Of, related to, or reliant on a season or period of the year, especially with regard to weather characteristics.",
+            "example": "It is a seasonal swimming pool.",
+            "pos": "adj",
+            "synonyms": [
+              "seasonal"
+            ],
+            "antonyms": [
+              "aseasonal",
+              "nonseasonal"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "aseasonal",
+              "contraseasonal",
+              "coseasonal",
+              "hyperseasonal",
+              "interseasonal",
+              "intraseasonal",
+              "multiseasonal",
+              "nonseasonal",
+              "periseasonal",
+              "postseasonal",
+              "preseasonal",
+              "pseudoseasonal",
+              "seasonal affective disorder",
+              "seasonal constellation",
+              "seasonal depression",
+              "seasonal hour",
+              "seasonality",
+              "seasonalization",
+              "seasonalize",
+              "seasonal lake",
+              "seasonally",
+              "seasonal mood disorder",
+              "seasonal unemployment",
+              "seasonal worker",
+              "semiseasonal",
+              "subseasonal",
+              "transseasonal",
+              "uniseasonal",
+              "unseasonal"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/seasonal#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:41b1c57e4581e30164",
+          "definition": "Of, related to, or reliant on a season or period of the year, especially with regard to weather characteristics.",
+          "example": "It is a seasonal swimming pool.",
+          "pos": "adj",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "aseasonal",
+            "contraseasonal",
+            "coseasonal",
+            "hyperseasonal",
+            "interseasonal",
+            "intraseasonal",
+            "multiseasonal",
+            "nonseasonal",
+            "periseasonal",
+            "postseasonal",
+            "preseasonal",
+            "pseudoseasonal",
+            "seasonal affective disorder",
+            "seasonal constellation",
+            "seasonal depression",
+            "seasonal hour",
+            "seasonality",
+            "seasonalization",
+            "seasonalize",
+            "seasonal lake",
+            "seasonally",
+            "seasonal mood disorder",
+            "seasonal unemployment",
+            "seasonal worker",
+            "semiseasonal",
+            "subseasonal",
+            "transseasonal",
+            "uniseasonal",
+            "unseasonal"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/seasonal#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 5072,
+      "row": {
+        "entryId": "ve-56580b4d",
+        "term": "seasonal",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-02-group-03",
+        "beforeDisplayHash": "3f3d9fa0a486be2e08332cfbbab412c85b0a7291702fad360f8be83ebb0c62cb",
+        "sourceHash": "d7ac4bb7e90f102294df40af8e71c7867d2af3ab02be442f37f5738f87476343",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:41b1c57e4581e30164",
+            "definition": "Of, related to, or reliant on a season or period of the year, especially with regard to weather characteristics.",
+            "example": "It is a seasonal swimming pool.",
+            "pos": "adj",
+            "synonyms": [
+              "seasonal"
+            ],
+            "antonyms": [
+              "aseasonal",
+              "nonseasonal"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "aseasonal",
+              "contraseasonal",
+              "coseasonal",
+              "hyperseasonal",
+              "interseasonal",
+              "intraseasonal",
+              "multiseasonal",
+              "nonseasonal",
+              "periseasonal",
+              "postseasonal",
+              "preseasonal",
+              "pseudoseasonal",
+              "seasonal affective disorder",
+              "seasonal constellation",
+              "seasonal depression",
+              "seasonal hour",
+              "seasonality",
+              "seasonalization",
+              "seasonalize",
+              "seasonal lake",
+              "seasonally",
+              "seasonal mood disorder",
+              "seasonal unemployment",
+              "seasonal worker",
+              "semiseasonal",
+              "subseasonal",
+              "transseasonal",
+              "uniseasonal",
+              "unseasonal"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/seasonal#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:41b1c57e4581e30164",
+          "definition": "Of, related to, or reliant on a season or period of the year, especially with regard to weather characteristics.",
+          "example": "It is a seasonal swimming pool.",
+          "pos": "adj",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "aseasonal",
+            "contraseasonal",
+            "coseasonal",
+            "hyperseasonal",
+            "interseasonal",
+            "intraseasonal",
+            "multiseasonal",
+            "nonseasonal",
+            "periseasonal",
+            "postseasonal",
+            "preseasonal",
+            "pseudoseasonal",
+            "seasonal affective disorder",
+            "seasonal constellation",
+            "seasonal depression",
+            "seasonal hour",
+            "seasonality",
+            "seasonalization",
+            "seasonalize",
+            "seasonal lake",
+            "seasonally",
+            "seasonal mood disorder",
+            "seasonal unemployment",
+            "seasonal worker",
+            "semiseasonal",
+            "subseasonal",
+            "transseasonal",
+            "uniseasonal",
+            "unseasonal"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/seasonal#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 5754,
+      "row": {
+        "entryId": "ve-7c793919",
+        "term": "sway",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-20-group-02",
+        "beforeDisplayHash": "5959a23f2d6991cf3e4bedd8839f5b69d6c558c02a3a69cb64d2905263098ae9",
+        "sourceHash": "841d72120803e8cfb8db9a7e4638c860515a5c43430b373d7cd58677212aa733",
+        "reason": "Isolate the regular motion in the boat example.",
+        "previousSenses": [
+          {
+            "id": "kaikki:0859e1c3437f9cb942",
+            "definition": "The act of swaying; a swaying motion; a swing or sweep of a weapon.",
+            "example": "The slow sway of the boat made her feel sleepy.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "countable, uncountable",
+            "wordFamily": [
+              "antisway",
+              "anti-sway bar",
+              "hold sway",
+              "sway-backed",
+              "sway bar",
+              "sway-bracing",
+              "swayless",
+              "swaymeter",
+              "windsway",
+              "countersway",
+              "swayful"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/sway#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:0859e1c3437f9cb942",
+          "definition": "A gentle movement from side to side.",
+          "example": "The slow sway of the boat made her feel sleepy.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "countable, uncountable",
+          "wordFamily": [
+            "antisway",
+            "anti-sway bar",
+            "hold sway",
+            "sway-backed",
+            "sway bar",
+            "sway-bracing",
+            "swayless",
+            "swaymeter",
+            "windsway",
+            "countersway",
+            "swayful"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/sway#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 6120,
+      "row": {
+        "entryId": "ve-67069062",
+        "term": "tumble",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-09-group-03",
+        "beforeDisplayHash": "b64eff098aa1c9f84a68a3938ceb5466478e000c223091d6b209247f7c2e8a70",
+        "sourceHash": "454fbfe8f397e338b0faf6a0b7410eacba491bc892a9d4288ac7c97828016ed2",
+        "reason": "Practise two common combinations that fit this meaning.",
+        "previousSenses": [
+          {
+            "id": "kaikki:5720e626b8cc99f081",
+            "definition": "A fall, especially end over end.",
+            "example": "The gymnast took a tumble during the floor routine and stood up again.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "give a tumble",
+              "rough and tumble",
+              "rumble-tumble",
+              "take a tumble",
+              "tumble-car",
+              "tumble drier",
+              "tumble dryer",
+              "tumble home",
+              "tumble motor",
+              "tumble mustard",
+              "tumbler",
+              "tumble ringwing",
+              "tumble thistle",
+              "tumble-turd",
+              "tumble turn"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/tumble#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:5720e626b8cc99f081",
+          "definition": "A fall, especially end over end.",
+          "example": "The gymnast took a tumble during the floor routine and stood up again.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [
+            "take a tumble",
+            "a nasty tumble"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "give a tumble",
+            "rough and tumble",
+            "rumble-tumble",
+            "take a tumble",
+            "tumble-car",
+            "tumble drier",
+            "tumble dryer",
+            "tumble home",
+            "tumble motor",
+            "tumble mustard",
+            "tumbler",
+            "tumble ringwing",
+            "tumble thistle",
+            "tumble-turd",
+            "tumble turn"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/tumble#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 6213,
+      "row": {
+        "entryId": "ve-aefa962",
+        "term": "upset",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-20-group-03",
+        "beforeDisplayHash": "455c15e14ffb574179d32f58e149d5baa71df6dfbc4e94f40b7b86a7802f5661",
+        "sourceHash": "3bf7d6aef90018d725652190d3066ee2fc7c2c5e0c66c7efee8490d415e41dd8",
+        "reason": "Practise two common combinations that fit this meaning.",
+        "previousSenses": [
+          {
+            "id": "kaikki:f17c99f54e99b8979a",
+            "definition": "Angry, distressed, or unhappy",
+            "example": "He was upset when his friends cancelled the trip.",
+            "pos": "adj",
+            "synonyms": [
+              "sore",
+              "unstrung",
+              "angry",
+              "distressed and unhappy"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "predicative",
+            "register": "predicative",
+            "wordFamily": [
+              "nonupset",
+              "unupset",
+              "upsetment",
+              "upsetness",
+              "upset price",
+              "upset stomach",
+              "upsetti spaghetti"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/upset#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:f17c99f54e99b8979a",
+          "definition": "Angry, distressed, or unhappy",
+          "example": "He was upset when his friends cancelled the trip.",
+          "pos": "adj",
+          "synonyms": [
+            "sore",
+            "unstrung",
+            "angry",
+            "distressed and unhappy"
+          ],
+          "antonyms": [],
+          "collocations": [
+            "deeply upset",
+            "upset about the delay"
+          ],
+          "usage": "",
+          "register": "predicative",
+          "wordFamily": [
+            "nonupset",
+            "unupset",
+            "upsetment",
+            "upsetness",
+            "upset price",
+            "upset stomach",
+            "upsetti spaghetti"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/upset#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 6217,
+      "row": {
+        "entryId": "ve-7c73d440",
+        "term": "urge",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-20-group-01",
+        "beforeDisplayHash": "37b461f8aa2d9d9a2eff2d3b8321ae1581015334f32762817842652d40d60a32",
+        "sourceHash": "af88fe32ecaa94047c77a137061ee2f24614f5c24626845243edffb669305313",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:0692bb45efdc9db619",
+            "definition": "A strong desire to do something.",
+            "example": "After seeing the advert for a soft drink, I had a sudden urge to buy a bottle.",
+            "pos": "noun",
+            "synonyms": [
+              "hunger",
+              "yearning",
+              "ache",
+              "appetency",
+              "appetite",
+              "craving",
+              "hankering",
+              "hunger",
+              "impulse",
+              "itch",
+              "jones",
+              "letch",
+              "lickerish",
+              "longing",
+              "lust",
+              "pining",
+              "thirst",
+              "urge",
+              "yearning",
+              "yen"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/urge#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:0692bb45efdc9db619",
+          "definition": "A strong desire to do something.",
+          "example": "After seeing the advert for a soft drink, I had a sudden urge to buy a bottle.",
+          "pos": "noun",
+          "synonyms": [
+            "impulse",
+            "desire"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/urge#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 6537,
+      "row": {
+        "entryId": "ve-7c76fc51",
+        "term": "wrap",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-11-group-02",
+        "beforeDisplayHash": "467de6bb8d41cbee449e00474e042465020b7b934dd3342c52e821678ec088f6",
+        "sourceHash": "4bb3d0ee74dab99c6e4a7f3a17e3f7d22e16dd2af6eeede72e25a4431b92c0ae",
+        "reason": "Use the object of wrap as the item enclosed.",
+        "previousSenses": [
+          {
+            "id": "kaikki:6b0af6bcdb152e9089",
+            "definition": "To enclose (an object) completely in any flexible, thin material such as fabric or paper.",
+            "example": "She wrapped a warm scarf around her neck before going outside.",
+            "pos": "verb",
+            "synonyms": [
+              "bind",
+              "wind",
+              "enfold",
+              "lap",
+              "enswathe",
+              "envelop"
+            ],
+            "antonyms": [
+              "unwrap"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "transitive",
+            "wordFamily": [
+              "gift-wrap",
+              "not wrapped too tight",
+              "riddle wrapped up in an enigma",
+              "shrink-wrap",
+              "shrink-wrapped",
+              "soft-wrap",
+              "wrap around",
+              "wrap around one's little finger",
+              "wrap-around",
+              "wraparound",
+              "wrap in cotton wool",
+              "wrap in the flag",
+              "wrap it before you tap it",
+              "wrap one's arms around",
+              "wrap one's brain around",
+              "wrap one's head around",
+              "wrap one's mind around",
+              "wrappable",
+              "wrapper",
+              "wrapping",
+              "wrapround",
+              "wrap-round",
+              "wrap-up",
+              "wrap up"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/wrap#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:6b0af6bcdb152e9089",
+          "definition": "To enclose (an object) completely in any flexible, thin material such as fabric or paper.",
+          "example": "The assistant wrapped the new scarf in tissue paper.",
+          "pos": "verb",
+          "synonyms": [
+            "bind",
+            "wind",
+            "enfold",
+            "lap",
+            "enswathe",
+            "envelop"
+          ],
+          "antonyms": [
+            "unwrap"
+          ],
+          "collocations": [
+            "wrap a gift",
+            "wrap in paper"
+          ],
+          "usage": "",
+          "register": "transitive",
+          "wordFamily": [
+            "gift-wrap",
+            "not wrapped too tight",
+            "riddle wrapped up in an enigma",
+            "shrink-wrap",
+            "shrink-wrapped",
+            "soft-wrap",
+            "wrap around",
+            "wrap around one's little finger",
+            "wrap-around",
+            "wraparound",
+            "wrap in cotton wool",
+            "wrap in the flag",
+            "wrap it before you tap it",
+            "wrap one's arms around",
+            "wrap one's brain around",
+            "wrap one's head around",
+            "wrap one's mind around",
+            "wrappable",
+            "wrapper",
+            "wrapping",
+            "wrapround",
+            "wrap-round",
+            "wrap-up",
+            "wrap up"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/wrap#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "wrapped"
+      }
+    }
+  ]
+}

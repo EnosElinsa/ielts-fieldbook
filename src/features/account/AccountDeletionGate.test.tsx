@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest';
+import { useEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SessionOwnerContext } from '../../auth/sessionOwner';
@@ -186,6 +187,26 @@ test('a workspace reload during confirmation cancels the transport and does not 
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm');
   expect(api.clear).not.toHaveBeenCalled();
   expect(api.invoke).not.toHaveBeenCalled();
+});
+
+test('the first active workspace effect can already receive a cross-tab status hint', async () => {
+  function Workspace() {
+    useEffect(() => {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'fieldbook:check-deletion:' + alice.id, newValue: 'check',
+      }));
+    }, []);
+    return <p>Workspace ready</p>;
+  }
+  await act(async () => {
+    render(<SessionOwnerContext.Provider value={alice.id}>
+      <AccountDeletionGate><Workspace /></AccountDeletionGate>
+    </SessionOwnerContext.Provider>);
+  });
+  expect(screen.getByText('Workspace ready')).toBeVisible();
+  expect(api.status).toHaveBeenCalledTimes(2);
+  expect(api.confirm).not.toHaveBeenCalled();
+  expect(api.clear).not.toHaveBeenCalled();
 });
 
 test('a cross-tab notification is only a hint and never authorizes a deletion', async () => {

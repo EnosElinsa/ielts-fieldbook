@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
@@ -8,7 +8,25 @@ import type { VocabularyPracticeController } from './useVocabularyPracticeContro
 const mocks=vi.hoisted(()=>({changePlan:vi.fn(),state:{plans:[] as unknown[]}}));
 vi.mock('../../context/FieldbookContext', () => ({useFieldbook: () => ({changePlan:mocks.changePlan,state:mocks.state})}));
 vi.mock('../planning/StudySchedule', () => ({TaskStartButton: () => <button type="button">Start planned task</button>}));
-afterEach(()=>{cleanup();mocks.state.plans=[];});
+afterEach(()=>{cleanup();mocks.state.plans=[];vi.useRealTimers();});
+
+test('a later review cannot push an available task out of the two ready slots', () => {
+ vi.useFakeTimers();
+ vi.setSystemTime(new Date(2026, 11, 29, 9));
+ const target = {type:'vocabulary',mode:'due-review',assessmentMode:'dictation',binding:'dynamic'};
+ const plan={skill:'vocabulary',status:'pending',estimatedMinutes:10,dateKey:'2026-12-29',target};
+ mocks.state.plans=[
+   {...plan,id:'later',title:'Afternoon',target:{...target,reviewAvailableAt:new Date(2026,11,29,9,1).toISOString()}},
+   {...plan,id:'first',title:'First'}, {...plan,id:'second',title:'Second'},
+ ];
+ render(<PlannedReviewList/>);
+ expect(screen.getByText('Second')).toBeVisible();
+ expect(screen.getByText('2 ready today')).toBeVisible();
+ expect(screen.getByText('Afternoon')).not.toBeVisible();
+ act(()=>vi.advanceTimersByTime(60_010));
+ expect(screen.getByText('3 ready today')).toBeVisible();
+ expect(screen.getByText('Afternoon')).toBeVisible();
+});
 
 test('future planned reviews stay available without pushing the current review down the page',async()=>{
  const plan={skill:'vocabulary',status:'pending',estimatedMinutes:10,target:{type:'vocabulary',mode:'due-review',assessmentMode:'dictation',binding:'dynamic'}};

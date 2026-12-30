@@ -18,6 +18,7 @@ export function playbackMessage(result: VocabularyPlaybackResult): string {
     );
   }
   if (result.reason === 'cancelled') return 'Stopped.';
+  if (result.reason === 'blocked') return 'Playback was blocked. Press Play again to retry.';
   if (result.reason === 'sense-recording-unavailable')
     return `No verified ${result.accent?.toUpperCase()} recording for this meaning. Choose a matching recording below or use device voice with an unverified reading.`;
   if (result.reason === 'sense-recording-failed')
@@ -32,6 +33,5 @@ export function playbackMessage(result: VocabularyPlaybackResult): string {
     return `The ${result.accent?.toUpperCase() || 'English'} device voice could not play. Try again or choose another accent.`;
   if (result.reason === 'recording-failed')
     return 'This recording could not play. Try it again or choose another pronunciation.';
-  if (result.reason === 'blocked') return 'Playback was blocked. Press Play again to retry.';
   return 'Playback unavailable. Press Play to retry.';
 }

@@ -77,6 +77,7 @@ import {
 import { Link as LessonLink } from 'react-router-dom';
 import { practiceOrigin } from '../guides/practiceOrigin';
 import { VocabularySenseContent } from './VocabularySenseContent';
+import { VocabularyExampleText } from './VocabularyExampleText';
 import { VocabularySourceLinks } from './VocabularySourceLinks';
 import {
   groupPath,
@@ -1033,7 +1034,7 @@ export function VocabularyEntryPage() {
             <details className="vocabulary-secondary">
               <summary>Original notes</summary>
               {originalNotes.definition ? <p>{originalNotes.definition}</p> : null}
-              {originalNotes.example ? <blockquote>{originalNotes.example}</blockquote> : null}
+              {originalNotes.example ? <blockquote><VocabularyExampleText text={originalNotes.example} term={entry.term} /></blockquote> : null}
             </details>
           ) : null}
           <VocabularyCredits credits={credits} />

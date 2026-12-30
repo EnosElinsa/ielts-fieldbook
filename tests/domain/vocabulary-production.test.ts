@@ -33,6 +33,32 @@ test('termOccurs matches regular inflections and UK/US regional spelling variant
   expect(termOccurs('Teams must organize the data.', 'organise')).toBe(true);
 });
 
+test('a regional spelling only supplies production evidence for a compatible sense', () => {
+  const state = migrateState({});
+  const entry = addVocabularyItem(state, {
+    term: 'story',
+    senses: [
+      { id: 'narrative', pos: 'noun', definition: 'An account of events.', example: 'Tell a story.' },
+      { id: 'floor', pos: 'noun', definition: 'A floor of a building.', example: 'A two-story house.' },
+    ],
+  }).item!;
+  addVocabularyItem(state, { term: 'practice', senses: [{ id: 'noun', pos: 'noun', definition: 'Repeated exercise.', example: '' }] });
+  const attempt = { id: 'essay-floor', skill: 'writing' as const, essay: 'People practise on the top storey.', date: '2026-10-12T00:00:00Z' };
+  const targets = collectVocabularyProduction(state, attempt);
+  expect(targets).toEqual([expect.objectContaining({ entryId: entry.id, senseId: 'floor' })]);
+  expect(termOccurs('We practise safety checks.', 'practice', 'verb')).toBe(true);
+  expect(termOccurs('We practise safety checks.', 'practice', 'noun')).toBe(false);
+  expect(termOccurs('We had a safety cheque.', 'safety check', 'noun')).toBe(false);
+  const report = {
+    id: 'feedback', date: '2026-10-13T00:00:00Z',
+    vocabularyEvidenceRows: [{ term: 'story', result: 'success', evidence: 'top storey' }],
+  };
+  syncProductionVocabularyEvidence(state, report, { ...attempt, vocabularyTargets: [{ ...targets[0], senseId: 'narrative', definition: entry.senses[0].definition }] });
+  expect(state.vocabularyReviews).toHaveLength(0);
+  syncProductionVocabularyEvidence(state, report, { ...attempt, vocabularyTargets: targets });
+  expect(state.vocabularyReviews).toEqual([expect.objectContaining({ senseId: 'floor', result: 'success' })]);
+});
+
 test('collectVocabularyProduction picks the context-matching sense instead of hardcoding senses[0]', () => {
   const state = migrateState({});
   const entry = addVocabularyItem(state, {

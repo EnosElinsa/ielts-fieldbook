@@ -137,6 +137,8 @@ test('empty vocabulary keeps the add and filtered recovery actions', () => {
   fb.current.setEditingVocabularyId = vi.fn();
   fb.current.setVocabularySeed = vi.fn();
   const view = render(<MemoryRouter><VocabularyWordsPage /></MemoryRouter>);
+  expect(screen.getByRole('button', { name: 'Add vocabulary' })).toHaveClass('primary');
+  expect(screen.getByRole('button', { name: 'Import' })).toBeVisible();
   fireEvent.click(within(screen.getByText('No vocabulary saved yet.').closest('.async-state') as HTMLElement).getByRole('button', { name: 'Add vocabulary' }));
   expect(fb.current.openModal).toHaveBeenCalledWith('vocabulary');
   expect(fb.current.setEditingVocabularyId).toHaveBeenCalledWith(null);
@@ -144,6 +146,7 @@ test('empty vocabulary keeps the add and filtered recovery actions', () => {
   fixture();
   render(<MemoryRouter initialEntries={['/vocabulary/words?search=unmatched']}><VocabularyWordsPage /></MemoryRouter>);
   expect(screen.getByText('No vocabulary matches these filters.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add vocabulary' })).toHaveClass('primary');
   fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
   expect(screen.getByRole('checkbox', { name: 'Select one' })).toBeInTheDocument();
 });

@@ -179,7 +179,6 @@ function renderFeedback(
   const diff = !["production", "audio"].includes(sessionMode)
     && evaluation.result === "failure"
     && Boolean(answer.response.trim())
-    && !isRegionalSpellingDifference(expected, answer.response)
     && answer.response.normalize("NFKC").toLocaleLowerCase() !== expected.normalize("NFKC").toLocaleLowerCase();
   const regionalSpelling = sessionMode === "dictation"
     && evaluation.result === "success"

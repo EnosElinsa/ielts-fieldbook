@@ -1145,15 +1145,37 @@ test("focus layout moves with Enter and stops playback on unmount", async () => 
   expect(player.stop).toHaveBeenCalled();
 });
 
+test("the first answer's deferred focus respects a learner who already chose another answer", async () => {
+  const user = userEvent.setup();
+  mount();
+  const start = await readyStart();
+  const frames: FrameRequestCallback[] = [];
+  const schedule = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+  try {
+    await user.click(start);
+    expect(frames.length).toBeGreaterThan(0);
+    const second = screen.getByRole('textbox', { name: 'Answer 2' });
+    second.focus();
+    act(() => { for (const callback of frames.splice(0)) callback(performance.now()); });
+    expect(second).toHaveFocus();
+  } finally {
+    schedule.mockRestore();
+  }
+});
+
 test("central settings departure preserves an active session through the practice guard", async () => {
+  // Returning focus to the settings button mounts its Radix tooltip in jsdom.
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   const user = userEvent.setup();
   mount();
   await user.click(await readyStart());
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Answer 1' })).toHaveFocus());
   await user.click(screen.getByRole("button", { name: "Practice settings" }));
   expect(screen.getByRole('dialog',{name:'Exit practice session'})).toBeInTheDocument();
   expect(fb.current.saveVocabularyPreferences).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button',{name:'Cancel'}));
   expect(screen.getByRole('textbox',{name:'Answer 1'})).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Practice settings" })).toHaveFocus());
 });
 
 test("clears the old owner session and cancels playback when the account changes", async () => {

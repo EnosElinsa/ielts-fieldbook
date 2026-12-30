@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Save } from 'lucide-react';
+import { VocabularyExampleText } from './VocabularyExampleText';
 import { ModalFrame } from '../../components/ModalFrame';
 import { useConfirmationDialog } from '../../components/useConfirmationDialog';
 import { SelectField } from '../../components/SelectField';
@@ -168,7 +169,7 @@ export function VocabularyCollectionDialog({ open, seed }: { open: boolean; seed
           <input type="radio" name="collected-meaning" checked={!personal && selected === row.key} onChange={() => { setSelected(row.key); setPersonal(false); }} />
           <span><small>{row.saved ? 'Already in My words' : 'Dictionary meaning'} · {vocabularyPartOfSpeech(row.sense.pos)}</small>
             <strong>{shown.definition}</strong>
-            {shown.example && <span>{note ? 'Reading note · ' : isDictionaryExcerpt(row.sense) ? 'Source excerpt · ' : null}{shown.example}</span>}
+            {shown.example && <span>{note ? 'Reading note · ' : isDictionaryExcerpt(row.sense) ? 'Source excerpt · ' : null}<VocabularyExampleText text={shown.example} term={note || isDictionaryExcerpt(row.sense) ? undefined : term} pos={row.sense.pos} /></span>}
           </span>
         </label>;
         })}</fieldset>}

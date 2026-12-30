@@ -114,6 +114,22 @@ The checker rejects stale source/display fingerprints, repeated work identities,
 
 Semantic review must confirm that the example, collocations, distinctions, exercise answer and any technical explanation fit the exact meaning. Ambiguous interchangeable options cannot become a uniquely graded distinction question. Reading notes remain explicitly typed; historical or specialist references do not need forced cloze tasks or diagrams. Visuals are selected for information they communicate, rather than required per sense.
 
+## Stage original dictionary examples
+
+Use the `reference` scope and the `missing-example` issue for additional dictionary senses. Check the source wording, word class, register and competing senses. Keep headings, ambiguous readings, cross-references and reading notes in their own review queue. A course can share an ID with the dictionary while teaching a different meaning.
+
+For each original sentence, save a focused JSONL candidate with the exact `workItemId`, `sourceHash`, `displayHash`, the original sense's `sourceUrl` as `referenceUrl`, and `changes` containing only `example`. The URL identifies the source meaning. The sentence must be original. Source quotations require their own attribution workflow.
+
+```powershell
+npm run vocabulary:quality
+npx vite-node scripts/stage-dictionary-examples.ts 02 local/work/examples/reviewed.jsonl local/work/examples/staged.json
+git diff --no-index -- src/domain/vocabulary/dictionaryDisplayRevisions.json local/work/examples/staged.json
+```
+
+Choose an unused batch number and a new output path. Each run checks 1–1,000 candidates against the current snapshot and rejects repeated sentences, stale content and already filled fields. It stages a complete copy for inspection in ignored storage. Review the diff for changed source material, meaning, example quality and overlap with prior edits. After review, import the staged file as `src/domain/vocabulary/dictionaryDisplayRevisions.json` only if the source file has stayed unchanged. Preserve the previous compact resource catalogue, extend the exact batch counts in the regression tests, run the dictionary audit and regenerate the quality report. Verify that every accepted work ID left the missing queue and no learning variant lost content.
+
+Batch `01` adds 360 sentences across 313 words, including four senses of *flat* and two different kinds of *sample*. The source quality snapshot had 15,149 missing dictionary examples. This batch removes 360 from that queue. It grants no new four-field editorial approvals.
+
 ## Integrate and release verified content
 
 Integrate reviewed candidates into the existing attributed teaching/supplement system with source hashes and public reversal baselines. Preserve intentional personal edits, source-specific group lessons, original IDs, all frozen sessions and previously published resource bytes. Restored meanings still need the existing independent source evidence; a package cannot bypass that requirement.

@@ -1044,6 +1044,15 @@
 .practice-setup-options .practice-field-label { margin: 0; }
 .practice-setup-options .practice-field > .filter-menu { flex: none; }
 .practice-setup-options .practice-field > .filter-menu > button { min-height: 44px; flex: none; }
+.practice-field .filter-trigger > span {
+  white-space: normal;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+.practice-configuration > .practice-switch {
+  white-space: normal;
+  line-height: 1.5;
+}
 .practice-session-size { grid-column: 1 / -1; min-width: 0; padding-bottom: 20px; border-bottom: 1px solid var(--rule); display: grid; gap: 10px; }
 .practice-size-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
 .practice-custom-size { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--muted); font-size: 12px; }
@@ -1097,6 +1106,7 @@
   .practice-setup-controls > .practice-field > .filter-menu { width: 100%; }
   .practice-setup-controls > .practice-field > .filter-menu > button { min-height: 44px; }
   .practice-setup-options .practice-configuration { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .practice-configuration > .practice-switch { align-self: center; }
   .practice-configuration > .practice-field:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: 86px minmax(0,1fr); align-items: center; }
   .practice-configuration > .practice-field > .filter-menu > button { padding-inline: 8px; font-size: 12px; }
   .practice-size-controls { gap: 6px 10px; }
@@ -1128,6 +1138,14 @@
   .practice-session-size .practice-custom-size { grid-column: 2; grid-row: 1; }
   .practice-session-size .practice-size-presets { grid-column: 1 / -1; grid-row: 2; }
   .practice-session-size .practice-size-error { grid-column: 1 / -1; }
+}
+@media (max-width: 390px) {
+  .practice-setup-options .practice-configuration { grid-template-columns: minmax(0,1fr); }
+  .practice-configuration > .practice-field:not(:last-child) {
+    display: grid;
+    grid-template-columns: 86px minmax(0,1fr);
+    align-items: center;
+  }
 }
 .practice-results tbody td > a { display: inline-flex; align-items: center; min-height: 44px; }
 .vocabulary-practice-view .practice-empty-link { min-height: 44px; }

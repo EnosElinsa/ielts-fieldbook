@@ -194,6 +194,9 @@ export default defineConfig({
     ],
   },
   build: {
+    // Vite copies and gzips several GB of retained JSON just to print sizes.
+    // The release budget measures compressed application assets separately.
+    reportCompressedSize: process.env.CF_PAGES !== '1',
     rollupOptions: {
       output: {
         manualChunks(id) {

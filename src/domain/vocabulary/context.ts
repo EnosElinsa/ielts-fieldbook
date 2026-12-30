@@ -12,7 +12,7 @@ import {
 export { isVocabularyLearningContext, type VocabularyContextStatus, type VocabularyLearningContext };
 
 const supplements = vocabularyTeaching.context;
-export const VOCABULARY_CONTEXT_VERSION = `${supplements.version}/curriculum-2026-12-27.1`;
+export const VOCABULARY_CONTEXT_VERSION = `${supplements.version}/curriculum-2026-12-29.1`;
 export type VocabularyContextRequest = { bookId?: string; unitId?: string; senseId?: string };
 export type ResolvedVocabularyLearningContext = {
   entry: VocabularyEntry; sense: VocabularySense | undefined; reviewed: boolean;

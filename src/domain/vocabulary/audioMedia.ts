@@ -1,4 +1,5 @@
 import type { VocabularyEntry } from './types';
+import { requestTimeout } from '../../lib/requestTimeout';
 import type { ResolvedVocabularyLearningContext } from './context';
 import { vocabularySensePresentation } from './dictionaryPresentation';
 import imageManifest from './illustrations.json';
@@ -79,12 +80,14 @@ export function legacyVocabularyRecordings(entry: VocabularyEntry): VocabularyRe
   });
 }
 
-function withLegacy(entry: VocabularyEntry, media: VocabularyMedia): VocabularyMedia {
+export function localVocabularyRecording(entry: VocabularyEntry) {
   const hosted = hostedPronunciations[entry.id];
-  const recordings =
-    hosted && hosted.term === entry.term.trim().toLowerCase()
-      ? [hosted.recording, ...media.recordings.filter(item => item.title !== hosted.recording.title)]
-      : media.recordings;
+  return hosted && hosted.term === entry.term.trim().toLowerCase() ? hosted.recording : undefined;
+}
+
+function withLegacy(entry: VocabularyEntry, media: VocabularyMedia): VocabularyMedia {
+  const local = localVocabularyRecording(entry);
+  const recordings = local ? [local, ...media.recordings.filter(item => item.title !== local.title)] : media.recordings;
   // An alias shares the canonical file's rejection/wordform evidence, never a new candidate.
   const known = new Set(recordings.flatMap(item => [item.url, ...(item.aliases || [])]).map(sanitizeVocabularyMediaUrl).filter(Boolean));
   return { ...media, recordings: [...recordings, ...legacyVocabularyRecordings(entry).filter(item => !known.has(item.url))] };
@@ -103,7 +106,8 @@ export async function getVocabularyMedia(entry: VocabularyEntry, options: { retr
   if (options.retry) shards.delete(shard);
   let request = shards.get(shard);
   if (!request) {
-    request = fetch(`/vocabulary-media/audio/${shard}.json`).then(async response => {
+    request = requestTimeout(async signal => {
+      const response = await fetch(`/vocabulary-media/audio/${shard}.json`, { signal });
       if (!response.ok) throw new Error('Media metadata unavailable');
       return (await response.json()) as Record<string, VocabularyMedia>;
     });

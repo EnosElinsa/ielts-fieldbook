@@ -149,6 +149,11 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
   const filtersActive=Object.entries(DEFAULT_FILTERS).some(([key,value])=>filters[key as keyof typeof filters]!==value);
   const showFilters=kind==='history'||filtersActive||total>0||loading||Boolean(error);
   const controlsDisabled=saving||preparing;
+  const selectedCount = preview?.changes.filter(change => change.selected).length ?? 0;
+  const relatedCount = (preview?.changes.length ?? 0) - selectedCount;
+  const previewHelp = pending?.type === 'unarchive'
+    ? ' Unarchiving restores visibility. Choose a date separately to run a skipped task again.'
+    : pending?.type === 'replan' ? ' Tasks that cannot fit remain waiting.' : '';
   return <section className="study-collection" aria-label={kind==='waiting'?'Waiting list':'Task history'}>
     <header><h3>{kind==='waiting'?'Waiting list':'History'}</h3><p>{kind==='waiting'?'Unfinished tasks waiting for a date or room in your schedule. Held tasks stay out of automatic planning.':'Completed tasks, your skips and system decisions. Archive results to hide them from this list.'}</p></header>
     {showFilters&&<fieldset className={`study-collection-filters is-${kind}`} disabled={controlsDisabled}><legend className="sr-only">Filter tasks</legend>
@@ -213,7 +218,7 @@ export function TaskCollection({tasks,kind,renderTask}:{tasks:StudyPlan[];kind:'
       open={Boolean(preview)}
       onClose={() => setPreview(null)}
       title="Review task changes"
-      description={preview ? `${preview.changes.filter(change => change.selected).length} selected tasks · ${preview.changes.filter(change => !change.selected).length} related schedule changes. Tasks that cannot fit remain waiting. Unarchiving restores visibility; choose a date separately to run a skipped task again.` : undefined}
+      description={preview ? `${selectedCount} selected task${selectedCount === 1 ? '' : 's'} · ${relatedCount} related schedule change${relatedCount === 1 ? '' : 's'}.${previewHelp}` : undefined}
       busy={controlsDisabled}
       size="md"
       footer={<>

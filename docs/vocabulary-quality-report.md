@@ -2,7 +2,7 @@
 
 Generated with `npm run vocabulary:quality` from checked-in public data and the actual learning-context and exercise resolvers. No account data or external services are read.
 
-Source snapshot: `353e84efac82e9fcbf6d68f238ebedd81ee60a6c38d4c7bd30891289e3046fc0`.
+Source snapshot: `9408b0ac8603728ec70d975c80cf3d9388866387592b26a1247430c92afb40cb`.
 
 ## Coverage
 
@@ -14,16 +14,16 @@ Source snapshot: `353e84efac82e9fcbf6d68f238ebedd81ee60a6c38d4c7bd30891289e3046f
 | Existing editorial reviews | 9551 |
 | Dictionary senses still pending | 42601 |
 | Words with a resolved learning meaning | 7021 |
-| Distinct learning-content variants | 10588 |
+| Distinct learning-content variants | 10632 |
 | Default/group learning contexts, including multiple-meaning lessons | 16296 |
-| Learning variants with a displayed example or reading note | 10588 |
-| Learning variants with collocations or reading cues | 5077 |
-| Learning variants with distinction notes | 1716 |
-| Learning variants supporting sentence gaps | 9861 |
-| Learning variants supporting distinction questions | 364 |
+| Learning variants with a displayed example or reading note | 10632 |
+| Learning variants with collocations or reading cues | 5122 |
+| Learning variants with distinction notes | 1713 |
+| Learning variants supporting sentence gaps | 9906 |
+| Learning variants supporting distinction questions | 363 |
 | Learning variants with content-review signals | 0 |
-| Learning variants without content-review signals | 10588 |
-| Learning variants with enrichment opportunities | 10239 |
+| Learning variants without content-review signals | 10632 |
+| Learning variants with enrichment opportunities | 10284 |
 | Exact-content decisions retaining valid examples | 285 |
 | Source groups sharing a normalised definition and POS within one word | 12 |
 
@@ -35,18 +35,18 @@ Learning variants preserve exact content and provenance. A word can have a defau
 | --- | --- | ---: | ---: | ---: |
 | missing-definition | content-review | 0 | 0 | 0 |
 | missing-pos | content-review | 0 | 0 | 0 |
-| missing-example | content-review | 0 | 0 | 15149 |
+| missing-example | content-review | 0 | 0 | 14789 |
 | source-markup | content-review | 0 | 0 | 0 |
 | relation-example | content-review | 0 | 0 | 205 |
 | reference-example | content-review | 0 | 0 | 18 |
 | truncated-example | content-review | 0 | 0 | 2036 |
 | archaic-example | content-review | 0 | 0 | 1324 |
 | example-fragment-signal | content-review | 0 | 1 | 3594 |
-| missing-collocations | enrichment | 5506 | 5506 | 42752 |
-| missing-distinctions | enrichment | 8867 | 8867 | 42926 |
+| missing-collocations | enrichment | 5505 | 5505 | 42752 |
+| missing-distinctions | enrichment | 8914 | 8914 | 42926 |
 | duplicate-gloss | content-review | 0 | 0 | 24 |
-| no-cloze-task | enrichment | 719 | 719 | Not scanned |
-| no-distinction-task | enrichment | 10216 | 10216 | Not scanned |
+| no-cloze-task | enrichment | 718 | 718 | Not scanned |
+| no-distinction-task | enrichment | 10261 | 10261 | Not scanned |
 
 These signals are candidates for review, not proven linguistic defects. A phrase can be a valid example; an old quotation can be appropriate reading material; two glosses can belong to distinct source identities. Typed reading notes and reference records do not require sentence gaps. Exercise availability is scanned for learning variants only, not every reference meaning. The availability of a question is not proof of its semantic quality. No missing-diagram signal is generated.
 

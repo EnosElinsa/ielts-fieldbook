@@ -46,7 +46,7 @@ export function VocabularyEntryTimeline({
               <p>{event.response || 'No answer recorded'}</p>
               {event.mode === 'dictation' &&
               event.result === 'failure' &&
-              isRegionalSpellingDifference(entry.term, event.response || '') ? (
+              isRegionalSpellingDifference(entry.term, event.response || '', entry.senses.find(sense => sense.id === event.senseId) ?? {}) ? (
                 <p className="vocabulary-muted">
                   This spelling is accepted in current assessments. The historical result remains
                   Failure.
