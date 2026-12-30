@@ -248,22 +248,25 @@ export function buildVocabularyResources(
   const readiness = { ...base.readiness, corrections: [...base.readiness.corrections, ...additions] };
   const generated = buildResourceCatalog(source, { ...base, readiness, lessons: current }, cache, resources, true);
   if (!includeHistory) return generated;
-  // Releases 53 and 54 used the same ordered lesson and dictionary tables.
-  // Both now have append-only additions, plus a few replaced lesson rows.
-  const prior = readHistory('resourceLessonBaseline') as {
+  type LessonBaseline = {
     lessonCount: number; dictionaryCount: number;
     previous: { index: number; row: typeof lessons[number] }[];
   };
-  const previousLessons = current.slice(0, prior.lessonCount);
-  for (const { index, row } of prior.previous) {
-    const active = previousLessons[index];
-    if (active?.entryId !== row.entryId || active.unitId !== row.unitId || active.bookId !== row.bookId) {
-      throw new Error('Cannot restore historical lesson at index ' + index);
+  // Undo row replacements in reverse release order before truncating the next snapshot.
+  let previousLessons = current;
+  for (const name of ['resourceLessonBaseline55', 'resourceLessonBaseline']) {
+    const prior = readHistory(name) as LessonBaseline;
+    previousLessons = previousLessons.slice(0, prior.lessonCount);
+    for (const { index, row } of prior.previous) {
+      const active = previousLessons[index];
+      if (active?.entryId !== row.entryId || active.unitId !== row.unitId || active.bookId !== row.bookId) {
+        throw new Error('Cannot restore historical lesson at index ' + index);
+      }
+      previousLessons[index] = compactLesson(row);
     }
-    previousLessons[index] = compactLesson(row);
+    const previousReadiness = { ...base.readiness, corrections: [...base.readiness.corrections, ...additions.slice(0, prior.dictionaryCount)] };
+    buildResourceCatalog(source, { ...base, readiness: previousReadiness, lessons: previousLessons }, cache, resources, true);
   }
-  const previousReadiness = { ...base.readiness, corrections: [...base.readiness.corrections, ...additions.slice(0, prior.dictionaryCount)] };
-  buildResourceCatalog(source, { ...base, readiness: previousReadiness, lessons: previousLessons }, cache, resources, true);
   // Release 52 already used compact packs. Older snapshots predate compaction.
   buildResourceCatalog(source, base, cache, resources, true);
   // Reverse each published correction batch in order to preserve its exact URLs and bytes.
