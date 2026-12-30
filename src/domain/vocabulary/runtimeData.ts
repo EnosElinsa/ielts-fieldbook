@@ -18,6 +18,8 @@ export type ContextBinding = { bookId?: string; unitId?: string; entryId: string
 export type LessonRevision = CurriculumRow & {
   /** The original curriculum anchor, followed by superseded releases in publication order. */
   previousSenses: [VocabularySense, ...VocabularySense[]];
+  /** When the transcript match changes, keep sentenceIds as the original pack anchor. */
+  reviewedSentenceIds?: string[];
   readingNote?: boolean;
   form?: string;
   substitution?: { answers: string[]; explanation: string };

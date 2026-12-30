@@ -3,7 +3,7 @@ import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import { getVocabularyReviewQueue, normalizeVocabularyCollections } from '../../src/domain/vocabulary';
 import { currentGroupLearningRef } from '../../src/domain/vocabulary/learningMeaningUpdate';
-import { vocabularyCurriculum } from '../../src/domain/vocabulary/curriculum';
+import { lessonRevisions, vocabularyCurriculum } from '../../src/domain/vocabulary/curriculum';
 import { learningTask, reviewedEntry } from '../../src/domain/vocabulary/content';
 import corrections from '../../src/domain/vocabulary/readinessCorrections.json';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
@@ -18,6 +18,41 @@ afterEach(() => { Object.assign(VOCABULARY_CATALOG, initial); delete (VOCABULARY
 
 const travel = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-14-group-01' };
 const government = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-15-group-01' };
+
+test('previous group examples remain identifiable after the current wording changes', () => {
+  for (const [term, scope, example] of [
+    ['organisation', government, 'The organisation provides advice to local councils.'],
+    ['parlour', group, 'The family gathered in the parlour after dinner.'],
+    ['pea', { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-12-group-02' }, 'Add the peas to the soup near the end of cooking.'],
+    ['passage', travel, 'The sea passage from Dover to Calais was the shortest part of our journey.'],
+  ] as const) {
+    const entry = legacyEntry(term, 'guixue', scope);
+    const lesson = lessonRevisions(entry.id, scope.bookId, scope.unitId)[0];
+    const prior = lesson.previousSenses.at(-1)!;
+    expect(prior.example).toBe(example);
+    const saved = { ...entry, senses: [structuredClone(prior)] };
+    expect(resolveVocabularyLearningContext(saved, scope).sense?.example).toBe(lesson.sense.example);
+    expect(saved.senses[0].example).toBe(example);
+    if (term === 'passage') {
+      expect(resolveVocabularyLearningContext(saved, { ...scope, senseId: prior.id }).sense).toMatchObject({
+        id: 'kaikki:c0795b1c7e537e21e0', definition: 'A stage or part of a journey.', example,
+      });
+    }
+  }
+});
+
+test('the publication rights lesson retains the previous transcript anchor for the older adjective', () => {
+  const scope = { bookId: 'ielts-listening-practice-20', unitId: 'ielts-listening-practice-20-chapter-03-group-03' };
+  const entry = legacyEntry('right', 'wordbook', scope);
+  const lesson = lessonRevisions(entry.id, scope.bookId, scope.unitId)[0];
+  expect(lesson).toMatchObject({
+    sectionId: 'source:1243', sentenceIds: ['source:89339'], reviewedSentenceIds: ['source:89318'],
+    sense: { id: 'kaikki:5c27bc0347b4a92b1b', pos: 'noun' }, form: 'rights',
+  });
+  expect(resolveVocabularyLearningContext(entry, scope).sense?.example).toContain('bought the rights to print');
+  expect(resolveVocabularyLearningContext(entry, { ...scope, senseId: 'editorial:source-curriculum:right:adj' }).sense)
+    .toMatchObject({ pos: 'adj', example: 'Your answer is right.' });
+});
 
 test('the architecture group teaches the architectural arch and preserves explicit older meanings', () => {
   const entry = legacyEntry('arch', 'wordbook');
@@ -41,7 +76,7 @@ test('the architecture group teaches the architectural arch and preserves explic
 });
 
 test.each([
-  ['organisation', 'A group of people working together for a particular purpose.', 'The organisation provides advice to local councils.'],
+  ['organisation', 'A group of people working together for a particular purpose.', 'We set up a student organisation to campaign for safer cycle routes.'],
   ['association', 'A group of people organised for a shared purpose.', 'The association represents local government employees.'],
   ['union', 'A group of countries, states, or organisations joined for a shared purpose.', 'The two countries formed a union to coordinate trade policy.'],
   ['community', 'A group of people with a shared interest, background or language.', 'The library runs a reading club for the local Spanish-speaking community.'],
@@ -90,7 +125,7 @@ test('express teaches the transport adjective in the travel group and retains th
 test.each([
   ['airline', 'The airline now operates three flights a week between Dublin and Rome.'],
   ['route', 'The bus follows a different route on Sundays.'],
-  ['passage', 'The sea passage from Dover to Calais was the shortest part of our journey.'],
+  ['passage', 'Heavy snow blocked the passage of trucks through the mountain pass.'],
   ['signpost', 'We followed the signpost pointing to the ferry terminal.'],
   ['vehicle', 'Only emergency vehicles can use this road.'],
   ['tram', 'We took the tram from the station to the city centre.'],
@@ -117,7 +152,7 @@ function legacyEntry(term: string, provider: 'guixue' | 'wordbook', scope = grou
 
 test.each(['guixue', 'wordbook'] as const)('legacy %s records use the group meaning and example in display and practice', provider => {
   for (const [term, definition, example] of [
-    ['parlour', 'A sitting room used for receiving guests or relaxing.', 'The family gathered in the parlour after dinner.'],
+    ['parlour', 'A sitting room used for receiving guests or relaxing.', 'In those days, my grandmother served tea to visitors in the front parlour.'],
     ['eaves', 'The edges of a roof that extend beyond the walls of a building.', 'Rainwater dripped from the eaves of the house.'],
   ]) {
     const entry = legacyEntry(term, provider);
@@ -212,9 +247,11 @@ test.each([
   const before = structuredClone(entry);
 
   const resolved = resolveVocabularyLearningContext(entry, economy);
+  expect(lessonRevisions(entry.id, economy.bookId, economy.unitId)[0].previousSenses.at(-1)?.definition)
+    .toBe('An event intended to increase the reach or image of a product or brand.');
   expect(resolved.sense).toMatchObject({
     id: 'kaikki:544fbdc31eaa6d1e4f',
-    definition: 'An event intended to increase the reach or image of a product or brand.',
+    definition: 'A special offer or campaign intended to increase sales.',
     example: 'The shop ran a promotion offering discounts on winter clothes.',
   });
   expect(resolved.curriculumCurrent).toBe(true);

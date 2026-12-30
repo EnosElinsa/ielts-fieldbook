@@ -1051,10 +1051,10 @@ test('frozen promotion task with legacy saved entry previews Society and economy
   mocks.fb.vocabularyCatalogRevision = 2;
   view.rerender(<MemoryRouter initialEntries={[url]}><Routes><Route path="/vocabulary/wordbooks/:bookId/groups/:unitId/learn" element={<VocabularyGroupLearnPage />} /></Routes><Location /></MemoryRouter>);
 
-  expect(await screen.findByText('An event intended to increase the reach or image of a product or brand.')).toBeVisible();
+  expect(await screen.findByText('A special offer or campaign intended to increase sales.')).toBeVisible();
   const updateBanner = screen.getByRole('complementary', { name: 'Batch meaning update' });
   expect(updateBanner).toHaveTextContent(/Previewing current group meanings/);
-  expect(updateBanner).toHaveTextContent(/An advancement in rank or position\. → An event intended to increase the reach or image of a product or brand\./);
+  expect(updateBanner).toHaveTextContent(/An advancement in rank or position\. → A special offer or campaign intended to increase sales\./);
   expect(within(document.getElementById('learning-meaning')!).queryByText('An advancement in rank or position.')).not.toBeInTheDocument();
 });
 

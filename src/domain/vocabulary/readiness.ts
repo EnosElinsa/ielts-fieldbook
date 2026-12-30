@@ -190,12 +190,17 @@ export function previousDictionaryExample(entryId: string | undefined, sense: Vo
 /** Metadata belongs to the complete final variant, never a source-pair sibling. */
 function metadataRow(entryId:string,sense:VocabularySense,scope?:VocabularyContentScope):Supplement|undefined {
  if(sense.source==='Personal note') return;
- const variant=matchingVariant(entryId,sense,scope || senseScopes.get(sense),true);
+ const route=scope ?? senseScopes.get(sense);
+ const variant=matchingVariant(entryId,sense,route,true);
  if(variant) return variant;
- const reference=matchingVariant(entryId,sense,scope || senseScopes.get(sense));
- if(reference?.meaningGroup || reference?.usageReference) return reference;
- const sourceReference=(variants.get(identity(entryId,sense.id))||[]).find(row=>(row.meaningGroup||row.usageReference) && row.contentVariant?.sourceView && (!scope || scope.kind==='dictionary-source') && [row.originalSense,...(row.previousSenses||[])].some(original=>original && exactVocabularyContent(sense,original)));
- if(sourceReference) return sourceReference;
+ const reference=matchingVariant(entryId,sense,route);
+ if(reference?.meaningGroup || reference?.usageReference || reference?.referenceOnly) return reference;
+ if(!route || route.kind==='dictionary-source'){
+  const sourceReference=(variants.get(identity(entryId,sense.id))||[]).find(row=>
+   (row.meaningGroup || row.usageReference || row.referenceOnly) && row.contentVariant?.sourceView &&
+   [row.originalSense,...(row.previousSenses||[])].some(original=>original && exactVocabularyContent(sense,original)));
+  if(sourceReference) return sourceReference;
+ }
  const legacy=additions.get(identity(entryId,sense.id)) || core.get(identity(entryId,sense.id));
  // A final variant on another route cannot inherit legacy source metadata.
  if((variants.get(identity(entryId,sense.id))||[]).some(row=>row.contentVariant && exactVocabularyContent(sense,row.contentVariant.afterContent))) return;
