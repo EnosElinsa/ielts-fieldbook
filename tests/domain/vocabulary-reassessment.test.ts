@@ -115,10 +115,31 @@ test.each([
   ['basic', '21-01-01', 'adj', 'kaikki:d618e4ca3b55971f7f', 'kaikki:25280adc6ebfe98495'],
   ['border', '20-03-02', 'noun', 'kaikki:5d31f1d8f911c9fc3a', 'kaikki:efb691d596db0b9d4e'],
   ['circular', '21-02-02', 'adj', 'kaikki:7271cb51d1fb9e4ebc', 'kaikki:595f33929777b8db70'],
+  ['decline', 'dictation-01-03', 'noun', 'kaikki:970f1bd7cc87004a57', 'general'],
+  ['desire', 'dictation-01-03', 'noun', 'kaikki:a806f575e4b804319a', 'kaikki:27db5bce15c3adb82d'],
+  ['directly', '21-02-02', 'adv', 'kaikki:e223163a136cc9d0d0', 'kaikki:1ffd7601cb68a1d1a9'],
+  ['ethical', '07-01', 'adj', 'kaikki:7a67c5d803965ab8e2', 'kaikki:3705b845454beb6aa3'],
+  ['feel', '21-01', 'verb', 'kaikki:5d9b2762c58e1479e6', 'wiktionary:restored:4b42c0d8e3e2315811'],
+  ['fraud', '21-02-03', 'noun', 'kaikki:6664c3c57ba6ecd3d5', 'kaikki:f7e478dd10698a05b1'],
+  ['charge', 'dictation-01-02', 'noun', 'kaikki:0753afdde8cf8be72d', 'kaikki:0ca8269d19272bde96'],
+  ['cost', 'dictation-01-02', 'noun', 'kaikki:9b3bbe9cd66c999372', 'kaikki:c599e1195c651c6ec2'],
+  ['manufacture', 'dictation-01-05', 'noun', 'kaikki:b9d97780c5700399d8', 'kaikki:ee841329608f1c323e'],
+  ['objective', 'dictation-01-06', 'noun', 'kaikki:773ee3be3fac2ba9d8', 'kaikki:4d784dcfc8deb8f791'],
+  ['travel', 'dictation-01-09', 'noun', 'kaikki:0c8f4bf8f04909a923', 'kaikki:e1f50b0cda2b57ce6b'],
+  ['hit', 'dictation-01-04', 'noun', 'kaikki:f7659b422acbde5517', 'wiktionary:restored:a1b29e051613207adc'],
+  ['hunt', 'dictation-01-05', 'noun', 'kaikki:4a9b293672de2c12e6', 'kaikki:a04b4419d24e1b221b'],
+  ['immune', 'dictation-02-02', 'adj', 'kaikki:ef6ec478ff1571083e', 'kaikki:8c34a29344895faca2'],
+  ['immune', 'dictation-03-12', 'adj', 'kaikki:ef6ec478ff1571083e', 'kaikki:8c34a29344895faca2'],
+  ['individual', 'dictation-02-02', 'adj', 'kaikki:6a83fd6112855fee72', 'kaikki:3919d9b7134bdd5494'],
+  ['indulge', '05-01', 'verb', 'kaikki:71b4893a5c60a53fce', 'kaikki:4be760891a87027016'],
+  ['intensive', '21-03-03', 'adj', 'kaikki:81b201ad47dc931b32', 'kaikki:191551c59a63ec8392'],
+  ['involve', '20-03', 'verb', 'kaikki:5abf9b51494507e6ab', 'kaikki:1a59df232aed713641'],
+  ['judge', 'dictation-01-05', 'noun', 'kaikki:4e0865707d7bb74f98', 'kaikki:2312b54dabe764e67b'],
 ] as const)('%s uses the lesson meaning across cards, explicit links and exercises', (word, code, pos, senseId, oldId) => {
   const raw = lookup(word);
   const [book, chapter, unit] = code.split('-');
-  const bookId = book === 'essentials' ? 'ielts-listening-essentials' : `ielts-listening-practice-${book}`;
+  const bookId = book === 'essentials' ? 'ielts-listening-essentials'
+    : book === 'dictation' ? 'ielts-listening-vocabulary' : `ielts-listening-practice-${book}`;
   const scope = unit ? { bookId, unitId: `${bookId}-chapter-${chapter}-group-${unit}` } : group(code);
   const live = resolveVocabularyLearningContext(raw, scope);
   expect(live.sense).toMatchObject({ id: senseId, pos });
