@@ -25,8 +25,8 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 });
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
-  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(410);
-  expect(revisions).toHaveLength(4814);
+  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(412);
+  expect(revisions).toHaveLength(5655);
   // The bird-song source row contains only the heading shared by two narrower meanings.
   expect(revisions.some(row => row.senseId === 'kaikki:7a625c8c8964c994bd')).toBe(false);
   for (const row of revisions) {
@@ -41,7 +41,9 @@ test('dictionary wording changes stay with one source and leave explicit learner
       expect(learningTask({ ...entry, senses: [current] }, current, 'cloze'), row.senseId).toBeUndefined();
     }
     for (const scope of [{ kind: 'default' }, { kind: 'group', bookId: 'other', unitId: 'other' }] as const) {
-      expect(supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits, scope)).toEqual(source);
+      // The restored sine meaning already had an editorial credit before the dictionary example.
+      const prior = row.senseId === 'wiktionary:restored:5b201df8bc7e65f30d' ? row.previousSenses![0] : source;
+      expect(supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits, scope)).toEqual(prior);
     }
     for (const edit of [{ source: 'Personal note' }, { definition: 'My own meaning.' }, { example: 'My own sentence.' },
       ...(source.example ? [{ example: '' }] : [])]) {
@@ -69,6 +71,26 @@ test.each([
   expect(example).toMatch(use);
 });
 
+test('the restored trigonometric meaning keeps its attribution and only gains a dictionary example', () => {
+  const row = revisions.find(item => item.senseId === 'wiktionary:restored:5b201df8bc7e65f30d')!;
+  const source = row.originalSense!;
+  const before = row.previousSenses![0];
+  expect(source.sourceUrl).toBe('https://en.wiktionary.org/w/index.php?title=natural&oldid=93709359');
+  expect(source.example).toBe('');
+  expect(before).toEqual({
+    ...source, editorial: { source: 'Fieldbook core content review', license: 'CC-BY-4.0', attribution: 'Fieldbook editorial contributors' },
+  });
+  const current = supplementVocabularySense(row.entryId, before, [source], hasVocabularySenseEdits);
+  expect(current).toEqual({ ...before, example: row.example });
+  expect(current.example).toContain('natural sine');
+  const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+  const task = learningTask({ ...entry, senses: [current] }, current, 'cloze');
+  expect(task?.acceptedAnswers).toEqual(['natural']);
+  expect(task?.prompt.replace('_____', 'natural')).toBe(row.example);
+  const edited = { ...before, example: 'My own example of a natural sine.' };
+  expect(supplementVocabularySense(entry.id, edited, [source], hasVocabularySenseEdits, { kind: 'dictionary-source' }, before)).toEqual(edited);
+});
+
 const examples = revisions.filter(row => row.variantId?.startsWith('dictionary-sentence:'));
 const batches = [
   ['01', 360], ['02', 165], ['03', 128], ['04', 139], ['05', 150], ['06', 135],
@@ -77,6 +99,7 @@ const batches = [
   ['18', 150], ['19', 150], ['20', 150], ['21', 150], ['22', 114],
   ['23', 150], ['24', 114], ['25', 150], ['26', 150],
   ['27', 96], ['28', 126], ['29', 140], ['30', 130],
+  ['31', 102], ['32', 128], ['33', 133], ['34', 146], ['35', 163], ['36', 167],
 ] as const;
 
 test('dictionary examples belong to a known batch and stay unique across all batches', () => {
@@ -113,6 +136,7 @@ test.each([
   ['dominant', 'b643dfed1a3a52e1ce', /fifth note/, /G is the dominant/],
   ['mantle', 'f04bc72e93f643e8c0', /to spread its wings/, /hawk mantle/],
   ['slide', '4a93288626117cb3ca', /tubing/, /extended the slide/],
+  ['shear', '16c843ef5bb5d6f844', /machine used for cutting sheet metal/, /hydraulic shear cuts steel sheets/],
 ] as const)('pairs the corrected %s meaning with just one source-bound example', (term, id, definition, example) => {
   const matches = revisions.filter(row => row.senseId === 'kaikki:' + id);
   expect(matches).toHaveLength(1);
