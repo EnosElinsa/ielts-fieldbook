@@ -42,9 +42,13 @@ function groupLearningCorrection(state: Partial<VocabularyStore>, scope: { bookI
   ])) return { ref };
   const current = resolveVocabularyLearningContext(entry, { ...scope, senseId: correction.sense.id });
   if (!(current.curriculumCurrent && current.contentReviewed && current.sense)) return { ref };
+  // Resolve the old card as the learner sees it. The catalogue can carry
+  // different wording under the same ID as the previous group lesson.
+  const previous = resolveVocabularyLearningContext(entry, { ...scope, senseId: ref.senseId }).sense;
+  if (!previous || previous.id !== ref.senseId) return { ref };
   return {
     ref: { entryId: ref.entryId, senseId: current.sense.id },
-    change: { entryId: ref.entryId, term: entry.term, reason: correction.reason, from: describeSense(old || retired(correction)[0]), to: describeSense(current.sense) },
+    change: { entryId: ref.entryId, term: entry.term, reason: correction.reason, from: describeSense(previous), to: describeSense(current.sense) },
   };
 }
 

@@ -25,8 +25,10 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 });
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
-  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(403);
-  expect(revisions).toHaveLength(1920);
+  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(410);
+  expect(revisions).toHaveLength(3044);
+  // The bird-song source row contains only the heading shared by two narrower meanings.
+  expect(revisions.some(row => row.senseId === 'kaikki:7a625c8c8964c994bd')).toBe(false);
   for (const row of revisions) {
     const source = row.originalSense!;
     const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
@@ -64,18 +66,21 @@ test.each([
   expect(example).toMatch(use);
 });
 
-test('new dictionary examples fill blank source fields and support a gap without changing any other field', () => {
-  const batch = revisions.filter(row => row.variantId?.startsWith('dictionary-sentence:'));
-  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:01:'))).toHaveLength(360);
-  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:02:'))).toHaveLength(165);
-  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:03:'))).toHaveLength(128);
-  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:04:'))).toHaveLength(139);
-  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:05:'))).toHaveLength(150);
-  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:06:'))).toHaveLength(135);
-  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:07:'))).toHaveLength(140);
-  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:08:'))).toHaveLength(150);
-  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:09:'))).toHaveLength(150);
-  expect(new Set(batch.map(row => row.example)).size).toBe(batch.length);
+const examples = revisions.filter(row => row.variantId?.startsWith('dictionary-sentence:'));
+const batches = [
+  ['01', 360], ['02', 165], ['03', 128], ['04', 139], ['05', 150], ['06', 135],
+  ['07', 140], ['08', 150], ['09', 150], ['10', 150], ['11', 116], ['12', 115],
+  ['13', 140], ['14', 150], ['15', 150], ['16', 149], ['17', 147],
+] as const;
+
+test('dictionary examples belong to a known batch and stay unique across all batches', () => {
+  expect(examples).toHaveLength(batches.reduce((sum, [, count]) => sum + count, 0));
+  expect(new Set(examples.map(row => row.example)).size).toBe(examples.length);
+});
+
+test.each(batches)('batch %s fills blanks and supports a gap without changing any other field', (id, count) => {
+  const batch = examples.filter(row => row.variantId?.startsWith('dictionary-sentence:' + id + ':'));
+  expect(batch).toHaveLength(count);
   for (const row of batch) {
     const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
     const source = getDictionaryEntryData(entry.term.toLowerCase()).senses.find(sense => sense.id === row.senseId)!;
@@ -92,4 +97,30 @@ test('new dictionary examples fill blank source fields and support a gap without
     const cleared = { ...current, source: 'Personal note', example: '' };
     expect(supplementVocabularySense(entry.id, cleared, [source], hasVocabularySenseEdits, { kind: 'dictionary-source' }, source)).toEqual(cleared);
   }
+});
+
+test.each([
+  ['case study', '706ad7a7834ccbcb44', /chosen for detailed research/, /chose a coastal village/],
+  ['physical therapy', '1ebf182efbe163e061', /field of health care/, /studied physical therapy/],
+  ['hibernation', '8367eca1d9eb4f9ac6', /memory to storage/, /memory to disk/],
+  ['ambition', 'e2ee5c3d5ae77a9e89', /someone else/, /her daughter/],
+  ['dominant', 'b643dfed1a3a52e1ce', /fifth note/, /G is the dominant/],
+  ['mantle', 'f04bc72e93f643e8c0', /to spread its wings/, /hawk mantle/],
+  ['slide', '4a93288626117cb3ca', /tubing/, /extended the slide/],
+] as const)('pairs the corrected %s meaning with just one source-bound example', (term, id, definition, example) => {
+  const matches = revisions.filter(row => row.senseId === 'kaikki:' + id);
+  expect(matches).toHaveLength(1);
+  const row = matches[0];
+  const source = getDictionaryEntryData(term).senses.find(item => item.id === row.senseId)!;
+  expect(source).toEqual(row.originalSense);
+  expect(source.example).toBe('');
+  const sense = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
+  expect(sense.definition).toMatch(definition);
+  expect(sense.example).toMatch(example);
+  if (term === 'slide' || term === 'dominant') expect(sense.synonyms).toEqual([]);
+  if (term === 'mantle') expect(sense.wordFamily).toEqual([]);
+  const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+  const task = learningTask({ ...entry, senses: [sense] }, sense, 'cloze');
+  expect(task?.acceptedAnswers).toEqual([term]);
+  expect(task?.prompt.replace('_____', term).toLowerCase()).toBe(sense.example.toLowerCase());
 });

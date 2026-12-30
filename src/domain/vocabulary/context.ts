@@ -120,14 +120,20 @@ export function resolveVocabularyLearningContext(entry: VocabularyEntry, request
   // scope. Only an exact saved lesson can reopen that lesson outside a group.
   const explicitLesson = explicitSaved && changes.find(row => row.sense.id === request.senseId &&
     explicitSaved.source !== 'Personal note' && exactVocabularyContent(explicitSaved, row.sense));
-  const retired = request.senseId && inGroup && changes.find(row =>
-    row.previousSenses[0].id === request.senseId && row.sense.id !== request.senseId);
-  if (retired && !curricular) {
-    const old = retired.previousSenses[0];
+  // Multiple releases can share the same ID. An ID-only link uses the most
+  // recent published text in this group, while a saved lesson keeps its text.
+  const retired = request.senseId && inGroup && !curricular
+    ? changes.find(row => row.sense.id !== request.senseId && row.previousSenses.some(s => s.id === request.senseId))
+    : undefined;
+  if (retired) {
+    const versions = retired.previousSenses.filter(s => s.id === request.senseId);
+    const old = versions[versions.length - 1];
     const saved = entry.senses.find(item => item.id === old.id);
     const known = [...publicSenses.filter(item => item.id === old.id),
       ...vocabularyCurriculumBaselines(entry.id, old.id), ...vocabularyReadinessBaselines(entry.id, old.id)];
-    sense = structuredClone(saved && hasVocabularyLearningEdits(entry.id, saved, known) ? saved : old);
+    const pinned = saved?.editorial?.source === LESSON_EDITORIAL_SOURCE && saved === entry.senses[0] &&
+      versions.some(s => exactVocabularyContent(saved, s));
+    sense = structuredClone(saved && (pinned || hasVocabularyLearningEdits(entry.id, saved, known)) ? saved : old);
   }
   const lesson = !request.bookId && !request.unitId ? changes[0] : undefined;
   const matchesDefault = lesson && (request.senseId ?

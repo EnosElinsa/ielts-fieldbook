@@ -16,7 +16,8 @@ export type ReadinessDefault = { entryId: string; sense: VocabularySense; origin
 export type ContextBinding = { bookId?: string; unitId?: string; entryId: string; sense: VocabularySense; originalSense?: VocabularySense | null; status: 'reviewed' | 'unresolved' | 'unreviewed'; contentReviewed: boolean };
 /** A scoped teaching change keeps the exact earlier public snapshot for saved cards. */
 export type LessonRevision = CurriculumRow & {
-  previousSenses: [VocabularySense];
+  /** The original curriculum anchor, followed by superseded releases in publication order. */
+  previousSenses: [VocabularySense, ...VocabularySense[]];
   readingNote?: boolean;
   form?: string;
   substitution?: { answers: string[]; explanation: string };

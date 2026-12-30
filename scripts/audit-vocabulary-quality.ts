@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { VOCABULARY_CATALOG } from '../src/domain/vocabulary/catalog';
 import { hasVocabularySenseEdits, learningTask, publicVocabularyExample } from '../src/domain/vocabulary/content';
 import { resolveVocabularyLearningContext } from '../src/domain/vocabulary/context';
@@ -76,7 +77,19 @@ const routeKey = (entryId: string, scope: { bookId?: string; unitId?: string }, 
   JSON.stringify([entryId, scope.bookId, scope.unitId, senseId]);
 const effective = new Map(lessons.map(row => [routeKey(row.entryId, row.scope, row.sense.id), row.sense]));
 const used = new Set<string>();
-for (const row of revisions) {
+// Replaced lessons must retain the exact earlier release in the same position.
+// The first sense remains the curriculum anchor for passage and source checks.
+const baseline: { previous: { index: number; row: typeof revisions[number] }[] } = data('resourceLessonBaseline59');
+const replaced = new Map<number, typeof revisions[number]>();
+for (const { index, row } of baseline.previous) {
+  const next = revisions[index];
+  if (!next || replaced.has(index) || next.entryId !== row.entryId || next.bookId !== row.bookId ||
+    next.unitId !== row.unitId || !isDeepStrictEqual(next.previousSenses, [...row.previousSenses, row.sense])) {
+    throw new Error('Invalid published lesson history at index ' + index);
+  }
+  replaced.set(index, row);
+}
+for (const [index, row] of revisions.entries()) {
   const [prior] = row.previousSenses;
   const key = routeKey(row.entryId, row, row.sense.id);
   const previousHash = sourceHashes.get(JSON.stringify([row.entryId, prior.id])) ?? null;
@@ -85,7 +98,7 @@ for (const row of revisions) {
   if (used.has(key) || !current || displayHash(current) !== displayHash(row.sense) ||
     !row.reason?.trim() || entries.get(row.entryId)?.term !== row.term ||
     row.sense.editorial?.source !== LESSON_EDITORIAL_SOURCE ||
-    row.previousSenses.length !== 1 || displayHash(prior) !== row.beforeDisplayHash ||
+    (!replaced.has(index) && row.previousSenses.length !== 1) || displayHash(prior) !== row.beforeDisplayHash ||
     previousHash !== row.sourceHash || (changedSource && !sourceHashes.has(JSON.stringify([row.entryId, row.sense.id])))) {
     throw new Error('Invalid lesson revision or source binding: ' + key);
   }

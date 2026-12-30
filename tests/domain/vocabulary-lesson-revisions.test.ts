@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext as resolve } from '../../src/domain/vocabulary/context';
 import { learningTask, vocabularyInflectedPattern } from '../../src/domain/vocabulary/content';
-import { currentGroupLearningRef } from '../../src/domain/vocabulary/learningMeaningUpdate';
+import { currentGroupLearningRef, previewLearningMeaningUpdate } from '../../src/domain/vocabulary/learningMeaningUpdate';
 import { getVocabularyReviewQueue } from '../../src/domain/vocabulary';
 import { buildVocabularySessionCommit, createVocabularySession, evaluateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import { isVocabularyReadingNote } from '../../src/domain/vocabulary/readiness';
@@ -62,8 +62,10 @@ test('every revised public lesson resolves in its own scope, retains frozen IDs 
     if (personal.sense?.definition !== 'My own definition.') fail('personal');
     const changed = resolve({ ...raw, senses: [{ ...sense, usage: 'My own note.' }] }, explicit);
     if (changed.sense?.usage !== 'My own note.') fail('note');
-    const old = row.previousSenses[0];
-    if (old.id !== sense.id && bookId && unitId) {
+    // A pinned ID without a snapshot opens its latest published wording in this group.
+    const retired = new Map(row.previousSenses.map(old => [old.id, old]));
+    for (const old of retired.values()) {
+      if (old.id === sense.id || !bookId || !unitId) continue;
       const earlier = resolve(first.entry, { ...scope, senseId: old.id });
       if (!isDeepStrictEqual(earlier.sense, old) || earlier.curriculumCurrent) fail('frozen');
       const ref = { entryId, senseId: old.id };
@@ -98,6 +100,41 @@ test('practice scores the grammatical form and substitutions of the actual sente
     expect(card.task?.prompt).toContain('Demand for electricity');
     expect(evaluateVocabularySessionAnswer(card, gap ? 'increased' : 'rose').result).toBe('success');
     expect(evaluateVocabularySessionAnswer(card, gap ? 'increase' : 'rise').result).toBe('failure');
+  }
+});
+
+test('retired group links and update previews use the last released text even on a fresh account', () => {
+  const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
+  expect(replaced.length).toBeGreaterThanOrEqual(19);
+  for (const row of replaced) {
+    const old = row.previousSenses.at(-1)!;
+    const scope = { bookId: row.bookId!, unitId: row.unitId! };
+    const raw = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+    expect(resolve(raw, { ...scope, senseId: old.id }).sense, row.term).toEqual(old);
+    const cards = [{ entryId: row.entryId, senseId: old.id }];
+    const preview = previewLearningMeaningUpdate({}, { kind: 'learning-batch', ...scope, batchIndex: 0, batchSize: 10, cards }, 'definition');
+    expect(preview?.changes[0]?.from, row.term).toEqual({ senseId: old.id, pos: old.pos, definition: old.definition });
+    expect(cards[0].senseId).toBe(old.id);
+  }
+});
+
+test('both retired crazy meanings keep their own text, edits and optional upgrade path', () => {
+  const scope = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-21-group-07' };
+  const row = lessons.find(item => item.term === 'crazy' && item.unitId === scope.unitId)!;
+  const raw = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+  const current = resolve(raw, scope);
+  expect(current.sense?.id).toBe('editorial:crazy:unreasonable-action');
+  expect(row.previousSenses.map(s => s.id)).toEqual(['kaikki:1ef053d9ac11491612', 'kaikki:30e388ccef99cbbe89']);
+  for (const old of row.previousSenses) {
+    const request = { ...scope, senseId: old.id };
+    const ref = { entryId: raw.id, senseId: old.id };
+    const frozen = resolve(current.entry, request);
+    expect(frozen.sense).toEqual(old);
+    expect(frozen.curriculumCurrent).toBe(false);
+    expect(currentGroupLearningRef({}, scope, ref).senseId).toBe(row.sense.id);
+    const edited = { ...raw, senses: [{ ...old, example: '', usage: 'A personal reminder.' }] };
+    expect(resolve(edited, request).sense).toEqual(edited.senses[0]);
+    expect(currentGroupLearningRef({ vocabulary: [edited] }, scope, ref)).toEqual(ref);
   }
 });
 

@@ -1,0 +1,4273 @@
+{
+  "lessonCount": 6701,
+  "dictionaryCount": 1920,
+  "previous": [
+    {
+      "index": 783,
+      "row": {
+        "entryId": "ve-3f00800a",
+        "term": "Clinical",
+        "bookId": "ielts-listening-practice-20",
+        "unitId": "ielts-listening-practice-20-chapter-01-group-03",
+        "beforeDisplayHash": "213e1c3bfab5c04f2b8036a9676ac063f747444577fc3cfe29c3c3401715232d",
+        "sourceHash": "0547866847b10dd6bd7284afd76e49e6b91a6aebb19a5626cacf2d6315c6de8c",
+        "reason": "Remove the cross-reference from the definition.",
+        "previousSenses": [
+          {
+            "id": "kaikki:0363497c6b457fa1a8",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/clinical#English",
+            "license": "CC-BY-SA-4.0",
+            "definition": "Dealing with the practical management of patients, in practice at the point of care; as contrasted with other health care venues (see clinical medicine for more explanation).",
+            "example": "The course includes clinical work with patients.",
+            "pos": "adj",
+            "collocations": [
+              "clinical work",
+              "clinical practice"
+            ],
+            "usage": "Medicine; practical patient management at the point of care.",
+            "synonyms": [],
+            "antonyms": [],
+            "distinctions": [
+              "This medical adjective concerns practical patient care; clinical can also mean objective or emotionless."
+            ],
+            "wordFamily": [],
+            "register": "medicine",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:0363497c6b457fa1a8",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/clinical#English",
+          "license": "CC-BY-SA-4.0",
+          "definition": "Relating to the examination and treatment of patients.",
+          "example": "The course includes clinical work with patients.",
+          "pos": "adj",
+          "collocations": [
+            "clinical work",
+            "clinical practice"
+          ],
+          "usage": "Medicine; practical patient management at the point of care.",
+          "synonyms": [],
+          "antonyms": [],
+          "distinctions": [
+            "This medical adjective concerns practical patient care; clinical can also mean objective or emotionless."
+          ],
+          "wordFamily": [],
+          "register": "medicine",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 1113,
+      "row": {
+        "entryId": "ve-a8ee9d6",
+        "term": "crazy",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-21-group-07",
+        "beforeDisplayHash": "7725abcd0378068f0ae5d69cde5c7becab1a93e68523e26212762025e534fa30",
+        "sourceHash": "ce99b2bcfe704d1bb4d323cb1a1c35a4e209f1fbbeb3eb8c101e7ebd6013cdd6",
+        "reason": "Prefer strong emotion to an insulting label for mental illness.",
+        "previousSenses": [
+          {
+            "id": "kaikki:1ef053d9ac11491612",
+            "definition": "Not sensible or acting without reason; wildly irrational or mentally unstable.",
+            "example": "She felt almost crazy with worry while waiting for the medical results.",
+            "pos": "adj",
+            "synonyms": [
+              "5150",
+              "bananas",
+              "barking",
+              "barking mad",
+              "buggish",
+              "buggy",
+              "bughouse",
+              "barmy",
+              "batchy",
+              "batpoop",
+              "bats",
+              "batty",
+              "bonkers",
+              "bread baskets",
+              "cracked",
+              "crackers",
+              "cra-cra",
+              "cray",
+              "cray-cray",
+              "crazed",
+              "crazy",
+              "crazy as a bedbug",
+              "crazy as a cootie",
+              "crazy as a cootie bug",
+              "crazy as a pet coon",
+              "cuckoo",
+              "daffy",
+              "daft",
+              "demented",
+              "deranged",
+              "distraught",
+              "disturbed",
+              "doolally",
+              "dotty",
+              "eccentric",
+              "fruit loops",
+              "gaga",
+              "hatstand",
+              "harebrained",
+              "insane",
+              "kooky",
+              "loon",
+              "loco",
+              "loony",
+              "loony tunes",
+              "loopy",
+              "lunatic",
+              "mad",
+              "mental",
+              "mentally ill",
+              "meshigener",
+              "meshugge",
+              "moonsick",
+              "nerts",
+              "non compos mentis",
+              "nonsane",
+              "nucking futs",
+              "nut job",
+              "nutballs",
+              "nut",
+              "nuts",
+              "nutso",
+              "nutty",
+              "nutter",
+              "off the beam",
+              "off the chain",
+              "over the edge",
+              "potty",
+              "psycho",
+              "psychoceramic",
+              "psychotic",
+              "sicko",
+              "screwy",
+              "squirrelly",
+              "starkers",
+              "tonto",
+              "unbalanced",
+              "unsane",
+              "wackadoodle",
+              "weird",
+              "whackjob",
+              "whacko",
+              "whacky",
+              "wode",
+              "yampy",
+              "zany",
+              "apeshit",
+              "batcrap",
+              "batshit",
+              "bat-shit",
+              "fucked in the head",
+              "fucked up",
+              "ripshit"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "boy crazy",
+              "boy-crazy",
+              "bureaucrazy",
+              "covid-crazy",
+              "cray",
+              "craze",
+              "crazily",
+              "craziness",
+              "crazing",
+              "crazo",
+              "crazy ant",
+              "crazy as a bedbug",
+              "crazy as a cootie",
+              "crazy as a cootie bug",
+              "crazy as a fox",
+              "crazy as a pet coon",
+              "crazy as a shithouse rat",
+              "crazy as a soup sandwich",
+              "crazy-ass",
+              "crazy bone",
+              "crazy bread",
+              "crazy cake",
+              "crazy carpet",
+              "crazy eight",
+              "crazy eights",
+              "crazy enough to work",
+              "crazy glue",
+              "crazy golf",
+              "crazy golfer",
+              "crazyhead"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/crazy#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook group curriculum",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:30e388ccef99cbbe89",
+          "pos": "adj",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/crazy#English",
+          "license": "CC-BY-SA-4.0",
+          "definition": "Very excited or enthusiastic about something.",
+          "example": "My brother is crazy about cycling and rides every weekend.",
+          "usage": "Crazy about means extremely enthusiastic about something. Avoid using crazy to describe someone with a mental health condition.",
+          "register": "Informal",
+          "collocations": [
+            "crazy about sport",
+            "crazy about music"
+          ],
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 5596,
+      "row": {
+        "entryId": "ve-7fa3d3c4",
+        "term": "Street",
+        "bookId": "ielts-listening-essentials",
+        "unitId": "ielts-listening-essentials-chapter-02-group-03",
+        "beforeDisplayHash": "09afbf46a590ab778a6c5d2aa5eafb6338ed3a417808eab715f85e3aca8db2c1",
+        "sourceHash": "4223e2ed01ba41d44d253e4709869d0b8fcac062439d9c6fda013ae9641b49a1",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:86f286415366e4b627",
+            "definition": "A paved part of road, usually in a village or a town.",
+            "example": "Walk down the street until you see a hotel on the right.",
+            "pos": "noun",
+            "synonyms": [
+              "street"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "Verbs",
+              "restreet",
+              "take to the streets",
+              "Adjectives",
+              "backstreet",
+              "interstreet",
+              "multistreet",
+              "streetable",
+              "streetless",
+              "streetlike",
+              "streetproof",
+              "streetside",
+              "streetsmart",
+              "streetstyle",
+              "streetworthy",
+              "Adverbs",
+              "downstreet",
+              "midstreet",
+              "streetwards",
+              "upstreet"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/street#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:86f286415366e4b627",
+          "definition": "A paved part of road, usually in a village or a town.",
+          "example": "Walk down the street until you see a hotel on the right.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "Verbs",
+            "restreet",
+            "take to the streets",
+            "Adjectives",
+            "backstreet",
+            "interstreet",
+            "multistreet",
+            "streetable",
+            "streetless",
+            "streetlike",
+            "streetproof",
+            "streetside",
+            "streetsmart",
+            "streetstyle",
+            "streetworthy",
+            "Adverbs",
+            "downstreet",
+            "midstreet",
+            "streetwards",
+            "upstreet"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/street#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 5595,
+      "row": {
+        "entryId": "ve-7fa3d3c4",
+        "term": "Street",
+        "beforeDisplayHash": "09afbf46a590ab778a6c5d2aa5eafb6338ed3a417808eab715f85e3aca8db2c1",
+        "sourceHash": "4223e2ed01ba41d44d253e4709869d0b8fcac062439d9c6fda013ae9641b49a1",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:86f286415366e4b627",
+            "definition": "A paved part of road, usually in a village or a town.",
+            "example": "Walk down the street until you see a hotel on the right.",
+            "pos": "noun",
+            "synonyms": [
+              "street"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "Verbs",
+              "restreet",
+              "take to the streets",
+              "Adjectives",
+              "backstreet",
+              "interstreet",
+              "multistreet",
+              "streetable",
+              "streetless",
+              "streetlike",
+              "streetproof",
+              "streetside",
+              "streetsmart",
+              "streetstyle",
+              "streetworthy",
+              "Adverbs",
+              "downstreet",
+              "midstreet",
+              "streetwards",
+              "upstreet"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/street#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:86f286415366e4b627",
+          "definition": "A paved part of road, usually in a village or a town.",
+          "example": "Walk down the street until you see a hotel on the right.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "Verbs",
+            "restreet",
+            "take to the streets",
+            "Adjectives",
+            "backstreet",
+            "interstreet",
+            "multistreet",
+            "streetable",
+            "streetless",
+            "streetlike",
+            "streetproof",
+            "streetside",
+            "streetsmart",
+            "streetstyle",
+            "streetworthy",
+            "Adverbs",
+            "downstreet",
+            "midstreet",
+            "streetwards",
+            "upstreet"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/street#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 40,
+      "row": {
+        "entryId": "ve-c043f535",
+        "term": "accumulate",
+        "bookId": "ielts-reading-keywords",
+        "unitId": "ielts-reading-keywords-chapter-03-group-01",
+        "beforeDisplayHash": "572bbb4971cdad96df771e87dee0a829b1acb78c48c67fb9ea92f5d13459b1d6",
+        "sourceHash": "ca3e389ef7be77c348fef028e9c35daccceb032ee1e8ba3148e137a86ded70a6",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:c23a8ef17bda202bc9",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/accumulate#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "To heap up in a mass; to pile up; to collect or bring together (either literally or figuratively), often gradually and without active intent.",
+            "example": "He wishes to accumulate a sum of money.",
+            "pos": "verb",
+            "collocations": [
+              "accumulate savings",
+              "accumulate material"
+            ],
+            "usage": "",
+            "synonyms": [
+              "amass",
+              "heap",
+              "hoard",
+              "store"
+            ],
+            "antonyms": [],
+            "distinctions": [
+              "This transitive use collects something; the intransitive use describes things growing in quantity."
+            ],
+            "wordFamily": [],
+            "register": "transitive"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:c23a8ef17bda202bc9",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/accumulate#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "To heap up in a mass; to pile up; to collect or bring together (either literally or figuratively), often gradually and without active intent.",
+          "example": "He wishes to accumulate a sum of money.",
+          "pos": "verb",
+          "collocations": [
+            "accumulate savings",
+            "accumulate material"
+          ],
+          "usage": "",
+          "synonyms": [
+            "collect",
+            "gather"
+          ],
+          "antonyms": [],
+          "distinctions": [
+            "This transitive use collects something; the intransitive use describes things growing in quantity."
+          ],
+          "wordFamily": [],
+          "register": "transitive"
+        }
+      }
+    },
+    {
+      "index": 39,
+      "row": {
+        "entryId": "ve-c043f535",
+        "term": "accumulate",
+        "beforeDisplayHash": "572bbb4971cdad96df771e87dee0a829b1acb78c48c67fb9ea92f5d13459b1d6",
+        "sourceHash": "ca3e389ef7be77c348fef028e9c35daccceb032ee1e8ba3148e137a86ded70a6",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:c23a8ef17bda202bc9",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/accumulate#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "To heap up in a mass; to pile up; to collect or bring together (either literally or figuratively), often gradually and without active intent.",
+            "example": "He wishes to accumulate a sum of money.",
+            "pos": "verb",
+            "collocations": [
+              "accumulate savings",
+              "accumulate material"
+            ],
+            "usage": "",
+            "synonyms": [
+              "amass",
+              "heap",
+              "hoard",
+              "store"
+            ],
+            "antonyms": [],
+            "distinctions": [
+              "This transitive use collects something; the intransitive use describes things growing in quantity."
+            ],
+            "wordFamily": [],
+            "register": "transitive"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:c23a8ef17bda202bc9",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/accumulate#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "To heap up in a mass; to pile up; to collect or bring together (either literally or figuratively), often gradually and without active intent.",
+          "example": "He wishes to accumulate a sum of money.",
+          "pos": "verb",
+          "collocations": [
+            "accumulate savings",
+            "accumulate material"
+          ],
+          "usage": "",
+          "synonyms": [
+            "collect",
+            "gather"
+          ],
+          "antonyms": [],
+          "distinctions": [
+            "This transitive use collects something; the intransitive use describes things growing in quantity."
+          ],
+          "wordFamily": [],
+          "register": "transitive"
+        }
+      }
+    },
+    {
+      "index": 125,
+      "row": {
+        "entryId": "ve-4e42a3ad",
+        "term": "almost",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-02-group-04",
+        "beforeDisplayHash": "2cc5e8607e8fed6026a56f37f989db01ae32731433cb9ce62146e17231de4e12",
+        "sourceHash": "b17814a5c7f1b6fc9e654f78277f90c320cbe38b92aa5d0bde2ee66ceda4f7c9",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:0c05e00327d8b1f9ba",
+            "definition": "Very close to, but not quite.",
+            "example": "Almost all people went there.",
+            "pos": "adv",
+            "synonyms": [
+              "environ",
+              "nearly",
+              "nigh",
+              "well-nigh",
+              "near",
+              "close to",
+              "next to",
+              "practically",
+              "virtually",
+              "not yet",
+              "not"
+            ],
+            "antonyms": [
+              "mostly",
+              "somewhat",
+              "slightly",
+              "very"
+            ],
+            "collocations": [],
+            "usage": "not-comparable",
+            "register": "not-comparable",
+            "wordFamily": [
+              "almost all",
+              "almost Dedekind domain",
+              "almost doesn't count",
+              "almost everywhere",
+              "almost fall off one's chair",
+              "almost fall of one's chair",
+              "almostness",
+              "almost only counts in horseshoes and hand grenades",
+              "almost prime",
+              "almost split sequence",
+              "almost standards mode",
+              "almost surely"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/almost#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:0c05e00327d8b1f9ba",
+          "definition": "Very close to, but not quite.",
+          "example": "Almost all people went there.",
+          "pos": "adv",
+          "synonyms": [
+            "nearly"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "almost all",
+            "almost Dedekind domain",
+            "almost doesn't count",
+            "almost everywhere",
+            "almost fall off one's chair",
+            "almost fall of one's chair",
+            "almostness",
+            "almost only counts in horseshoes and hand grenades",
+            "almost prime",
+            "almost split sequence",
+            "almost standards mode",
+            "almost surely"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/almost#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 124,
+      "row": {
+        "entryId": "ve-4e42a3ad",
+        "term": "almost",
+        "beforeDisplayHash": "2cc5e8607e8fed6026a56f37f989db01ae32731433cb9ce62146e17231de4e12",
+        "sourceHash": "b17814a5c7f1b6fc9e654f78277f90c320cbe38b92aa5d0bde2ee66ceda4f7c9",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:0c05e00327d8b1f9ba",
+            "definition": "Very close to, but not quite.",
+            "example": "Almost all people went there.",
+            "pos": "adv",
+            "synonyms": [
+              "environ",
+              "nearly",
+              "nigh",
+              "well-nigh",
+              "near",
+              "close to",
+              "next to",
+              "practically",
+              "virtually",
+              "not yet",
+              "not"
+            ],
+            "antonyms": [
+              "mostly",
+              "somewhat",
+              "slightly",
+              "very"
+            ],
+            "collocations": [],
+            "usage": "not-comparable",
+            "register": "not-comparable",
+            "wordFamily": [
+              "almost all",
+              "almost Dedekind domain",
+              "almost doesn't count",
+              "almost everywhere",
+              "almost fall off one's chair",
+              "almost fall of one's chair",
+              "almostness",
+              "almost only counts in horseshoes and hand grenades",
+              "almost prime",
+              "almost split sequence",
+              "almost standards mode",
+              "almost surely"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/almost#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:0c05e00327d8b1f9ba",
+          "definition": "Very close to, but not quite.",
+          "example": "Almost all people went there.",
+          "pos": "adv",
+          "synonyms": [
+            "nearly"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "almost all",
+            "almost Dedekind domain",
+            "almost doesn't count",
+            "almost everywhere",
+            "almost fall off one's chair",
+            "almost fall of one's chair",
+            "almostness",
+            "almost only counts in horseshoes and hand grenades",
+            "almost prime",
+            "almost split sequence",
+            "almost standards mode",
+            "almost surely"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/almost#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 134,
+      "row": {
+        "entryId": "ve-14d8705e",
+        "term": "amateur",
+        "bookId": "ielts-listening-practice-20",
+        "unitId": "ielts-listening-practice-20-chapter-03-group-02",
+        "beforeDisplayHash": "033275bc18945d9a7192783b5900e6bdcd8800d94c01af8207ffd3410dfefb03",
+        "sourceHash": "4f8bbd81a77993ffa3e10484dfcab1d0f72b460ceaaf757c26592ece85b0d0ed",
+        "reason": "Shorten the definition and show a noun form suitable across contexts.",
+        "previousSenses": [
+          {
+            "id": "kaikki:384c09a8765c399d94",
+            "definition": "A person attached to a particular pursuit, study, science, or art (such as music or painting), especially one who cultivates any study, interest, taste, or attachment without engaging in it professionally.",
+            "example": "The contest is only open to amateurs.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [
+              "an enthusiastic amateur",
+              "a talented amateur"
+            ],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "amateurish",
+              "amateurism",
+              "amateurization",
+              "amateurize",
+              "amateurship",
+              "Ammie",
+              "promateur",
+              "radio amateur",
+              "shamateur"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/amateur#English",
+            "license": "CC-BY-SA-4.0",
+            "distinctions": [
+              "An amateur pursues an activity outside a professional role; the word does not by itself mean unskilled."
+            ],
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:384c09a8765c399d94",
+          "definition": "Someone who does an activity for enjoyment without being paid as a professional.",
+          "example": "Both amateurs and professionals took part in the competition.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [
+            "an enthusiastic amateur",
+            "a talented amateur"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "amateurish",
+            "amateurism",
+            "amateurization",
+            "amateurize",
+            "amateurship",
+            "Ammie",
+            "promateur",
+            "radio amateur",
+            "shamateur"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/amateur#English",
+          "license": "CC-BY-SA-4.0",
+          "distinctions": [
+            "An amateur pursues an activity outside a professional role; the word does not by itself mean unskilled."
+          ],
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "amateurs"
+      }
+    },
+    {
+      "index": 174,
+      "row": {
+        "entryId": "ve-41a8f3f0",
+        "term": "antibacterial",
+        "bookId": "ielts-listening-practice-21",
+        "unitId": "ielts-listening-practice-21-chapter-03-group-03",
+        "beforeDisplayHash": "6d8b6526010aaf0c25c36782baff116ea3a64ffbc45fdec7fe0448f09ff8245a",
+        "sourceHash": "0d8060c796362030051b2f8e9a6d31a8747329b1f8d1a6dfd3bd8616fdf6f00f",
+        "reason": "Use a label appropriate to the general property.",
+        "previousSenses": [
+          {
+            "id": "kaikki:ae02f38d3ba2591419",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/antibacterial#English",
+            "license": "CC-BY-SA-4.0",
+            "definition": "Killing or inhibiting bacteria.",
+            "example": "This drug has an antibacterial effect.",
+            "pos": "adj",
+            "collocations": [],
+            "usage": "Of a pharmaceutical effect; not comparable.",
+            "synonyms": [],
+            "antonyms": [],
+            "wordFamily": [],
+            "register": "pharmaceutical effect; not comparable",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:ae02f38d3ba2591419",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/antibacterial#English",
+          "license": "CC-BY-SA-4.0",
+          "definition": "Killing or inhibiting bacteria.",
+          "example": "This drug has an antibacterial effect.",
+          "pos": "adj",
+          "collocations": [],
+          "usage": "Of a pharmaceutical effect; not comparable.",
+          "synonyms": [],
+          "antonyms": [],
+          "wordFamily": [],
+          "register": "General English",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 173,
+      "row": {
+        "entryId": "ve-41a8f3f0",
+        "term": "antibacterial",
+        "beforeDisplayHash": "6d8b6526010aaf0c25c36782baff116ea3a64ffbc45fdec7fe0448f09ff8245a",
+        "sourceHash": "0d8060c796362030051b2f8e9a6d31a8747329b1f8d1a6dfd3bd8616fdf6f00f",
+        "reason": "Use a label appropriate to the general property.",
+        "previousSenses": [
+          {
+            "id": "kaikki:ae02f38d3ba2591419",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/antibacterial#English",
+            "license": "CC-BY-SA-4.0",
+            "definition": "Killing or inhibiting bacteria.",
+            "example": "This drug has an antibacterial effect.",
+            "pos": "adj",
+            "collocations": [],
+            "usage": "Of a pharmaceutical effect; not comparable.",
+            "synonyms": [],
+            "antonyms": [],
+            "wordFamily": [],
+            "register": "pharmaceutical effect; not comparable",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:ae02f38d3ba2591419",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/antibacterial#English",
+          "license": "CC-BY-SA-4.0",
+          "definition": "Killing or inhibiting bacteria.",
+          "example": "This drug has an antibacterial effect.",
+          "pos": "adj",
+          "collocations": [],
+          "usage": "Of a pharmaceutical effect; not comparable.",
+          "synonyms": [],
+          "antonyms": [],
+          "wordFamily": [],
+          "register": "General English",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 229,
+      "row": {
+        "entryId": "ve-4f6c65cd",
+        "term": "assort",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-20-group-05",
+        "beforeDisplayHash": "6b89d86ec8eba606a6fa91864e3aac3dfff17aed1b7bda524964a7fedf0c88ea",
+        "sourceHash": "4a0de47bcdea3b71faab0299206713df986fd7791ccbaef0c6d44c601e62ef08",
+        "reason": "Flag uncommon usage so learners do not confuse this with everyday sort.",
+        "previousSenses": [
+          {
+            "id": "kaikki:e4f1aa0b919ab5341f",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/assort#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "To sort things into groups according to their features or type.",
+            "example": "The staff assort the samples by colour.",
+            "pos": "verb",
+            "collocations": [
+              "assort by colour",
+              "assort into groups",
+              "assort the samples"
+            ],
+            "usage": "Transitive; sort or arrange by characteristic or class.",
+            "synonyms": [],
+            "antonyms": [],
+            "distinctions": [
+              "Assort here means classify items; an assorted collection contains a mixture of different types."
+            ],
+            "wordFamily": [],
+            "register": "transitive"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:e4f1aa0b919ab5341f",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/assort#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "To sort things into groups according to their features or type.",
+          "example": "The staff assort the samples by colour.",
+          "pos": "verb",
+          "collocations": [
+            "assort by colour",
+            "assort into groups",
+            "assort the samples"
+          ],
+          "usage": "Sort is much more common in everyday English for putting things into groups.",
+          "synonyms": [],
+          "antonyms": [],
+          "distinctions": [
+            "Assort here means classify items; an assorted collection contains a mixture of different types."
+          ],
+          "wordFamily": [],
+          "register": "transitive"
+        }
+      }
+    },
+    {
+      "index": 276,
+      "row": {
+        "entryId": "ve-13e33db9",
+        "term": "bachelor",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-01-group-01",
+        "beforeDisplayHash": "c3f06abd52598d40466effd4fa3f080aa777cdeb2e3e479d8d0b3a3283112873",
+        "sourceHash": "c41aea1294a693c4497f3ddc06d1b17f2eea1dbc7ea07f2f1b5875bb815a897e",
+        "reason": "Replace an incomplete literary fragment with a full sentence.",
+        "previousSenses": [
+          {
+            "id": "kaikki:48244f1aad0719f99c",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/bachelor#English",
+            "license": "CC-BY-SA-4.0",
+            "definition": "A person, especially a man, who is socially regarded as able to marry but has not yet.",
+            "example": "As merry and mellow an old bachelor as ever followed a hound.",
+            "pos": "noun",
+            "collocations": [],
+            "usage": "",
+            "synonyms": [],
+            "antonyms": [],
+            "wordFamily": [],
+            "register": "",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:48244f1aad0719f99c",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/bachelor#English",
+          "license": "CC-BY-SA-4.0",
+          "definition": "A man who has never married.",
+          "example": "His uncle remained a bachelor all his life.",
+          "pos": "noun",
+          "collocations": [],
+          "usage": "",
+          "synonyms": [],
+          "antonyms": [],
+          "wordFamily": [],
+          "register": "",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 281,
+      "row": {
+        "entryId": "ve-7c7044ee",
+        "term": "back",
+        "bookId": "ielts-listening-essentials",
+        "unitId": "ielts-listening-essentials-chapter-02-group-10",
+        "beforeDisplayHash": "f8bdc899d90eb96813197b5b59c058cee60876a855e4df7f7bfe7406d6f173c4",
+        "sourceHash": "4364fa0b827631087368f38bc1a132765effd37d9f3d894a98a33a8ddbaa66b4",
+        "reason": "Improve the directions example and remove internal labels.",
+        "previousSenses": [
+          {
+            "id": "kaikki:a304c20e466339991d",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/back#English",
+            "license": "CC-BY-SA-4.0",
+            "definition": "At or near the rear.",
+            "example": "Go in the back door of the house.",
+            "pos": "adj",
+            "collocations": [],
+            "usage": "not-comparable, usually",
+            "synonyms": [
+              "rear"
+            ],
+            "antonyms": [
+              "front"
+            ],
+            "wordFamily": [],
+            "register": "not-comparable, usually",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:a304c20e466339991d",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/back#English",
+          "license": "CC-BY-SA-4.0",
+          "definition": "At or near the rear.",
+          "example": "Use the back door to enter the house.",
+          "pos": "adj",
+          "collocations": [],
+          "usage": "",
+          "synonyms": [
+            "rear"
+          ],
+          "antonyms": [
+            "front"
+          ],
+          "wordFamily": [],
+          "register": "Before a noun",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 343,
+      "row": {
+        "entryId": "ve-314008c",
+        "term": "beginning",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-03-group-12",
+        "beforeDisplayHash": "396e743b6f86d3b2371566ca3284b46381f36c3099feec064dc2b1439ac7428f",
+        "sourceHash": "83618fc184115396b46c1d51b4511cdef515bc5fae11b57993fa0be88a07781c",
+        "reason": "Replace a long circular definition.",
+        "previousSenses": [
+          {
+            "id": "kaikki:fb927bed79413a2cef",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/beginning#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "The act of doing that which begins anything; commencement of an action, state, or space of time; entrance into being or upon a course; the first act, effort, or state of a succession of acts or states.",
+            "example": "At the beginning of the course, students take a short test.",
+            "pos": "noun",
+            "collocations": [],
+            "usage": "",
+            "synonyms": [],
+            "antonyms": [],
+            "wordFamily": [],
+            "register": "uncountable"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:fb927bed79413a2cef",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/beginning#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "The first part or starting point of something.",
+          "example": "At the beginning of the course, students take a short test.",
+          "pos": "noun",
+          "collocations": [],
+          "usage": "",
+          "synonyms": [],
+          "antonyms": [],
+          "wordFamily": [],
+          "register": "uncountable"
+        }
+      }
+    },
+    {
+      "index": 342,
+      "row": {
+        "entryId": "ve-314008c",
+        "term": "beginning",
+        "beforeDisplayHash": "396e743b6f86d3b2371566ca3284b46381f36c3099feec064dc2b1439ac7428f",
+        "sourceHash": "83618fc184115396b46c1d51b4511cdef515bc5fae11b57993fa0be88a07781c",
+        "reason": "Replace a long circular definition.",
+        "previousSenses": [
+          {
+            "id": "kaikki:fb927bed79413a2cef",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/beginning#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "The act of doing that which begins anything; commencement of an action, state, or space of time; entrance into being or upon a course; the first act, effort, or state of a succession of acts or states.",
+            "example": "At the beginning of the course, students take a short test.",
+            "pos": "noun",
+            "collocations": [],
+            "usage": "",
+            "synonyms": [],
+            "antonyms": [],
+            "wordFamily": [],
+            "register": "uncountable"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:fb927bed79413a2cef",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/beginning#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "The first part or starting point of something.",
+          "example": "At the beginning of the course, students take a short test.",
+          "pos": "noun",
+          "collocations": [],
+          "usage": "",
+          "synonyms": [],
+          "antonyms": [],
+          "wordFamily": [],
+          "register": "uncountable"
+        }
+      }
+    },
+    {
+      "index": 381,
+      "row": {
+        "entryId": "ve-7c706818",
+        "term": "bird",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-01-group-01",
+        "beforeDisplayHash": "3994173d941a47ef4711cb28710ceea1bad230e0667fd080005345d4244d7a15",
+        "sourceHash": "b942cbeb2cef954ee830c9abad35a5d38265dc0eeb1007f58608d7347c29337d",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:4966c69e677d969a72",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/bird#English",
+            "license": "CC-BY-SA-4.0",
+            "definition": "An animal of the clade (traditionally class) Aves in the phylum Chordata, characterized by being warm-blooded, having feathers and wings usually capable of flight, having a beaked mouth, and laying eggs.",
+            "example": "Ducks and sparrows are birds.",
+            "pos": "noun",
+            "collocations": [],
+            "usage": "",
+            "synonyms": [
+              "avian"
+            ],
+            "antonyms": [],
+            "wordFamily": [],
+            "register": "",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:4966c69e677d969a72",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/bird#English",
+          "license": "CC-BY-SA-4.0",
+          "definition": "An animal of the clade (traditionally class) Aves in the phylum Chordata, characterized by being warm-blooded, having feathers and wings usually capable of flight, having a beaked mouth, and laying eggs.",
+          "example": "Ducks and sparrows are birds.",
+          "pos": "noun",
+          "collocations": [],
+          "usage": "",
+          "synonyms": [],
+          "antonyms": [],
+          "wordFamily": [],
+          "register": "",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "birds"
+      }
+    },
+    {
+      "index": 380,
+      "row": {
+        "entryId": "ve-7c706818",
+        "term": "bird",
+        "beforeDisplayHash": "3994173d941a47ef4711cb28710ceea1bad230e0667fd080005345d4244d7a15",
+        "sourceHash": "b942cbeb2cef954ee830c9abad35a5d38265dc0eeb1007f58608d7347c29337d",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:4966c69e677d969a72",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/bird#English",
+            "license": "CC-BY-SA-4.0",
+            "definition": "An animal of the clade (traditionally class) Aves in the phylum Chordata, characterized by being warm-blooded, having feathers and wings usually capable of flight, having a beaked mouth, and laying eggs.",
+            "example": "Ducks and sparrows are birds.",
+            "pos": "noun",
+            "collocations": [],
+            "usage": "",
+            "synonyms": [
+              "avian"
+            ],
+            "antonyms": [],
+            "wordFamily": [],
+            "register": "",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:4966c69e677d969a72",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/bird#English",
+          "license": "CC-BY-SA-4.0",
+          "definition": "An animal of the clade (traditionally class) Aves in the phylum Chordata, characterized by being warm-blooded, having feathers and wings usually capable of flight, having a beaked mouth, and laying eggs.",
+          "example": "Ducks and sparrows are birds.",
+          "pos": "noun",
+          "collocations": [],
+          "usage": "",
+          "synonyms": [],
+          "antonyms": [],
+          "wordFamily": [],
+          "register": "",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "birds"
+      }
+    },
+    {
+      "index": 388,
+      "row": {
+        "entryId": "ve-b646537a",
+        "term": "black velvet",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-03-group-01",
+        "beforeDisplayHash": "01e96ae3c5f30c8951fd8c1a6b976a6c372044700968c44343d630de81bda0a9",
+        "sourceHash": "f65039db3db89b294aa765c84ef50c6559b83b7d6c1603827ad3e83f81e96429",
+        "reason": "The surrounding black garments suggest an alternative literal reading. Keep the existing cocktail identity separate.",
+        "previousSenses": [
+          {
+            "id": "kaikki:2dff1859b5187f426b",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/black_velvet#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "A cocktail of stout and champagne (or sometimes a cheaper type of sparkling white wine).",
+            "example": "The bartender mixed a black velvet with stout and champagne.",
+            "pos": "noun",
+            "collocations": [],
+            "usage": "",
+            "synonyms": [],
+            "antonyms": [],
+            "wordFamily": [],
+            "register": "countable, uncountable"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:2dff1859b5187f426b",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/black_velvet#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "A cocktail of stout and champagne (or sometimes a cheaper type of sparkling white wine).",
+          "example": "The bartender mixed a black velvet with stout and champagne.",
+          "pos": "noun",
+          "collocations": [],
+          "usage": "When describing clothing, black velvet usually means the dark fabric, as in a black velvet jacket. Here the phrase names a drink.",
+          "synonyms": [],
+          "antonyms": [],
+          "wordFamily": [],
+          "register": "countable, uncountable"
+        }
+      }
+    },
+    {
+      "index": 408,
+      "row": {
+        "entryId": "ve-a77d38e",
+        "term": "boast",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-20-group-01",
+        "beforeDisplayHash": "cd748ad312612954663621e299dde419e4e4665ea7c79e6634a603bbef29c985",
+        "sourceHash": "a3c58bff22ef56cb5a70953b3957d64389cc56acdf52fdf540aedff8cc3711f5",
+        "reason": "Use a concrete explanation of the claim being made.",
+        "previousSenses": [
+          {
+            "id": "kaikki:73ac84bdc979bdfba1",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/boast#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "A brag; ostentatious positive appraisal of oneself.",
+            "example": "His boast that he could finish the race in ten minutes proved unrealistic.",
+            "pos": "noun",
+            "collocations": [],
+            "usage": "",
+            "synonyms": [],
+            "antonyms": [],
+            "wordFamily": [],
+            "register": ""
+          }
+        ],
+        "sense": {
+          "id": "kaikki:73ac84bdc979bdfba1",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/boast#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "A statement in which someone speaks with excessive pride about their own abilities or achievements.",
+          "example": "His boast that he could finish the race in ten minutes proved unrealistic.",
+          "pos": "noun",
+          "collocations": [],
+          "usage": "",
+          "synonyms": [],
+          "antonyms": [],
+          "wordFamily": [],
+          "register": ""
+        }
+      }
+    },
+    {
+      "index": 481,
+      "row": {
+        "entryId": "ve-5a6ca0e3",
+        "term": "buffet",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-03-group-12",
+        "beforeDisplayHash": "711a4441226d91435569eea5b603e3953d87fde807b4690f6c5fb888e6d50ee7",
+        "sourceHash": "ee97eb32234b270bc10b17a977ca459431e91b0e4cd44d382520b37ec87ba389",
+        "reason": "Replace a long literary passage.",
+        "previousSenses": [
+          {
+            "id": "kaikki:98082e8eeb8469453a",
+            "definition": "A counter or sideboard from which food and drinks are served or may be bought.",
+            "example": "They stayed together during three dances, went out on to the terrace, explored wherever they were permitted to explore, paid two visits to the buffet, and enjoyed themselves much in the same way as if they had been school-children surreptitiously breaking loose from an assembly of grown-ups.",
+            "pos": "noun",
+            "synonyms": [
+              "sideboard",
+              "smorgasbord",
+              "cupboard"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "autobuffet",
+              "buffet bowling",
+              "buffet car",
+              "buffeteria",
+              "finger buffet",
+              "fork buffet",
+              "scatter buffet",
+              "tea buffet"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/buffet#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:98082e8eeb8469453a",
+          "definition": "A counter or sideboard from which food and drinks are served or may be bought.",
+          "example": "The guests helped themselves to sandwiches from the buffet.",
+          "pos": "noun",
+          "synonyms": [
+            "sideboard",
+            "smorgasbord",
+            "cupboard"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "autobuffet",
+            "buffet bowling",
+            "buffet car",
+            "buffeteria",
+            "finger buffet",
+            "fork buffet",
+            "scatter buffet",
+            "tea buffet"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/buffet#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 488,
+      "row": {
+        "entryId": "ve-a7fa3eb",
+        "term": "bully",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-20-group-03",
+        "beforeDisplayHash": "8752475638d73ef76690d984657ac7c2afeeee1291905f8300e753409d2a67f8",
+        "sourceHash": "fe44a11513b20b3692de1fe9559114611810c3d4afa62fb305e433c1f3953ba0",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:d8996501901a1b17d4",
+            "definition": "A person who is intentionally physically or emotionally cruel to others, especially to those whom they perceive as being vulnerable or of less power or privilege.",
+            "example": "A playground bully pushed a girl off the swing.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "countable, uncountable",
+            "wordFamily": [
+              "American bully",
+              "antibully",
+              "bastard bully tree",
+              "bulliness",
+              "bully-boy",
+              "bullycide",
+              "bullydom",
+              "bullyee",
+              "bullyish",
+              "bullyism",
+              "bullylike",
+              "bullyman",
+              "bully-off",
+              "bullyproof",
+              "bullysome",
+              "bully stick",
+              "bully tree",
+              "bully XL",
+              "crybully",
+              "cyberbully",
+              "flat-track bully",
+              "nonbully",
+              "white bully",
+              "XL bully"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/bully#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:d8996501901a1b17d4",
+          "definition": "A person who is intentionally physically or emotionally cruel to others, especially to those whom they perceive as being vulnerable or of less power or privilege.",
+          "example": "A playground bully pushed a girl off the swing.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "countable, uncountable",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/bully#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 487,
+      "row": {
+        "entryId": "ve-a7fa3eb",
+        "term": "bully",
+        "beforeDisplayHash": "8752475638d73ef76690d984657ac7c2afeeee1291905f8300e753409d2a67f8",
+        "sourceHash": "fe44a11513b20b3692de1fe9559114611810c3d4afa62fb305e433c1f3953ba0",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:d8996501901a1b17d4",
+            "definition": "A person who is intentionally physically or emotionally cruel to others, especially to those whom they perceive as being vulnerable or of less power or privilege.",
+            "example": "A playground bully pushed a girl off the swing.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "countable, uncountable",
+            "wordFamily": [
+              "American bully",
+              "antibully",
+              "bastard bully tree",
+              "bulliness",
+              "bully-boy",
+              "bullycide",
+              "bullydom",
+              "bullyee",
+              "bullyish",
+              "bullyism",
+              "bullylike",
+              "bullyman",
+              "bully-off",
+              "bullyproof",
+              "bullysome",
+              "bully stick",
+              "bully tree",
+              "bully XL",
+              "crybully",
+              "cyberbully",
+              "flat-track bully",
+              "nonbully",
+              "white bully",
+              "XL bully"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/bully#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:d8996501901a1b17d4",
+          "definition": "A person who is intentionally physically or emotionally cruel to others, especially to those whom they perceive as being vulnerable or of less power or privilege.",
+          "example": "A playground bully pushed a girl off the swing.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "countable, uncountable",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/bully#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 502,
+      "row": {
+        "entryId": "ve-a69a97b8",
+        "term": "burglar",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-01-group-01",
+        "beforeDisplayHash": "e915d6f535db2a2c35941b2c302e8d6b748477854e12f0c970e70c705675901b",
+        "sourceHash": "a7ce6b8cd8263191058162d7bea59d3225ca5445f5fa5cf432d98575642923fb",
+        "reason": "The phrase breaks in to premises has a preposition error.",
+        "previousSenses": [
+          {
+            "id": "kaikki:a94c5f7e519abac4e9",
+            "definition": "A person who breaks in to premises with the intent of committing a crime, usually theft.",
+            "example": "The burglar made off with a large diamond from the museum.",
+            "pos": "noun",
+            "synonyms": [
+              "burglarizer",
+              "housebreaker",
+              "burglar",
+              "cracksman",
+              "drawlatch",
+              "sneck lifter"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/burglar#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:a94c5f7e519abac4e9",
+          "definition": "Someone who enters a building illegally, usually to steal something.",
+          "example": "The burglar made off with a large diamond from the museum.",
+          "pos": "noun",
+          "synonyms": [
+            "housebreaker"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/burglar#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 504,
+      "row": {
+        "entryId": "ve-5a61dfa8",
+        "term": "buried",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-02-group-01",
+        "beforeDisplayHash": "124c23200c8ddaeb979f113dfe51fec2fd8ffae882c19d116f011d7f7b31f8be",
+        "sourceHash": "86939c4d63e8244cc1c7ebf2fd71764095214ce8aba883475edba38990468167",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:6198e0722e68d830be",
+            "definition": "Placed in a grave at a burial.",
+            "example": "The archaeologists found a buried skeleton beneath the church floor.",
+            "pos": "adj",
+            "synonyms": [],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "buried penis",
+              "buried treasure",
+              "buried valley",
+              "dead and buried",
+              "dead 'n' buried"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/buried#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:6198e0722e68d830be",
+          "definition": "Placed in a grave at a burial.",
+          "example": "The archaeologists found a buried skeleton beneath the church floor.",
+          "pos": "adj",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/buried#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 511,
+      "row": {
+        "entryId": "ve-b874961",
+        "term": "bus",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-01-group-01",
+        "beforeDisplayHash": "9482f8c874dac1dcf9fa1b0d1a950c39235b7fb535bd25a6947f2dc6aca723fe",
+        "sourceHash": "570f3f4f93d214b323b5c070a652dda848165cad625124ca4465acda7ca2d594",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:5c48061c5b2de04027",
+            "definition": "A motor vehicle for transporting large numbers of people along roads.",
+            "example": "I'm on the bus.",
+            "pos": "noun",
+            "synonyms": [
+              "autobus",
+              "coach",
+              "loser cruiser",
+              "motorbus",
+              "motorcoach",
+              "omnibus",
+              "Shillibeer"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "address bus",
+              "airbus",
+              "Airbus",
+              "and then everyone on the bus clapped",
+              "articulated bus",
+              "baht bus",
+              "banana bus",
+              "bangbus",
+              "battle bus",
+              "battlebus",
+              "bendy bus",
+              "boo-boo bus",
+              "bookbus",
+              "Boris bus",
+              "busable",
+              "busbar",
+              "bus bar",
+              "bus boy",
+              "bus bridge",
+              "bus buddy",
+              "bus bulb",
+              "bus captain",
+              "bus conductor",
+              "bus conductress",
+              "bus driver",
+              "bus duct",
+              "bus factor",
+              "bus fare",
+              "busful",
+              "bus girl"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/bus#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:5c48061c5b2de04027",
+          "definition": "A motor vehicle for transporting large numbers of people along roads.",
+          "example": "I'm on the bus.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "address bus",
+            "airbus",
+            "Airbus",
+            "and then everyone on the bus clapped",
+            "articulated bus",
+            "baht bus",
+            "banana bus",
+            "bangbus",
+            "battle bus",
+            "battlebus",
+            "bendy bus",
+            "boo-boo bus",
+            "bookbus",
+            "Boris bus",
+            "busable",
+            "busbar",
+            "bus bar",
+            "bus boy",
+            "bus bridge",
+            "bus buddy",
+            "bus bulb",
+            "bus captain",
+            "bus conductor",
+            "bus conductress",
+            "bus driver",
+            "bus duct",
+            "bus factor",
+            "bus fare",
+            "busful",
+            "bus girl"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/bus#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 510,
+      "row": {
+        "entryId": "ve-b874961",
+        "term": "bus",
+        "beforeDisplayHash": "9482f8c874dac1dcf9fa1b0d1a950c39235b7fb535bd25a6947f2dc6aca723fe",
+        "sourceHash": "570f3f4f93d214b323b5c070a652dda848165cad625124ca4465acda7ca2d594",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:5c48061c5b2de04027",
+            "definition": "A motor vehicle for transporting large numbers of people along roads.",
+            "example": "I'm on the bus.",
+            "pos": "noun",
+            "synonyms": [
+              "autobus",
+              "coach",
+              "loser cruiser",
+              "motorbus",
+              "motorcoach",
+              "omnibus",
+              "Shillibeer"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "address bus",
+              "airbus",
+              "Airbus",
+              "and then everyone on the bus clapped",
+              "articulated bus",
+              "baht bus",
+              "banana bus",
+              "bangbus",
+              "battle bus",
+              "battlebus",
+              "bendy bus",
+              "boo-boo bus",
+              "bookbus",
+              "Boris bus",
+              "busable",
+              "busbar",
+              "bus bar",
+              "bus boy",
+              "bus bridge",
+              "bus buddy",
+              "bus bulb",
+              "bus captain",
+              "bus conductor",
+              "bus conductress",
+              "bus driver",
+              "bus duct",
+              "bus factor",
+              "bus fare",
+              "busful",
+              "bus girl"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/bus#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:5c48061c5b2de04027",
+          "definition": "A motor vehicle for transporting large numbers of people along roads.",
+          "example": "I'm on the bus.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "address bus",
+            "airbus",
+            "Airbus",
+            "and then everyone on the bus clapped",
+            "articulated bus",
+            "baht bus",
+            "banana bus",
+            "bangbus",
+            "battle bus",
+            "battlebus",
+            "bendy bus",
+            "boo-boo bus",
+            "bookbus",
+            "Boris bus",
+            "busable",
+            "busbar",
+            "bus bar",
+            "bus boy",
+            "bus bridge",
+            "bus buddy",
+            "bus bulb",
+            "bus captain",
+            "bus conductor",
+            "bus conductress",
+            "bus driver",
+            "bus duct",
+            "bus factor",
+            "bus fare",
+            "busful",
+            "bus girl"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/bus#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 523,
+      "row": {
+        "entryId": "ve-b874966",
+        "term": "but",
+        "bookId": "ielts-listening-essentials",
+        "unitId": "ielts-listening-essentials-chapter-01-group-01",
+        "beforeDisplayHash": "13acb715ba0a0478fcd7daf657877aba86dbadb7323665a7137efab904f88e21",
+        "sourceHash": "b77eed4534b497414599436864c5f1d424432d6c1fa8b9c31fcee7c5364e220e",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:4a8616b67bf8bf6de0",
+            "definition": "Apart from, except (for), excluding.",
+            "example": "Everyone but Father left early.",
+            "pos": "prep",
+            "synonyms": [
+              "barring",
+              "except for",
+              "save for",
+              "apart",
+              "apart from",
+              "aside",
+              "aside from",
+              "bar",
+              "barring",
+              "besides",
+              "but",
+              "but for",
+              "except",
+              "except for",
+              "excepting",
+              "excluding",
+              "forby",
+              "modulo",
+              "not counting",
+              "other than",
+              "outtake",
+              "save",
+              "save for",
+              "saving",
+              "with the exception of"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/but#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:4a8616b67bf8bf6de0",
+          "definition": "Apart from, except (for), excluding.",
+          "example": "Everyone but Father left early.",
+          "pos": "prep",
+          "synonyms": [
+            "except",
+            "apart from"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/but#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 529,
+      "row": {
+        "entryId": "ve-b87496b",
+        "term": "buy",
+        "bookId": "ielts-listening-essentials",
+        "unitId": "ielts-listening-essentials-chapter-05-group-01",
+        "beforeDisplayHash": "f65388054759f704d8e4e0a5cd08419e545b2dc3eedaf0b6e113a2e73e2e9be1",
+        "sourceHash": "4ea56991a7c127ea604c9e423989fd9f94ca85936ce8b8391a56bb47366d2e4d",
+        "reason": "The old example starts with an ambiguous contraction.",
+        "previousSenses": [
+          {
+            "id": "kaikki:fab8c90925c4e45489",
+            "definition": "To obtain (something) in exchange for money or goods.",
+            "example": "Who'd Father buy the car for? He bought it for me, not for you.",
+            "pos": "verb",
+            "synonyms": [
+              "cheap",
+              "purchase"
+            ],
+            "antonyms": [
+              "cheap",
+              "sell",
+              "vend",
+              "disbelieve",
+              "reject",
+              "pitch",
+              "barter",
+              "pay",
+              "steal"
+            ],
+            "collocations": [],
+            "usage": "ditransitive",
+            "register": "ditransitive, transitive",
+            "wordFamily": [
+              "bought and paid for",
+              "bought priesthood",
+              "bring-and-buy",
+              "bring-and-buy sale",
+              "buyability",
+              "buyable",
+              "buy a dog and bark oneself",
+              "buy and hold",
+              "buy and pay for",
+              "buy a pup",
+              "buy a ticket to",
+              "buy back",
+              "buy-back",
+              "buy-bust",
+              "buycott",
+              "buy down",
+              "buy-down",
+              "buyer",
+              "buy in",
+              "buy-in",
+              "buying guide",
+              "buying power",
+              "buying temperature",
+              "buy into",
+              "buy it",
+              "buy low, sell high",
+              "buy nice or buy twice",
+              "buy off",
+              "buy-off",
+              "buy off on"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/buy#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:fab8c90925c4e45489",
+          "definition": "To obtain (something) in exchange for money or goods.",
+          "example": "We bought our train tickets online.",
+          "pos": "verb",
+          "synonyms": [
+            "purchase"
+          ],
+          "antonyms": [
+            "sell"
+          ],
+          "collocations": [],
+          "usage": "ditransitive",
+          "register": "ditransitive, transitive",
+          "wordFamily": [
+            "bought and paid for",
+            "bought priesthood",
+            "bring-and-buy",
+            "bring-and-buy sale",
+            "buyability",
+            "buyable",
+            "buy a dog and bark oneself",
+            "buy and hold",
+            "buy and pay for",
+            "buy a pup",
+            "buy a ticket to",
+            "buy back",
+            "buy-back",
+            "buy-bust",
+            "buycott",
+            "buy down",
+            "buy-down",
+            "buyer",
+            "buy in",
+            "buy-in",
+            "buying guide",
+            "buying power",
+            "buying temperature",
+            "buy into",
+            "buy it",
+            "buy low, sell high",
+            "buy nice or buy twice",
+            "buy off",
+            "buy-off",
+            "buy off on"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/buy#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "bought"
+      }
+    },
+    {
+      "index": 528,
+      "row": {
+        "entryId": "ve-b87496b",
+        "term": "buy",
+        "beforeDisplayHash": "f65388054759f704d8e4e0a5cd08419e545b2dc3eedaf0b6e113a2e73e2e9be1",
+        "sourceHash": "4ea56991a7c127ea604c9e423989fd9f94ca85936ce8b8391a56bb47366d2e4d",
+        "reason": "The old example starts with an ambiguous contraction.",
+        "previousSenses": [
+          {
+            "id": "kaikki:fab8c90925c4e45489",
+            "definition": "To obtain (something) in exchange for money or goods.",
+            "example": "Who'd Father buy the car for? He bought it for me, not for you.",
+            "pos": "verb",
+            "synonyms": [
+              "cheap",
+              "purchase"
+            ],
+            "antonyms": [
+              "cheap",
+              "sell",
+              "vend",
+              "disbelieve",
+              "reject",
+              "pitch",
+              "barter",
+              "pay",
+              "steal"
+            ],
+            "collocations": [],
+            "usage": "ditransitive",
+            "register": "ditransitive, transitive",
+            "wordFamily": [
+              "bought and paid for",
+              "bought priesthood",
+              "bring-and-buy",
+              "bring-and-buy sale",
+              "buyability",
+              "buyable",
+              "buy a dog and bark oneself",
+              "buy and hold",
+              "buy and pay for",
+              "buy a pup",
+              "buy a ticket to",
+              "buy back",
+              "buy-back",
+              "buy-bust",
+              "buycott",
+              "buy down",
+              "buy-down",
+              "buyer",
+              "buy in",
+              "buy-in",
+              "buying guide",
+              "buying power",
+              "buying temperature",
+              "buy into",
+              "buy it",
+              "buy low, sell high",
+              "buy nice or buy twice",
+              "buy off",
+              "buy-off",
+              "buy off on"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/buy#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:fab8c90925c4e45489",
+          "definition": "To obtain (something) in exchange for money or goods.",
+          "example": "We bought our train tickets online.",
+          "pos": "verb",
+          "synonyms": [
+            "purchase"
+          ],
+          "antonyms": [
+            "sell"
+          ],
+          "collocations": [],
+          "usage": "ditransitive",
+          "register": "ditransitive, transitive",
+          "wordFamily": [
+            "bought and paid for",
+            "bought priesthood",
+            "bring-and-buy",
+            "bring-and-buy sale",
+            "buyability",
+            "buyable",
+            "buy a dog and bark oneself",
+            "buy and hold",
+            "buy and pay for",
+            "buy a pup",
+            "buy a ticket to",
+            "buy back",
+            "buy-back",
+            "buy-bust",
+            "buycott",
+            "buy down",
+            "buy-down",
+            "buyer",
+            "buy in",
+            "buy-in",
+            "buying guide",
+            "buying power",
+            "buying temperature",
+            "buy into",
+            "buy it",
+            "buy low, sell high",
+            "buy nice or buy twice",
+            "buy off",
+            "buy-off",
+            "buy off on"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/buy#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "bought"
+      }
+    },
+    {
+      "index": 540,
+      "row": {
+        "entryId": "ve-fe6f8f9c",
+        "term": "cable car",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-03-group-02",
+        "beforeDisplayHash": "0c9f676a89d1da6b586a1c2fb70a4753b05d2c20f427fb97d083fde9927c04d9",
+        "sourceHash": "72d154c186e363cd389ed16668e7e2982641e299d74772cba7071a0231ac1a44",
+        "reason": "The original definition is missing an article and uses an incorrect preposition.",
+        "previousSenses": [
+          {
+            "id": "kaikki:45df61c6c725a0df76",
+            "definition": "A streetcar moved by gripping to rotating loop of cable running along the track.",
+            "example": "We took the cable car up the steep street.",
+            "pos": "noun",
+            "synonyms": [
+              "cable tram",
+              "cable tramway"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "Philippines, US",
+            "register": "Philippines, US",
+            "wordFamily": [],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/cable_car#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:45df61c6c725a0df76",
+          "definition": "A street vehicle pulled along rails by a moving cable.",
+          "example": "We took the cable car up the steep street.",
+          "pos": "noun",
+          "synonyms": [
+            "cable tram",
+            "cable tramway"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "Philippines, US",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/cable_car#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 558,
+      "row": {
+        "entryId": "ve-5ba349fc",
+        "term": "campus",
+        "bookId": "ielts-listening-essentials",
+        "unitId": "ielts-listening-essentials-chapter-02-group-18",
+        "beforeDisplayHash": "062715a8119ff8744fa5c6bbbdd14628e291fbaa8dcbf5188248e7ca02307fce",
+        "sourceHash": "e358511ae5e93e0b0df3d40b45ae0e2865e97cb8e8c277c76c995e33a5675cb7",
+        "reason": "The inherited label often has no useful meaning by itself.",
+        "previousSenses": [
+          {
+            "id": "kaikki:cfd0c424e80b6a6e20",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/campus#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "The grounds or property of a school, college, university, business, church, or hospital, often understood to include buildings and other structures.",
+            "example": "The campus is sixty hectares in size.",
+            "pos": "noun",
+            "collocations": [
+              "a university campus",
+              "live on campus"
+            ],
+            "usage": "often",
+            "synonyms": [],
+            "antonyms": [],
+            "distinctions": [
+              "A campus is the site and buildings of an institution; a faculty may be a staff group or academic division."
+            ],
+            "wordFamily": [
+              "big man on campus",
+              "campus carry",
+              "campuslike",
+              "campuswide",
+              "closed campus",
+              "intercampus",
+              "intracampus",
+              "megacampus",
+              "multicampus",
+              "noncampus",
+              "off-campus",
+              "on-campus",
+              "satellite campus"
+            ],
+            "register": "often"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:cfd0c424e80b6a6e20",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/campus#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "The land and buildings of a university, college or other institution.",
+          "example": "The campus is sixty hectares in size.",
+          "pos": "noun",
+          "collocations": [
+            "a university campus",
+            "live on campus"
+          ],
+          "usage": "often",
+          "synonyms": [],
+          "antonyms": [],
+          "distinctions": [
+            "A campus is the site and buildings of an institution; a faculty may be a staff group or academic division."
+          ],
+          "wordFamily": [
+            "big man on campus",
+            "campus carry",
+            "campuslike",
+            "campuswide",
+            "closed campus",
+            "intercampus",
+            "intracampus",
+            "megacampus",
+            "multicampus",
+            "noncampus",
+            "off-campus",
+            "on-campus",
+            "satellite campus"
+          ],
+          "register": "Countable"
+        }
+      }
+    },
+    {
+      "index": 557,
+      "row": {
+        "entryId": "ve-5ba349fc",
+        "term": "campus",
+        "beforeDisplayHash": "062715a8119ff8744fa5c6bbbdd14628e291fbaa8dcbf5188248e7ca02307fce",
+        "sourceHash": "e358511ae5e93e0b0df3d40b45ae0e2865e97cb8e8c277c76c995e33a5675cb7",
+        "reason": "The inherited label often has no useful meaning by itself.",
+        "previousSenses": [
+          {
+            "id": "kaikki:cfd0c424e80b6a6e20",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/campus#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "The grounds or property of a school, college, university, business, church, or hospital, often understood to include buildings and other structures.",
+            "example": "The campus is sixty hectares in size.",
+            "pos": "noun",
+            "collocations": [
+              "a university campus",
+              "live on campus"
+            ],
+            "usage": "often",
+            "synonyms": [],
+            "antonyms": [],
+            "distinctions": [
+              "A campus is the site and buildings of an institution; a faculty may be a staff group or academic division."
+            ],
+            "wordFamily": [
+              "big man on campus",
+              "campus carry",
+              "campuslike",
+              "campuswide",
+              "closed campus",
+              "intercampus",
+              "intracampus",
+              "megacampus",
+              "multicampus",
+              "noncampus",
+              "off-campus",
+              "on-campus",
+              "satellite campus"
+            ],
+            "register": "often"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:cfd0c424e80b6a6e20",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/campus#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "The land and buildings of a university, college or other institution.",
+          "example": "The campus is sixty hectares in size.",
+          "pos": "noun",
+          "collocations": [
+            "a university campus",
+            "live on campus"
+          ],
+          "usage": "often",
+          "synonyms": [],
+          "antonyms": [],
+          "distinctions": [
+            "A campus is the site and buildings of an institution; a faculty may be a staff group or academic division."
+          ],
+          "wordFamily": [
+            "big man on campus",
+            "campus carry",
+            "campuslike",
+            "campuswide",
+            "closed campus",
+            "intercampus",
+            "intracampus",
+            "megacampus",
+            "multicampus",
+            "noncampus",
+            "off-campus",
+            "on-campus",
+            "satellite campus"
+          ],
+          "register": "Countable"
+        }
+      }
+    },
+    {
+      "index": 605,
+      "row": {
+        "entryId": "ve-7c70c25c",
+        "term": "cash",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-16-group-02",
+        "beforeDisplayHash": "539f798b6ef56455d6f517cf0a08ddb53a681d3e7826c504d10b61c959ae4924",
+        "sourceHash": "882eb86e544ea1da74ab5db850b4e2540c3682ee946fa203bf003ccdf9ecca79",
+        "reason": "Contrast physical money with an electronic payment.",
+        "previousSenses": [
+          {
+            "id": "kaikki:cdbd8b3e36a6585d73",
+            "definition": "Money in the form of notes or bills and coins, as opposed to checks, credit or electronic transactions.",
+            "example": "How are you off for cash? After you bounced those checks last time, they want to be paid in cash.",
+            "pos": "noun",
+            "synonyms": [
+              "cash money",
+              "cold hard cash"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "usually",
+            "register": "uncountable, usually",
+            "wordFamily": [
+              "actual cash value",
+              "ash cash",
+              "cash advance",
+              "cash and carry",
+              "cash and carry trade",
+              "Cash App",
+              "cash-back",
+              "cashback",
+              "cash bar",
+              "cash basis",
+              "cashbook",
+              "cashbox",
+              "cash-box",
+              "cash box",
+              "cash boy",
+              "cash card",
+              "cash carrier",
+              "cash cow",
+              "cash crop",
+              "cash desk",
+              "cash dispenser",
+              "cash drag",
+              "cashectomy",
+              "cash fag",
+              "cash-fag",
+              "cashfag",
+              "cash flow",
+              "cash-flow",
+              "cash for crash",
+              "cash game"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/cash#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:cdbd8b3e36a6585d73",
+          "definition": "Money in the form of notes or bills and coins, as opposed to checks, credit or electronic transactions.",
+          "example": "The shop accepts both cash and card payments.",
+          "pos": "noun",
+          "synonyms": [
+            "cash money",
+            "cold hard cash"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "usually",
+          "register": "uncountable, usually",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/cash#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 604,
+      "row": {
+        "entryId": "ve-7c70c25c",
+        "term": "cash",
+        "beforeDisplayHash": "539f798b6ef56455d6f517cf0a08ddb53a681d3e7826c504d10b61c959ae4924",
+        "sourceHash": "882eb86e544ea1da74ab5db850b4e2540c3682ee946fa203bf003ccdf9ecca79",
+        "reason": "Contrast physical money with an electronic payment.",
+        "previousSenses": [
+          {
+            "id": "kaikki:cdbd8b3e36a6585d73",
+            "definition": "Money in the form of notes or bills and coins, as opposed to checks, credit or electronic transactions.",
+            "example": "How are you off for cash? After you bounced those checks last time, they want to be paid in cash.",
+            "pos": "noun",
+            "synonyms": [
+              "cash money",
+              "cold hard cash"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "usually",
+            "register": "uncountable, usually",
+            "wordFamily": [
+              "actual cash value",
+              "ash cash",
+              "cash advance",
+              "cash and carry",
+              "cash and carry trade",
+              "Cash App",
+              "cash-back",
+              "cashback",
+              "cash bar",
+              "cash basis",
+              "cashbook",
+              "cashbox",
+              "cash-box",
+              "cash box",
+              "cash boy",
+              "cash card",
+              "cash carrier",
+              "cash cow",
+              "cash crop",
+              "cash desk",
+              "cash dispenser",
+              "cash drag",
+              "cashectomy",
+              "cash fag",
+              "cash-fag",
+              "cashfag",
+              "cash flow",
+              "cash-flow",
+              "cash for crash",
+              "cash game"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/cash#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:cdbd8b3e36a6585d73",
+          "definition": "Money in the form of notes or bills and coins, as opposed to checks, credit or electronic transactions.",
+          "example": "The shop accepts both cash and card payments.",
+          "pos": "noun",
+          "synonyms": [
+            "cash money",
+            "cold hard cash"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "usually",
+          "register": "uncountable, usually",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/cash#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 613,
+      "row": {
+        "entryId": "ve-5baa4a6c",
+        "term": "casual",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-02-group-01",
+        "beforeDisplayHash": "4054483a7a3d391029e2cd88ceab85e9cce2bce1f8db24ae806571847353637b",
+        "sourceHash": "90dc2083c12f92016f9ef07ac36957737cbe9d1f3b75e764c883739658e02e2f",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:707591648d6d65ce05",
+            "definition": "Happening by chance.",
+            "example": "They only had casual meetings.",
+            "pos": "adj",
+            "synonyms": [
+              "accidental",
+              "fortuitous",
+              "incidental",
+              "occasional",
+              "random",
+              "accidental",
+              "accidentary",
+              "adventitious",
+              "by accident",
+              "by the by",
+              "casual",
+              "causeless",
+              "chanceable",
+              "fortuitous",
+              "incidental",
+              "lippening",
+              "occasional",
+              "random",
+              "serendipitous",
+              "unforeseen",
+              "unintended",
+              "unintentional",
+              "unplanned"
+            ],
+            "antonyms": [
+              "inevitable",
+              "necessary"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "business casual",
+              "casual alien",
+              "casual Friday",
+              "casual gaming",
+              "casualisation",
+              "casualism",
+              "casualist",
+              "casualization",
+              "casualize",
+              "casually",
+              "casualness",
+              "casual sex",
+              "casualty",
+              "casual ward",
+              "casual water",
+              "casualwear",
+              "decasualize",
+              "fast casual",
+              "filthy casual",
+              "fine casual",
+              "hypercasual",
+              "noncasual",
+              "overcasual",
+              "semicasual",
+              "smart casual",
+              "ultracasual",
+              "uncasual"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/casual#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:707591648d6d65ce05",
+          "definition": "Happening by chance.",
+          "example": "They only had casual meetings.",
+          "pos": "adj",
+          "synonyms": [
+            "accidental"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/casual#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 612,
+      "row": {
+        "entryId": "ve-5baa4a6c",
+        "term": "casual",
+        "beforeDisplayHash": "4054483a7a3d391029e2cd88ceab85e9cce2bce1f8db24ae806571847353637b",
+        "sourceHash": "90dc2083c12f92016f9ef07ac36957737cbe9d1f3b75e764c883739658e02e2f",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:707591648d6d65ce05",
+            "definition": "Happening by chance.",
+            "example": "They only had casual meetings.",
+            "pos": "adj",
+            "synonyms": [
+              "accidental",
+              "fortuitous",
+              "incidental",
+              "occasional",
+              "random",
+              "accidental",
+              "accidentary",
+              "adventitious",
+              "by accident",
+              "by the by",
+              "casual",
+              "causeless",
+              "chanceable",
+              "fortuitous",
+              "incidental",
+              "lippening",
+              "occasional",
+              "random",
+              "serendipitous",
+              "unforeseen",
+              "unintended",
+              "unintentional",
+              "unplanned"
+            ],
+            "antonyms": [
+              "inevitable",
+              "necessary"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "business casual",
+              "casual alien",
+              "casual Friday",
+              "casual gaming",
+              "casualisation",
+              "casualism",
+              "casualist",
+              "casualization",
+              "casualize",
+              "casually",
+              "casualness",
+              "casual sex",
+              "casualty",
+              "casual ward",
+              "casual water",
+              "casualwear",
+              "decasualize",
+              "fast casual",
+              "filthy casual",
+              "fine casual",
+              "hypercasual",
+              "noncasual",
+              "overcasual",
+              "semicasual",
+              "smart casual",
+              "ultracasual",
+              "uncasual"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/casual#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:707591648d6d65ce05",
+          "definition": "Happening by chance.",
+          "example": "They only had casual meetings.",
+          "pos": "adj",
+          "synonyms": [
+            "accidental"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/casual#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 629,
+      "row": {
+        "entryId": "ve-5baaf4ee",
+        "term": "cattle",
+        "bookId": "ielts-listening-practice-21",
+        "unitId": "ielts-listening-practice-21-chapter-03-group-03",
+        "beforeDisplayHash": "75424e997efdefaef17829c5c25577646e67c299c5ba8aa18bf9e719b798f7f7",
+        "sourceHash": "1b2adf39660ecc5b014259e24a7b7f50279868863f680227c97d4d9401ec523b",
+        "reason": "Simplify technical detail and show plural agreement.",
+        "previousSenses": [
+          {
+            "id": "kaikki:808c7a5c58054c6918",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/cattle#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "Domesticated animals of the species Bos taurus (cows, bulls, steers, oxen etc), and other hoofed mammals of the genus Bos.",
+            "example": "Many cattle were suffering from a disease called BSE.",
+            "pos": "noun",
+            "collocations": [
+              "a herd of cattle",
+              "raise cattle"
+            ],
+            "usage": "plural, plural-normally",
+            "synonyms": [],
+            "antonyms": [],
+            "distinctions": [
+              "Cattle is a plural noun. For one animal, use one head of cattle or a specific term such as cow or bull."
+            ],
+            "wordFamily": [
+              "all hat and no cattle",
+              "ant cattle",
+              "anticattle",
+              "Australian cattle dog",
+              "black cattle",
+              "catalo",
+              "cattabu",
+              "cattalo",
+              "cattelo",
+              "cattle beast",
+              "cattlebeast",
+              "cattle-buyer",
+              "cattle cake",
+              "cattle-cake",
+              "cattle call",
+              "cattle car",
+              "cattle catcher",
+              "cattle chamois",
+              "cattle class",
+              "Cattle Creek",
+              "cattle creep",
+              "cattle crush",
+              "cattle dock",
+              "cattle dog",
+              "cattledom",
+              "cattle drive",
+              "cattle-drive",
+              "cattle driver",
+              "cattle drover",
+              "cattle egret"
+            ],
+            "register": "plural, plural-normally"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:808c7a5c58054c6918",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/cattle#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "Farm animals such as cows and bulls kept for milk or meat.",
+          "example": "The cattle are grazing in the field.",
+          "pos": "noun",
+          "collocations": [
+            "a herd of cattle",
+            "raise cattle"
+          ],
+          "usage": "plural, plural-normally",
+          "synonyms": [],
+          "antonyms": [],
+          "distinctions": [
+            "Cattle is a plural noun. For one animal, use one head of cattle or a specific term such as cow or bull."
+          ],
+          "wordFamily": [
+            "all hat and no cattle",
+            "ant cattle",
+            "anticattle",
+            "Australian cattle dog",
+            "black cattle",
+            "catalo",
+            "cattabu",
+            "cattalo",
+            "cattelo",
+            "cattle beast",
+            "cattlebeast",
+            "cattle-buyer",
+            "cattle cake",
+            "cattle-cake",
+            "cattle call",
+            "cattle car",
+            "cattle catcher",
+            "cattle chamois",
+            "cattle class",
+            "Cattle Creek",
+            "cattle creep",
+            "cattle crush",
+            "cattle dock",
+            "cattle dog",
+            "cattledom",
+            "cattle drive",
+            "cattle-drive",
+            "cattle driver",
+            "cattle drover",
+            "cattle egret"
+          ],
+          "register": "Plural"
+        }
+      }
+    },
+    {
+      "index": 628,
+      "row": {
+        "entryId": "ve-5baaf4ee",
+        "term": "cattle",
+        "beforeDisplayHash": "75424e997efdefaef17829c5c25577646e67c299c5ba8aa18bf9e719b798f7f7",
+        "sourceHash": "1b2adf39660ecc5b014259e24a7b7f50279868863f680227c97d4d9401ec523b",
+        "reason": "Simplify technical detail and show plural agreement.",
+        "previousSenses": [
+          {
+            "id": "kaikki:808c7a5c58054c6918",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/cattle#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "Domesticated animals of the species Bos taurus (cows, bulls, steers, oxen etc), and other hoofed mammals of the genus Bos.",
+            "example": "Many cattle were suffering from a disease called BSE.",
+            "pos": "noun",
+            "collocations": [
+              "a herd of cattle",
+              "raise cattle"
+            ],
+            "usage": "plural, plural-normally",
+            "synonyms": [],
+            "antonyms": [],
+            "distinctions": [
+              "Cattle is a plural noun. For one animal, use one head of cattle or a specific term such as cow or bull."
+            ],
+            "wordFamily": [
+              "all hat and no cattle",
+              "ant cattle",
+              "anticattle",
+              "Australian cattle dog",
+              "black cattle",
+              "catalo",
+              "cattabu",
+              "cattalo",
+              "cattelo",
+              "cattle beast",
+              "cattlebeast",
+              "cattle-buyer",
+              "cattle cake",
+              "cattle-cake",
+              "cattle call",
+              "cattle car",
+              "cattle catcher",
+              "cattle chamois",
+              "cattle class",
+              "Cattle Creek",
+              "cattle creep",
+              "cattle crush",
+              "cattle dock",
+              "cattle dog",
+              "cattledom",
+              "cattle drive",
+              "cattle-drive",
+              "cattle driver",
+              "cattle drover",
+              "cattle egret"
+            ],
+            "register": "plural, plural-normally"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:808c7a5c58054c6918",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/cattle#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "Farm animals such as cows and bulls kept for milk or meat.",
+          "example": "The cattle are grazing in the field.",
+          "pos": "noun",
+          "collocations": [
+            "a herd of cattle",
+            "raise cattle"
+          ],
+          "usage": "plural, plural-normally",
+          "synonyms": [],
+          "antonyms": [],
+          "distinctions": [
+            "Cattle is a plural noun. For one animal, use one head of cattle or a specific term such as cow or bull."
+          ],
+          "wordFamily": [
+            "all hat and no cattle",
+            "ant cattle",
+            "anticattle",
+            "Australian cattle dog",
+            "black cattle",
+            "catalo",
+            "cattabu",
+            "cattalo",
+            "cattelo",
+            "cattle beast",
+            "cattlebeast",
+            "cattle-buyer",
+            "cattle cake",
+            "cattle-cake",
+            "cattle call",
+            "cattle car",
+            "cattle catcher",
+            "cattle chamois",
+            "cattle class",
+            "Cattle Creek",
+            "cattle creep",
+            "cattle crush",
+            "cattle dock",
+            "cattle dog",
+            "cattledom",
+            "cattle drive",
+            "cattle-drive",
+            "cattle driver",
+            "cattle drover",
+            "cattle egret"
+          ],
+          "register": "Plural"
+        }
+      }
+    },
+    {
+      "index": 677,
+      "row": {
+        "entryId": "ve-7c70e6db",
+        "term": "chat",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-01-group-02",
+        "beforeDisplayHash": "b65cc16f47eb294a88b74f52dbb327183b63d37ff64cc0dad26c18da51f7066e",
+        "sourceHash": "1fac5c4250cab238c3b253845d246f1c180df1a9ce791f115c2bb3780ea324ae",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:b996a03c55f924059b",
+            "definition": "To be engaged in informal conversation.",
+            "example": "She chatted with her friend in the cafe.",
+            "pos": "verb",
+            "synonyms": [
+              "confab",
+              "discourse",
+              "parley",
+              "chat",
+              "common",
+              "confab",
+              "confabulate",
+              "conversate",
+              "converse",
+              "convo",
+              "discourse",
+              "jaw",
+              "parley",
+              "treat",
+              "word"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "chat away",
+              "chatline",
+              "chat shit",
+              "chat show",
+              "chat up",
+              "chat-up line",
+              "chop and chat",
+              "live-chat"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/chat#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:b996a03c55f924059b",
+          "definition": "To be engaged in informal conversation.",
+          "example": "She chatted with her friend in the cafe.",
+          "pos": "verb",
+          "synonyms": [
+            "talk informally"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "chatty"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/chat#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        },
+        "form": "chatted"
+      }
+    },
+    {
+      "index": 708,
+      "row": {
+        "entryId": "ve-a8db12c",
+        "term": "chest",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-01-group-02",
+        "beforeDisplayHash": "f40690d1941b53f7e0a7d1d77fa7c39f9440a85aa4ef44f5310361af4701fa53",
+        "sourceHash": "c6cb17210e5d002f3818e74fc2650620677136643acfe0f7a786b97a3bb7a29d",
+        "reason": "A convex lid is not typical of all storage chests.",
+        "previousSenses": [
+          {
+            "id": "kaikki:919ce7f69991e891b9",
+            "definition": "A box, now usually a large strong box with a secure convex lid.",
+            "example": "The clothes are kept in a chest.",
+            "pos": "noun",
+            "synonyms": [
+              "trunk"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "acute chest syndrome",
+              "Armada chest",
+              "arm-chest",
+              "bachelor's chest",
+              "bad chest",
+              "barrel chest",
+              "beat one's chest",
+              "beat out the chest",
+              "blanket chest",
+              "bookchest",
+              "chestage",
+              "chestal",
+              "chest bag",
+              "chest band",
+              "chest-beating",
+              "chest becket",
+              "chest breather",
+              "chest-bump",
+              "chest bump",
+              "chest button",
+              "chest candy",
+              "chest cavity",
+              "chest cold",
+              "chest day",
+              "chest expander",
+              "chestfeed",
+              "chestfeeder",
+              "chest freezer",
+              "chestful",
+              "chestguard"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/chest#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:919ce7f69991e891b9",
+          "definition": "A large, sturdy box with a lid, often used for storage.",
+          "example": "The clothes are kept in a chest.",
+          "pos": "noun",
+          "synonyms": [
+            "trunk"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "acute chest syndrome",
+            "Armada chest",
+            "arm-chest",
+            "bachelor's chest",
+            "bad chest",
+            "barrel chest",
+            "beat one's chest",
+            "beat out the chest",
+            "blanket chest",
+            "bookchest",
+            "chestage",
+            "chestal",
+            "chest bag",
+            "chest band",
+            "chest-beating",
+            "chest becket",
+            "chest breather",
+            "chest-bump",
+            "chest bump",
+            "chest button",
+            "chest candy",
+            "chest cavity",
+            "chest cold",
+            "chest day",
+            "chest expander",
+            "chestfeed",
+            "chestfeeder",
+            "chest freezer",
+            "chestful",
+            "chestguard"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/chest#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 759,
+      "row": {
+        "entryId": "ve-dbb1ff1d",
+        "term": "clarity",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-01-group-02",
+        "beforeDisplayHash": "95a39676923fd19d2610db29de65051fb8dba839492c62bb023689ebc2e05c71",
+        "sourceHash": "5fd54789254d8a36e2963a9b9f5c18b7f2490751eedad00c90a6e0e4b3c2b626",
+        "reason": "Use only close equivalents for this meaning and remove misleading source relations.",
+        "previousSenses": [
+          {
+            "id": "kaikki:f866631bc27702de3c",
+            "definition": "The state or measure of being clear, either in appearance, thought or style; lucidity.",
+            "example": "She dreamed with great clarity.",
+            "pos": "noun",
+            "synonyms": [
+              "clearness",
+              "translucency",
+              "transparency"
+            ],
+            "antonyms": [
+              "opacity"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "countable, uncountable",
+            "wordFamily": [
+              "disclarity",
+              "hyperclarity",
+              "inclarity",
+              "moment of clarity",
+              "post-nut clarity",
+              "unclarity"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/clarity#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:f866631bc27702de3c",
+          "definition": "The state or measure of being clear, either in appearance, thought or style; lucidity.",
+          "example": "She dreamed with great clarity.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "countable, uncountable",
+          "wordFamily": [
+            "disclarity",
+            "hyperclarity",
+            "inclarity",
+            "moment of clarity",
+            "post-nut clarity",
+            "unclarity"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/clarity#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 758,
+      "row": {
+        "entryId": "ve-dbb1ff1d",
+        "term": "clarity",
+        "beforeDisplayHash": "95a39676923fd19d2610db29de65051fb8dba839492c62bb023689ebc2e05c71",
+        "sourceHash": "5fd54789254d8a36e2963a9b9f5c18b7f2490751eedad00c90a6e0e4b3c2b626",
+        "reason": "Use only close equivalents for this meaning and remove misleading source relations.",
+        "previousSenses": [
+          {
+            "id": "kaikki:f866631bc27702de3c",
+            "definition": "The state or measure of being clear, either in appearance, thought or style; lucidity.",
+            "example": "She dreamed with great clarity.",
+            "pos": "noun",
+            "synonyms": [
+              "clearness",
+              "translucency",
+              "transparency"
+            ],
+            "antonyms": [
+              "opacity"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "countable, uncountable",
+            "wordFamily": [
+              "disclarity",
+              "hyperclarity",
+              "inclarity",
+              "moment of clarity",
+              "post-nut clarity",
+              "unclarity"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/clarity#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:f866631bc27702de3c",
+          "definition": "The state or measure of being clear, either in appearance, thought or style; lucidity.",
+          "example": "She dreamed with great clarity.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "countable, uncountable",
+          "wordFamily": [
+            "disclarity",
+            "hyperclarity",
+            "inclarity",
+            "moment of clarity",
+            "post-nut clarity",
+            "unclarity"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/clarity#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 777,
+      "row": {
+        "entryId": "ve-5bffc4ee",
+        "term": "clever",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-02-group-01",
+        "beforeDisplayHash": "f5015014140bb83e646ddd86e3e5743fba85b7738285096a5529c5bd169f90b5",
+        "sourceHash": "6ed34c04f51195d2fdc56b6a78eebdc9234ceb1428d2b2ee097418dfe4919beb",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:31ad905cb585ef53a2",
+            "definition": "Nimble with hands or body; dexterous; skillful; adept.",
+            "example": "My dad is quite clever with his hands, especially at carpentry.",
+            "pos": "adj",
+            "synonyms": [
+              "adroit",
+              "talented"
+            ],
+            "antonyms": [
+              "dull",
+              "stupid",
+              "ineffectual",
+              "naive",
+              "clumsy",
+              "antonym(s) of"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "as clever as a cartload of monkeys",
+              "box clever",
+              "cleverality",
+              "clever arse",
+              "clever-clever",
+              "clever clogs",
+              "clever dick",
+              "cleverish",
+              "cleverly",
+              "cleverness",
+              "cleversome",
+              "cleversticks",
+              "hyperclever",
+              "outclever",
+              "overclever",
+              "too clever by half",
+              "ultraclever",
+              "unclever"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/clever#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:31ad905cb585ef53a2",
+          "definition": "Nimble with hands or body; dexterous; skillful; adept.",
+          "example": "My dad is quite clever with his hands, especially at carpentry.",
+          "pos": "adj",
+          "synonyms": [
+            "adroit",
+            "talented"
+          ],
+          "antonyms": [
+            "dull",
+            "stupid",
+            "ineffectual",
+            "naive",
+            "clumsy",
+            "antonym(s) of"
+          ],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "cleverly",
+            "cleverness"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/clever#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 807,
+      "row": {
+        "entryId": "ve-b874c6d",
+        "term": "cod",
+        "bookId": "ielts-listening-practice-20",
+        "unitId": "ielts-listening-practice-20-chapter-02-group-04",
+        "beforeDisplayHash": "a51d23897157f160b2d73088578353cdce2165138adb88b90c76aaf1243fe866",
+        "sourceHash": "4fa96db797bf243f114f7144181371004b1bcabf68722d1eb1d2ffc03008fcb5",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:a33d5a1a97de84741f",
+            "definition": "Any of various types of sea fish or the meat from said fish.",
+            "example": "The fishmonger sells fresh cod caught offshore.",
+            "pos": "noun",
+            "synonyms": [
+              "codfish"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "Antarctic cod",
+              "Arctic cod",
+              "Atlantic cod",
+              "Atlantic tomcod",
+              "bank cod Nototheniidae",
+              "barramundi cod",
+              "bastard cod",
+              "bay cod",
+              "black-arse cod",
+              "black cod",
+              "Bloomfield River cod",
+              "blue cod",
+              "blue eye cod",
+              "bluenose cod",
+              "breaksea cod",
+              "brown cod",
+              "brown spotted reef cod",
+              "buffalo cod",
+              "Cape Cod",
+              "chiseltooth grenadier cod",
+              "clam cod",
+              "Clarence River cod",
+              "coal cod",
+              "cod banger",
+              "cod-banger",
+              "codbank",
+              "cod-bank",
+              "cod-chest",
+              "cod chowder",
+              "cod-chowder"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/cod#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:a33d5a1a97de84741f",
+          "definition": "Any of various types of sea fish or the meat from said fish.",
+          "example": "The fishmonger sells fresh cod caught offshore.",
+          "pos": "noun",
+          "synonyms": [
+            "codfish"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/cod#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 806,
+      "row": {
+        "entryId": "ve-b874c6d",
+        "term": "cod",
+        "beforeDisplayHash": "a51d23897157f160b2d73088578353cdce2165138adb88b90c76aaf1243fe866",
+        "sourceHash": "4fa96db797bf243f114f7144181371004b1bcabf68722d1eb1d2ffc03008fcb5",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:a33d5a1a97de84741f",
+            "definition": "Any of various types of sea fish or the meat from said fish.",
+            "example": "The fishmonger sells fresh cod caught offshore.",
+            "pos": "noun",
+            "synonyms": [
+              "codfish"
+            ],
+            "antonyms": [],
+            "collocations": [],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "Antarctic cod",
+              "Arctic cod",
+              "Atlantic cod",
+              "Atlantic tomcod",
+              "bank cod Nototheniidae",
+              "barramundi cod",
+              "bastard cod",
+              "bay cod",
+              "black-arse cod",
+              "black cod",
+              "Bloomfield River cod",
+              "blue cod",
+              "blue eye cod",
+              "bluenose cod",
+              "breaksea cod",
+              "brown cod",
+              "brown spotted reef cod",
+              "buffalo cod",
+              "Cape Cod",
+              "chiseltooth grenadier cod",
+              "clam cod",
+              "Clarence River cod",
+              "coal cod",
+              "cod banger",
+              "cod-banger",
+              "codbank",
+              "cod-bank",
+              "cod-chest",
+              "cod chowder",
+              "cod-chowder"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/cod#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:a33d5a1a97de84741f",
+          "definition": "Any of various types of sea fish or the meat from said fish.",
+          "example": "The fishmonger sells fresh cod caught offshore.",
+          "pos": "noun",
+          "synonyms": [
+            "codfish"
+          ],
+          "antonyms": [],
+          "collocations": [],
+          "usage": "",
+          "register": "",
+          "wordFamily": [],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/cod#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 847,
+      "row": {
+        "entryId": "ve-dd28c66b",
+        "term": "comfort",
+        "bookId": "ielts-vocabulary",
+        "unitId": "ielts-vocabulary-chapter-18-group-03",
+        "beforeDisplayHash": "b1397d3415c9c5aab7a4f8b553dcfa19bfaa700a804181f236e79d52aab533d3",
+        "sourceHash": "0e33396eca4aff326387a51414e17a48a114e12336e81b97c1e8ae28a1de9dc7",
+        "reason": "Replace an advertising slogan with sporting context.",
+        "previousSenses": [
+          {
+            "id": "kaikki:52f10176de040d8836",
+            "definition": "Contentment, ease.",
+            "example": "Sleep in comfort with our new mattress.",
+            "pos": "noun",
+            "synonyms": [],
+            "antonyms": [
+              "austerity"
+            ],
+            "collocations": [],
+            "usage": "",
+            "register": "countable, uncountable",
+            "wordFamily": [
+              "cold comfort",
+              "comfortability",
+              "comfortable",
+              "comfortative",
+              "comfort break",
+              "comfort-eat",
+              "comfort eating",
+              "comfortfic",
+              "comfort fic",
+              "comfort food",
+              "comfortful",
+              "comfort girl",
+              "comfortize",
+              "comfortless",
+              "comfort letter",
+              "comfortment",
+              "comfort noise",
+              "comfort room",
+              "comfortsome",
+              "comfort station",
+              "comfort stone",
+              "comfort stop",
+              "comfort tone",
+              "comfortwear",
+              "comfort woman",
+              "comfort zone",
+              "creature comfort",
+              "discomfort",
+              "Dutch comfort",
+              "enumeration comma"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/comfort#English",
+            "license": "CC-BY-SA-4.0"
+          }
+        ],
+        "sense": {
+          "id": "kaikki:52f10176de040d8836",
+          "definition": "Contentment, ease.",
+          "example": "The new seats let spectators watch the match in comfort.",
+          "pos": "noun",
+          "synonyms": [],
+          "antonyms": [
+            "austerity"
+          ],
+          "collocations": [],
+          "usage": "",
+          "register": "countable, uncountable",
+          "wordFamily": [
+            "cold comfort",
+            "comfortability",
+            "comfortable",
+            "comfortative",
+            "comfort break",
+            "comfort-eat",
+            "comfort eating",
+            "comfortfic",
+            "comfort fic",
+            "comfort food",
+            "comfortful",
+            "comfort girl",
+            "comfortize",
+            "comfortless",
+            "comfort letter",
+            "comfortment",
+            "comfort noise",
+            "comfort room",
+            "comfortsome",
+            "comfort station",
+            "comfort stone",
+            "comfort stop",
+            "comfort tone",
+            "comfortwear",
+            "comfort woman",
+            "comfort zone",
+            "creature comfort",
+            "discomfort",
+            "Dutch comfort",
+            "enumeration comma"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/comfort#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 857,
+      "row": {
+        "entryId": "ve-5c0922e8",
+        "term": "common",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-02-group-01",
+        "beforeDisplayHash": "a8c99d9b02ed5b14c992f4971803d7e5fff1bddbc1274a91e87abd3f87e0b6e6",
+        "sourceHash": "3339583ef3a28de9f6a7bc273799b3e5171f8d94816bfe824a267ab9d088eedf",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:8617aa8b1ae45c7e55",
+            "definition": "Mutual; shared by more than one.",
+            "example": "The two competitors have the common aim of winning the championship.",
+            "pos": "adj",
+            "synonyms": [
+              "mutual",
+              "shared",
+              "collective",
+              "common",
+              "corporate",
+              "joint",
+              "mutual",
+              "shared",
+              "united"
+            ],
+            "antonyms": [
+              "personal",
+              "individual",
+              "peculiar",
+              "individual",
+              "first and last",
+              "lone",
+              "one",
+              "one and only",
+              "only",
+              "single",
+              "singular",
+              "sole",
+              "solitary",
+              "unitary"
+            ],
+            "collocations": [
+              "a common goal",
+              "have something in common"
+            ],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "frequency",
+              "mediocre",
+              "normal"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/common#English",
+            "license": "CC-BY-SA-4.0",
+            "distinctions": [
+              "Common here means shared; the separate frequent or ordinary meaning need not involve sharing."
+            ],
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:8617aa8b1ae45c7e55",
+          "definition": "Mutual; shared by more than one.",
+          "example": "The two competitors have the common aim of winning the championship.",
+          "pos": "adj",
+          "synonyms": [
+            "shared",
+            "mutual"
+          ],
+          "antonyms": [],
+          "collocations": [
+            "a common goal",
+            "have something in common"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "frequency",
+            "mediocre",
+            "normal"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/common#English",
+          "license": "CC-BY-SA-4.0",
+          "distinctions": [
+            "Common here means shared; the separate frequent or ordinary meaning need not involve sharing."
+          ],
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    },
+    {
+      "index": 858,
+      "row": {
+        "entryId": "ve-5c0922e8",
+        "term": "common",
+        "bookId": "ielts-listening-vocabulary",
+        "unitId": "ielts-listening-vocabulary-chapter-03-group-12",
+        "beforeDisplayHash": "a8c99d9b02ed5b14c992f4971803d7e5fff1bddbc1274a91e87abd3f87e0b6e6",
+        "sourceHash": "3339583ef3a28de9f6a7bc273799b3e5171f8d94816bfe824a267ab9d088eedf",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:8617aa8b1ae45c7e55",
+            "definition": "Mutual; shared by more than one.",
+            "example": "The two competitors have the common aim of winning the championship.",
+            "pos": "adj",
+            "synonyms": [
+              "mutual",
+              "shared",
+              "collective",
+              "common",
+              "corporate",
+              "joint",
+              "mutual",
+              "shared",
+              "united"
+            ],
+            "antonyms": [
+              "personal",
+              "individual",
+              "peculiar",
+              "individual",
+              "first and last",
+              "lone",
+              "one",
+              "one and only",
+              "only",
+              "single",
+              "singular",
+              "sole",
+              "solitary",
+              "unitary"
+            ],
+            "collocations": [
+              "a common goal",
+              "have something in common"
+            ],
+            "usage": "",
+            "register": "",
+            "wordFamily": [
+              "frequency",
+              "mediocre",
+              "normal"
+            ],
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/common#English",
+            "license": "CC-BY-SA-4.0",
+            "distinctions": [
+              "Common here means shared; the separate frequent or ordinary meaning need not involve sharing."
+            ],
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            }
+          }
+        ],
+        "sense": {
+          "id": "kaikki:8617aa8b1ae45c7e55",
+          "definition": "Mutual; shared by more than one.",
+          "example": "The two competitors have the common aim of winning the championship.",
+          "pos": "adj",
+          "synonyms": [
+            "shared",
+            "mutual"
+          ],
+          "antonyms": [],
+          "collocations": [
+            "a common goal",
+            "have something in common"
+          ],
+          "usage": "",
+          "register": "",
+          "wordFamily": [
+            "frequency",
+            "mediocre",
+            "normal"
+          ],
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/common#English",
+          "license": "CC-BY-SA-4.0",
+          "distinctions": [
+            "Common here means shared; the separate frequent or ordinary meaning need not involve sharing."
+          ],
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          }
+        }
+      }
+    }
+  ]
+}
