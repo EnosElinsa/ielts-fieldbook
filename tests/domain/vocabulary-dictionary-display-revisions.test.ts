@@ -26,7 +26,7 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
   expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(403);
-  expect(revisions).toHaveLength(763);
+  expect(revisions).toHaveLength(1056);
   for (const row of revisions) {
     const source = row.originalSense!;
     const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
@@ -63,8 +63,10 @@ test.each([
 });
 
 test('new dictionary examples fill blank source fields and support a gap without changing any other field', () => {
-  const batch = revisions.filter(row => row.variantId?.startsWith('dictionary-sentence:01:'));
-  expect(batch).toHaveLength(360);
+  const batch = revisions.filter(row => row.variantId?.startsWith('dictionary-sentence:'));
+  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:01:'))).toHaveLength(360);
+  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:02:'))).toHaveLength(165);
+  expect(batch.filter(row => row.variantId?.startsWith('dictionary-sentence:03:'))).toHaveLength(128);
   expect(new Set(batch.map(row => row.example)).size).toBe(batch.length);
   for (const row of batch) {
     const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);

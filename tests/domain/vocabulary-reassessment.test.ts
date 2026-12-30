@@ -98,9 +98,18 @@ test.each([
   ['view', '21-02', 'noun', 'kaikki:03b6631dccd4b72872', 'kaikki:0f8d5cfce26d208886'],
   ['broken', '21-03', 'adj', 'kaikki:cf27c619284e573835', 'kaikki:ad7b0c9de51b41fca4'],
   ['cheer', '21-05', 'verb', 'kaikki:f1810d662782792924', 'kaikki:9b5cd44e4fbb239522'],
+  ['physician', '21-04', 'noun', 'kaikki:d1a9415758c68a7ce9', 'kaikki:818f1ed301c0a788f4'],
+  ['practical', '21-01-03', 'adj', 'kaikki:5545af606970e9d7a3', 'kaikki:56ce9fe1b5cbf58f7d'],
+  ['assessment', '20-02-01', 'noun', 'kaikki:fd8977e2fe9295a30b', 'general'],
+  ['budget', '20-02-03', 'verb', 'kaikki:c34cba64324fbaead4', 'kaikki:4b5d55fbe9da7fe5b2'],
+  ['charge', '21-02-01', 'noun', 'kaikki:0753afdde8cf8be72d', 'kaikki:0ca8269d19272bde96'],
+  ['extensive', '21-01-03', 'adj', 'kaikki:05e8f8ebbbd141bc9e', 'kaikki:5243a562d5586b1a82'],
+  ['manufacture', '21-03-03', 'noun', 'kaikki:b9d97780c5700399d8', 'kaikki:ee841329608f1c323e'],
 ] as const)('%s uses the lesson meaning across cards, explicit links and exercises', (word, code, pos, senseId, oldId) => {
   const raw = lookup(word);
-  const scope = group(code);
+  const [book, chapter, unit] = code.split('-');
+  const bookId = `ielts-listening-practice-${book}`;
+  const scope = unit ? { bookId, unitId: `${bookId}-chapter-${chapter}-group-${unit}` } : group(code);
   const live = resolveVocabularyLearningContext(raw, scope);
   expect(live.sense).toMatchObject({ id: senseId, pos });
   expect(live.curriculumCurrent).toBe(true);

@@ -2,7 +2,7 @@
 
 Generated with `npm run vocabulary:quality` from checked-in public data and the actual learning-context and exercise resolvers. No account data or external services are read.
 
-Source snapshot: `9408b0ac8603728ec70d975c80cf3d9388866387592b26a1247430c92afb40cb`.
+Source snapshot: `03fea83d56fb970029a0d9b682e9dc5660d8ebebd3b03154719089cda9b0370a`.
 
 ## Coverage
 
@@ -14,16 +14,16 @@ Source snapshot: `9408b0ac8603728ec70d975c80cf3d9388866387592b26a1247430c92afb40
 | Existing editorial reviews | 9551 |
 | Dictionary senses still pending | 42601 |
 | Words with a resolved learning meaning | 7021 |
-| Distinct learning-content variants | 10632 |
+| Distinct learning-content variants | 10640 |
 | Default/group learning contexts, including multiple-meaning lessons | 16296 |
-| Learning variants with a displayed example or reading note | 10632 |
-| Learning variants with collocations or reading cues | 5122 |
+| Learning variants with a displayed example or reading note | 10640 |
+| Learning variants with collocations or reading cues | 5130 |
 | Learning variants with distinction notes | 1713 |
-| Learning variants supporting sentence gaps | 9906 |
+| Learning variants supporting sentence gaps | 9915 |
 | Learning variants supporting distinction questions | 363 |
 | Learning variants with content-review signals | 0 |
-| Learning variants without content-review signals | 10632 |
-| Learning variants with enrichment opportunities | 10284 |
+| Learning variants without content-review signals | 10640 |
+| Learning variants with enrichment opportunities | 10292 |
 | Exact-content decisions retaining valid examples | 285 |
 | Source groups sharing a normalised definition and POS within one word | 12 |
 
@@ -35,7 +35,7 @@ Learning variants preserve exact content and provenance. A word can have a defau
 | --- | --- | ---: | ---: | ---: |
 | missing-definition | content-review | 0 | 0 | 0 |
 | missing-pos | content-review | 0 | 0 | 0 |
-| missing-example | content-review | 0 | 0 | 14789 |
+| missing-example | content-review | 0 | 0 | 14496 |
 | source-markup | content-review | 0 | 0 | 0 |
 | relation-example | content-review | 0 | 0 | 205 |
 | reference-example | content-review | 0 | 0 | 18 |
@@ -43,10 +43,10 @@ Learning variants preserve exact content and provenance. A word can have a defau
 | archaic-example | content-review | 0 | 0 | 1324 |
 | example-fragment-signal | content-review | 0 | 1 | 3594 |
 | missing-collocations | enrichment | 5505 | 5505 | 42752 |
-| missing-distinctions | enrichment | 8914 | 8914 | 42926 |
+| missing-distinctions | enrichment | 8922 | 8922 | 42926 |
 | duplicate-gloss | content-review | 0 | 0 | 24 |
-| no-cloze-task | enrichment | 718 | 718 | Not scanned |
-| no-distinction-task | enrichment | 10261 | 10261 | Not scanned |
+| no-cloze-task | enrichment | 717 | 717 | Not scanned |
+| no-distinction-task | enrichment | 10269 | 10269 | Not scanned |
 
 These signals are candidates for review, not proven linguistic defects. A phrase can be a valid example; an old quotation can be appropriate reading material; two glosses can belong to distinct source identities. Typed reading notes and reference records do not require sentence gaps. Exercise availability is scanned for learning variants only, not every reference meaning. The availability of a question is not proof of its semantic quality. No missing-diagram signal is generated.
 
@@ -62,7 +62,6 @@ Content-review signals precede enrichment opportunities in the visible work queu
 | castle | kaikki:9b1faf9c08383fd9b6 | no-distinction-task | 6 |
 | exhibition | kaikki:6b92dc693fb1b189fa | no-distinction-task | 6 |
 | laptop | kaikki:168124cf624619cd5f | no-distinction-task | 6 |
-| practical | kaikki:56ce9fe1b5cbf58f7d | no-distinction-task | 6 |
 | ancient | kaikki:3a4eff8c3f3e3233f9 | no-distinction-task | 5 |
 | blanket | kaikki:53413b231d64bb2e87 | no-distinction-task | 5 |
 | coffee | kaikki:89f2915edc21b0c662 | no-distinction-task | 5 |
@@ -76,7 +75,8 @@ Content-review signals precede enrichment opportunities in the visible work queu
 | modern | kaikki:d5a621bd3a5bf940d0 | no-distinction-task | 5 |
 | natural | wiktionary:restored:7f60cc065473b00d13 | no-distinction-task | 5 |
 | option | kaikki:46d10d8ff81b56ad67 | no-distinction-task | 5 |
-| physician | kaikki:818f1ed301c0a788f4 | no-distinction-task | 5 |
+| practical | kaikki:56ce9fe1b5cbf58f7d | no-distinction-task | 5 |
 | resident | kaikki:1bdc472f26f5dcca29 | no-cloze-task, no-distinction-task | 5 |
+| sustainable | general | missing-distinctions, no-distinction-task | 5 |
 
 The complete fingerprinted queue is generated at `local/audits/vocabulary-quality.json`. It is an offline work artifact, not a published dictionary or an approval ledger. Export bounded packages by problem type using the workflow in [vocabulary-bulk-workflow.md](vocabulary-bulk-workflow.md).

@@ -1,0 +1,132 @@
+{
+  "lessonCount": 6634,
+  "dictionaryCount": 763,
+  "previous": [
+    {
+      "index": 4348,
+      "row": {
+        "entryId": "ve-cbe5f9f6",
+        "term": "practical",
+        "bookId": "ielts-listening-practice-21",
+        "unitId": "ielts-listening-practice-21-chapter-01-group-03",
+        "beforeDisplayHash": "4095596f734dad0e4f9d9cae4593c7807480ee2207e6fea1635fa946ae92fce9",
+        "sourceHash": "0f74f6d98ea35b52f140ad8e0d0b0cb6201134086103560be44d858aa70724be",
+        "reason": "Keep the supporting words relevant to this sense and avoid unrelated dictionary suggestions.",
+        "previousSenses": [
+          {
+            "id": "kaikki:56ce9fe1b5cbf58f7d",
+            "source": "English Wiktionary via Kaikki.org",
+            "attribution": "English Wiktionary contributors",
+            "sourceUrl": "https://en.wiktionary.org/wiki/practical#English",
+            "license": "CC-BY-SA-4.0",
+            "editorial": {
+              "source": "Fieldbook core content review",
+              "license": "CC-BY-4.0",
+              "attribution": "Fieldbook editorial contributors"
+            },
+            "definition": "Relating to, or based on, practice or action rather than theory or hypothesis.",
+            "example": "Jack didn't get an engineering degree, but has practical knowledge of metalworking.",
+            "pos": "adj",
+            "collocations": [
+              "practical experience",
+              "practical knowledge of a subject"
+            ],
+            "usage": "",
+            "synonyms": [],
+            "antonyms": [
+              "theoretical",
+              "impractical",
+              "impractical"
+            ],
+            "distinctions": [
+              "Practical knowledge comes from doing things; theoretical knowledge concerns ideas and explanations."
+            ],
+            "wordFamily": [
+              "agropractical",
+              "empractical",
+              "for all practical purposes",
+              "nonpractical",
+              "practical alchemy",
+              "practical completion",
+              "practical effect",
+              "practicalism",
+              "practicalist",
+              "practicality",
+              "practicalize",
+              "practical joke",
+              "practical joker",
+              "practical light",
+              "practically",
+              "practicalness",
+              "practical number",
+              "practical nurse",
+              "practical reason",
+              "practical shooting",
+              "semipractical",
+              "theoretico-practical",
+              "ultrapractical",
+              "unpractical",
+              "visuopractical"
+            ],
+            "register": ""
+          }
+        ],
+        "sense": {
+          "id": "kaikki:56ce9fe1b5cbf58f7d",
+          "source": "English Wiktionary via Kaikki.org",
+          "attribution": "English Wiktionary contributors",
+          "sourceUrl": "https://en.wiktionary.org/wiki/practical#English",
+          "license": "CC-BY-SA-4.0",
+          "editorial": {
+            "source": "Fieldbook learning examples and notes",
+            "license": "CC-BY-4.0",
+            "attribution": "Fieldbook editorial contributors"
+          },
+          "definition": "Relating to, or based on, practice or action rather than theory or hypothesis.",
+          "example": "Jack didn't get an engineering degree, but has practical knowledge of metalworking.",
+          "pos": "adj",
+          "collocations": [
+            "practical experience",
+            "practical knowledge of a subject"
+          ],
+          "usage": "",
+          "synonyms": [],
+          "antonyms": [
+            "theoretical"
+          ],
+          "distinctions": [
+            "Practical knowledge comes from doing things; theoretical knowledge concerns ideas and explanations."
+          ],
+          "wordFamily": [
+            "agropractical",
+            "empractical",
+            "for all practical purposes",
+            "nonpractical",
+            "practical alchemy",
+            "practical completion",
+            "practical effect",
+            "practicalism",
+            "practicalist",
+            "practicality",
+            "practicalize",
+            "practical joke",
+            "practical joker",
+            "practical light",
+            "practically",
+            "practicalness",
+            "practical number",
+            "practical nurse",
+            "practical reason",
+            "practical shooting",
+            "semipractical",
+            "theoretico-practical",
+            "ultrapractical",
+            "unpractical",
+            "visuopractical"
+          ],
+          "register": ""
+        }
+      }
+    }
+  ]
+}
