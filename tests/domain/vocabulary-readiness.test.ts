@@ -69,7 +69,7 @@ test.each([
 test.each([
  ['field work','kaikki:0295461999c1952d87',/research|data/i,'The students carried out field work along the river.'],
  ['equipment','kaikki:8d82739194a584c438',/tools|machines/i,'The laboratory needs new safety equipment.'],
- ['adult','kaikki:af051e9f8856aca835',/person/i,'The museum charges twelve pounds per adult.'],
+ ['adult','kaikki:af051e9f8856aca835',/person.*legal age of majority/i,'As a legal adult, she could sign the lease in her own name.'],
  ['information','kaikki:ad01edc92fe290ea33',/knowledge.*communicated/i,'Please send us information about the course fees.'],
  ['leave','kaikki:928e340320239c3229',/depart|go away/i,'The train leaves the station at six.'],
  ['boring','kaikki:89438881f91bb113ab',/not interesting/i,'The lecture was boring, so it was difficult to concentrate.'],
