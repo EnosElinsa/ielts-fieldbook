@@ -570,7 +570,7 @@ test('the alternate travel teaching meaning opens as the single displayed meanin
 });
 
 test.each([
-  ['carriage', 'We found seats in the front carriage.'],
+  ['carriage', 'A quiet carriage at the rear of the train is reserved for passengers who want to read.'],
   ['cycle', 'The cycle was parked beside the station.'],
   ['crew', 'The crew checked the aircraft before departure.'],
   ['captain', 'The captain welcomed passengers aboard the ferry.'],

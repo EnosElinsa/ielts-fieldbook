@@ -82,7 +82,7 @@ export function isDictionaryExcerpt(sense: VocabularySense) {
   return /\[\s*(?:…|\.{3})\s*\]|\{\{\.\.\.\}\}|ſ|\b(?:thou|thee|thy|thine|hath|doth)\b/i.test(sense.example);
 }
 
-export function vocabularySensePresentation(sense: VocabularySense): {
+export function vocabularySensePresentation(sense: VocabularySense, previousExample?: string): {
   definition: string;
   example: string;
   usage: string;
@@ -108,6 +108,9 @@ export function vocabularySensePresentation(sense: VocabularySense): {
     return "";
   };
   const example = extract(sense.example);
+  if (example && previousExample && relationLabel.test(dictionaryDisplayText(previousExample))) {
+    extract(previousExample);
+  }
   const usage = dictionaryLabels(sense, extract(sense.usage));
   const selectionMetadata = sense.source !== 'Personal note' && sense.editorial && /^(?:Recommended learning meaning selected from the chapter topic;|Common learner sense selected in place of |Selected the .+ rather than )/.test(usage);
   return {

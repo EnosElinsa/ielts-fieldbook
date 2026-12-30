@@ -176,6 +176,17 @@ function matchingVariant(entryId:string,sense:VocabularySense,scope:VocabularyCo
    [row.contentVariant.beforeContent,...(row.previousSenses || [])].some(previous=>normalizedVocabularyContent(sense,previous))));
  return rows.length===1?rows[0]:undefined;
 }
+// Some dictionary imports put a relation list in the example field. Only the
+// matching source view can recover that list after a sentence replaces it.
+export function previousDictionaryExample(entryId: string | undefined, sense: VocabularySense): string | undefined {
+ if (!entryId || sense.source === 'Personal note') return;
+ const scope = senseScopes.get(sense) ?? sourceScope;
+ if (scope.kind !== 'dictionary-source') return;
+ ensureReadiness();
+ const variant = matchingVariant(entryId, sense, scope, true)?.contentVariant;
+ if (variant?.sourceView && variant.beforeContent.example !== sense.example) return variant.beforeContent.example;
+}
+
 /** Metadata belongs to the complete final variant, never a source-pair sibling. */
 function metadataRow(entryId:string,sense:VocabularySense,scope?:VocabularyContentScope):Supplement|undefined {
  if(sense.source==='Personal note') return;

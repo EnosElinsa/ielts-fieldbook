@@ -646,3 +646,31 @@ test('an abbreviated dictionary word class does not repeat a curated meaning tha
   expect(screen.getByRole('heading', { name: 'Prepositional phrase' })).toBeInTheDocument();
   expect(screen.queryByText('prep_phrase')).not.toBeInTheDocument();
 });
+
+test('dictionary search finds a retained relation beside the new sentence without changing the entry', async () => {
+  const { entry, save } = priorityFixture('deck');
+  render(<MemoryRouter initialEntries={['/?meanings=all']}><DictionarySenses entry={entry} excludeSenses={[]} /></MemoryRouter>);
+  const search = await screen.findByRole('searchbox', { name: 'Search dictionary meanings' });
+  fireEvent.change(search, { target: { value: 'watercraft' } });
+  const definition = screen.getByText('A horizontal platform forming a floor on a ship or boat.');
+  const section = within(definition.closest('section')!);
+  const sentence = section.getByText((_, node) => node?.tagName === 'BLOCKQUOTE' && node.textContent!.includes('A wave swept over the deck'));
+  expect(sentence.querySelector('mark')).toHaveTextContent('deck');
+  fireEvent.click(section.getByText('Usage and meaning notes'));
+  expect(section.getByRole('heading', { name: 'Holonyms' })).toBeVisible();
+  expect(section.getByText('watercraft · vessel')).toBeVisible();
+  expect(section.getByRole('button', { name: 'Practise this sense' })).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
+});
+
+test.each(['drink', 'take'])('the %s phrase directory is visible for reading only', async term => {
+  const { entry, save } = priorityFixture(term);
+  render(<MemoryRouter initialEntries={['/?meanings=all']}><DictionarySenses entry={entry} excludeSenses={[]} /></MemoryRouter>);
+  const heading = await screen.findByText('A guide to phrases formed with ' + term + '.');
+  const section = within(heading.closest('section')!);
+  expect(section.getByText('Usage reference')).toBeVisible();
+  expect(section.getByText('Reading note')).toBeVisible();
+  expect(section.getByRole('heading', { name: 'Related phrases' })).toBeVisible();
+  expect(section.queryByRole('button', { name: 'Practise this sense' })).not.toBeInTheDocument();
+  expect(save).not.toHaveBeenCalled();
+});

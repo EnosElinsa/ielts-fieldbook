@@ -113,7 +113,7 @@ test('default-scope explicit senseId keeps repaired definitions for democracy, c
   for (const [term, pattern] of [
     ['democracy', /voting|leaders/i],
     ['cock', /male chicken/i],
-    ['bull', /male bovine/i],
+    ['bull', /adult male of domestic cattle, especially one kept for breeding/i],
     ['paste', /mixture/i],
     ['accommodation', /Lodging in a dwelling/i],
   ] as const) {

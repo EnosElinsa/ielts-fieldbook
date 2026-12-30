@@ -11,7 +11,7 @@ import { accountId } from "../../storage/remote";
 import { VocabularySenseContent } from "./VocabularySenseContent";
 import { SelectField } from '../../components/SelectField';
 import { vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
-import { getVocabularyLearningPriority, isVocabularyMeaningGroup, isVocabularySpellingReference, isVocabularyUsageReference } from '../../domain/vocabulary/readiness';
+import { getVocabularyLearningPriority, isVocabularyMeaningGroup, isVocabularySpellingReference, isVocabularyUsageReference, previousDictionaryExample } from '../../domain/vocabulary/readiness';
 import { getLoadedVocabularySenseDiagram, useVocabularySenseDiagramsLoaded } from '../../domain/vocabulary/senseDiagrams';
 import { VocabularyDiagramDisclosure } from './VocabularyDiagramDisclosure';
 import { practiceUrl } from "./vocabularyNavigation";
@@ -115,7 +115,7 @@ export function DictionarySenses({
   const words = normalizeAnswer(query).split(' ').filter(Boolean);
   const visible = scope.filter(sense => {
     if (posFilter && partOfSpeech(sense) !== posFilter) return false;
-    const content = vocabularySensePresentation(sense);
+    const content = vocabularySensePresentation(sense, previousDictionaryExample(entry.id, sense));
     const text = normalizeAnswer([content.definition, content.example, content.usage, content.register,
       ...(sense.collocations || []), ...(sense.distinctions || []), ...content.relations.flatMap(row => row.values)].join(' '));
     return words.every(word => text.includes(word));
