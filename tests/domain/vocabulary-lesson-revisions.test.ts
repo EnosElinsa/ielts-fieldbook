@@ -96,6 +96,10 @@ test.each([
   ['ve-328a5ea', '03-group-05', 'preparing meals', 'old clock'],
   ['ve-51042b7d', '01-group-04', 'Most birds', 'train to the airport'],
   ['ve-a57268c', '01-group-05', 'cut the metal', 'outline of a star'],
+  ['ve-57869798', '01-group-05', 'sound waves', 'local news'],
+  ['ve-a67c48a', '01-group-05', 'her portrait', 'scale model'],
+  ['ve-f39215ff', '03-group-08', 'go on sale tomorrow', 'down from the usual price'],
+  ['ve-7c75de36', '01-group-06', 'emergency exits', 'reduce food waste'],
 ])('listening and default examples resolve to distinct senses for %s', (id, group, ordinary, listening) => {
   const raw = toVocabularyEntry(getVocabularyCatalogEntryById(id)!);
   const main = resolve(raw);
@@ -113,6 +117,9 @@ test.each([
   ['ve-5a36a136', 'first-come, first-served'], ['ve-50d3fd77', 'fix me up'],
   ['ve-a789adea', 'got hold of'], ['ve-496f4599', 'give me the money in fives'],
   ['ve-18d5db27', 'has difficulty understanding'],
+  ['ve-5857760b', 'lost his temper'], ['ve-51ac088', 'make and model'],
+  ['ve-7574285c', 'number of exposures'], ['ve-a1f39962', 'on my own'],
+  ['ve-999085b2', 'pick your brain'], ['ve-232f08e', 'pick you up'],
 ])('the current sentence for %s determines the exact answer form', (id, form) => {
   const { entry, sense } = resolve(toVocabularyEntry(getVocabularyCatalogEntryById(id)!));
   const task = learningTask(entry, sense!, 'cloze');
@@ -139,7 +146,7 @@ test('practice scores the grammatical form and substitutions of the actual sente
 const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
 
 test('retired group coverage includes every previously replaced selection', () => {
-  expect(replaced.length).toBeGreaterThanOrEqual(78);
+  expect(replaced.length).toBeGreaterThanOrEqual(96);
 });
 
 test.each(replaced)('retired $term in $unitId keeps its last released text and update preview on a fresh account', row => {
