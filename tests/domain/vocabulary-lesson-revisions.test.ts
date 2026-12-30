@@ -93,6 +93,9 @@ test.each([
   ['ve-148e6ea0', '03-group-03', 'warehouse', 'librarian'],
   ['ve-9d9d5fc7', '03-group-03', 'report details', 'full details'],
   ['ve-9fcebee8', '01-group-03', 'chemical elements', 'successful partnership'],
+  ['ve-328a5ea', '03-group-05', 'preparing meals', 'old clock'],
+  ['ve-51042b7d', '01-group-04', 'Most birds', 'train to the airport'],
+  ['ve-a57268c', '01-group-05', 'cut the metal', 'outline of a star'],
 ])('listening and default examples resolve to distinct senses for %s', (id, group, ordinary, listening) => {
   const raw = toVocabularyEntry(getVocabularyCatalogEntryById(id)!);
   const main = resolve(raw);
@@ -107,6 +110,9 @@ test.each([
 
 test.each([
   ['ve-9cd6849', 'drove'], ['ve-194cbdc2', 'dropped out'], ['ve-879708a7', 'employee'],
+  ['ve-5a36a136', 'first-come, first-served'], ['ve-50d3fd77', 'fix me up'],
+  ['ve-a789adea', 'got hold of'], ['ve-496f4599', 'give me the money in fives'],
+  ['ve-18d5db27', 'has difficulty understanding'],
 ])('the current sentence for %s determines the exact answer form', (id, form) => {
   const { entry, sense } = resolve(toVocabularyEntry(getVocabularyCatalogEntryById(id)!));
   const task = learningTask(entry, sense!, 'cloze');
@@ -133,7 +139,7 @@ test('practice scores the grammatical form and substitutions of the actual sente
 const replaced = lessons.filter(row => row.unitId && row.previousSenses.length > 1 && row.previousSenses.at(-1)!.id !== row.sense.id);
 
 test('retired group coverage includes every previously replaced selection', () => {
-  expect(replaced.length).toBeGreaterThanOrEqual(48);
+  expect(replaced.length).toBeGreaterThanOrEqual(78);
 });
 
 test.each(replaced)('retired $term in $unitId keeps its last released text and update preview on a fresh account', row => {

@@ -67,24 +67,26 @@ test.each([
 });
 
 test.each([
- ['field work','kaikki:0295461999c1952d87',/research|data/i,'The students carried out field work along the river.'],
+ ['field work','kaikki:0295461999c1952d87',/research|data/i,'The students carried out field work along the river.',
+  'During their field work, the students measured water depth at six points along the river.'],
  ['equipment','kaikki:8d82739194a584c438',/tools|machines/i,'The laboratory needs new safety equipment.'],
  ['adult','kaikki:af051e9f8856aca835',/person.*legal age of majority/i,'As a legal adult, she could sign the lease in her own name.'],
  ['information','kaikki:ad01edc92fe290ea33',/knowledge.*communicated/i,'Please send us information about the course fees.'],
- ['leave','kaikki:928e340320239c3229',/depart|go away/i,'The train leaves the station at six.'],
+ ['leave','kaikki:928e340320239c3229',/depart|go away/i,'The train leaves the station at six.',
+  'The last train left the station at midnight.'],
  ['boring','kaikki:89438881f91bb113ab',/not interesting/i,'The lecture was boring, so it was difficult to concentrate.'],
- ['insane','kaikki:f8feb09013eb41108c',/unreasonable|impractical/i,'It would be insane to spend the entire budget on one event.'],
-])('the common %s meaning and example use the same modern dictionary sense', (term,id,definition,example) => {
+ ['insane','kaikki:f8feb09013eb41108c',/unreasonable|impractical/i,'It would be insane to spend the entire budget on one event.',
+  'Given how exhausted she was, it seemed insane to expect her to work another full shift.'],
+])('the common %s meaning and example use the same modern dictionary sense', (term,id,definition,example,groupExample = example) => {
  const raw=structuredClone(byTerm(term));
  const membership=released.memberships.find(row=>row.entryId===raw.id&&row.bookId!=='ielts-vocabulary'&&row.bookId!=='ielts-listening-practice-21'&&row.bookId!=='ielts-listening-practice-20') || released.memberships.find(row=>row.entryId===raw.id);
+ expect(membership).toBeDefined();
  const before=structuredClone(raw);
  for(const request of [{},membership]) {
   const result=resolveVocabularyLearningContext(raw,request);
   expect(result.sense?.id).toBe(id);
   expect(result.sense?.definition).toMatch(definition);
-  const expectedExample = term === 'insane' && request === membership && membership?.bookId === 'ielts-vocabulary'
-    ? 'Given how exhausted she was, it seemed insane to expect her to work another full shift.'
-    : example;
+  const expectedExample = request === membership ? groupExample : example;
   expect(result.sense?.example).toBe(expectedExample);
   if(term==='information') {
    const originalMeaning=result.entry.senses.find(sense=>sense.id===raw.senses[0].id);
