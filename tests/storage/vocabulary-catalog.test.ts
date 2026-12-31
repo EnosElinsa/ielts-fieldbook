@@ -6,7 +6,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-const generated = buildVocabularyResources(process.cwd());
+const generated = buildVocabularyResources(process.cwd(), { includeHistory: false });
 
 test('loadReleasedVocabulary releases pack.teaching after registration and succeeds on cached repeat calls', async () => {
   vi.resetModules();

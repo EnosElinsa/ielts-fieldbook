@@ -10,11 +10,12 @@ import { isVocabularyReadingNote } from '../../src/domain/vocabulary/readiness';
 import { resolveVocabularyRetry } from '../../src/domain/vocabulary/retry';
 import { emptyState } from '../../src/domain/state';
 import { vocabularyTeaching } from '../../src/domain/vocabulary/runtimeData';
-import { cloneVocabularyCatalogData, getVocabularyCatalogEntryById, toVocabularyEntry } from '../helpers/vocabDataCache';
+import { getVocabularyCatalogData, getVocabularyCatalogEntryById, toVocabularyEntry } from '../helpers/vocabDataCache';
 
 const original = { ...VOCABULARY_CATALOG };
 const lessons = vocabularyTeaching.lessons!;
-beforeEach(() => Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData()));
+// The catalog is deeply frozen. Each case creates its own account and edited entries.
+beforeEach(() => Object.assign(VOCABULARY_CATALOG, getVocabularyCatalogData()));
 afterEach(() => {
   Object.assign(VOCABULARY_CATALOG, original);
   if (!('sourceVerifiedAt' in original)) delete (VOCABULARY_CATALOG as Record<string, unknown>).sourceVerifiedAt;

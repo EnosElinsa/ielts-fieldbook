@@ -25,8 +25,8 @@ test('incomplete imports keep the reading indicated by the original evidence', (
 });
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
-  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(659);
-  expect(revisions).toHaveLength(11234);
+  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(731);
+  expect(revisions).toHaveLength(12269);
   // The bird-song source row contains only the heading shared by two narrower meanings.
   expect(revisions.some(row => row.senseId === 'kaikki:7a625c8c8964c994bd')).toBe(false);
   for (const row of revisions) {
@@ -141,6 +141,44 @@ test('a dictionary of phrases is a reading reference for both old and updated so
   }
 });
 
+test('spelling errors remain readable without assigning the error as an answer to new cards', () => {
+  const rows = revisions.filter(row => row.referenceOnly);
+  expect(rows).toHaveLength(10);
+  for (const row of rows) {
+    const source = row.originalSense!;
+    const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
+    const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
+    expect(current.example).toBe(row.example);
+    for (const sense of [source, current]) {
+      expect(isVocabularyPracticeReference(entry.id, sense), row.senseId).toBe(true);
+      for (const mode of ['cloze', 'synonym', 'definition', 'distinction']) {
+        expect(learningTask({ ...entry, senses: [sense] }, sense, mode)).toBeUndefined();
+      }
+      for (const change of [{ source: 'Personal note' }, { definition: 'An independent meaning.' },
+        { example: 'A different example I wrote myself.' }, { id: 'unrelated' }]) {
+        expect(isVocabularyPracticeReference(entry.id, { ...sense, ...change })).toBe(false);
+      }
+      const group = markVocabularyContentScope({ ...sense }, { kind: 'group', bookId: 'book', unitId: 'group' });
+      expect(isVocabularyPracticeReference(entry.id, group)).toBe(false);
+    }
+  }
+});
+
+test.each([
+  ['kaikki:00331bfc6a503ca774', '“thou cleanest” means “you clean”'],
+  ['kaikki:a89eb92fb04f24b8bb', '“thou earnest” means “you earn”'],
+])('the archaic verb %s has a form note separate from the modern adjective', (id, text) => {
+  const row = revisions.find(item => item.senseId === id)!;
+  const source = row.originalSense!;
+  const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
+  expect(current.pos).toBe('verb');
+  expect(current.register).toContain('archaic');
+  expect(current.example).toContain(text);
+  expect(isVocabularyReadingNote(row.entryId, current)).toBe(true);
+  expect(isVocabularyReadingNote(row.entryId, { ...current, pos: 'adj' })).toBe(false);
+  expect(isVocabularyReadingNote(row.entryId, { ...current, example: 'My own example.' })).toBe(false);
+});
+
 const examples = revisions.filter(row => row.variantId?.startsWith('dictionary-sentence:'));
 const batches = [
   ['01', 360], ['02', 165], ['03', 128], ['04', 139], ['05', 150], ['06', 135],
@@ -156,6 +194,8 @@ const batches = [
   ['53', 204], ['54', 199], ['55', 195], ['56', 207],
   ['57', 205], ['58', 200], ['59', 207], ['60', 219],
   ['61', 209], ['62', 218], ['63', 201], ['64', 212],
+  ['65', 114], ['66', 154], ['67', 99], ['68', 126],
+  ['69', 128], ['70', 110], ['71', 124], ['72', 108],
 ] as const;
 
 test('dictionary examples belong to a known batch and stay unique across all batches', () => {

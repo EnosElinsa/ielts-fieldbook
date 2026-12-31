@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import * as zlib from 'node:zlib';
 import type { Plugin } from 'vite';
 import type { VocabularyTeachingData } from '../src/domain/vocabulary/runtimeData';
 import type { VocabularyEntry } from '../src/domain/vocabulary/types';
@@ -170,17 +171,33 @@ function compactTeaching(teaching: VocabularyTeachingData): VocabularyTeachingDa
 // long-lived JS strings exhausts the heap as content releases accumulate.
 class VocabularyResourceFiles {
   private files = new Map<string, Buffer>();
+  constructor(private readonly compressed = false) {}
   get size() { return this.files.size; }
   has(url: string) { return this.files.has(url); }
-  get(url: string) { return this.files.get(url)?.toString('utf8'); }
-  getBytes(url: string) { return this.files.get(url); }
-  setBytes(url: string, bytes: Buffer) { this.files.set(url, bytes); }
-  keys() { return this.files.keys(); }
-  byteEntries() { return this.files.entries(); }
-  *entries(): IterableIterator<[string, string]> {
-    for (const [url, bytes] of this.files) yield [url, bytes.toString('utf8')];
+  get(url: string) { return this.getBytes(url)?.toString('utf8'); }
+  getBytes(url: string) {
+    const bytes = this.files.get(url);
+    if (!this.compressed || !bytes) return bytes;
+    return zlib.zstdDecompressSync ? zlib.zstdDecompressSync(bytes) : zlib.inflateRawSync(bytes);
   }
-  *values() { for (const bytes of this.files.values()) yield bytes.toString('utf8'); }
+  setBytes(url: string, bytes: Buffer) {
+    // The complete historical corpus exceeds the memory of a CI worker.
+    // Only compress the in-memory store. URLs always hash the original bytes.
+    if (this.compressed) {
+      bytes = zlib.zstdCompressSync
+        ? zlib.zstdCompressSync(bytes, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 1 } })
+        : zlib.deflateRawSync(bytes, { level: 1 });
+    }
+    this.files.set(url, bytes);
+  }
+  keys() { return this.files.keys(); }
+  *byteEntries(): IterableIterator<[string, Buffer]> {
+    for (const url of this.keys()) yield [url, this.getBytes(url)!];
+  }
+  *entries(): IterableIterator<[string, string]> {
+    for (const [url, bytes] of this.byteEntries()) yield [url, bytes.toString('utf8')];
+  }
+  *values() { for (const [, text] of this.entries()) yield text; }
   [Symbol.iterator]() { return this.entries(); }
 }
 const REVALIDATE = 'public, max-age=0, must-revalidate';
@@ -201,7 +218,7 @@ export function vocabularyResourceHeaders(manifestUrl: string, teachingIndexUrl:
 }
 export function buildVocabularyResources(
   root: string,
-  options: { includeHistory?: boolean; historyDir?: string } = {},
+  options: { includeHistory?: boolean; historyDir?: string; compressResources?: boolean } = {},
 ) {
   const { includeHistory = true, historyDir = process.env.FIELDBOOK_VOCABULARY_HISTORY_DIR } = options;
   const read = (file: string) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
@@ -229,7 +246,7 @@ export function buildVocabularyResources(
     recordIndexes: new WeakMap(),
     prepared: new WeakMap(),
   };
-  const resources = new VocabularyResourceFiles();
+  const resources = new VocabularyResourceFiles(options.compressResources);
   // Reconstruct both manifest forms. Open clients may retain the newer manifest
   // containing termIndexUrl as well as the earlier manifest without it.
   const base = compactTeaching(teaching);
@@ -254,7 +271,7 @@ export function buildVocabularyResources(
   };
   // Undo row replacements in reverse release order before truncating the next snapshot.
   let previousLessons = current;
-  for (const name of ['resourceLessonBaseline65', 'resourceLessonBaseline64', 'resourceLessonBaseline63', 'resourceLessonBaseline62', 'resourceLessonBaseline61', 'resourceLessonBaseline60', 'resourceLessonBaseline59', 'resourceLessonBaseline58', 'resourceLessonBaseline57', 'resourceLessonBaseline56', 'resourceLessonBaseline55', 'resourceLessonBaseline']) {
+  for (const name of ['resourceLessonBaseline66', 'resourceLessonBaseline65', 'resourceLessonBaseline64', 'resourceLessonBaseline63', 'resourceLessonBaseline62', 'resourceLessonBaseline61', 'resourceLessonBaseline60', 'resourceLessonBaseline59', 'resourceLessonBaseline58', 'resourceLessonBaseline57', 'resourceLessonBaseline56', 'resourceLessonBaseline55', 'resourceLessonBaseline']) {
     const prior = readHistory(name) as LessonBaseline;
     previousLessons = previousLessons.slice(0, prior.lessonCount);
     for (const { index, row } of prior.previous) {
