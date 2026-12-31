@@ -2,7 +2,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 // @ts-expect-error Executable audit is an ES module.
-import { inspectDictionaryReview } from '../../scripts/audit-vocabulary-dictionary.mjs';
+import { inspectDictionaryReview, reviewMaterialFingerprint } from '../../scripts/audit-vocabulary-dictionary.mjs';
 const hash=(value: unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const stable=(value: unknown): unknown=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>[k,stable(v)])):value;
 const fingerprint=(value: unknown)=>hash(stable(value));
@@ -15,6 +15,34 @@ const sourceScope={kind:'dictionary-source'},groupScope={kind:'group',bookId:'bo
 function variant(id: string, before: Record<string, unknown>, after: Record<string, unknown>, scopes: Array<{ kind: string; bookId?: string; unitId?: string }>, meta: Record<string, unknown> = {}){return {entryId:'bank',senseId:raw.id,variantId:id,...Object.fromEntries(editable.filter(k=>Object.hasOwn(after,k)).map(k=>[k,after[k]])),originalSense:raw,previousSenses:[before],...meta,contentVariant:{schemaVersion:1,workItemId:id,sourceView:scopes.some(s=>s.kind==='dictionary-source'),sourceHash:hash(raw),beforeContent:project(before),afterContent:project(after),beforeDisplayHash:fingerprint(before),reviewedMaterialHash:fingerprint(after),afterDisplayHash:fingerprint({...after,editorial}),scopes}};}
 const review={term:'bank',entryId:'bank',senseId:raw.id,sourceHash:hash(raw),reviewedAreas:['definition','example','collocations','distinctions']};
 const input={entries:[{id:'bank',term:'bank'}],dictionaries:{bank:{senses:[raw]}},corrections:[],records:[],diagrams:[]};
+test('a source-only antonym reference binds both raw records and never counts as a full review', () => {
+ const source = { ...raw, definition: 'boring, uninteresting', pos: 'adj', sourceUrl: 'https://en.wiktionary.org/wiki/interesting#English' };
+ const target = { ...source, id: 'attention', definition: 'Holding attention.' };
+ const after = { ...source, register: 'Antonym reference', definition: 'Antonyms of interesting.', example: 'A boring talk fails to hold attention.' };
+ const ref = { targetSenseId: target.id, targetSourceHash: hash(target), sourceTerms: ['uninteresting', 'boring'] };
+ const base = variant('relation', source, after, [sourceScope]);
+ const row = { ...base, originalSense: source, referenceUrl: source.sourceUrl, antonymReference: ref,
+  contentVariant: { ...base.contentVariant, sourceHash: hash(source), reviewedMaterialHash: reviewMaterialFingerprint(after) } };
+ const inspect = (patch: Record<string, unknown> = {}, sibling = target) => inspectDictionaryReview({
+  ...input, entries: [{ id: 'bank', term: 'interesting' }], dictionaries: { interesting: { senses: [source, sibling] } }, corrections: [{ ...row, ...patch }],
+ });
+ const result = inspect();
+ assert.deepEqual(result.errors, []);
+ assert.equal(result.summary.antonymReferences, 1);
+ assert.equal(result.summary.pending, 2);
+ assert.equal(result.summary.reviewed, 0);
+ assert.equal(result.summary.readingNotes, 0);
+ assert.match(inspect({}, { ...target, example: 'Changed.' }).errors.join(' '), /antonym reference/i);
+ for (const patch of [
+  { antonymReference: undefined }, { antonymReference: { ...ref, targetSenseId: source.id, targetSourceHash: hash(source) } },
+  { antonymReference: { ...ref, sourceTerms: ['boring'] } }, { antonymReference: { ...ref, targetSourceHash: hash(source) } },
+  { contentVariant: { ...row.contentVariant, scopes: [sourceScope, groupScope] } },
+  { contentVariant: { ...row.contentVariant, reviewedMaterialHash: hash(source) } }, { referenceUrl: 'https://en.wiktionary.org/wiki/different' },
+  { contentVariant: { ...row.contentVariant, sourceHash: hash(target) } }, { referenceOnly: true },
+  { usageReference: {} }, { meaningGroup: {} }, { learningPriority: 'general' }, { exampleKind: 'reading-note' }, { distinctionTask: {} },
+ ]) assert.match(inspect(patch).errors.join(' '), /antonym reference/i);
+});
+
 test('canonical source and same-ID group siblings are separately checked',()=>{
  const s=variant('source',raw,reviewed,[sourceScope]); const group={...reviewed,example:'A bank stores money.',collocations:[],distinctions:[]};
  const g=variant('course',group,group,[groupScope]);

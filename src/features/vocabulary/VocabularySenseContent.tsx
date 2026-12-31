@@ -1,12 +1,19 @@
 import type { VocabularySense } from "../../domain/vocabulary/types";
 import { isDictionaryExcerpt, vocabularySensePresentation } from "../../domain/vocabulary/dictionaryPresentation";
-import { isVocabularyMeaningGroup, isVocabularyReadingNote, isVocabularyUsageReference } from '../../domain/vocabulary/readiness';
+import { antonymReferenceContent, isVocabularyMeaningGroup, isVocabularyReadingNote, isVocabularyUsageReference } from '../../domain/vocabulary/readiness';
 import { VocabularyMeaningNotes } from './VocabularyMeaningNotes';
 import { reviewedExampleForm } from '../../domain/vocabulary/content';
 import { VocabularyExampleText } from './VocabularyExampleText';
 
 export function VocabularySenseContent({ sense, entryId, term, learningExample, showMissingExample = false, showLearningNotes = false, headingLevel = 3 }: { sense: VocabularySense; entryId?: string; term?: string; learningExample?: { example: string; sense: VocabularySense }; showMissingExample?: boolean; showLearningNotes?: boolean; headingLevel?: 3 | 4 }) {
   const Heading = headingLevel === 4 ? 'h4' : 'h3';
+  const antonyms = entryId && antonymReferenceContent(entryId, sense);
+  if (antonyms) {
+    return <>
+      <p className="vocabulary-definition">{antonyms.definition}</p>
+      <p>{antonyms.example}</p>
+    </>;
+  }
   const content = vocabularySensePresentation(sense);
   const meaningGroup = Boolean(entryId && isVocabularyMeaningGroup(entryId, sense));
   const usageReference = Boolean(entryId && isVocabularyUsageReference(entryId, sense));

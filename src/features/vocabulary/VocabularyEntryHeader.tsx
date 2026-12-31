@@ -4,6 +4,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { FilterMenu } from '../../components/ui';
 import type { VocabularyRecording } from '../../domain/vocabulary/audioMedia';
 import {
+  isVocabularyAntonymReference,
   isVocabularyMeaningGroup,
   isVocabularyPracticeReference,
   isVocabularySpellingReference,
@@ -185,6 +186,9 @@ export function VocabularyEntryHeader({
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
+          ) : null}
+          {primary && isVocabularyAntonymReference(entry.id, primary) ? (
+            <p className="vocabulary-muted">Choose a specific meaning below to practise this word.</p>
           ) : null}
           {primary && isVocabularySpellingReference(entry.id, primary) ? (
             <p className="vocabulary-muted">

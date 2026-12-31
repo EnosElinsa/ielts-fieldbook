@@ -3,7 +3,7 @@ import { vocabularySensePresentation } from '../src/domain/vocabulary/dictionary
 import type { VocabularySense } from '../src/domain/vocabulary/types';
 
 export type Scope = { kind: 'default' | 'group'; bookId?: string; unitId?: string };
-export type QualitySource = { entryId: string; term: string; originalSense: VocabularySense; displaySense: VocabularySense; reviewStatus: 'reviewed' | 'pending'; priority?: string; readingNote?: boolean; referenceOnly?: boolean };
+export type QualitySource = { entryId: string; term: string; originalSense: VocabularySense; displaySense: VocabularySense; reviewStatus: 'reviewed' | 'pending'; priority?: string; readingNote?: boolean; referenceOnly?: boolean; antonymReference?: boolean };
 export type QualityLesson = { entryId: string; term: string; sense: VocabularySense; scope: Scope; modes: string[]; readingNote?: boolean; referenceOnly?: boolean; priority?: string | null };
 export const qualitySignals = [
   'missing-definition', 'missing-pos', 'missing-example', 'source-markup', 'relation-example', 'reference-example',
@@ -17,7 +17,7 @@ type WorkItem = {
   workItemId: string; entryId: string; term: string; senseId: string; sourceHash: string | null; displayHash: string;
   originalSense: VocabularySense | null; displaySense: VocabularySense;
   reviewStatus: 'reviewed' | 'pending' | 'context-review-required';
-  priority: string | null; readingNote: boolean; referenceOnly: boolean;
+  priority: string | null; readingNote: boolean; referenceOnly: boolean; antonymReference?: boolean;
   scopes: Scope[]; modes: string[] | null; rawSignals: Signal[]; resolvedSignals: Signal[]; signals: Signal[]; tier: number;
 };
 export type QualityReport = ReturnType<typeof buildQualityReport>;
@@ -41,6 +41,7 @@ export function buildQualityReport(input: { sources: QualitySource[]; lessons: Q
   for (const source of input.sources) {
     const key = identity(source.entryId, source.originalSense.id);
     if (sources.has(key)) throw new Error('Duplicate source identity: ' + key);
+    if (source.antonymReference && (!source.referenceOnly || source.readingNote || source.priority)) throw new Error('Invalid antonym reference metadata: ' + key);
     sources.set(key, source);
     const definition = vocabularySensePresentation(source.displaySense).definition;
     if (definition) {
@@ -71,6 +72,7 @@ export function buildQualityReport(input: { sources: QualitySource[]; lessons: Q
       reviewStatus: matchesSource && source ? source.reviewStatus : 'context-review-required',
       priority,
       readingNote: Boolean(metadata.readingNote), referenceOnly: Boolean(metadata.referenceOnly),
+      ...(matchesSource && source?.antonymReference ? { antonymReference: true } : {}),
       scopes: [], modes: null, rawSignals: [], resolvedSignals: [], signals: [], tier: 2,
     };
     variants.set(key, item); return item;
@@ -78,6 +80,7 @@ export function buildQualityReport(input: { sources: QualitySource[]; lessons: Q
   for (const source of input.sources) variant(source.entryId, source.term, source.displaySense, source);
   for (const lesson of input.lessons) {
     const item = variant(lesson.entryId, lesson.term, lesson.sense, lesson);
+    if (item.antonymReference) throw new Error('Antonym reference selected as a lesson: ' + lesson.entryId);
     if (!item.scopes.some(scope => JSON.stringify(stable(scope)) === JSON.stringify(stable(lesson.scope)))) item.scopes.push({ ...lesson.scope });
     if (item.modes && JSON.stringify(item.modes) !== JSON.stringify([...new Set(lesson.modes)].sort(compare))) throw new Error('Conflicting exact-content task availability: ' + item.workItemId);
     item.modes = [...new Set(lesson.modes)].sort(compare);
@@ -139,6 +142,7 @@ export function buildQualityReport(input: { sources: QualitySource[]; lessons: Q
     summary: {
       dictionarySenses: sources.size, reviewed: input.sources.filter(row => row.reviewStatus === 'reviewed').length,
       pending: input.sources.filter(row => row.reviewStatus === 'pending').length,
+      antonymReferences: input.sources.filter(row => row.antonymReference).length,
       learningEntries: new Set(learning.map(row => row.entryId)).size, learningVariants: learning.length,
       learningContexts: learning.reduce((sum, row) => sum + row.scopes.length, 0),
       learningWithExamples: learning.filter(row => vocabularySensePresentation(row.displaySense).example).length,

@@ -35,6 +35,23 @@ test('all 37 revised law-group cards teach a contextual contrast and enter the a
     if (row.term === 'mute') {
       expect(resolved.sense?.id).toBe('kaikki:b3387a3ef0e13f2b5b');
       expect(resolveVocabularyLearningContext(raw, { ...scope, senseId: row.sense.id }).sense).toEqual(row.sense);
+    } else if (row.term === 'whisper' || row.term === 'mutter') {
+      const whisper = row.term === 'whisper';
+      expect(resolved.sense).toMatchObject(whisper ? {
+        id: 'kaikki:56626895139cae10e0', pos: 'verb',
+        definition: 'To speak very quietly so that only someone nearby can hear.',
+        example: 'The two children began to whisper to each other at the back of the classroom.',
+      } : {
+        id: 'kaikki:c695ad7c8e3fcf7e00', pos: 'verb',
+        definition: 'To speak in a low voice that is hard to hear clearly.',
+        example: 'When the meeting ran late, several people began to mutter under their breath.',
+      });
+      expect(row.sense.id).toBe(whisper ? 'kaikki:142168930e1bdfadb8' : 'kaikki:3f89eb03671c14cb65');
+      const pinned = resolveVocabularyLearningContext(raw, { ...scope, senseId: row.sense.id });
+      expect(pinned.sense).toEqual(row.sense);
+      expect(pinned.curriculumCurrent).toBe(false);
+      const edited = { ...raw, senses: [{ ...row.sense, example: `I heard a ${row.term} in the hall.` }] };
+      expect(resolveVocabularyLearningContext(edited, scope).sense).toEqual(edited.senses[0]);
     } else {
       expect(resolved.sense?.id, row.term).toBe(row.sense.id);
     }

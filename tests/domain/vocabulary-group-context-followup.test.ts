@@ -35,11 +35,12 @@ test('follow-up and review context revisions are registered in order with exact 
 
 test.each([
   ['absorb', 'ielts-vocabulary-chapter-06-group-01', 'kaikki:45fda064410978bf70', 'verb', 'kaikki:9cfebb50e0e983dc6b'],
-  ['stumble', 'ielts-vocabulary-chapter-06-group-02', 'kaikki:1e02b352b6ab3fb77b', 'verb', 'kaikki:4251ec62d146deab6c'],
+  ['stumble', 'ielts-vocabulary-chapter-06-group-02', 'kaikki:490a8e74ce8fe6f2c3', 'verb', 'kaikki:4251ec62d146deab6c'],
+  ['stumble', 'ielts-vocabulary-chapter-06-group-02', 'kaikki:490a8e74ce8fe6f2c3', 'verb', 'kaikki:1e02b352b6ab3fb77b'],
   ['miss', 'ielts-vocabulary-chapter-19-group-01', 'kaikki:c47779c174d09829c5', 'verb', 'kaikki:ffbea3133167d30178'],
   ['partner', 'ielts-vocabulary-chapter-19-group-02', 'kaikki:44b0b453f382aa1322', 'noun', 'kaikki:05ed13e4912d4644e1'],
   ['foremost', 'ielts-vocabulary-chapter-22-group-01', 'kaikki:ebc7ac03ad53e11b57', 'adj', 'kaikki:3133b1dd5b584e90cd'],
-] as const)('resolved deferred term %s binds the evidence-backed sense and upgrades existing tasks cleanly', (term, unitId, newSenseId, pos, oldSenseId) => {
+] as const)('resolved deferred term %s in %s binds %s (%s) and upgrades tasks from %s', (term, unitId, newSenseId, pos, oldSenseId) => {
   const raw = entry(term);
   const scope = { bookId: 'ielts-vocabulary', unitId };
   const live = resolveVocabularyLearningContext(raw, scope);

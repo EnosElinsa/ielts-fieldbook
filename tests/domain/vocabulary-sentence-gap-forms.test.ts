@@ -25,7 +25,7 @@ const select = (row: typeof forms[number]) => {
 };
 const store = (entry: VocabularyEntry) => ({vocabulary:[entry],vocabularyStates:[],vocabularyEvidence:[],vocabularyReviews:[],vocabularyActivities:[],wordbookProgress:[],wordbookEnrollments:[],vocabularyImportBatches:[],vocabularySessions:[]} as VocabularyStore);
 
-test.each(forms)('$term accepts the authored form for the exact selected meaning and rejects an ungrammatical lemma', row => {
+test.each(forms)('$term accepts the authored form for the exact selected meaning and rejects the bare headword', row => {
  const entry = select(row), sense = entry.senses[0];
  const task = learningTask(entry, sense, 'cloze');
  expect(task?.prompt).toBe(row.example.replace(row.form, '_____'));
@@ -63,8 +63,8 @@ test('a sentence-gap task and accepted form remain frozen when the saved learnin
  expect(buildVocabularySessionCommit(state,session,cards).results[0].result).toBe('success');
 });
 
-test('each authored form has one scoped reviewed sentence and an inflected target', () => {
- expect(forms).toHaveLength(31);
+test('each authored form has one scoped reviewed sentence and one exact target', () => {
+ expect(forms).toHaveLength(69);
  expect(new Set(forms.map(row=>row.entryId+'|'+row.senseId)).size).toBe(forms.length);
  for(const row of forms){
   const correction = correctionFor(row);
@@ -74,5 +74,54 @@ test('each authored form has one scoped reviewed sentence and an inflected targe
   expect(correction).not.toHaveProperty('exampleKind');
   expect(row.form).not.toBe(row.term);
   expect(row.example.split(row.form)).toHaveLength(2);
+ }
+});
+
+test('the 31 released forms and 36 new plural nouns retain their reviewed spellings', () => {
+ expect(forms.slice(0,31).map(row=>row.form)).toEqual([
+  'evaluates','calculated','predicts','aimed','expecting','mentions','parcels','Powers',
+  'bars','briefs','cans','cheeks','cheeks','chops','confines','coordinates','curls','curves',
+  'disparates','dues','extensions','flats','fries','funerals','golds','grains','Greys',
+  'gums','hours','ignorances','instructions',
+ ]);
+ const plurals = forms.slice(31).filter(row=>row.pos === 'noun');
+ expect(plurals.map(row=>row.form)).toEqual([
+  'inwards','irons','knobs','lames','lawns','metals','missions','necessities','ornaments',
+  'overalls','payables','personals','piles','pillows','premises','privates','productions',
+  'readers','rifles','rooms','salts','sparks','specifics','spots','steamers','steps','stocks',
+  'stocks','stripes','sweeps','tails','terraces','touchings','trunks','variables','weirds',
+ ]);
+ for(const row of forms.slice(31)) {
+  expect(correctionFor(row).contentVariant?.scopes).toEqual([{kind:'dictionary-source'}]);
+ }
+});
+
+test.each([
+ {term:'buy out', senseId:'kaikki:86851a1d5a1336febc', form:'buy himself out',
+  prompt:'By the time he turned twenty, the recruit had saved enough money to _____ of the army.',
+  incomplete:['buy','buy out','buy himself','himself out','buy him out']},
+ {term:'pan', senseId:'kaikki:7e05150b643913f676', form:'pan out',
+  prompt:'We hoped the new bus route would _____, and within a month every seat was taken.',
+  incomplete:['pan','out','panned out']},
+])('$term hides the entire verb phrase and grades the complete answer', ({term,senseId,form,prompt,incomplete}) => {
+ const row = forms.find(item=>item.senseId === senseId)!;
+ expect(row).toMatchObject({term,form,pos:'verb'});
+ const entry = select(row);
+ const cards = getVocabularyReviewQueue(store(entry), {entryId:entry.id,senseId,mode:'cloze',dueOnly:false});
+ expect(cards).toHaveLength(1);
+ expect(cards[0].task).toMatchObject({prompt,acceptedAnswers:[form]});
+ for(const answer of incomplete) expect(evaluateVocabularySessionAnswer(cards[0],answer).result,answer).toBe('failure');
+});
+
+test('stocks in brickwork and shipbuilding requires the matching sentence and sense', () => {
+ const stocks = forms.filter(row=>row.term === 'stock' && row.form === 'stocks');
+ expect(stocks).toHaveLength(2);
+ const [brick,ship] = stocks;
+ expect(brick.example).toContain('brickwork');
+ expect(ship.example).toContain('hull');
+ for(const [row,other] of [[brick,ship],[ship,brick]]) {
+  const entry = select(row);
+  const altered = {...entry.senses[0],example:other.example};
+  expect(learningTask({...entry,senses:[altered]},altered,'cloze')).toBeUndefined();
  }
 });

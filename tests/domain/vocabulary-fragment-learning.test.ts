@@ -83,13 +83,24 @@ test('the two new direction/duration questions keep their exact selected meaning
   }
 });
 
-test('technology group turn selects rotation as a lexical child and retains the previous topic baseline', () => {
+test('technology group turn teaches a chance to act and preserves both earlier rotation meanings', () => {
   const original = { ...VOCABULARY_CATALOG };
   Object.assign(VOCABULARY_CATALOG, cloneVocabularyCatalogData());
   try {
     const request = { bookId: 'ielts-vocabulary', unitId: 'ielts-vocabulary-chapter-06-group-02' };
     const current = resolveVocabularyLearningContext(entry('turn'), request);
-    expect(current.sense?.definition).toBe('To rotate about an axis through oneself or itself.');
+    expect(current.sense).toMatchObject({
+      id: 'kaikki:56f417869431577d22', pos: 'noun',
+      definition: 'A chance to use something or do something in an agreed order.',
+      example: 'The students waited for their turn to use the microscope.',
+    });
+    const rotation = resolveVocabularyLearningContext(current.entry, { ...request, senseId: 'wiktionary:restored:df8f15edeba6e515f8' });
+    expect(rotation.sense).toMatchObject({
+      id: 'wiktionary:restored:df8f15edeba6e515f8', pos: 'verb',
+      definition: 'To rotate about an axis through oneself or itself.',
+      example: 'The wheel turns as the cart moves.',
+    });
+    expect(rotation.curriculumCurrent).toBe(false);
     expect(isVocabularyMeaningGroup(entry('turn').id, current.sense!)).toBe(false);
     const queue = buildUnitPracticeQueue({ vocabulary: [entry('turn')] }, request.bookId, request.unitId, 'dictation');
     expect(queue.cards.find(card => card.entryId === entry('turn').id)?.senseId).toBe(current.sense?.id);

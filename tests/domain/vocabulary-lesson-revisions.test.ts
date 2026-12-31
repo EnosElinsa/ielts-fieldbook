@@ -277,6 +277,8 @@ test.each([
   ['grey', 'ielts-vocabulary-chapter-11-group-02', 'She chose a pale grey jacket for the interview.', 'dark grey coat'],
   ['carriage', 'ielts-vocabulary-chapter-14-group-01', 'We found seats in the front carriage.', 'A quiet carriage'],
   ['airline', 'ielts-vocabulary-chapter-14-group-01', 'The airline added a direct flight to Madrid.', 'between Dublin and Rome'],
+  ['vehicle', 'ielts-vocabulary-chapter-14-group-01', 'Only emergency vehicles can use this road.', 'carry ten crates of apples'],
+  ['steward', 'ielts-vocabulary-chapter-14-group-01', 'The steward arranged meals for the passengers.', 'chief steward checked the food supplies'],
   ['community', 'ielts-vocabulary-chapter-15-group-01', 'The local community shares a strong tradition of music and dance.', 'Spanish-speaking community'],
 ])('%s recognises the previous group text without overwriting a personal example', (term, unitId, oldExample, newExcerpt) => {
   const scope = { bookId: 'ielts-vocabulary', unitId };

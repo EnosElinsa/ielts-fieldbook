@@ -213,7 +213,7 @@ export function markVocabularyContentScope<T extends VocabularySense>(sense:T,sc
 export function applyVocabularyContentVariant(entryId:string,publicSense:VocabularySense,learnerSense:VocabularySense,baselines:VocabularySense[],edited:(sense:VocabularySense,baselines:VocabularySense[])=>boolean,scope:VocabularyContentScope):VocabularySense {
  ensureReadiness();
  const row=matchingVariant(entryId,publicSense,scope);
- if(!row?.contentVariant || learnerSense.id!==publicSense.id) return markVocabularyContentScope({...learnerSense},scope);
+ if(!row?.contentVariant || learnerSense.id!==publicSense.id || (row.antonymReference && learnerSense.source==='Personal note')) return markVocabularyContentScope({...learnerSense},scope);
  const known=[...baselines,...vocabularyReadinessBaselines(entryId,publicSense.id)].filter(sense=>sense.id===learnerSense.id);
  if(edited(learnerSense,known)) return markVocabularyContentScope({...learnerSense},scope);
  // Replace the whole editable snapshot: absent optional teaching stays absent.
@@ -304,7 +304,8 @@ export function hasVocabularyReadinessContext(entryId: string, sense: Vocabulary
 /** Review of these notes is independent of whether a wordbook's source meaning is confirmed. */
 export function hasVocabularyReadinessNotes(entryId: string, sense: VocabularySense): boolean {
  ensureReadiness();
- if (isVocabularyMeaningGroup(entryId, sense) || isVocabularyUsageReference(entryId, sense)) return false;
+ const reference = vocabularyReferenceLabel(entryId, sense);
+ if (reference && reference !== 'Spelling reference') return false;
  const row = metadataRow(entryId,sense);
  return Boolean(row?.collocations?.length && row.distinctions?.length && row.definition === sense.definition &&
   (row.pos || row.originalSense?.pos) === sense.pos && JSON.stringify(row.collocations) === JSON.stringify(sense.collocations) && JSON.stringify(row.distinctions) === JSON.stringify(sense.distinctions));
@@ -322,33 +323,48 @@ export function isVocabularyReadingNote(entryId: string, sense: VocabularySense)
 
 /** Editorial spelling-error records stay readable without teaching the error as a valid meaning. */
 export function isVocabularySpellingReference(entryId: string, sense: VocabularySense): boolean {
- ensureReadiness();
- const row = metadataRow(entryId,sense);
- if (!row?.referenceOnly || sense.source === 'Personal note') return false;
- return [{ definition: row.definition, pos: row.pos || row.originalSense?.pos }, row.originalSense, ...(row.previousSenses || [])]
-  .some(baseline => baseline?.definition === sense.definition && baseline.pos === sense.pos);
+ return vocabularyReferenceLabel(entryId, sense) === 'Spelling reference';
 }
 
 /** Source organisation headings remain readable, but are not individual learning meanings. */
 export function isVocabularyMeaningGroup(entryId: string, sense: VocabularySense): boolean {
- ensureReadiness();
- const row = metadataRow(entryId,sense);
- if (!row?.meaningGroup || sense.source === 'Personal note') return false;
- return [{ definition: row.definition, pos: row.pos || row.originalSense?.pos }, row.originalSense, ...(row.previousSenses || [])]
-  .some(baseline => baseline?.definition === sense.definition && baseline.pos === sense.pos);
+ return vocabularyReferenceLabel(entryId, sense) === 'Meaning group';
 }
 
 export function isVocabularyPracticeReference(entryId: string, sense: VocabularySense): boolean {
- return isVocabularySpellingReference(entryId, sense) || isVocabularyMeaningGroup(entryId, sense) || isVocabularyUsageReference(entryId, sense);
+ return Boolean(vocabularyReferenceLabel(entryId, sense));
+}
+
+export function isVocabularyAntonymReference(entryId: string, sense: VocabularySense): boolean {
+ return Boolean(antonymReferenceContent(entryId, sense));
+}
+
+// A saved source selection can return through any route. Recognise only its
+// exact public snapshots without changing the stored sense or a lesson.
+export function antonymReferenceContent(entryId: string, sense: VocabularySense) {
+ if (sense.source === 'Personal note') return;
+ ensureReadiness();
+ const row = variants.get(identity(entryId, sense.id))?.find(candidate => candidate.antonymReference);
+ const variant = row?.contentVariant;
+ if (variant?.sourceView && (normalizedVocabularyContent(sense, variant.beforeContent) ||
+     normalizedVocabularyContent(sense, variant.afterContent))) return variant.afterContent;
+}
+
+export function vocabularyReferenceLabel(entryId: string, sense: VocabularySense) {
+ if (isVocabularyAntonymReference(entryId, sense)) return 'Antonym reference';
+ const row = metadataRow(entryId, sense);
+ if (!row?.meaningGroup && !row?.usageReference && !row?.referenceOnly) return;
+ const matches = [{ definition: row.definition, pos: row.pos || row.originalSense?.pos }, row.originalSense, ...(row.previousSenses || [])]
+  .some(baseline => baseline?.definition === sense.definition && baseline.pos === sense.pos);
+ if (!matches) return;
+ if (row.meaningGroup) return 'Meaning group';
+ if (row.usageReference) return 'Usage reference';
+ return 'Spelling reference';
 }
 
 /** A source list of phrases is useful reading guidance, not a lexical meaning to rehearse. */
 export function isVocabularyUsageReference(entryId: string, sense: VocabularySense): boolean {
- ensureReadiness();
- const row = metadataRow(entryId,sense);
- if (!row?.usageReference || sense.source === 'Personal note') return false;
- return [{ definition: row.definition, pos: row.pos || row.originalSense?.pos }, row.originalSense, ...(row.previousSenses || [])]
-  .some(baseline => baseline?.definition === sense.definition && baseline.pos === sense.pos);
+ return vocabularyReferenceLabel(entryId, sense) === 'Usage reference';
 }
 
 /** Public content only. A caller supplies historical public baselines to protect personal edits. */

@@ -3,6 +3,7 @@ import { VOCABULARY_CATALOG } from '../../src/domain/vocabulary/catalog';
 import { resolveVocabularyLearningContext } from '../../src/domain/vocabulary/context';
 import { buildUnitPracticeQueue } from '../../src/domain/vocabulary/selection';
 import { learningTask } from '../../src/domain/vocabulary/content';
+import { isVocabularyMeaningGroup } from '../../src/domain/vocabulary/readiness';
 import { createVocabularySession, buildVocabularySessionCommit, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import { getVocabularyReviewQueue } from '../../src/domain/vocabulary';
 import type { VocabularyEntry } from '../../src/domain/vocabulary/types';
@@ -110,7 +111,7 @@ test.each([
  ['delete','Please delete the duplicate file from the folder.'],
  ['effectively','The new system processes applications more effectively.'],
  ['cream','Whip the cream until it forms soft peaks.'],
- ['supplement','The grant provides a supplement to her regular income.'],
+ ['supplement','Her weekend job provides a useful supplement to her pension.'],
 ])('the %s example illustrates its definition without a fragment or unrelated quotation', (term,example) => {
  const raw=byTerm(term);
  expect(resolveVocabularyLearningContext(raw).sense?.example).toBe(example);
@@ -206,12 +207,30 @@ test('a raw dictionary sense already saved by a learner is supplemented rather t
  expect(result.sense?.id).toBe('kaikki:ddce4eb4f3da3f28ee');
  expect(result.sense?.example.trim()).toBeTruthy();
 });
-test.each([['topic','subject'],['expire','validity'],['wit','amusing'],['relax','rest'],['draft','writing']])('common default for %s uses its real stable dictionary sense', (term,meaning)=>{
+test.each([['topic','subject'],['expire','validity'],['wit','amusing'],['relax','rest']])('common default for %s uses its real stable dictionary sense', (term,meaning)=>{
  const raw=byTerm(term);
  const resolved=resolveVocabularyLearningContext(raw);
  expect(resolved.sense?.id).toMatch(/^kaikki:/);
  expect(resolved.sense?.definition.toLowerCase()).toContain(meaning);
  expect(resolved.entry.senses).toContainEqual(raw.senses[0]);
+});
+
+test('draft keeps the writing sense as its default and preserves the original flow heading as a reference',()=>{
+ const raw=byTerm('draft');
+ const before=structuredClone(raw);
+ const resolved=resolveVocabularyLearningContext(raw);
+ expect(resolved.sense).toMatchObject({
+  id:'kaikki:4c98f4bf3c55decfdc',pos:'noun',
+  definition:'An early version of a piece of writing that may be revised.',
+  example:'Please send me the first draft of your report.',
+ });
+ const heading=resolved.entry.senses.find(s=>s.id==='kaikki:ffb086d4c58df025a7')!;
+ expect(heading).toEqual({...raw.senses[0],editorial:{
+  source:'Fieldbook core content review',license:'CC-BY-4.0',attribution:'Fieldbook editorial contributors',
+ }});
+ expect(isVocabularyMeaningGroup(raw.id,heading)).toBe(true);
+ expect(learningTask(resolved.entry,heading,'cloze')).toBeUndefined();
+ expect(raw).toEqual(before);
 });
 
 test.each(['Adelaide','Boston','Victoria','widow','introverted','lemon tree'])('new editorial default for %s can submit with an existing legacy learner entry',term=>{

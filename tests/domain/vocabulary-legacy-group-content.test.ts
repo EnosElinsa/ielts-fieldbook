@@ -78,7 +78,7 @@ test('the architecture group teaches the architectural arch and preserves explic
 test.each([
   ['organisation', 'A group of people working together for a particular purpose.', 'We set up a student organisation to campaign for safer cycle routes.'],
   ['association', 'A group of people organised for a shared purpose.', 'The association represents local government employees.'],
-  ['union', 'A group of countries, states, or organisations joined for a shared purpose.', 'The two countries formed a union to coordinate trade policy.'],
+  ['union', 'An organisation that represents workers and protects their interests.', 'The teachers’ union asked the council to reduce class sizes.'],
   ['community', 'A group of people with a shared interest, background or language.', 'The library runs a reading club for the local Spanish-speaking community.'],
   ['throne', 'The position of a king or queen.', 'The prince succeeded to the throne after his father died.'],
 ])('government group teaches the contextual %s meaning from saved snapshots', (term, definition, example) => {
@@ -96,6 +96,19 @@ test.each([
   expect(resolveVocabularyLearningContext(saved, { ...government, senseId: current.id }).sense).toMatchObject({ definition, example });
   const card = getVocabularyReviewQueue({ vocabulary: [saved] }, { ...government, senseId: current.id, dueOnly: false, mode: 'dictation' })[0];
   expect(card.entry.senses.find(sense => sense.id === card.senseId)).toMatchObject({ definition, example });
+});
+
+test('a pinned union of countries stays separate from the current trade union lesson', () => {
+  const entry = legacyEntry('union', 'guixue', government);
+  const senseId = 'kaikki:54a8aba53a6350a4ae';
+  const pinned = resolveVocabularyLearningContext(entry, { ...government, senseId });
+  expect(pinned.sense).toMatchObject({
+    id: senseId,
+    definition: 'A group of countries, states, or organisations joined for a shared purpose.',
+    example: 'The two countries formed a union to coordinate trade policy.',
+  });
+  expect(pinned.curriculumCurrent).toBe(false);
+  expect(resolveVocabularyLearningContext(entry, government).sense?.id).toBe('kaikki:a5c0e0453321efa7fc');
 });
 
 test('ordinary organisation lookup gives the institution meaning', () => {
@@ -127,7 +140,7 @@ test.each([
   ['route', 'The bus follows a different route on Sundays.'],
   ['passage', 'Heavy snow blocked the passage of trucks through the mountain pass.'],
   ['signpost', 'We followed the signpost pointing to the ferry terminal.'],
-  ['vehicle', 'Only emergency vehicles can use this road.'],
+  ['vehicle', 'The farm needs a vehicle large enough to carry ten crates of apples.'],
   ['tram', 'We took the tram from the station to the city centre.'],
   ['wagon', 'A horse pulled the wagon loaded with supplies.'],
   ['brake', 'She slammed on the brakes when a cyclist pulled out in front of her.'],

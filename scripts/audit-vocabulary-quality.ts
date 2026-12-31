@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { VOCABULARY_CATALOG } from '../src/domain/vocabulary/catalog';
 import { hasVocabularySenseEdits, learningTask, publicVocabularyExample } from '../src/domain/vocabulary/content';
 import { resolveVocabularyLearningContext } from '../src/domain/vocabulary/context';
-import { isVocabularyPracticeReference, isVocabularyReadingNote, getVocabularyLearningPriority, supplementVocabularySense } from '../src/domain/vocabulary/readiness';
+import { isVocabularyAntonymReference, isVocabularyPracticeReference, isVocabularyReadingNote, getVocabularyLearningPriority, supplementVocabularySense } from '../src/domain/vocabulary/readiness';
 import { LESSON_EDITORIAL_SOURCE, registerVocabularyTeaching, type LessonRevision, type VocabularyTeachingData } from '../src/domain/vocabulary/runtimeData';
 import { vocabularySensePresentation } from '../src/domain/vocabulary/dictionaryPresentation';
 import type { VocabularyEntry, VocabularySense } from '../src/domain/vocabulary/types';
@@ -43,6 +43,7 @@ for (const [term, dictionary] of Object.entries(dictionaries) as [string, { sens
   for (const raw of originals) {
     const sense = supplementVocabularySense(entry.id, raw, [raw], hasVocabularySenseEdits);
     sources.push({ entryId: entry.id, term: entry.term, originalSense: raw, displaySense: sense,
+      ...(isVocabularyAntonymReference(entry.id, sense) ? { antonymReference: true } : {}),
       reviewStatus: statuses.get(JSON.stringify([term, raw.id])) === 'reviewed' ? 'reviewed' : 'pending',
       priority: getVocabularyLearningPriority(entry.id, sense), readingNote: isVocabularyReadingNote(entry.id, sense), referenceOnly: isVocabularyPracticeReference(entry.id, sense) });
   }
@@ -56,6 +57,7 @@ function addLesson(entry: VocabularyEntry, scope: Scope) {
     const current = selected.id === resolved.sense?.id ? resolved : resolveVocabularyLearningContext(entry, { ...request, senseId: selected.id });
     const sense = current.sense;
     if (!sense || sense.id !== selected.id) throw new Error('Selected curriculum identity mismatch: ' + entry.id);
+    if (isVocabularyAntonymReference(entry.id, sense)) throw new Error('Antonym reference selected as a lesson: ' + entry.id);
     const fallback = !vocabularySensePresentation(sense).example ? publicVocabularyExample(entry.id, sense) : undefined;
     const modes = ['cloze', 'distinction'].filter(mode => learningTask(current.entry, sense, mode));
     lessons.push({ entryId: entry.id, term: entry.term, sense: fallback ? { ...sense, example: fallback.example } : sense, scope, modes,
@@ -82,7 +84,7 @@ const used = new Set<string>();
 type PublishedLesson = typeof revisions[number];
 const replaced = new Map<number, PublishedLesson>();
 // Work backwards so a lesson changed twice is checked against each immediate successor.
-for (const name of ['resourceLessonBaseline66', 'resourceLessonBaseline65', 'resourceLessonBaseline64', 'resourceLessonBaseline63', 'resourceLessonBaseline62', 'resourceLessonBaseline61', 'resourceLessonBaseline60', 'resourceLessonBaseline59']) {
+for (const name of ['resourceLessonBaseline67', 'resourceLessonBaseline66', 'resourceLessonBaseline65', 'resourceLessonBaseline64', 'resourceLessonBaseline63', 'resourceLessonBaseline62', 'resourceLessonBaseline61', 'resourceLessonBaseline60', 'resourceLessonBaseline59']) {
   const baseline: { lessonCount: number; previous: { index: number; row: PublishedLesson }[] } = data(name);
   const seen = new Set<number>();
   for (const { index, row } of baseline.previous) {
@@ -113,6 +115,7 @@ for (const [index, row] of revisions.entries()) {
   used.add(key);
 }
 if (report.summary.dictionarySenses !== audit.summary.senses || report.summary.reviewed !== audit.summary.reviewed) throw new Error('Full dictionary coverage differs from the editorial audit.');
+if (report.summary.antonymReferences !== audit.summary.antonymReferences) throw new Error('Antonym reference coverage differs from the editorial audit.');
 const snapshotFiles = ['scripts/data/vocabulary-catalog.json', 'public/dictionary/index.json', 'scripts/vocabulary-quality.ts', 'scripts/audit-vocabulary-quality.ts', 'scripts/audit-vocabulary-dictionary.mjs', ...fs.readdirSync(domain).filter(name => name.endsWith('.json') || ['content.ts', 'context.ts', 'curriculum.ts', 'readiness.ts', 'dictionaryPresentation.ts'].includes(name)).sort().map(name => domain + name), ...Object.values(index).map(file => 'public/dictionary/' + file)];
 const digest = createHash('sha256');
 for (const file of snapshotFiles) digest.update(file + '\0').update(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
@@ -137,6 +140,7 @@ Source snapshot: \`${fullReport.sourceSnapshot}\`.
 | Source and restored dictionary senses | ${s.dictionarySenses} |
 | Existing editorial reviews | ${s.reviewed} |
 | Dictionary senses still pending | ${s.pending} |
+| Antonym references in the source dictionary | ${s.antonymReferences} |
 | Words with a resolved learning meaning | ${s.learningEntries} |
 | Distinct learning-content variants | ${s.learningVariants} |
 | Default/group learning contexts, including multiple-meaning lessons | ${s.learningContexts} |

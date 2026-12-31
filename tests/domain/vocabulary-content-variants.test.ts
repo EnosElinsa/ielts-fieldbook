@@ -4,6 +4,9 @@ import * as runtime from '../../src/domain/vocabulary/runtimeData';
 import * as readiness from '../../src/domain/vocabulary/readiness';
 import * as content from '../../src/domain/vocabulary/content';
 import * as context from '../../src/domain/vocabulary/context';
+import { getVocabularyReviewQueue, supportsMode } from '../../src/domain/vocabulary';
+import { emptyState } from '../../src/domain';
+import { buildVocabularySessionCommit, createVocabularySession, updateVocabularySessionAnswer } from '../../src/domain/vocabulary/session';
 import { VOCABULARY_CATALOG as catalog, type CatalogEntry, type CatalogMembership, type CatalogUnit } from '../../src/domain/vocabulary/catalog';
 import type { CurriculumRow } from '../../src/domain/vocabulary/curriculum';
 import type { VocabularyEntry, VocabularySense } from '../../src/domain/vocabulary/types';
@@ -87,6 +90,51 @@ test('legacy supplementation cannot use a learner snapshot to authorize replacin
     const personal={...old,...patch};
     assert.deepEqual(project(readiness.supplementVocabularySense('test:token',personal,[raw,old],content.hasVocabularySenseEdits,sourceScope)),project(personal));
   }
+});
+
+test('antonym lists remain excluded on saved routes, without changing lessons, personal edits or frozen content', () => {
+  const raw = sense({ definition: 'boring, uninteresting', example: '', pos: 'adj' });
+  const frozen = structuredClone(raw);
+  reset();
+  const state = emptyState();
+  state.vocabulary = [entry(raw)];
+  const cards = getVocabularyReviewQueue(state, { mode: 'definition', dueOnly: false });
+  const session = createVocabularySession(cards, 'definition', {});
+  const answered = updateVocabularySessionAnswer(session, session.cardIds[0].id, state.vocabulary[0].term);
+  const after = { ...raw, definition: 'Antonyms of interesting.', example: 'A boring talk fails to hold attention.' };
+  const target = sense({ id: 'attention', definition: 'Holding attention.', pos: 'adj' });
+  const row = variant('relation', raw, after, [sourceScope], {
+    antonymReference: { targetSenseId: target.id, targetSourceHash: 'b'.repeat(64), sourceTerms: ['boring', 'uninteresting'] },
+  });
+  const data = empty();
+  data.readiness.corrections = [row];
+  reset(data);
+  const selected = readiness.supplementVocabularySense('test:token', raw, [raw], content.hasVocabularySenseEdits);
+  assert.equal(selected.definition, after.definition);
+  for (const scope of [sourceScope, defaultScope, groupScope]) {
+    const saved = readiness.supplementVocabularySense('test:token', raw, [raw], content.hasVocabularySenseEdits, scope);
+    if (scope !== sourceScope) assert.deepEqual(saved, frozen);
+    assert.equal(readiness.antonymReferenceContent('test:token', saved)?.definition, after.definition);
+    assert.equal(readiness.vocabularyReferenceLabel('test:token', saved), 'Antonym reference');
+    assert.equal(readiness.isVocabularyReadingNote('test:token', saved), false);
+    for (const mode of ['definition', 'cloze', 'dictation', 'production', 'synonym', 'distinction'] as const) {
+      assert.equal(supportsMode(entry(saved), saved, mode), false);
+      assert.deepEqual(getVocabularyReviewQueue({ vocabulary: [entry(saved)] }, { mode, dueOnly: false }), []);
+      assert.equal(content.learningTask(entry(saved), saved, mode), undefined);
+    }
+  }
+  for (const edited of [{ ...raw, source: 'Personal note' }, { ...raw, example: 'My own example.' }, { ...after, usage: 'A private note.' }]) {
+    assert.deepEqual(readiness.supplementVocabularySense('test:token', edited, [raw], content.hasVocabularySenseEdits, sourceScope, raw), edited);
+    assert.equal(readiness.isVocabularyPracticeReference('test:token', edited), false);
+    assert.equal(getVocabularyReviewQueue({ vocabulary: [entry(edited)] }, { mode: 'definition', dueOnly: false }).length, 1);
+  }
+  assert.equal(supportsMode(entry(target), target, 'definition'), true);
+  assert.equal(readiness.isVocabularyAntonymReference('other', selected), false);
+  state.vocabulary = [entry(selected)];
+  const committed = buildVocabularySessionCommit(state, answered, []);
+  assert.equal(committed.summary.correct, 1);
+  assert.equal(committed.results[0].definition, frozen.definition);
+  assert.deepEqual(raw, frozen);
 });
 
 test('resolving another route does not retag a caller-owned source reference', () => {

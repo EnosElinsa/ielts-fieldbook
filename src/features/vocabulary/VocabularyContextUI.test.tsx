@@ -574,7 +574,7 @@ test.each([
   ['cycle', 'Most of my classmates cycle to university along the canal.'],
   ['crew', 'The crew checked the aircraft before departure.'],
   ['captain', 'The captain welcomed passengers aboard the ferry.'],
-  ['steward', 'The steward arranged meals for the passengers.'],
+  ['steward', 'Before the ferry sailed, the chief steward checked the food supplies for the crossing.'],
 ])('a legacy card link for %s shows the current wordbook example', (term, example) => {
   const entry = requireReleaseEntry(term);
   const unitId = 'ielts-vocabulary-chapter-14-group-01';

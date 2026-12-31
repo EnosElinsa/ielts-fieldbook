@@ -54,9 +54,8 @@ import {
   vocabularySensePresentation,
 } from '../../domain/vocabulary/dictionaryPresentation';
 import {
-  isVocabularyMeaningGroup,
   isVocabularyPracticeReference,
-  isVocabularyUsageReference,
+  vocabularyReferenceLabel,
   vocabularyReadinessBaselines,
 } from '../../domain/vocabulary/readiness';
 import { DictionarySenses } from './DictionarySenses';
@@ -560,11 +559,7 @@ export function VocabularyEntryPage() {
       >
         <div className="vocabulary-sense-head">
           <h2>
-            {isVocabularyMeaningGroup(entry!.id, sense)
-              ? 'Meaning group'
-              : isVocabularyUsageReference(entry!.id, sense)
-                ? 'Usage reference'
-                : 'Meaning'}
+            {vocabularyReferenceLabel(entry!.id, sense) ?? 'Meaning'}
           </h2>
         </div>
         {vocabularyPartOfSpeech(sense.pos) ? (
