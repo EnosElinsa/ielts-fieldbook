@@ -511,7 +511,7 @@ test('saved legacy promotion entry in Society and economy Group 1 previews the g
   const card = page.getByRole('article', { name: 'Current learning word' });
   await expect(card.getByRole('heading', { level: 2, name: 'promotion', exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.getByText(/Previewing current group meanings/)).toBeVisible();
-  await expect(card.getByText('An event intended to increase the reach or image of a product or brand.')).toBeVisible();
+  await expect(card.getByText('A special offer or campaign intended to increase sales.', { exact: true })).toBeVisible();
   await expect(card.getByText('The shop ran a promotion offering discounts on winter clothes.')).toBeVisible();
   await expect(card.getByText('An advancement in rank or position.')).toHaveCount(0);
 
@@ -520,11 +520,11 @@ test('saved legacy promotion entry in Society and economy Group 1 previews the g
   await expect(card.getByText('An advancement in rank or position.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Preview group meanings' }).click();
-  await expect(card.getByText('An event intended to increase the reach or image of a product or brand.')).toBeVisible();
+  await expect(card.getByText('A special offer or campaign intended to increase sales.', { exact: true })).toBeVisible();
 
   // Mobile 390px check
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(card.getByText('An event intended to increase the reach or image of a product or brand.')).toBeVisible();
+  await expect(card.getByText('A special offer or campaign intended to increase sales.', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
