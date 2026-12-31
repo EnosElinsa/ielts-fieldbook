@@ -127,7 +127,17 @@ test('default-scope explicit senseId keeps repaired definitions for democracy, c
     const withSense = resolveVocabularyLearningContext(raw, { senseId });
     expect(withoutSense.sense?.definition, term).toMatch(pattern);
     expect(withSense.sense?.definition, term).toMatch(pattern);
-    expect(withSense.sense, term).toEqual(withoutSense.sense);
+    if (term === 'paste') {
+      const common = { id: 'kaikki:6a212f9a0773062c78', pos: 'noun', definition: 'A thick, soft mixture of a solid material and liquid.' };
+      expect(withoutSense.sense).toMatchObject({ ...common, example: 'Mix the flour and water into a smooth paste.' });
+      expect(withSense.sense).toMatchObject({
+        ...common,
+        example: 'The potter stirred a few drops of water into the powdered clay until it formed a thick paste.',
+      });
+      expect(raw.senses[0]).toMatchObject({ id: common.id, definition: 'A soft moist mixture, in particular:', example: '' });
+    } else {
+      expect(withSense.sense, term).toEqual(withoutSense.sense);
+    }
     const edited = structuredClone(raw);
     edited.senses[0].definition = `Personal ${term} definition.`;
     expect(resolveVocabularyLearningContext(edited, { senseId }).sense?.definition).toBe(`Personal ${term} definition.`);

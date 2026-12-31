@@ -40,7 +40,6 @@ test('core binds distinct geography and fruit senses without changing notes or I
 
 test.each([
   ['vegetable', 'ielts-vocabulary-chapter-12-group-02', /eaten as food/], ['fruit', 'ielts-vocabulary-chapter-12-group-02', /edible/],
-  ['strip', 'ielts-vocabulary-chapter-12-group-02', /piece of material/],
   ['peel', 'ielts-vocabulary-chapter-12-group-02', /skin or outer layer/],
   ['order', 'ielts-vocabulary-chapter-12-group-01', /request for food/],
   ['recipe', 'ielts-vocabulary-chapter-12-group-01', /preparing a dish/],
@@ -56,6 +55,7 @@ test.each([
   ['fruit', 'ielts-vocabulary-chapter-02-group-01', 'kaikki:00bcd1d9fd758d0560', /flower.*seeds/, /plant or tree to produce crops/, 'verb'],
   ['peel', 'ielts-vocabulary-chapter-20-group-02', 'kaikki:da496b67dad14f5a59', /remove the skin/, /come off a surface/, 'verb'],
   ['order', 'ielts-vocabulary-chapter-18-group-03', 'kaikki:dfc65b99e33c759d59', /command/, /follow the rules and behave calmly/, 'noun'],
+  ['strip', 'ielts-vocabulary-chapter-12-group-02', 'kaikki:c3d129e0f2e50aa6af', /piece of material/, /pull or take something off a surface/, 'verb'],
 ] as const)('retains reviewed %s for an explicit historical target and teaches the new group sense independently', (term, unitId, senseId, previous, current, pos) => {
   const originalLesson = resolveVocabularyLearningContext(entry(term), { bookId: 'ielts-vocabulary', unitId, senseId });
   expect(originalLesson.sense?.id).toBe(senseId);
@@ -76,12 +76,20 @@ test.each([
   expect(lesson.reviewed).toBe(false);
 });
 
-test('the food curriculum recommends a treat as food without relabelling the previous medical-care sense', () => {
-  const result=resolve('treat','ielts-vocabulary-chapter-12-group-01');
-  expect(result.sense?.definition).toMatch(/food/);
-  expect(result.sense?.pos).toBe('noun');
+test('the food curriculum teaches treating someone to a meal and preserves the snack and medical senses', () => {
+  const unitId='ielts-vocabulary-chapter-12-group-01';
+  const result=resolve('treat',unitId);
+  expect(result.sense).toMatchObject({
+    id:'kaikki:d0d26cb680e8a45315', pos:'verb',
+    definition:'To pay for a meal, drink or other enjoyable experience for someone else.',
+    example:'Let me treat you to lunch to thank you for your help.',
+  });
+  expect(result.curriculumCurrent).toBe(true);
   expect(result.reviewed).toBe(false);
   expect(result.entry.senses.some(s=>/medical care/.test(s.definition))).toBe(true);
+  const snack=resolveVocabularyLearningContext(entry('treat'),{bookId:'ielts-vocabulary',unitId,senseId:'kaikki:ce5afb36af1f266229'});
+  expect(snack.sense).toMatchObject({id:'kaikki:ce5afb36af1f266229',pos:'noun',definition:'A snack or special food enjoyed for pleasure.'});
+  expect(snack.curriculumCurrent).toBe(false);
 });
 
 test('common food defaults improve standalone detail and generic group intent remains explicit', () => {

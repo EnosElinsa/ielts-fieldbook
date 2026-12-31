@@ -196,6 +196,36 @@ test('a source phrase list is accessible under All meanings as a usage reference
   expect(section.queryByRole('button', { name: 'Practise this sense' })).not.toBeInTheDocument();
 });
 
+test('an extracted antonym list is a separate reference without an exercise or sentence highlighting', async () => {
+  const { entry } = fixture();
+  const source = { ...sourceSense, id: 'antonyms', definition: 'aggravate, worsen', example: '' };
+  const after = { ...source, definition: 'Antonyms of mitigate.', example: 'To worsen a problem is the opposite of mitigating it.' };
+  vi.stubGlobal('fetch', dictionaryFetch([source, sourceSense]));
+  const corrections = vocabularyTeaching.readiness.corrections.slice();
+  try {
+    registerVocabularyTeaching({ ...vocabularyTeaching, readiness: { ...vocabularyTeaching.readiness, corrections: [{
+      entryId: entry.id, senseId: source.id, originalSense: source, variantId: 'opposites',
+      definition: after.definition, example: after.example,
+      antonymReference: { targetSenseId: sourceSense.id, targetSourceHash: 'a'.repeat(64), sourceTerms: ['aggravate', 'worsen'] },
+      contentVariant: { schemaVersion: 1, workItemId: 'opposites', sourceHash: 'source', beforeDisplayHash: 'before',
+        reviewedMaterialHash: 'material', afterDisplayHash: 'after', sourceView: true, scopes: [{ kind: 'dictionary-source' }],
+        beforeContent: source, afterContent: after },
+    }] } });
+    render(<MemoryRouter><DictionarySenses entry={entry} /></MemoryRouter>);
+    const heading = await screen.findByText('Antonym reference');
+    fireEvent.click(screen.getByText(/Other dictionary meanings/));
+    const section = heading.closest('section')!;
+    expect(within(section).getByText(after.definition)).toBeVisible();
+    expect(within(section).getByText(after.example)).toBeVisible();
+    expect(within(section).queryByText('Reading note')).not.toBeInTheDocument();
+    expect(section.querySelector('button, blockquote, mark')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Practise this sense' })).toBeVisible();
+  } finally {
+    vocabularyTeaching.readiness.corrections.splice(0, vocabularyTeaching.readiness.corrections.length, ...corrections);
+    registerVocabularyTeaching(vocabularyTeaching);
+  }
+});
+
 test('late teaching updates displayed meanings while retaining filters and the cached source', async () => {
   const { entry } = fixture();
   const fetch = dictionaryFetch([sourceSense, { ...sourceSense, id:'late-other', definition:'A separate consideration.', pos:'noun' }]);

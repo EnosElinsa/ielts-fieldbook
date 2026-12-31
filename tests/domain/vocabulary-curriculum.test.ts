@@ -90,10 +90,9 @@ test('source transcript selections use separate meanings and freeze verified pro
 
 test('theme teaching recommendations do not inherit reviewed status from a different old binding', () => {
   const result=resolveVocabularyLearningContext(entry('treat'),{bookId:'ielts-vocabulary',unitId:'ielts-vocabulary-chapter-12-group-01'});
-  if(result.sense?.pos==='noun') {
-    expect(result.reviewed).toBe(false);
-    expect(result.context?.status).toBe('unreviewed');
-  }
+  expect(result.sense).toMatchObject({ id:'kaikki:d0d26cb680e8a45315', pos:'verb' });
+  expect(result.reviewed).toBe(false);
+  expect(result.context?.status).toBe('unreviewed');
 });
 
 test('a source recommendation cannot override notes on a different primary identity',()=>{

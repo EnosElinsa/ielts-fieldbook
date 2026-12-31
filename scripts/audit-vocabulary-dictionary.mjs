@@ -113,6 +113,35 @@ export function inspectDictionaryReview({ entries, dictionaries, corrections, re
     byTerm.push({ term, senses: dictionary.senses.length, reviewed: 0 });
   }
   const preservedSenses = inventory.length;
+  // A list extracted into the gloss field belongs to a different raw sense
+  // of the same entry. Bind both records before considering any restorations.
+  let antonymReferences = 0;
+  for (const row of corrections) {
+    const ref = row.antonymReference;
+    if (ref === undefined && row.register !== 'Antonym reference') continue;
+    const term = dictionaryTerm(entryById.get(row.entryId));
+    const raw = sources.get(JSON.stringify([term, row.senseId]));
+    const target = sources.get(JSON.stringify([term, ref?.targetSenseId]));
+    const key = identity(row.entryId, row.senseId);
+    const variant = row.contentVariant;
+    const terms = ref?.sourceTerms;
+    const validTerms = Array.isArray(terms) && terms.length && new Set(terms).size === terms.length &&
+      terms.every(word => typeof word === 'string' && word.trim() && word.trim() === word);
+    if (!raw || !target || raw === target || raw.pos !== target.pos || !raw.sourceUrl ||
+        dictionarySourcePage(raw)?.toLowerCase() !== term || !target.definition?.trim() ||
+        raw.sourceUrl !== target.sourceUrl || row.referenceUrl !== raw.sourceUrl ||
+        !validTerms || fingerprint(raw.definition.split(',').map(word => word.trim()).sort()) !== fingerprint([...terms].sort()) ||
+        hash(target) !== ref.targetSourceHash || hash(raw) !== variant?.sourceHash ||
+        partition.canonical.get(key) !== row || variant.scopes?.length !== 1 ||
+        variant.reviewedMaterialHash !== reviewMaterialFingerprint(row) ||
+        fingerprint(variant.beforeContent) !== fingerprint(project(raw)) || variant.beforeDisplayHash !== fingerprint(raw) ||
+        row.register !== 'Antonym reference' || row.pos !== raw.pos || !row.example?.trim() ||
+        [row.referenceOnly, row.meaningGroup, row.usageReference, row.learningPriority, row.exampleKind,
+          row.exampleCredit, row.distinctionTask].some(value => value !== undefined) ||
+        diagrams.some(diagram => identity(diagram.entryId, diagram.senseId) === key)) {
+      errors.push(`Invalid antonym reference: ${term}/${row.senseId}`);
+    } else antonymReferences++;
+  }
   const sourceIds = new Set([...sources.values()].map(sense => sense.id));
   const restoredKeys = new Set();
   for (const evidence of restoredSources) {
@@ -245,7 +274,7 @@ export function inspectDictionaryReview({ entries, dictionaries, corrections, re
   for (const item of byTerm) item.reviewed = inventory.filter(sense => sense.term === item.term && sense.status === 'reviewed').length;
   const summary = {
     terms: byTerm.length, senses: inventory.length, preservedSenses, restoredSenses: restoredSources.length, reviewed: reviewed.size, pending: inventory.length-reviewed.size,
-    diagrams: diagrams.length, tasks, spellingReferences, readingNotes, meaningGroups, usageReferences, learningPriorities, variantLearningPriorities, legacyCorrectionRows:legacySupplements.size, contentVariants:partition.variants.size, canonicalSourceVariants:[...partition.canonical.values()].filter(Boolean).length,
+    diagrams: diagrams.length, tasks, spellingReferences, readingNotes, meaningGroups, usageReferences, antonymReferences, learningPriorities, variantLearningPriorities, legacyCorrectionRows:legacySupplements.size, contentVariants:partition.variants.size, canonicalSourceVariants:[...partition.canonical.values()].filter(Boolean).length,
     rawMissingExamples: inventory.filter(row => row.flags.includes('missing-example')).length,
     rawExampleReviewSignals: inventory.filter(row => row.flags.includes('example-review-signal')).length,
     rawMissingCollocations: inventory.filter(row => row.flags.includes('missing-collocations')).length,

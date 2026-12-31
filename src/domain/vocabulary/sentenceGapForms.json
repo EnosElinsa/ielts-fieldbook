@@ -277,5 +277,347 @@
     "pos": "noun",
     "example": "The manufacturer’s instructions show how to fit the shelves to the wall.",
     "form": "instructions"
+  },
+  {
+    "entryId": "ve-5fb67482",
+    "senseId": "kaikki:d07927fb05a70b15e1",
+    "term": "inward",
+    "definition": "A person’s hidden thoughts, abilities or traits.",
+    "pos": "noun",
+    "example": "In the old tale, the king can judge a stranger’s appearance but cannot read the inwards of his mind.",
+    "form": "inwards"
+  },
+  {
+    "entryId": "ve-7c7228df",
+    "senseId": "kaikki:43cd3def28df03115a",
+    "term": "iron",
+    "definition": "Metal restraints fastened around a prisoner’s wrists or ankles.",
+    "pos": "noun",
+    "example": "The jailer took the irons off the prisoner’s ankles before he could climb the stairs.",
+    "form": "irons"
+  },
+  {
+    "entryId": "ve-7c74dd0d",
+    "senseId": "kaikki:8a5032de5a6b8ccd6a",
+    "term": "knob",
+    "definition": "A crude term for a woman’s breasts.",
+    "pos": "noun",
+    "example": "The editor objected to the columnist calling women’s breasts “knobs”.",
+    "form": "knobs"
+  },
+  {
+    "entryId": "ve-7c6f3ce0",
+    "senseId": "kaikki:18246470a5c4489bb2",
+    "term": "lame",
+    "definition": "A series of overlapping metal plates joined together in armour.",
+    "pos": "noun",
+    "example": "The overlapping lames of the shoulder armour slide over one another as the wearer lifts an arm.",
+    "form": "lames"
+  },
+  {
+    "entryId": "ve-7c6f3fb1",
+    "senseId": "kaikki:1445245634b56afe54",
+    "term": "lawn",
+    "definition": "Pieces of fine linen or cotton cloth, especially those used for a bishop’s sleeves.",
+    "pos": "noun",
+    "example": "In the portrait, the fine white lawns of the bishop’s sleeves stand out against his black robe.",
+    "form": "lawns"
+  },
+  {
+    "entryId": "ve-a693254",
+    "senseId": "kaikki:af693ddacb52cd5c29",
+    "term": "metal",
+    "definition": "The rails on a railway line.",
+    "pos": "noun",
+    "example": "The wheels of the last carriage left the metals as the train rounded the bend.",
+    "form": "metals"
+  },
+  {
+    "entryId": "ve-2daff6e9",
+    "senseId": "kaikki:d458a4164a606a15d0",
+    "term": "mission",
+    "definition": "Charities that provide aid in developing countries, often alongside religious teaching.",
+    "pos": "noun",
+    "example": "Our parish collects money for the missions, which run clinics and teach the Christian faith abroad.",
+    "form": "missions"
+  },
+  {
+    "entryId": "ve-e90883ec",
+    "senseId": "kaikki:bd3b4db81e616ea12a",
+    "term": "necessity",
+    "definition": "Things essential for living, such as food, clothing and shelter.",
+    "pos": "noun",
+    "example": "The court found that the children had been denied the basic necessities of life, including food and shelter.",
+    "form": "necessities"
+  },
+  {
+    "entryId": "ve-ce298d05",
+    "senseId": "kaikki:90c857a3e7e68a45e2",
+    "term": "ornament",
+    "definition": "Objects used in Christian worship.",
+    "pos": "noun",
+    "example": "The parish inventory listed two silver chalices among the ornaments of the church.",
+    "form": "ornaments"
+  },
+  {
+    "entryId": "ve-26e171ca",
+    "senseId": "kaikki:c1a43494d8d682ff3f",
+    "term": "overall",
+    "definition": "Work trousers with a bib held up by shoulder straps.",
+    "pos": "noun",
+    "example": "The carpenter slipped the straps of his denim overalls over his shoulders and fastened them to the bib.",
+    "form": "overalls"
+  },
+  {
+    "entryId": "ve-96e3a387",
+    "senseId": "kaikki:8f6b91671a3d6fa3be",
+    "term": "payable",
+    "definition": "Amounts a business owes to others.",
+    "pos": "noun",
+    "example": "The accountant checked which of the company’s outstanding payables were due before Friday.",
+    "form": "payables"
+  },
+  {
+    "entryId": "ve-2bbc7c1d",
+    "senseId": "kaikki:be4504c294e51da1f0",
+    "term": "personal",
+    "definition": "Advertisements placed by people who want to meet others with similar interests.",
+    "pos": "noun",
+    "example": "She answered three personals from people looking for a hiking partner.",
+    "form": "personals"
+  },
+  {
+    "entryId": "ve-7c75f195",
+    "senseId": "kaikki:467af1b0d8fdd77944",
+    "term": "pile",
+    "definition": "Swollen blood vessels in or around the anus, also called haemorrhoids.",
+    "pos": "noun",
+    "example": "The doctor explained that the itching around his anus was a common symptom of piles.",
+    "form": "piles"
+  },
+  {
+    "entryId": "ve-71b8d3a4",
+    "senseId": "kaikki:235850f8d9324082ad",
+    "term": "pillow",
+    "definition": "A figurative term for a woman’s breasts, especially when thought of as soft and full.",
+    "pos": "noun",
+    "example": "The reviewer criticised the novelist for describing a woman’s breasts as “pillows”.",
+    "form": "pillows"
+  },
+  {
+    "entryId": "ve-6ae6ee10",
+    "senseId": "kaikki:7a484ddf8124fd371b",
+    "term": "premise",
+    "definition": "Matters stated earlier, especially the opening part of a deed naming the parties and describing the property, or the property granted by the deed.",
+    "pos": "noun",
+    "example": "The solicitor found the names of both parties and a description of the land in the premises of the deed.",
+    "form": "premises"
+  },
+  {
+    "entryId": "ve-6bbd75c8",
+    "senseId": "kaikki:f733c8d978da52153e",
+    "term": "private",
+    "definition": "A polite or indirect way of referring to the genitals.",
+    "pos": "noun",
+    "example": "The patient felt too embarrassed to tell the nurse about a rash on his privates.",
+    "form": "privates"
+  },
+  {
+    "entryId": "ve-9069bda6",
+    "senseId": "kaikki:0f627848b0d1f6932e",
+    "term": "production",
+    "definition": "Documents submitted to a court as evidence for either side in a case.",
+    "pos": "noun",
+    "example": "The solicitor lodged the signed contract and three letters as productions in the sheriff court.",
+    "form": "productions"
+  },
+  {
+    "entryId": "ve-7e9e4f40",
+    "senseId": "kaikki:add7ba5c70235f0922",
+    "term": "reader",
+    "definition": "Glasses worn for reading.",
+    "pos": "noun",
+    "example": "I put on my readers to make out the small print on the medicine label.",
+    "form": "readers"
+  },
+  {
+    "entryId": "ve-b9e9e71",
+    "senseId": "kaikki:16a86382deb2445d3a",
+    "term": "rifle",
+    "definition": "Soldiers equipped with rifles.",
+    "pos": "noun",
+    "example": "The captain sent six rifles ahead on foot to scout the road through the forest.",
+    "form": "rifles"
+  },
+  {
+    "entryId": "ve-7c7902fa",
+    "senseId": "kaikki:b8d50c7a6dee60cc1b",
+    "term": "room",
+    "definition": "A set of rooms where someone lives, especially in rented accommodation.",
+    "pos": "noun",
+    "example": "For his first year in London, he took rooms above a bakery in Camden.",
+    "form": "rooms"
+  },
+  {
+    "entryId": "ve-7c79876f",
+    "senseId": "kaikki:e9508b82fbd6b8710f",
+    "term": "salt",
+    "definition": "Epsom salts or similar substances used as medicine.",
+    "pos": "noun",
+    "example": "In her diary, she recalled the bitter dose of Epsom salts the doctor gave her as a child.",
+    "form": "salts"
+  },
+  {
+    "entryId": "ve-ba2211e",
+    "senseId": "kaikki:4ac34ce09c13af1af3",
+    "term": "spark",
+    "definition": "Diamonds, especially those set in jewellery.",
+    "pos": "noun",
+    "example": "In the thieves’ slang of the day, the diamonds in a stolen necklace were called sparks.",
+    "form": "sparks"
+  },
+  {
+    "entryId": "ve-8256645",
+    "senseId": "kaikki:9b5147fa37ab8d0698",
+    "term": "specific",
+    "definition": "The precise details of something.",
+    "pos": "noun",
+    "example": "The two sides agreed on a pay rise but left the specifics of the deal until the next meeting.",
+    "form": "specifics"
+  },
+  {
+    "entryId": "ve-7c79469d",
+    "senseId": "kaikki:ce80a506b7c5743137",
+    "term": "spot",
+    "definition": "Goods sold for immediate delivery.",
+    "pos": "noun",
+    "example": "The broker’s ledger listed cotton for immediate delivery under spots and later shipments under futures.",
+    "form": "spots"
+  },
+  {
+    "entryId": "ve-739d821c",
+    "senseId": "kaikki:24ee583d8e38db1e2b",
+    "term": "steamer",
+    "definition": "Clams cooked in steam.",
+    "pos": "noun",
+    "example": "At a clam shack in Rhode Island, we dipped the steamers in butter as soon as they came out of the pot.",
+    "form": "steamers"
+  },
+  {
+    "entryId": "ve-7c793657",
+    "senseId": "kaikki:b28b2f6be116a0ff2f",
+    "term": "step",
+    "definition": "A small, portable set of stairs used to reach high places.",
+    "pos": "noun",
+    "example": "She unfolded a pair of steps so that she could reach the top shelf of the cupboard.",
+    "form": "steps"
+  },
+  {
+    "entryId": "ve-ba00825",
+    "senseId": "kaikki:4404d6a940414f9699",
+    "term": "stock",
+    "definition": "Red or grey bricks used to face the outside of a building.",
+    "pos": "noun",
+    "example": "The builder chose red stocks to match the original brickwork on the front of the house.",
+    "form": "stocks"
+  },
+  {
+    "entryId": "ve-ba00825",
+    "senseId": "kaikki:be0be9122875ce23b7",
+    "term": "stock",
+    "definition": "The frame or timbers that support a ship while it is being built.",
+    "pos": "noun",
+    "example": "The ship was still on the stocks when the yard ran out of money to finish the hull.",
+    "form": "stocks"
+  },
+  {
+    "entryId": "ve-7fa3e32c",
+    "senseId": "kaikki:b1ed51aba318f369fe",
+    "term": "stripe",
+    "definition": "Bands worn on a uniform to show rank.",
+    "pos": "noun",
+    "example": "I recognised the sergeant by the three stripes on her sleeve.",
+    "form": "stripes"
+  },
+  {
+    "entryId": "ve-ba069d1",
+    "senseId": "kaikki:6a5994b6e0dda0923d",
+    "term": "sweep",
+    "definition": "Dust and debris containing precious metal filings from a workshop.",
+    "pos": "noun",
+    "example": "The goldsmith sent the workshop sweeps to a refiner to recover tiny particles of gold.",
+    "form": "sweeps"
+  },
+  {
+    "entryId": "ve-7c73a175",
+    "senseId": "kaikki:103aed8ae82b6aaacc",
+    "term": "tail",
+    "definition": "The reverse side of a coin, opposite the head.",
+    "pos": "noun",
+    "example": "The coin landed tails up, with the number 50 clearly visible.",
+    "form": "tails"
+  },
+  {
+    "entryId": "ve-6bb6d693",
+    "senseId": "kaikki:c3c2b21697c31042a9",
+    "term": "terrace",
+    "definition": "The areas of a sports ground where spectators stand to watch a match.",
+    "pos": "noun",
+    "example": "Thousands of supporters stood on the terraces behind the goal.",
+    "form": "terraces"
+  },
+  {
+    "entryId": "ve-b146c020",
+    "senseId": "kaikki:3c1faf89aaa2972fd5",
+    "term": "touching",
+    "definition": "Snacks served with alcoholic drinks in an informal setting.",
+    "pos": "noun",
+    "example": "At a small bar in Kerala, we ordered fried fish and peanuts as touchings to go with our beer.",
+    "form": "touchings"
+  },
+  {
+    "entryId": "ve-add9953",
+    "senseId": "kaikki:17f157eb66ba57dc1a",
+    "term": "trunk",
+    "definition": "Shorts worn for swimming.",
+    "pos": "noun",
+    "example": "I had to borrow a pair of trunks before I could join my friends in the pool.",
+    "form": "trunks"
+  },
+  {
+    "entryId": "vocab:variable",
+    "senseId": "kaikki:9d01f0d07719924dc7",
+    "term": "variable",
+    "definition": "Areas of sea where sailors cannot count on steady winds, especially between the trade winds.",
+    "pos": "noun",
+    "example": "The sailing ship made slow progress through the variables between the two belts of trade winds.",
+    "form": "variables"
+  },
+  {
+    "entryId": "ve-b643868",
+    "senseId": "kaikki:87995bba61cee3c37e",
+    "term": "weird",
+    "definition": "The Fates, imagined as beings who determine what happens to people.",
+    "pos": "noun",
+    "example": "In the old Scots tale, the weirds decide each child’s destiny at birth.",
+    "form": "weirds"
+  },
+  {
+    "entryId": "ve-a7a4f285",
+    "senseId": "kaikki:86851a1d5a1336febc",
+    "term": "buy out",
+    "definition": "To pay for a person’s early release from military service.",
+    "pos": "verb",
+    "example": "By the time he turned twenty, the recruit had saved enough money to buy himself out of the army.",
+    "form": "buy himself out"
+  },
+  {
+    "entryId": "ve-b8772fa",
+    "senseId": "kaikki:7e05150b643913f676",
+    "term": "pan",
+    "definition": "With out, to turn out well or succeed.",
+    "pos": "verb",
+    "example": "We hoped the new bus route would pan out, and within a month every seat was taken.",
+    "form": "pan out"
   }
 ]

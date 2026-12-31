@@ -20,20 +20,40 @@ test('incomplete imports keep the reading indicated by the original evidence', (
   expect(byId('066d45f1bae54d66da')?.definition).toContain('work');
   expect(byId('318fbc7b7fc0b49996')?.definition).toContain('become');
   for (const row of revisions) {
+    if (row.meaningGroup) {
+      expect(row.definition).toBe(row.originalSense!.definition);
+      expect(row.example).toBe(row.senseId === 'kaikki:ae1fe4e4fc125cca67' ? 'Meronym: pipestave' : '');
+      expect(revisions.some(child => child.entryId === row.entryId && child.dictionaryParentSenseId === row.senseId)).toBe(true);
+      continue;
+    }
     expect(row.definition, row.senseId).not.toMatch(/(?:[:;,]|\b(?:such as|of))\s*$/i);
   }
 });
 
 test('dictionary wording changes stay with one source and leave explicit learner edits intact', () => {
-  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(731);
-  expect(revisions).toHaveLength(12269);
+  expect(revisions.filter(row => row.variantId?.startsWith('vq:'))).toHaveLength(1196);
+  expect(revisions.filter(row => row.meaningGroup)).toHaveLength(53);
+  expect(revisions.filter(row => row.dictionaryParentSenseId)).toHaveLength(176);
+  expect(revisions).toHaveLength(14369);
   // The bird-song source row contains only the heading shared by two narrower meanings.
   expect(revisions.some(row => row.senseId === 'kaikki:7a625c8c8964c994bd')).toBe(false);
   for (const row of revisions) {
     const source = row.originalSense!;
     const current = supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits);
-    expect(current, row.senseId).toMatchObject(row.contentVariant!.afterContent);
-    expect(vocabularySensePresentation(current).example, row.senseId).toBe(current.example);
+    if (row.contentVariant) {
+      expect(current, row.senseId).toMatchObject(row.contentVariant.afterContent);
+    } else {
+      expect(row.dictionaryParentSenseId || row.meaningGroup).toBeTruthy();
+      expect(current, row.senseId).toMatchObject({ id: row.senseId, definition: row.definition, example: row.example });
+    }
+    const presentation = vocabularySensePresentation(current);
+    expect(presentation.example, row.senseId).toBe(row.meaningGroup ? '' : current.example);
+    if (row.meaningGroup) {
+      expect(isVocabularyPracticeReference(row.entryId, current), row.senseId).toBe(true);
+      if (row.senseId === 'kaikki:ae1fe4e4fc125cca67') {
+        expect(presentation.relations).toContainEqual({ label: 'Meronym', values: ['pipestave'] });
+      }
+    }
     const note = row.exampleKind === 'reading-note';
     expect(isVocabularyReadingNote(row.entryId, current), row.senseId).toBe(note);
     if (note) {
@@ -42,6 +62,10 @@ test('dictionary wording changes stay with one source and leave explicit learner
     }
     for (const scope of [{ kind: 'default' }, { kind: 'group', bookId: 'other', unitId: 'other' }] as const) {
       // Restored source meanings can already have editorial credit before a new example.
+      if (!row.contentVariant) {
+        expect(supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits, scope)).toEqual(current);
+        continue;
+      }
       const prior = row.senseId.startsWith('wiktionary:restored:') ? row.previousSenses![0] : source;
       expect(supplementVocabularySense(row.entryId, source, [source], hasVocabularySenseEdits, scope)).toEqual(prior);
     }
@@ -92,7 +116,7 @@ test('the restored trigonometric meaning keeps its attribution and only gains a 
 });
 
 test('dictionary sentences preserve the relations and usage previously shown in place of examples', () => {
-  const metadata = revisions.slice(7753).filter(row => row.previousSenses![0].example);
+  const metadata = revisions.slice(7753).filter(row => row.previousSenses?.[0].example && !row.exampleKind && !row.meaningGroup);
   expect(metadata).toHaveLength(213);
   let relations = 0;
   for (const row of metadata) {
@@ -143,7 +167,7 @@ test('a dictionary of phrases is a reading reference for both old and updated so
 
 test('spelling errors remain readable without assigning the error as an answer to new cards', () => {
   const rows = revisions.filter(row => row.referenceOnly);
-  expect(rows).toHaveLength(10);
+  expect(rows).toHaveLength(21);
   for (const row of rows) {
     const source = row.originalSense!;
     const entry = toVocabularyEntry(getVocabularyCatalogEntryById(row.entryId)!);
@@ -196,6 +220,10 @@ const batches = [
   ['61', 209], ['62', 218], ['63', 201], ['64', 212],
   ['65', 114], ['66', 154], ['67', 99], ['68', 126],
   ['69', 128], ['70', 110], ['71', 124], ['72', 108],
+  ['73', 120], ['74', 127], ['75', 103], ['76', 107],
+  ['77', 104], ['78', 112], ['79', 85], ['80', 115],
+  ['81', 96], ['82', 102], ['83', 82], ['84', 107],
+  ['85', 85], ['86', 64],
 ] as const;
 
 test('dictionary examples belong to a known batch and stay unique across all batches', () => {

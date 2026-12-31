@@ -2,7 +2,7 @@
 
 Run: `node scripts/audit-vocabulary-dictionary.mjs`. Source records and stable identities are retained.
 
-The complete index has **5,853 terms, 51,354 preserved raw senses and 798 restored source meanings** (52,152 total). This ledger verifies **9551 records** across definition, examples or reading explanations, collocations and distinctions; **42,601 remain pending**. Earlier default-learning patches are not counted as full dictionary review. 1413 reviewed distinction exercises and 854 exact-bound diagrams accompany this batch. Diagram coverage is additional to the four text areas, not implied for every reviewed sense. 7 reviewed records are spelling-error references, retained for reading and excluded from new practice queues. 4137 explicitly classified reading explanations are labelled Reading note and excluded from new sentence-gap tasks. 32 reviewed records are source organisation headings, labelled Meaning group and excluded from the initial learning-notes list and all new practice modes. They are references, not individual lexical meanings. Source phrase-list references: 1. These are labelled Usage reference, accessible under All meanings and excluded from new practice. Earlier batches still need example-type annotation.
+The complete index has **5,853 terms, 51,354 preserved raw senses and 974 restored source meanings** (52,328 total). This ledger verifies **9551 records** across definition, examples or reading explanations, collocations and distinctions; **42,777 remain pending**. Earlier default-learning patches are not counted as full dictionary review. 1413 reviewed distinction exercises and 854 exact-bound diagrams accompany this batch. Diagram coverage is additional to the four text areas, not implied for every reviewed sense. 7 reviewed records are spelling-error references, retained for reading and excluded from new practice queues. 4137 explicitly classified reading explanations are labelled Reading note and excluded from new sentence-gap tasks. 32 reviewed records are source organisation headings, labelled Meaning group and excluded from the initial learning-notes list and all new practice modes. They are references, not individual lexical meanings. Source phrase-list references: 1. These are labelled Usage reference, accessible under All meanings and excluded from new practice. Earlier batches still need example-type annotation.
 
 Authored learning-priority metadata classifies 947 general, 255 specialist, 210 historical and 25 proper-name meanings. These are classifications of reviewed records, not additional text reviews or evidence of mastery. Unclassified meanings remain accessible.
 
@@ -20,7 +20,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | abstract | 17 | 17 | 0 |
 | abuse | 15 | 15 | 0 |
 | academic | 13 | 13 | 0 |
-| academy | 13 | 14 | 1 |
+| academy | 13 | 15 | 2 |
 | accelerate | 8 | 8 | 0 |
 | accent | 20 | 20 | 0 |
 | access | 14 | 14 | 0 |
@@ -248,7 +248,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | as long as | 3 | 4 | 1 |
 | as usual | 1 | 1 | 0 |
 | ascending | 4 | 4 | 0 |
-| ash | 24 | 25 | 1 |
+| ash | 24 | 29 | 5 |
 | ashamed | 2 | 2 | 0 |
 | asleep | 4 | 4 | 0 |
 | aspect | 17 | 17 | 0 |
@@ -515,13 +515,13 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | boat | 16 | 17 | 1 |
 | boat trip | 1 | 1 | 0 |
 | boil | 17 | 17 | 0 |
-| bolt | 24 | 27 | 3 |
+| bolt | 24 | 31 | 7 |
 | bomb | 30 | 30 | 0 |
 | bombard | 10 | 10 | 0 |
 | bond | 33 | 33 | 0 |
 | bone | 32 | 32 | 0 |
 | bones | 9 | 9 | 0 |
-| bonus | 6 | 7 | 1 |
+| bonus | 6 | 9 | 3 |
 | book | 34 | 34 | 0 |
 | booking | 6 | 6 | 0 |
 | booklet | 1 | 1 | 0 |
@@ -603,11 +603,11 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | capital | 19 | 19 | 0 |
 | captive | 1 | 8 | 7 |
 | capture | 1 | 10 | 9 |
-| cardiff | 6 | 7 | 1 |
+| cardiff | 6 | 8 | 2 |
 | cardiovascular | 1 | 1 | 0 |
 | career | 1 | 11 | 10 |
 | carpet | 7 | 8 | 1 |
-| carrier | 1 | 15 | 14 |
+| carrier | 1 | 17 | 16 |
 | catalogue | 1 | 10 | 9 |
 | category | 2 | 2 | 0 |
 | cater | 7 | 14 | 7 |
@@ -622,7 +622,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | central park | 1 | 1 | 0 |
 | ceremony | 1 | 6 | 5 |
 | certificate | 8 | 9 | 1 |
-| chancellor | 7 | 12 | 5 |
+| chancellor | 7 | 14 | 7 |
 | change | 19 | 19 | 0 |
 | charge | 45 | 45 | 0 |
 | charity | 5 | 8 | 3 |
@@ -690,9 +690,9 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | convince | 6 | 6 | 0 |
 | convincing | 3 | 3 | 0 |
 | coordinate | 1 | 7 | 6 |
-| copper | 1 | 17 | 16 |
+| copper | 1 | 18 | 17 |
 | copy | 1 | 16 | 15 |
-| core | 1 | 26 | 25 |
+| core | 1 | 34 | 33 |
 | corn | 2 | 19 | 17 |
 | corpse | 1 | 5 | 4 |
 | correct | 1 | 9 | 8 |
@@ -755,7 +755,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | depict | 1 | 2 | 1 |
 | depression | 7 | 8 | 1 |
 | deputy | 1 | 5 | 4 |
-| descend | 21 | 23 | 2 |
+| descend | 21 | 25 | 4 |
 | describe | 5 | 5 | 0 |
 | description | 1 | 6 | 5 |
 | desert | 6 | 7 | 1 |
@@ -895,7 +895,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | faculty | 6 | 6 | 0 |
 | fahrenheit | 1 | 1 | 0 |
 | fair | 35 | 35 | 0 |
-| fall | 6 | 40 | 34 |
+| fall | 6 | 43 | 37 |
 | family room | 1 | 1 | 0 |
 | famous | 1 | 4 | 3 |
 | fancy | 1 | 29 | 28 |
@@ -974,7 +974,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | gifted | 1 | 3 | 2 |
 | glance | 2 | 22 | 20 |
 | glare | 1 | 11 | 10 |
-| glasgow | 4 | 5 | 1 |
+| glasgow | 4 | 6 | 2 |
 | glide | 1 | 12 | 11 |
 | glimpse | 1 | 11 | 10 |
 | global | 3 | 7 | 4 |
@@ -984,7 +984,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | golf club | 2 | 2 | 0 |
 | grand | 1 | 10 | 9 |
 | grasp | 8 | 8 | 0 |
-| gravity | 5 | 6 | 1 |
+| gravity | 5 | 7 | 2 |
 | greasy | 1 | 9 | 8 |
 | great britain | 5 | 5 | 0 |
 | greedy | 1 | 5 | 4 |
@@ -1287,7 +1287,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | paint | 1 | 23 | 22 |
 | painting | 1 | 4 | 3 |
 | pamphlet | 1 | 7 | 6 |
-| pan | 2 | 49 | 47 |
+| pan | 2 | 51 | 49 |
 | panic | 2 | 16 | 14 |
 | paramount | 1 | 6 | 5 |
 | paraphrase | 1 | 3 | 2 |
@@ -1318,7 +1318,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | pessimistic | 1 | 3 | 2 |
 | pet | 1 | 23 | 22 |
 | petrol | 1 | 3 | 2 |
-| petroleum | 1 | 2 | 1 |
+| petroleum | 1 | 4 | 3 |
 | physician | 2 | 2 | 0 |
 | picnic | 2 | 7 | 5 |
 | picture | 1 | 16 | 15 |
@@ -1411,7 +1411,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | rage | 1 | 9 | 8 |
 | railway station | 1 | 1 | 0 |
 | raise | 32 | 32 | 0 |
-| rake | 1 | 27 | 26 |
+| rake | 1 | 32 | 31 |
 | range | 38 | 38 | 0 |
 | rapid | 1 | 9 | 8 |
 | rash | 1 | 22 | 21 |
@@ -1490,7 +1490,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | scissors | 1 | 12 | 11 |
 | scold | 2 | 5 | 3 |
 | score | 1 | 23 | 22 |
-| screen | 1 | 17 | 16 |
+| screen | 1 | 19 | 18 |
 | scrutinise | 1 | 2 | 1 |
 | sea | 1 | 16 | 15 |
 | seaman | 1 | 6 | 5 |
@@ -1513,7 +1513,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | sheet | 1 | 21 | 20 |
 | shelf | 1 | 8 | 7 |
 | shield | 1 | 10 | 9 |
-| shoot | 1 | 26 | 25 |
+| shoot | 1 | 29 | 28 |
 | shore | 1 | 17 | 16 |
 | shower | 1 | 17 | 16 |
 | shutter | 2 | 11 | 9 |
@@ -1579,7 +1579,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | subgroup | 1 | 3 | 2 |
 | subject | 17 | 17 | 0 |
 | subsistence | 2 | 5 | 3 |
-| subtle | 8 | 12 | 4 |
+| subtle | 8 | 16 | 8 |
 | successful | 1 | 1 | 0 |
 | succumb | 1 | 4 | 3 |
 | sue | 1 | 8 | 7 |
@@ -1611,7 +1611,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | syrup | 1 | 7 | 6 |
 | table | 43 | 43 | 0 |
 | tablet | 2 | 9 | 7 |
-| tag | 8 | 33 | 25 |
+| tag | 8 | 38 | 30 |
 | tale | 1 | 14 | 13 |
 | teach | 8 | 8 | 0 |
 | telescope | 1 | 8 | 7 |
@@ -1626,7 +1626,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | theft | 1 | 1 | 0 |
 | theoretical | 1 | 1 | 0 |
 | therapy | 1 | 4 | 3 |
-| thesis | 6 | 7 | 1 |
+| thesis | 6 | 8 | 2 |
 | thief | 1 | 3 | 2 |
 | thigh | 1 | 2 | 1 |
 | think | 11 | 11 | 0 |
@@ -1657,7 +1657,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | trust | 26 | 26 | 0 |
 | tube | 1 | 12 | 11 |
 | turn | 12 | 45 | 33 |
-| twin | 1 | 14 | 13 |
+| twin | 1 | 18 | 17 |
 | tyre | 1 | 11 | 10 |
 | ugly | 1 | 10 | 9 |
 | underground | 2 | 12 | 10 |
@@ -1674,7 +1674,7 @@ Authored learning-priority metadata classifies 947 general, 255 specialist, 210 
 | utterance | 1 | 7 | 6 |
 | valuable | 1 | 3 | 2 |
 | value | 14 | 14 | 0 |
-| van | 1 | 23 | 22 |
+| van | 1 | 28 | 27 |
 | variation | 1 | 10 | 9 |
 | variety | 2 | 6 | 4 |
 | vase | 1 | 4 | 3 |

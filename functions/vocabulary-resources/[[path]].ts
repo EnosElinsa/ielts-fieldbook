@@ -1,3 +1,5 @@
+import { archiveMember, vocabularyArchivePath } from '../../scripts/vocabularyArchive';
+
 type AssetsBinding = {
   fetch: (input: Request | string) => Promise<Response>;
 };
@@ -142,6 +144,31 @@ export async function onRequest({ request, env }: { request: Request; env: Envir
       return assetResponse;
     }
     await cancelBody(assetResponse?.body);
+
+    const archive = vocabularyArchivePath(pathname);
+    if (archive) {
+      // Never pass a user's Range, cookies or conditional headers to the
+      // shared archive. Apply validators to the individual resource instead.
+      const response = await env.ASSETS.fetch(new Request(new URL(archive, parsedUrl)));
+      if (response.status === 200 && response.headers.get('content-type')?.startsWith('application/octet-stream')) {
+        const member = archiveMember(await response.arrayBuffer(), pathname);
+        if (member) {
+          const etag = `"${pathname.split('.').at(-2)}"`;
+          const headers = {
+            'Cache-Control': IMMUTABLE,
+            'Content-Type': 'application/json; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff',
+            ETag: etag,
+          };
+          if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {
+            return new Response(null, { status: 304, headers });
+          }
+          return new Response(request.method === 'HEAD' ? null : member, { headers });
+        }
+      } else {
+        await cancelBody(response.body);
+      }
+    }
   }
 
   const bucket = env.VOCABULARY_RESOURCES;

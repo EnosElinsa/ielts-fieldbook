@@ -83,6 +83,17 @@ test('reading notes and source references do not acquire compulsory example, clo
   expect(report.summary).toMatchObject({ reviewed: 0, pending: 2 });
 });
 
+test('antonym references have their own count and cannot supply learning or sentence coverage', () => {
+  const display = { id: 'relation', definition: 'Antonyms of interesting.', example: 'A boring talk fails to hold attention.', pos: 'adj' };
+  const relation = source('relation', { displaySense: display, antonymReference: true, referenceOnly: true });
+  const report = buildQualityReport({ sources: [relation], lessons: [] });
+  expect(report.summary).toMatchObject({ antonymReferences: 1, reviewed: 0, pending: 1, learningVariants: 0, learningWithExamples: 0 });
+  expect(report.work[0]).toMatchObject({ antonymReference: true, referenceOnly: true, readingNote: false, signals: [] });
+  expect(() => buildQualityReport({ sources: [{ ...relation, readingNote: true }], lessons: [] })).toThrow(/antonym reference/i);
+  const selected = lesson('relation', { sense: display, referenceOnly: true });
+  expect(() => buildQualityReport({ sources: [relation], lessons: [selected] })).toThrow(/antonym reference/i);
+});
+
 test('visible content-review signals precede enrichment opportunities without labelling either as semantic approval', () => {
   const enrichment = sense('enrichment', 'A financial service.');
   enrichment.collocations = []; enrichment.distinctions = [];

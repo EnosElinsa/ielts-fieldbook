@@ -45,6 +45,7 @@ const retainedTeachingReleases = [
   [64, '8e92a62258ea5f27', '4c656dbbadb60c9f', '6129b984a5af059b'],
   [65, 'e9623dfde59c2849', '560be1bcd13c1e94', 'abebc24740df8fae'],
   [66, '8be19bb28dd9e9ea', '6a360656cba1b130', '4ae77eae0bb51e6d'],
+  [67, '6312704d15a147b6', '1aab48973d5408bc', '1371f961e3ae616b'],
 ] as const;
 
 test.each(retainedTeachingReleases)('open PR %i clients retain both exact manifests, the teaching index and every referenced pack', (_, manifest, earlier, index) => {

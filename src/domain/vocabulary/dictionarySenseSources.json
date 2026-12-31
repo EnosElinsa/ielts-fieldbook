@@ -15292,5 +15292,3461 @@
       "license": "CC-BY-SA-4.0",
       "attribution": "English Wiktionary contributors"
     }
+  },
+  {
+    "term": "core",
+    "entryId": "ve-7c70dbbe",
+    "parentSenseId": "kaikki:59b18f9f7de4ff34fd",
+    "parentSourceHash": "7b23a2ce6da20ef092379ace145bfc225ae40ab99660540456c5dbffd7e30672",
+    "sourcePage": "core",
+    "revision": 95739382,
+    "sourceGloss": "## The bony process which forms the central [[axis]] of the [[horn]]s in many animals.",
+    "sense": {
+      "id": "wiktionary:restored:66542091e20cdaab87",
+      "pos": "noun",
+      "definition": "The bony process which forms the central axis of the horns in many animals.",
+      "example": "",
+      "register": "Anatomy",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=core&oldid=95739382",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "core",
+    "entryId": "ve-7c70dbbe",
+    "parentSenseId": "kaikki:59b18f9f7de4ff34fd",
+    "parentSourceHash": "7b23a2ce6da20ef092379ace145bfc225ae40ab99660540456c5dbffd7e30672",
+    "sourcePage": "core",
+    "revision": 95739382,
+    "sourceGloss": "## A cylindrical sample of [[rock]] or other materials obtained by core drilling.",
+    "sense": {
+      "id": "wiktionary:restored:ba92c5e0b2f6d2a0ff",
+      "pos": "noun",
+      "definition": "A cylindrical sample of rock or other materials obtained by core drilling.",
+      "example": "",
+      "register": "Geology",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=core&oldid=95739382",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "handball",
+    "entryId": "ve-6849c05",
+    "parentSenseId": "kaikki:33f2ad3b6b72bcfb6e",
+    "parentSourceHash": "e678c715ed3763f2718cfa93f1cb404d86d72b082028d88236d5b01aa19a995f",
+    "sourcePage": "handball",
+    "revision": 92726713,
+    "sourceGloss": "## {{lb|en|countable|Australian rules football}} An act of [[passing]] a [[football]] by holding it with one hand and hitting it with the other. {{defdate|from 19th c.}}",
+    "sense": {
+      "id": "wiktionary:restored:9dcd4d8e2dbbb2dcfc",
+      "pos": "noun",
+      "definition": "An act of passing a football by holding it with one hand and hitting it with the other.",
+      "example": "",
+      "register": "Australian rules football",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=handball&oldid=92726713",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "handball",
+    "entryId": "ve-6849c05",
+    "parentSenseId": "kaikki:33f2ad3b6b72bcfb6e",
+    "parentSourceHash": "e678c715ed3763f2718cfa93f1cb404d86d72b082028d88236d5b01aa19a995f",
+    "sourcePage": "handball",
+    "revision": 92726713,
+    "sourceGloss": "## {{senseid|en|soccer}} {{lb|en|countable|soccer}} The offence of a player other than the goalkeeper touching the ball with the hand or arm on the field during play. {{defdate|from 19th c.}}",
+    "sense": {
+      "id": "wiktionary:restored:c6a10001d0af55c8f3",
+      "pos": "noun",
+      "definition": "The offence of a player other than the goalkeeper touching the ball with the hand or arm on the field during play.",
+      "example": "",
+      "register": "Association football",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=handball&oldid=92726713",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "pipe",
+    "entryId": "ve-7c75f109",
+    "parentSenseId": "kaikki:ae1fe4e4fc125cca67",
+    "parentSourceHash": "a0b2ffb81aa1208bd1cf77eb11bc6e0d981cb8f2617e4fcf7fe4ea7fed9be22c",
+    "sourcePage": "pipe",
+    "revision": 92943636,
+    "sourceGloss": "## {{senseid|en|large container such as cask}} A large [[container]] for [[store#Verb|storing]] [[liquid#Noun|liquids]] or [[foodstuff]]s; now especially a [[vat]] or [[cask]] of [[cider]] or [[wine#Noun|wine]]. ''([[:File:English wine cask units.jpg|See a diagram comparing cask sizes]].)'' {{defdate|from 14th c.}}",
+    "sense": {
+      "id": "wiktionary:restored:af65e02517999a3fa0",
+      "pos": "noun",
+      "definition": "A large container for storing liquids or foodstuffs; now especially a vat or cask of cider or wine. (See a diagram comparing cask sizes.)",
+      "example": "",
+      "register": "Historical",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=pipe&oldid=92943636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "pipe",
+    "entryId": "ve-7c75f109",
+    "parentSenseId": "kaikki:ae1fe4e4fc125cca67",
+    "parentSourceHash": "a0b2ffb81aa1208bd1cf77eb11bc6e0d981cb8f2617e4fcf7fe4ea7fed9be22c",
+    "sourcePage": "pipe",
+    "revision": 92943636,
+    "sourceGloss": "## {{senseid|en|liquid measure}} The [[contents]] of such a [[vessel]], as a [[liquid measure]], sometimes set at 126 [[wine gallon]]s; [[half]] a [[tun]]. {{defdate|from 14th c.}}",
+    "sense": {
+      "id": "wiktionary:restored:72b831c4209792e27c",
+      "pos": "noun",
+      "definition": "The contents of such a vessel, as a liquid measure, sometimes set at 126 wine gallons; half a tun.",
+      "example": "",
+      "register": "Historical liquid measure",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=pipe&oldid=92943636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "bolt",
+    "entryId": "ve-7c703c50",
+    "parentSenseId": "kaikki:65f48ce1d787f541fe",
+    "parentSourceHash": "04100d33e797d792ed2406a7fd489d5cb1c75d6632f0ec329808e640a76c276a",
+    "sourcePage": "bolt",
+    "revision": 92555563,
+    "sourceGloss": "## A small personal-armour-piercing missile for short-range use, or (''in common usage though deprecated by experts'') a short [[arrow]], intended to be shot from a crossbow or a catapult.",
+    "sense": {
+      "id": "wiktionary:restored:7b108c8b83ef4bab54",
+      "pos": "noun",
+      "definition": "A small personal-armour-piercing missile for short-range use, or (in common usage though deprecated by experts) a short arrow, intended to be shot from a crossbow or a catapult.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=bolt&oldid=92555563",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "bolt",
+    "entryId": "ve-7c703c50",
+    "parentSenseId": "kaikki:65f48ce1d787f541fe",
+    "parentSourceHash": "04100d33e797d792ed2406a7fd489d5cb1c75d6632f0ec329808e640a76c276a",
+    "sourcePage": "bolt",
+    "revision": 92555563,
+    "sourceGloss": "## A [[lightning]] [[spark]], i.e., a lightning ''bolt''. (See ''[[thunderbolt]]''.)",
+    "sense": {
+      "id": "wiktionary:restored:f1e52de948c6ea125a",
+      "pos": "noun",
+      "definition": "A lightning spark, i.e., a lightning bolt. (See thunderbolt.)",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=bolt&oldid=92555563",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "bolt",
+    "entryId": "ve-7c703c50",
+    "parentSenseId": "kaikki:65f48ce1d787f541fe",
+    "parentSourceHash": "04100d33e797d792ed2406a7fd489d5cb1c75d6632f0ec329808e640a76c276a",
+    "sourcePage": "bolt",
+    "revision": 92555563,
+    "sourceGloss": "## A sudden event, action or emotion.",
+    "sense": {
+      "id": "wiktionary:restored:ae96a6b590c4754968",
+      "pos": "noun",
+      "definition": "A sudden event, action or emotion.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=bolt&oldid=92555563",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "bolt",
+    "entryId": "ve-7c703c50",
+    "parentSenseId": "kaikki:65f48ce1d787f541fe",
+    "parentSourceHash": "04100d33e797d792ed2406a7fd489d5cb1c75d6632f0ec329808e640a76c276a",
+    "sourcePage": "bolt",
+    "revision": 92555563,
+    "sourceGloss": "## A sudden [[flight]], as to escape [[creditor]]s.",
+    "sense": {
+      "id": "wiktionary:restored:74d448b0d07500dc48",
+      "pos": "noun",
+      "definition": "A sudden flight, as to escape creditors.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=bolt&oldid=92555563",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "flight",
+    "entryId": "ve-51042b7d",
+    "parentSenseId": "kaikki:3c1d9a6ba31420b19d",
+    "parentSourceHash": "8aa8772be8c5f32751276b89ae7fdb6d54eb70a4f8eaefcc3b61a41c9252b504",
+    "sourcePage": "flight",
+    "revision": 92768810,
+    "sourceGloss": "## {{lb|en|collective|military|air force}} An [[air force]] unit, ranked below a [[squadron]], comprising several planes and their crews.",
+    "sense": {
+      "id": "wiktionary:restored:ffd95fcd8a756ca138",
+      "pos": "noun",
+      "definition": "An air force unit, ranked below a squadron, comprising several planes and their crews.",
+      "example": "",
+      "register": "collective, military, air force",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=flight&oldid=92768810",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "flight",
+    "entryId": "ve-51042b7d",
+    "parentSenseId": "kaikki:3c1d9a6ba31420b19d",
+    "parentSourceHash": "8aa8772be8c5f32751276b89ae7fdb6d54eb70a4f8eaefcc3b61a41c9252b504",
+    "sourcePage": "flight",
+    "revision": 92768810,
+    "sourceGloss": "## {{lb|en|collective}} A group of birds, especially [[dove]]s ([[pigeon]]s), [[goshawk]]s or [[swallow]]s.",
+    "sense": {
+      "id": "wiktionary:restored:84d97a1e7bcaedb669",
+      "pos": "noun",
+      "definition": "A group of birds, especially doves (pigeons), goshawks or swallows.",
+      "example": "",
+      "register": "collective",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=flight&oldid=92768810",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "flight",
+    "entryId": "ve-51042b7d",
+    "parentSenseId": "kaikki:3c1d9a6ba31420b19d",
+    "parentSourceHash": "8aa8772be8c5f32751276b89ae7fdb6d54eb70a4f8eaefcc3b61a41c9252b504",
+    "sourcePage": "flight",
+    "revision": 92768810,
+    "sourceGloss": "## {{lb|en|collective}} A group of [[angel]]s or types of angels, e.g., [[seraph]]im, [[cherub]]im.",
+    "sense": {
+      "id": "wiktionary:restored:aba910351b9ee6beec",
+      "pos": "noun",
+      "definition": "A group of angels or types of angels, e.g., seraphim, cherubim.",
+      "example": "",
+      "register": "collective",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=flight&oldid=92768810",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "hand",
+    "entryId": "ve-7c716d46",
+    "parentSenseId": "kaikki:e90100fad2f395486a",
+    "parentSourceHash": "7dccd2f08a8ea6b21a5ee82ef2c05064a18f5797d77e91d078f4236e6cba8dee",
+    "sourcePage": "hand",
+    "revision": 95747636,
+    "sourceGloss": "## {{senseid|en|card games}} {{lb|en|card games}} The set of [[card]]s held by a player.",
+    "sense": {
+      "id": "wiktionary:restored:8d2808097a25f3a41f",
+      "pos": "noun",
+      "definition": "The set of cards held by a player.",
+      "example": "",
+      "register": "card games",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=hand&oldid=95747636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "hand",
+    "entryId": "ve-7c716d46",
+    "parentSenseId": "kaikki:e90100fad2f395486a",
+    "parentSourceHash": "7dccd2f08a8ea6b21a5ee82ef2c05064a18f5797d77e91d078f4236e6cba8dee",
+    "sourcePage": "hand",
+    "revision": 95747636,
+    "sourceGloss": "### {{lb|en|mahjong}} The set of [[tile]]s held by a player.",
+    "sense": {
+      "id": "wiktionary:restored:fc4768d3b28b17f0fd",
+      "pos": "noun",
+      "definition": "The set of tiles held by a player.",
+      "example": "",
+      "register": "mahjong",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=hand&oldid=95747636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "hand",
+    "entryId": "ve-7c716d46",
+    "parentSenseId": "kaikki:e90100fad2f395486a",
+    "parentSourceHash": "7dccd2f08a8ea6b21a5ee82ef2c05064a18f5797d77e91d078f4236e6cba8dee",
+    "sourcePage": "hand",
+    "revision": 95747636,
+    "sourceGloss": "### A [[round]] of a card game.",
+    "sense": {
+      "id": "wiktionary:restored:c3f326b1940773e71c",
+      "pos": "noun",
+      "definition": "A round of a card game.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=hand&oldid=95747636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "hand",
+    "entryId": "ve-7c716d46",
+    "parentSenseId": "kaikki:e90100fad2f395486a",
+    "parentSourceHash": "7dccd2f08a8ea6b21a5ee82ef2c05064a18f5797d77e91d078f4236e6cba8dee",
+    "sourcePage": "hand",
+    "revision": 95747636,
+    "sourceGloss": "## {{senseid|en|bunch}} {{lb|en|collective}} A bunch of [[bananas]], a typical retail amount, where individual fruits are [[finger]]s.",
+    "sense": {
+      "id": "wiktionary:restored:4d3cc4aef82e671f37",
+      "pos": "noun",
+      "definition": "A bunch of bananas, a typical retail amount, where individual fruits are fingers.",
+      "example": "",
+      "register": "collective",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=hand&oldid=95747636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "key",
+    "entryId": "ve-b876d32",
+    "parentSenseId": "kaikki:b8f0494cf55a3b48e3",
+    "parentSourceHash": "751e040b274cfdc037d80e7ec0aa165e2b183924727f820639f1fd51407462db",
+    "sourcePage": "key",
+    "revision": 92522805,
+    "sourceGloss": "## {{lb|en|botany}} An [[indehiscent]], one-seeded [[fruit]] furnished with a [[wing]], such as the fruit of the [[ash]] and [[maple]]; a [[samara]].",
+    "sense": {
+      "id": "wiktionary:restored:7c3c770631a73ef960",
+      "pos": "noun",
+      "definition": "An indehiscent, one-seeded fruit furnished with a wing, such as the fruit of the ash and maple; a samara.",
+      "example": "",
+      "register": "botany",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=key&oldid=92522805",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "key",
+    "entryId": "ve-b876d32",
+    "parentSenseId": "kaikki:b8f0494cf55a3b48e3",
+    "parentSourceHash": "751e040b274cfdc037d80e7ec0aa165e2b183924727f820639f1fd51407462db",
+    "sourcePage": "key",
+    "revision": 92522805,
+    "sourceGloss": "## {{lb|en|basketball}} The free-throw lane together with the circle surrounding the free-throw line, the free-throw lane having formerly been narrower, giving the area the shape of a [[skeleton key]] hole.",
+    "sense": {
+      "id": "wiktionary:restored:acecaf4192c0f9615b",
+      "pos": "noun",
+      "definition": "The free-throw lane together with the circle surrounding the free-throw line, the free-throw lane having formerly been narrower, giving the area the shape of a skeleton key hole.",
+      "example": "",
+      "register": "basketball",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=key&oldid=92522805",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "key",
+    "entryId": "ve-b876d32",
+    "parentSenseId": "kaikki:b8f0494cf55a3b48e3",
+    "parentSourceHash": "751e040b274cfdc037d80e7ec0aa165e2b183924727f820639f1fd51407462db",
+    "sourcePage": "key",
+    "revision": 92522805,
+    "sourceGloss": "## {{lb|en|cartomancy}} The thirty-third card of the [[Lenormand]] deck, which features an image of a key.",
+    "sense": {
+      "id": "wiktionary:restored:454a688ce669737689",
+      "pos": "noun",
+      "definition": "The thirty-third card of the Lenormand deck, which features an image of a key.",
+      "example": "",
+      "register": "cartomancy",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=key&oldid=92522805",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "pipe",
+    "entryId": "ve-7c75f109",
+    "parentSenseId": "kaikki:4086c846b2c9ac26e6",
+    "parentSourceHash": "88da64fb707afafec901117ce8a8897786101bd55f3d54f5a035c331dcfb6577",
+    "sourcePage": "pipe",
+    "revision": 92943636,
+    "sourceGloss": "## {{lb|en|geology}} A [[vertical#Adjective|vertical]] [[conduit]] through the [[Earth]]'s [[crust#Noun|crust]] below a [[volcano]] through which [[magma]] has passed, often [[fill#Verb|filled]] with volcanic [[breccia]]. {{defdate|from 19th c.}}",
+    "sense": {
+      "id": "wiktionary:restored:273575f0c6e5cbe83d",
+      "pos": "noun",
+      "definition": "A vertical conduit through the Earth's crust below a volcano through which magma has passed, often filled with volcanic breccia.",
+      "example": "",
+      "register": "geology",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=pipe&oldid=92943636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "pipe",
+    "entryId": "ve-7c75f109",
+    "parentSenseId": "kaikki:4086c846b2c9ac26e6",
+    "parentSourceHash": "88da64fb707afafec901117ce8a8897786101bd55f3d54f5a035c331dcfb6577",
+    "sourcePage": "pipe",
+    "revision": 92943636,
+    "sourceGloss": "## {{lb|en|lacrosse}} One of the [[goalpost]]s of the [[goal]].",
+    "sense": {
+      "id": "wiktionary:restored:a3a1d8685c0e64dc17",
+      "pos": "noun",
+      "definition": "One of the goalposts of the goal.",
+      "example": "",
+      "register": "lacrosse",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=pipe&oldid=92943636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "pipe",
+    "entryId": "ve-7c75f109",
+    "parentSenseId": "kaikki:4086c846b2c9ac26e6",
+    "parentSourceHash": "88da64fb707afafec901117ce8a8897786101bd55f3d54f5a035c331dcfb6577",
+    "sourcePage": "pipe",
+    "revision": 92943636,
+    "sourceGloss": "## {{lb|en|mining}} An [[elongated#Adjective|elongated]] or [[irregular#Adjective|irregular]] body or [[vein]] of [[ore]]. {{defdate|from 17th c.}}",
+    "sense": {
+      "id": "wiktionary:restored:48d9e784d932bec496",
+      "pos": "noun",
+      "definition": "An elongated or irregular body or vein of ore.",
+      "example": "",
+      "register": "mining",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=pipe&oldid=92943636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "pipe",
+    "entryId": "ve-7c75f109",
+    "parentSenseId": "kaikki:bee7d65dd998c4f651",
+    "parentSourceHash": "f5a9ea16dd2a16e3c28ba1de812dfc0c83e4171ca11ff3f585a7b4772606efbd",
+    "sourcePage": "pipe",
+    "revision": 92943636,
+    "sourceGloss": "## {{lb|en|computing}} A [[mechanism]] that [[enable]]s one [[program#Noun|program]] to [[communicate]] with another by [[send#Verb|sending]] its [[output#Noun|output]] to the other as [[input#Noun|input]]. {{defdate|from 20th c.}}",
+    "sense": {
+      "id": "wiktionary:restored:f6d1c082151fdcc006",
+      "pos": "noun",
+      "definition": "A mechanism that enables one program to communicate with another by sending its output to the other as input.",
+      "example": "",
+      "register": "computing",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=pipe&oldid=92943636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "pipe",
+    "entryId": "ve-7c75f109",
+    "parentSenseId": "kaikki:bee7d65dd998c4f651",
+    "parentSourceHash": "f5a9ea16dd2a16e3c28ba1de812dfc0c83e4171ca11ff3f585a7b4772606efbd",
+    "sourcePage": "pipe",
+    "revision": 92943636,
+    "sourceGloss": "## {{lb|en|computing|slang}} A [[data backbone]], or [[broadband]] [[Internet]] [[access#Noun|access]]. {{defdate|from 20th c.}}",
+    "sense": {
+      "id": "wiktionary:restored:6e7acd526e4fad2631",
+      "pos": "noun",
+      "definition": "A data backbone, or broadband Internet access.",
+      "example": "",
+      "register": "computing, slang",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=pipe&oldid=92943636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "tag",
+    "entryId": "ve-b8761f7",
+    "parentSenseId": "kaikki:88101d30dd2a09a64a",
+    "parentSourceHash": "b1d092be90a2aedb48cdb295b3d5927321faa48d88cbd264f7a5948e083f5509",
+    "sourcePage": "tag",
+    "revision": 92683027,
+    "sourceGloss": "## {{senseid|en|game of chasing and labeling}} {{lb|en|uncountable|children's game}} A game, especially for children on [[playground]]s, in which one player (known as \"it\") attempts to touch another, who then becomes \"it\"; any similar game of chasing and trying to reach, touch, shoot, or label other players.",
+    "sense": {
+      "id": "wiktionary:restored:d3455e925d5538159f",
+      "pos": "noun",
+      "definition": "A game, especially for children on playgrounds, in which one player (known as \"it\") attempts to touch another, who then becomes \"it\"; any similar game of chasing and trying to reach, touch, shoot, or label other players.",
+      "example": "",
+      "register": "uncountable, children's game",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=tag&oldid=92683027",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "tag",
+    "entryId": "ve-b8761f7",
+    "parentSenseId": "kaikki:88101d30dd2a09a64a",
+    "parentSourceHash": "b1d092be90a2aedb48cdb295b3d5927321faa48d88cbd264f7a5948e083f5509",
+    "sourcePage": "tag",
+    "revision": 92683027,
+    "sourceGloss": "## {{lb|en|baseball}} An instance of touching the [[baserunner]] with the [[ball]] or the ball in a gloved hand to rule him \"out.\"",
+    "sense": {
+      "id": "wiktionary:restored:604aed2b810910a744",
+      "pos": "noun",
+      "definition": "An instance of touching the baserunner with the ball or the ball in a gloved hand to rule him \"out.\"",
+      "example": "",
+      "register": "baseball",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=tag&oldid=92683027",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "tag",
+    "entryId": "ve-b8761f7",
+    "parentSenseId": "kaikki:b1f7d6ef7c013b64c0",
+    "parentSourceHash": "b5dfc57d60d4e91b093ac1c4386b670edb96612474ddf7b48d8c5a50fbda3245",
+    "sourcePage": "tag",
+    "revision": 92683027,
+    "sourceGloss": "## {{senseid|en|music_appendage}} The last line (or last two lines) of a [[song]]'s [[chorus]] that is repeated to indicate the end of the song.",
+    "sense": {
+      "id": "wiktionary:restored:189d7c9aa7e2a558dc",
+      "pos": "noun",
+      "definition": "The last line (or last two lines) of a song's chorus that is repeated to indicate the end of the song.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=tag&oldid=92683027",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "tag",
+    "entryId": "ve-b8761f7",
+    "parentSenseId": "kaikki:b1f7d6ef7c013b64c0",
+    "parentSourceHash": "b5dfc57d60d4e91b093ac1c4386b670edb96612474ddf7b48d8c5a50fbda3245",
+    "sourcePage": "tag",
+    "revision": 92683027,
+    "sourceGloss": "## {{lb|en|television}} The last scene of a TV program, often focusing on the program's [[subplot]].",
+    "sense": {
+      "id": "wiktionary:restored:00865fa64bb61a7834",
+      "pos": "noun",
+      "definition": "The last scene of a TV program, often focusing on the program's subplot.",
+      "example": "",
+      "register": "television",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=tag&oldid=92683027",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "tag",
+    "entryId": "ve-b8761f7",
+    "parentSenseId": "kaikki:b1f7d6ef7c013b64c0",
+    "parentSourceHash": "b5dfc57d60d4e91b093ac1c4386b670edb96612474ddf7b48d8c5a50fbda3245",
+    "sourcePage": "tag",
+    "revision": 92683027,
+    "sourceGloss": "## The end, or [[catchword]], of an actor's speech; [[cue]].",
+    "sense": {
+      "id": "wiktionary:restored:be44b136439d08b1d5",
+      "pos": "noun",
+      "definition": "The end, or catchword, of an actor's speech; cue.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=tag&oldid=92683027",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "trunk",
+    "entryId": "ve-add9953",
+    "parentSenseId": "kaikki:9b5fdae7d835b4c06b",
+    "parentSourceHash": "c164bfb4ad4a603b256d856c8098be8685ed72ffd7abcf7e0fe3454cb1de3e3c",
+    "sourcePage": "trunk",
+    "revision": 92355463,
+    "sourceGloss": "## {{senseid|en|major circuit in telecommunications}} {{lb|en|US|telecommunications}} A major [[circuit]] between telephone switchboards or other switching equipment.",
+    "sense": {
+      "id": "wiktionary:restored:05d798c721ba21ee62",
+      "pos": "noun",
+      "definition": "A major circuit between telephone switchboards or other switching equipment.",
+      "example": "",
+      "register": "US, telecommunications",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=trunk&oldid=92355463",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "trunk",
+    "entryId": "ve-add9953",
+    "parentSenseId": "kaikki:9b5fdae7d835b4c06b",
+    "parentSourceHash": "c164bfb4ad4a603b256d856c8098be8685ed72ffd7abcf7e0fe3454cb1de3e3c",
+    "sourcePage": "trunk",
+    "revision": 92355463,
+    "sourceGloss": "## A chute or conduit, or a watertight shaft connecting two or more decks.",
+    "sense": {
+      "id": "wiktionary:restored:58ac646a211a2b05fe",
+      "pos": "noun",
+      "definition": "A chute or conduit, or a watertight shaft connecting two or more decks.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=trunk&oldid=92355463",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "trunk",
+    "entryId": "ve-add9953",
+    "parentSenseId": "kaikki:9b5fdae7d835b4c06b",
+    "parentSourceHash": "c164bfb4ad4a603b256d856c8098be8685ed72ffd7abcf7e0fe3454cb1de3e3c",
+    "sourcePage": "trunk",
+    "revision": 92355463,
+    "sourceGloss": "## {{lb|en|mining}} A [[flume]] or [[sluice]] in which [[ore]]s are separated from the [[slime]]s in which they are contained.",
+    "sense": {
+      "id": "wiktionary:restored:4ace052a6b6027d2fc",
+      "pos": "noun",
+      "definition": "A flume or sluice in which ores are separated from the slimes in which they are contained.",
+      "example": "",
+      "register": "mining",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=trunk&oldid=92355463",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "swiss",
+    "entryId": "ve-ba07d08",
+    "parentSenseId": "kaikki:671251cffef01f3cac",
+    "parentSourceHash": "337228637fae2d77d2295c6c911b7ffd04a6c843bced8921570aae6ceb620d82",
+    "sourcePage": "Swiss",
+    "revision": 92966916,
+    "sourceGloss": "## {{place|en|ucomm|co/Gasconade County|s/Missouri}}, named for Swiss immigrants.",
+    "sense": {
+      "id": "wiktionary:restored:c689563e1e6c375469",
+      "pos": "name",
+      "definition": "An unincorporated community in Gasconade County, Missouri, named for Swiss immigrants.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Swiss&oldid=92966916",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "swiss",
+    "entryId": "ve-ba07d08",
+    "parentSenseId": "kaikki:671251cffef01f3cac",
+    "parentSourceHash": "337228637fae2d77d2295c6c911b7ffd04a6c843bced8921570aae6ceb620d82",
+    "sourcePage": "Swiss",
+    "revision": 92966916,
+    "sourceGloss": "## {{place|en|ucomm|co/Yancey County|s/North Carolina}}.",
+    "sense": {
+      "id": "wiktionary:restored:d5c015caaf637af28c",
+      "pos": "name",
+      "definition": "An unincorporated community in Yancey County, North Carolina.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Swiss&oldid=92966916",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "swiss",
+    "entryId": "ve-ba07d08",
+    "parentSenseId": "kaikki:671251cffef01f3cac",
+    "parentSourceHash": "337228637fae2d77d2295c6c911b7ffd04a6c843bced8921570aae6ceb620d82",
+    "sourcePage": "Swiss",
+    "revision": 92966916,
+    "sourceGloss": "## {{place|en|ucomm|co/Nicholas County|s/West Virginia}}, named for a Swiss immigrant.",
+    "sense": {
+      "id": "wiktionary:restored:5eda7a518128481e7c",
+      "pos": "name",
+      "definition": "An unincorporated community in Nicholas County, West Virginia, named for a Swiss immigrant.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Swiss&oldid=92966916",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "ash",
+    "entryId": "ve-b87357f",
+    "parentSenseId": "kaikki:36ad4917cfc8063e54",
+    "parentSourceHash": "efa3f2d4e69b104fbe325531f5519b09bf64713caba61f42ebd224a91aaa381b",
+    "sourcePage": "Ash",
+    "revision": 92709925,
+    "sourceGloss": "### {{place|en|ucomm|co/Monroe County|s/Missouri}}.",
+    "sense": {
+      "id": "wiktionary:restored:714036b7afe508bc75",
+      "pos": "name",
+      "definition": "An unincorporated community in Monroe County, Missouri.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Ash&oldid=92709925",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "ash",
+    "entryId": "ve-b87357f",
+    "parentSenseId": "kaikki:36ad4917cfc8063e54",
+    "parentSourceHash": "efa3f2d4e69b104fbe325531f5519b09bf64713caba61f42ebd224a91aaa381b",
+    "sourcePage": "Ash",
+    "revision": 92709925,
+    "sourceGloss": "### {{place|en|ucomm|co/Brunswick County|s/North Carolina}}.",
+    "sense": {
+      "id": "wiktionary:restored:dee6b2cf8d109ae6c9",
+      "pos": "name",
+      "definition": "An unincorporated community in Brunswick County, North Carolina.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Ash&oldid=92709925",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "ash",
+    "entryId": "ve-b87357f",
+    "parentSenseId": "kaikki:36ad4917cfc8063e54",
+    "parentSourceHash": "efa3f2d4e69b104fbe325531f5519b09bf64713caba61f42ebd224a91aaa381b",
+    "sourcePage": "Ash",
+    "revision": 92709925,
+    "sourceGloss": "### {{place|en|ucomm|co/Douglas County|s/Oregon}}.",
+    "sense": {
+      "id": "wiktionary:restored:5bcd2a646362894ac0",
+      "pos": "name",
+      "definition": "An unincorporated community in Douglas County, Oregon.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Ash&oldid=92709925",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "ash",
+    "entryId": "ve-b87357f",
+    "parentSenseId": "kaikki:36ad4917cfc8063e54",
+    "parentSourceHash": "efa3f2d4e69b104fbe325531f5519b09bf64713caba61f42ebd224a91aaa381b",
+    "sourcePage": "Ash",
+    "revision": 92709925,
+    "sourceGloss": "### {{place|en|ucomm|co/Houston County|s/Texas}}.",
+    "sense": {
+      "id": "wiktionary:restored:af139c3a834bc027db",
+      "pos": "name",
+      "definition": "An unincorporated community in Houston County, Texas.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Ash&oldid=92709925",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "bonus",
+    "entryId": "ve-a77be00",
+    "parentSenseId": "kaikki:9517cf172daf91105c",
+    "parentSourceHash": "8fce785d2bc41ddd12c62a69ef0c5626167bfd31a7f5f8b30f4b6f76cd408e36",
+    "sourcePage": "Bonus",
+    "revision": 90037373,
+    "sourceGloss": "## {{place|en|ucomm|co/Butler County|s/Pennsylvania|c/USA}}.",
+    "sense": {
+      "id": "wiktionary:restored:729b5953670d8d224b",
+      "pos": "name",
+      "definition": "An unincorporated community in Butler County, Pennsylvania, the United States.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Bonus&oldid=90037373",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "bonus",
+    "entryId": "ve-a77be00",
+    "parentSenseId": "kaikki:9517cf172daf91105c",
+    "parentSourceHash": "8fce785d2bc41ddd12c62a69ef0c5626167bfd31a7f5f8b30f4b6f76cd408e36",
+    "sourcePage": "Bonus",
+    "revision": 90037373,
+    "sourceGloss": "## {{place|en|ucomm|co/Wharton County|s/Texas|c/USA}}.",
+    "sense": {
+      "id": "wiktionary:restored:9e46b6db3757171f82",
+      "pos": "name",
+      "definition": "An unincorporated community in Wharton County, Texas, the United States.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Bonus&oldid=90037373",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "bull",
+    "entryId": "ve-7c707952",
+    "parentSenseId": "kaikki:6ffcd1853ae7f0571a",
+    "parentSourceHash": "63bb4c55cf480e1faa5b7de5c06b81c59c0ed2bada2d4672a3aecf8c8f5e500c",
+    "sourcePage": "bull",
+    "revision": 92723888,
+    "sourceGloss": "## {{sid|en|Q693690}} An adult male of domesticated [[cattle]] or [[ox]]en.",
+    "sense": {
+      "id": "wiktionary:restored:ec5b98d0ac840d199e",
+      "pos": "noun",
+      "definition": "An adult male of domesticated cattle or oxen.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=bull&oldid=92723888",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "bull",
+    "entryId": "ve-7c707952",
+    "parentSenseId": "kaikki:6ffcd1853ae7f0571a",
+    "parentSourceHash": "63bb4c55cf480e1faa5b7de5c06b81c59c0ed2bada2d4672a3aecf8c8f5e500c",
+    "sourcePage": "bull",
+    "revision": 92723888,
+    "sourceGloss": "## An adult male of certain large mammals, such as [[whale]]s, [[elephant]]s, [[camel]]s and [[seal]]s.<!-- Not an exhaustive list. -->",
+    "sense": {
+      "id": "wiktionary:restored:59f8ff3d44b5751de6",
+      "pos": "noun",
+      "definition": "An adult male of certain large mammals, such as whales, elephants, camels and seals.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=bull&oldid=92723888",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "canoe",
+    "entryId": "ve-a88d503",
+    "parentSenseId": "kaikki:1f8245301d6c56f5ae",
+    "parentSourceHash": "bc609cc67b10c69ca3db6fc9257f4fb7f732f5e16d0ad06fe1472dfa738928fe",
+    "sourcePage": "Canoe",
+    "revision": 90083089,
+    "sourceGloss": "## {{place|en|ucomm|co/Escambia County|s/Alabama|c/USA}}.",
+    "sense": {
+      "id": "wiktionary:restored:8243d0cfea66940530",
+      "pos": "name",
+      "definition": "An unincorporated community in Escambia County, Alabama, the United States.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Canoe&oldid=90083089",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "canoe",
+    "entryId": "ve-a88d503",
+    "parentSenseId": "kaikki:1f8245301d6c56f5ae",
+    "parentSourceHash": "bc609cc67b10c69ca3db6fc9257f4fb7f732f5e16d0ad06fe1472dfa738928fe",
+    "sourcePage": "Canoe",
+    "revision": 90083089,
+    "sourceGloss": "## {{place|en|ucomm|co/Breathitt County|s/Kentucky|c/USA}}.",
+    "sense": {
+      "id": "wiktionary:restored:b145f2427a02d02ca1",
+      "pos": "name",
+      "definition": "An unincorporated community in Breathitt County, Kentucky, the United States.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Canoe&oldid=90083089",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "chancellor",
+    "entryId": "ve-c60d31a",
+    "parentSenseId": "kaikki:6ad6eec576456f332c",
+    "parentSourceHash": "b4335ddf0e74e32a76b9602d243aab91adebb89de3b6d45155247c0806c638a3",
+    "sourcePage": "Chancellor",
+    "revision": 92674060,
+    "sourceGloss": "## {{place|en|ucomm|co/Geneva County|s/Alabama}}.",
+    "sense": {
+      "id": "wiktionary:restored:eb6ddcdd7143a4d2e1",
+      "pos": "name",
+      "definition": "An unincorporated community in Geneva County, Alabama.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Chancellor&oldid=92674060",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "chancellor",
+    "entryId": "ve-c60d31a",
+    "parentSenseId": "kaikki:6ad6eec576456f332c",
+    "parentSourceHash": "b4335ddf0e74e32a76b9602d243aab91adebb89de3b6d45155247c0806c638a3",
+    "sourcePage": "Chancellor",
+    "revision": 92674060,
+    "sourceGloss": "## {{place|en|ucomm|co/Spotsylvania County|s/Virginia}}.",
+    "sense": {
+      "id": "wiktionary:restored:8fe892596eb3339a1d",
+      "pos": "name",
+      "definition": "An unincorporated community in Spotsylvania County, Virginia.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Chancellor&oldid=92674060",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "comfort",
+    "entryId": "ve-dd28c66b",
+    "parentSenseId": "kaikki:a763eb5db973cf1eb4",
+    "parentSourceHash": "8c632c704d67c51110142b50123d0b0d831143d3b06ef2bac2874c8628cfd677",
+    "sourcePage": "Comfort",
+    "revision": 87739499,
+    "sourceGloss": "## {{place|en|ucomm|co/Jones County|s/North Carolina}}.",
+    "sense": {
+      "id": "wiktionary:restored:f995e0e9c88bab355b",
+      "pos": "name",
+      "definition": "An unincorporated community in Jones County, North Carolina.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Comfort&oldid=87739499",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "comfort",
+    "entryId": "ve-dd28c66b",
+    "parentSenseId": "kaikki:a763eb5db973cf1eb4",
+    "parentSourceHash": "8c632c704d67c51110142b50123d0b0d831143d3b06ef2bac2874c8628cfd677",
+    "sourcePage": "Comfort",
+    "revision": 87739499,
+    "sourceGloss": "## {{place|en|CDP|co/Kendall County|s/Texas}}.",
+    "sense": {
+      "id": "wiktionary:restored:c1d88b38d656722efe",
+      "pos": "name",
+      "definition": "A census-designated place in Kendall County, Texas.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Comfort&oldid=87739499",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "comfort",
+    "entryId": "ve-dd28c66b",
+    "parentSenseId": "kaikki:a763eb5db973cf1eb4",
+    "parentSourceHash": "8c632c704d67c51110142b50123d0b0d831143d3b06ef2bac2874c8628cfd677",
+    "sourcePage": "Comfort",
+    "revision": 87739499,
+    "sourceGloss": "## {{place|en|CDP|co/Boone County|s/West Virginia}}.",
+    "sense": {
+      "id": "wiktionary:restored:208f2a9964f5f9961f",
+      "pos": "name",
+      "definition": "A census-designated place in Boone County, West Virginia.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Comfort&oldid=87739499",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "core",
+    "entryId": "ve-7c70dbbe",
+    "parentSenseId": "kaikki:5d110b705aa280a239",
+    "parentSourceHash": "e349be33022caae24d57c98c8ca42c11ac2b46b9aa6e106f36b49011646819bd",
+    "sourcePage": "core",
+    "revision": 95739382,
+    "sourceGloss": "## {{senseid|en|major part of a mold}} {{lb|en|engineering|manufacturing}} The portion of a [[mold]] that creates a [[cavity]] or [[impression]] within the part ([[casting]] or molded part) or that makes a hole in or through the part.",
+    "sense": {
+      "id": "wiktionary:restored:2e28d61fed46a0f0de",
+      "pos": "noun",
+      "definition": "The portion of a mold that creates a cavity or impression within the part (casting or molded part) or that makes a hole in or through the part.",
+      "example": "",
+      "register": "engineering, manufacturing",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=core&oldid=95739382",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "core",
+    "entryId": "ve-7c70dbbe",
+    "parentSenseId": "kaikki:5d110b705aa280a239",
+    "parentSourceHash": "e349be33022caae24d57c98c8ca42c11ac2b46b9aa6e106f36b49011646819bd",
+    "sourcePage": "core",
+    "revision": 95739382,
+    "sourceGloss": "## {{senseid|en|Q591707}} {{lb|en|computer hardware}} An individual computer [[processor]], in the sense when several processors (called cores or [[CPU core]]s) are plugged together in one single [[integrated circuit]] to work as one (called a multi-core processor).",
+    "sense": {
+      "id": "wiktionary:restored:484160d6675702d273",
+      "pos": "noun",
+      "definition": "An individual computer processor, in the sense when several processors (called cores or CPU cores) are plugged together in one single integrated circuit to work as one (called a multi-core processor).",
+      "example": "",
+      "register": "computer hardware",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=core&oldid=95739382",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "core",
+    "entryId": "ve-7c70dbbe",
+    "parentSenseId": "kaikki:5d110b705aa280a239",
+    "parentSourceHash": "e349be33022caae24d57c98c8ca42c11ac2b46b9aa6e106f36b49011646819bd",
+    "sourcePage": "core",
+    "revision": 95739382,
+    "sourceGloss": "## {{lb|en|engineering}} The material between surface materials in a structured [[composite]] [[sandwich]] material.",
+    "sense": {
+      "id": "wiktionary:restored:6b1bf5a5262d95426e",
+      "pos": "noun",
+      "definition": "The material between surface materials in a structured composite sandwich material.",
+      "example": "",
+      "register": "engineering",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=core&oldid=95739382",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "core",
+    "entryId": "ve-7c70dbbe",
+    "parentSenseId": "kaikki:5d110b705aa280a239",
+    "parentSourceHash": "e349be33022caae24d57c98c8ca42c11ac2b46b9aa6e106f36b49011646819bd",
+    "sourcePage": "core",
+    "revision": 95739382,
+    "sourceGloss": "## {{lb|en|engineering|nuclear physics}} The inner part of a [[nuclear reactor]], in which the [[nuclear reaction]] takes place.",
+    "sense": {
+      "id": "wiktionary:restored:32b9f136db79fda512",
+      "pos": "noun",
+      "definition": "The inner part of a nuclear reactor, in which the nuclear reaction takes place.",
+      "example": "",
+      "register": "engineering, nuclear physics",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=core&oldid=95739382",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "core",
+    "entryId": "ve-7c70dbbe",
+    "parentSenseId": "kaikki:5d110b705aa280a239",
+    "parentSourceHash": "e349be33022caae24d57c98c8ca42c11ac2b46b9aa6e106f36b49011646819bd",
+    "sourcePage": "core",
+    "revision": 95739382,
+    "sourceGloss": "## A piece of [[ferromagnetic]] material (e.g., soft [[iron]]), inside the [[winding]]s of an [[electromagnet]], that channels the [[magnetic field]].",
+    "sense": {
+      "id": "wiktionary:restored:5bd71a1246e39ad6d6",
+      "pos": "noun",
+      "definition": "A piece of ferromagnetic material (e.g., soft iron), inside the windings of an electromagnet, that channels the magnetic field.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=core&oldid=95739382",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "core",
+    "entryId": "ve-7c70dbbe",
+    "parentSenseId": "kaikki:5d110b705aa280a239",
+    "parentSourceHash": "e349be33022caae24d57c98c8ca42c11ac2b46b9aa6e106f36b49011646819bd",
+    "sourcePage": "core",
+    "revision": 95739382,
+    "sourceGloss": "## {{lb|en|printing}} A hollow [[cylindrical]] piece of [[cardboard]] around which a [[web]] of [[paper]] or [[plastic]] is [[wind|wound]].",
+    "sense": {
+      "id": "wiktionary:restored:51903288fb7e58b1e2",
+      "pos": "noun",
+      "definition": "A hollow cylindrical piece of cardboard around which a web of paper or plastic is wound.",
+      "example": "",
+      "register": "printing",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=core&oldid=95739382",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "descend",
+    "entryId": "ve-9e3cc11b",
+    "parentSenseId": "kaikki:74a70251dd3b6d567f",
+    "parentSourceHash": "e519085ae9e02a77d206c1fe9d37a2c6bb6bc6b6c42bc54c6002fc3bf34ba3d1",
+    "sourcePage": "descend",
+    "revision": 92784615,
+    "sourceGloss": "## {{lb|en|intransitive|often|passive voice}} ''Chiefly followed by'' '''[[from]]''' ''or (obsolete)'' '''[[of#Preposition|of]]''': to come down or [[derive]] from an [[ancestor]] or [[ancestral]] [[stock#Noun|stock]], or a [[source#Noun|source]]; to [[originate]], to [[stem#Verb|stem]].",
+    "sense": {
+      "id": "wiktionary:restored:7ac3f2e5eaa6819214",
+      "pos": "verb",
+      "definition": "Chiefly followed by from or (obsolete) of: to come down or derive from an ancestor or ancestral stock, or a source; to originate, to stem.",
+      "example": "",
+      "register": "intransitive, often passive",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=descend&oldid=92784615",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "descend",
+    "entryId": "ve-9e3cc11b",
+    "parentSenseId": "kaikki:74a70251dd3b6d567f",
+    "parentSourceHash": "e519085ae9e02a77d206c1fe9d37a2c6bb6bc6b6c42bc54c6002fc3bf34ba3d1",
+    "sourcePage": "descend",
+    "revision": 92784615,
+    "sourceGloss": "## {{lb|en|intransitive|chiefly|law}} Of [[property]], a [[right#Noun|right]], etc.: to [[pass down]] to a [[generation]], a person, etc., by [[inheritance]].",
+    "sense": {
+      "id": "wiktionary:restored:eb682f495dea69b9b2",
+      "pos": "verb",
+      "definition": "Of property, a right, etc.: to pass down to a generation, a person, etc., by inheritance.",
+      "example": "",
+      "register": "intransitive, chiefly law",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=descend&oldid=92784615",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "draft",
+    "entryId": "ve-9cd4840",
+    "parentSenseId": "kaikki:645254fd55c46ef745",
+    "parentSourceHash": "455e44e79b3e178e6d086070c5732ceae7e1bac0d3ebf1a8fbe5baf56f26809d",
+    "sourcePage": "draft",
+    "revision": 92967246,
+    "sourceGloss": "## {{lb|en|rail}} The [[pull]]ing [[force]] ([[tension]]) on [[coupler]]s and [[draft gear]] during a [[slack]] ([[stretch]]ed) [[condition]].",
+    "sense": {
+      "id": "wiktionary:restored:f77385848db56e8572",
+      "pos": "noun",
+      "definition": "The pulling force (tension) on couplers and draft gear during a slack (stretched) condition.",
+      "example": "",
+      "register": "US spelling, rail",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=draft&oldid=92967246",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "draft",
+    "entryId": "ve-9cd4840",
+    "parentSenseId": "kaikki:645254fd55c46ef745",
+    "parentSourceHash": "455e44e79b3e178e6d086070c5732ceae7e1bac0d3ebf1a8fbe5baf56f26809d",
+    "sourcePage": "draft",
+    "revision": 92967246,
+    "sourceGloss": "## {{lb|en|possibly|archaic}} The action or an act (especially of a [[beast of burden]] or [[vehicle]]) of [[pull]]ing something [[along]] or [[back]].",
+    "sense": {
+      "id": "wiktionary:restored:d4dcbeb26120582d7c",
+      "pos": "noun",
+      "definition": "The action or an act (especially of a beast of burden or vehicle) of pulling something along or back.",
+      "example": "",
+      "register": "US spelling, possibly archaic",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=draft&oldid=92967246",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "draft",
+    "entryId": "ve-9cd4840",
+    "parentSenseId": "kaikki:ffb086d4c58df025a7",
+    "parentSourceHash": "f00220bc1ff3f94e49d398f8704275818b7fa8c191da0306058506f9c4bb3a37",
+    "sourcePage": "draft",
+    "revision": 92967246,
+    "sourceGloss": "## A [[current]] of [[air]], usually coming into a [[room]] or [[vehicle]].",
+    "sense": {
+      "id": "wiktionary:restored:e5ee68e7818e5b2a3b",
+      "pos": "noun",
+      "definition": "A current of air, usually coming into a room or vehicle.",
+      "example": "",
+      "register": "US spelling",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=draft&oldid=92967246",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "draft",
+    "entryId": "ve-9cd4840",
+    "parentSenseId": "kaikki:ffb086d4c58df025a7",
+    "parentSourceHash": "f00220bc1ff3f94e49d398f8704275818b7fa8c191da0306058506f9c4bb3a37",
+    "sourcePage": "draft",
+    "revision": 92967246,
+    "sourceGloss": "## The [[quantity]] of [[liquid]] (such as [[water]], [[alcohol]], or [[medicine]]) [[drink|drunk]] in one [[swallow]].",
+    "sense": {
+      "id": "wiktionary:restored:91e0957599dbb12b39",
+      "pos": "noun",
+      "definition": "The quantity of liquid (such as water, alcohol, or medicine) drunk in one swallow.",
+      "example": "",
+      "register": "US spelling",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=draft&oldid=92967246",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "draft",
+    "entryId": "ve-9cd4840",
+    "parentSenseId": "kaikki:ffb086d4c58df025a7",
+    "parentSourceHash": "f00220bc1ff3f94e49d398f8704275818b7fa8c191da0306058506f9c4bb3a37",
+    "sourcePage": "draft",
+    "revision": 92967246,
+    "sourceGloss": "## {{senseid|en|beer}}{{cap|liquid}}, especially [[beer]] or other [[alcohol]], [[draw]]n from a [[cask]] or [[keg]] rather than a [[bottle]] or [[can]].",
+    "sense": {
+      "id": "wiktionary:restored:f1dbca54880e306b71",
+      "pos": "noun",
+      "definition": "Liquid, especially beer or other alcohol, drawn from a cask or keg rather than a bottle or can.",
+      "example": "",
+      "register": "US spelling",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=draft&oldid=92967246",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "draft",
+    "entryId": "ve-9cd4840",
+    "parentSenseId": "kaikki:ffb086d4c58df025a7",
+    "parentSourceHash": "f00220bc1ff3f94e49d398f8704275818b7fa8c191da0306058506f9c4bb3a37",
+    "sourcePage": "draft",
+    "revision": 92967246,
+    "sourceGloss": "## {{senseid|en|Q244777}} {{lb|en|nautical}} The [[depth]] of [[water]] [[need]]ed to [[float]] a particular [[ship]]; the [[depth]] from the [[waterline]] to the [[bottom]] of a [[vessel]]'s [[hull]]; the depth of water [[draw]]n by a vessel.",
+    "sense": {
+      "id": "wiktionary:restored:9545c311061344b468",
+      "pos": "noun",
+      "definition": "The depth of water needed to float a particular ship; the depth from the waterline to the bottom of a vessel's hull; the depth of water drawn by a vessel.",
+      "example": "",
+      "register": "US spelling, nautical",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=draft&oldid=92967246",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "frank",
+    "entryId": "ve-a358a55",
+    "parentSenseId": "kaikki:bc7e94c9e47b885557",
+    "parentSourceHash": "c4ebaf8fa0cc14688617a299315eed1bee99e0afeffe9a78e9159bb683e60087",
+    "sourcePage": "Frank",
+    "revision": 92991007,
+    "sourceGloss": "## {{place|en|ucomm|co/Avery County|s/North Carolina|c/USA}}.",
+    "sense": {
+      "id": "wiktionary:restored:14aaab78b3834d10bc",
+      "pos": "name",
+      "definition": "An unincorporated community in Avery County, North Carolina, the United States.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Frank&oldid=92991007",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "frank",
+    "entryId": "ve-a358a55",
+    "parentSenseId": "kaikki:bc7e94c9e47b885557",
+    "parentSourceHash": "c4ebaf8fa0cc14688617a299315eed1bee99e0afeffe9a78e9159bb683e60087",
+    "sourcePage": "Frank",
+    "revision": 92991007,
+    "sourceGloss": "## {{place|en|CDP|co/Pocahontas County|s/West Virginia|c/USA}}.",
+    "sense": {
+      "id": "wiktionary:restored:cb17332f8f4be4fd5b",
+      "pos": "name",
+      "definition": "A census-designated place in Pocahontas County, West Virginia, the United States.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Frank&oldid=92991007",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "gravity",
+    "entryId": "ve-b605a0c3",
+    "parentSenseId": "kaikki:31e880af47e673fd56",
+    "parentSourceHash": "4e1a67fff07a8a0a01047d28e55657ac9120742ebeac97ba2abf7024bd4505b5",
+    "sourcePage": "gravity",
+    "revision": 92123739,
+    "sourceGloss": "#### {{lb|en|uncountable}} ''Dated except in'' '''[[center of gravity|centre of gravity]]''': [[specific gravity]] or {{l|en|relative density|t=a [[dimensionless]] [[measure#Noun|measure]] which is the [[ratio#Noun|ratio]] of the [[mass#Noun|mass]] of a [[substance#Noun|substance]] to that of some [[reference#Noun|reference]] substance (chiefly an [[equal#Adjective|equal]] [[volume#Noun|volume]] of [[water#Noun|water]] at 4[[°C]])}}; also, [[heaviness]], weight.",
+    "sense": {
+      "id": "wiktionary:restored:7d2839f10deb9b53b0",
+      "pos": "noun",
+      "definition": "Dated except in centre of gravity: specific gravity or relative density (a dimensionless measure which is the ratio of the mass of a substance to that of some reference substance (chiefly an equal volume of water at 4°C)); also, heaviness, weight.",
+      "example": "",
+      "register": "physics, dated, uncountable",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=gravity&oldid=92123739",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "guy",
+    "entryId": "ve-b873d2e",
+    "parentSenseId": "kaikki:846d654f89539547a4",
+    "parentSourceHash": "cf142c5fcfcc2d156b2e96ed001cee9eecbf062943185b7479e5cf6a6db27b5a",
+    "sourcePage": "Guy",
+    "revision": 92538549,
+    "sourceGloss": "## {{place|en|ucomm|co/Warren County|s/Kentucky}}.",
+    "sense": {
+      "id": "wiktionary:restored:6b460d6191a242b1e9",
+      "pos": "name",
+      "definition": "An unincorporated community in Warren County, Kentucky.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Guy&oldid=92538549",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "guy",
+    "entryId": "ve-b873d2e",
+    "parentSenseId": "kaikki:846d654f89539547a4",
+    "parentSourceHash": "cf142c5fcfcc2d156b2e96ed001cee9eecbf062943185b7479e5cf6a6db27b5a",
+    "sourcePage": "Guy",
+    "revision": 92538549,
+    "sourceGloss": "## {{place|en|ucomm|co/Fort Bend County|s/Texas}}.",
+    "sense": {
+      "id": "wiktionary:restored:515b5b9fa0c23ee7ce",
+      "pos": "name",
+      "definition": "An unincorporated community in Fort Bend County, Texas.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Guy&oldid=92538549",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "key",
+    "entryId": "ve-b876d32",
+    "parentSenseId": "kaikki:f335a93e2448cfbb9a",
+    "parentSourceHash": "db04e1627908615aa66c12016fcf3c2602a57e21d722d006a611210055700f4d",
+    "sourcePage": "key",
+    "revision": 95658738,
+    "sourceGloss": "## {{lb|en|art}} The overall [[color]] tone of a [[painting]] or other [[visual art]], with a high key indicating generally light colors and a low key indicating generally dark colors.",
+    "sense": {
+      "id": "wiktionary:restored:2760d8c8299b1c660a",
+      "pos": "noun",
+      "definition": "The overall color tone of a painting or other visual art, with a high key indicating generally light colors and a low key indicating generally dark colors.",
+      "example": "",
+      "register": "art",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=key&oldid=95658738",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "key",
+    "entryId": "ve-b876d32",
+    "parentSenseId": "kaikki:f335a93e2448cfbb9a",
+    "parentSourceHash": "db04e1627908615aa66c12016fcf3c2602a57e21d722d006a611210055700f4d",
+    "sourcePage": "key",
+    "revision": 95658738,
+    "sourceGloss": "## {{lb|en|print and film}} The [[black]] [[ink]] layer, especially in relation to the three color layers of cyan, magenta, and yellow.  See also [[CMYK]].",
+    "sense": {
+      "id": "wiktionary:restored:7c93e6a6064c76ef3b",
+      "pos": "noun",
+      "definition": "The black ink layer, especially in relation to the three color layers of cyan, magenta, and yellow. See also CMYK.",
+      "example": "",
+      "register": "print and film",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=key&oldid=95658738",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "key",
+    "entryId": "ve-b876d32",
+    "parentSenseId": "kaikki:f335a93e2448cfbb9a",
+    "parentSourceHash": "db04e1627908615aa66c12016fcf3c2602a57e21d722d006a611210055700f4d",
+    "sourcePage": "key",
+    "revision": 95658738,
+    "sourceGloss": "## {{lb|en|computer graphics|television}} A [[color]] to be [[mask]]ed or made [[transparent]].",
+    "sense": {
+      "id": "wiktionary:restored:911f079e86090a3c3e",
+      "pos": "noun",
+      "definition": "A color to be masked or made transparent.",
+      "example": "",
+      "register": "computer graphics, television",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=key&oldid=95658738",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "king",
+    "entryId": "ve-7c7501ae",
+    "parentSenseId": "kaikki:76ea1f9d044b93220e",
+    "parentSourceHash": "3fc82f60ee8ff94bb47599e0be004b702f262aec7b5499a48e3c456d37d3787c",
+    "sourcePage": "king",
+    "revision": 92699222,
+    "sourceGloss": "## {{lb|en|zoology}} A reproductive [[caste]] of [[termite]]s comprising males who remain in the colony mating with the [[queen]] and releasing [[pheromone]]s that manage the other castes in the colony.",
+    "sense": {
+      "id": "wiktionary:restored:867c3da19a7870d33e",
+      "pos": "noun",
+      "definition": "A reproductive caste of termites comprising males who remain in the colony mating with the queen and releasing pheromones that manage the other castes in the colony.",
+      "example": "",
+      "register": "zoology",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=king&oldid=92699222",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "king",
+    "entryId": "ve-7c7501ae",
+    "parentSenseId": "kaikki:76ea1f9d044b93220e",
+    "parentSourceHash": "3fc82f60ee8ff94bb47599e0be004b702f262aec7b5499a48e3c456d37d3787c",
+    "sourcePage": "king",
+    "revision": 92699222,
+    "sourceGloss": "## A [[chinook salmon]] ([[king salmon]]).",
+    "sense": {
+      "id": "wiktionary:restored:8c29a6c4170c64d1ad",
+      "pos": "noun",
+      "definition": "A chinook salmon (king salmon).",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=king&oldid=92699222",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "monument",
+    "entryId": "ve-c8f2040e",
+    "parentSenseId": "kaikki:0d09919060bbe99076",
+    "parentSourceHash": "a6aa1498b9722f82df988db0cbf458954ce67524e72f91743e527d098e5016b1",
+    "sourcePage": "Monument",
+    "revision": 88545098,
+    "sourceGloss": "## {{place|en|ucomm|co/Logan County|s/Kansas}}.",
+    "sense": {
+      "id": "wiktionary:restored:627a0b57759cc8be60",
+      "pos": "name",
+      "definition": "An unincorporated community in Logan County, Kansas.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Monument&oldid=88545098",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "monument",
+    "entryId": "ve-c8f2040e",
+    "parentSenseId": "kaikki:0d09919060bbe99076",
+    "parentSourceHash": "a6aa1498b9722f82df988db0cbf458954ce67524e72f91743e527d098e5016b1",
+    "sourcePage": "Monument",
+    "revision": 88545098,
+    "sourceGloss": "## {{place|en|CDP|co/Lea County|s/New Mexico}}.",
+    "sense": {
+      "id": "wiktionary:restored:81e48a5079accdbbfb",
+      "pos": "name",
+      "definition": "A census-designated place in Lea County, New Mexico.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Monument&oldid=88545098",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "petroleum",
+    "entryId": "ve-1d812d08",
+    "parentSenseId": "kaikki:120e95656a2cc67ed7",
+    "parentSourceHash": "d25fd978805b5d95373302fb6ac791c4984e09b883e3d5718386448c9c175862",
+    "sourcePage": "Petroleum",
+    "revision": 87994764,
+    "sourceGloss": "## {{place|en|ucomm|co/Allen County|s/Kentucky}}.",
+    "sense": {
+      "id": "wiktionary:restored:be06a86c4233f36bd1",
+      "pos": "name",
+      "definition": "An unincorporated community in Allen County, Kentucky.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Petroleum&oldid=87994764",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "petroleum",
+    "entryId": "ve-1d812d08",
+    "parentSenseId": "kaikki:120e95656a2cc67ed7",
+    "parentSourceHash": "d25fd978805b5d95373302fb6ac791c4984e09b883e3d5718386448c9c175862",
+    "sourcePage": "Petroleum",
+    "revision": 87994764,
+    "sourceGloss": "## {{place|en|ucomm|co/Ritchie County|s/West Virginia}}.",
+    "sense": {
+      "id": "wiktionary:restored:eb3daae05ae24f8f4e",
+      "pos": "name",
+      "definition": "An unincorporated community in Ritchie County, West Virginia.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Petroleum&oldid=87994764",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "sandy",
+    "entryId": "ve-baa5e24",
+    "parentSenseId": "kaikki:eb293f69f2335d860d",
+    "parentSourceHash": "e179290b31acebb9a2c67f2366390b252f603b30473449ef77ec15ce4a3dd4d3",
+    "sourcePage": "Sandy",
+    "revision": 92184231,
+    "sourceGloss": "## {{place|en|ucomm|co/Manatee County|s/Florida}}.",
+    "sense": {
+      "id": "wiktionary:restored:6640ac7007f8652bfa",
+      "pos": "name",
+      "definition": "An unincorporated community in Manatee County, Florida.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Sandy&oldid=92184231",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "sandy",
+    "entryId": "ve-baa5e24",
+    "parentSenseId": "kaikki:eb293f69f2335d860d",
+    "parentSourceHash": "e179290b31acebb9a2c67f2366390b252f603b30473449ef77ec15ce4a3dd4d3",
+    "sourcePage": "Sandy",
+    "revision": 92184231,
+    "sourceGloss": "## {{place|en|ucomm|co/Kanawha County|s/West Virginia}}.",
+    "sense": {
+      "id": "wiktionary:restored:49590fbc3dae1af7bc",
+      "pos": "name",
+      "definition": "An unincorporated community in Kanawha County, West Virginia.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Sandy&oldid=92184231",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "sandy",
+    "entryId": "ve-baa5e24",
+    "parentSenseId": "kaikki:eb293f69f2335d860d",
+    "parentSourceHash": "e179290b31acebb9a2c67f2366390b252f603b30473449ef77ec15ce4a3dd4d3",
+    "sourcePage": "Sandy",
+    "revision": 92184231,
+    "sourceGloss": "## {{place|en|ucomm|co/Monongalia County|s/West Virginia}}.",
+    "sense": {
+      "id": "wiktionary:restored:6d2d0ec52f92547aa6",
+      "pos": "name",
+      "definition": "An unincorporated community in Monongalia County, West Virginia.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Sandy&oldid=92184231",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "screen",
+    "entryId": "ve-810f3109",
+    "parentSenseId": "kaikki:027c5e7147caefbf7f",
+    "parentSourceHash": "db89b6c202155c57df5f8fc0f6c2cb18ab1f762de8a80a14f5f075b4b7128b10",
+    "sourcePage": "screen",
+    "revision": 92294662,
+    "sourceGloss": "## {{lb|en|American football}} {{ellipsis of|en|screen pass}}.",
+    "sense": {
+      "id": "wiktionary:restored:3ae30d0964caaa4c1d",
+      "pos": "noun",
+      "definition": "Ellipsis of screen pass.",
+      "example": "",
+      "register": "American football",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=screen&oldid=92294662",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "screen",
+    "entryId": "ve-810f3109",
+    "parentSenseId": "kaikki:027c5e7147caefbf7f",
+    "parentSourceHash": "db89b6c202155c57df5f8fc0f6c2cb18ab1f762de8a80a14f5f075b4b7128b10",
+    "sourcePage": "screen",
+    "revision": 92294662,
+    "sourceGloss": "## {{lb|en|basketball}} An offensive [[tactic]] in which a player stands so as to [[block]] a defender from reaching a teammate.",
+    "sense": {
+      "id": "wiktionary:restored:6369b7e08890d2617e",
+      "pos": "noun",
+      "definition": "An offensive tactic in which a player stands so as to block a defender from reaching a teammate.",
+      "example": "",
+      "register": "basketball",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=screen&oldid=92294662",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stack",
+    "entryId": "ve-b9fedab",
+    "parentSenseId": "kaikki:40d6111b144221e4a6",
+    "parentSourceHash": "a20c27780ed5008b9e97cfd9c76efd5d2acd6ea423071b285c91db7ede8ee61d",
+    "sourcePage": "stack",
+    "revision": 92747845,
+    "sourceGloss": "## A number of [[flue]]s embodied in one structure, rising above the roof.",
+    "sense": {
+      "id": "wiktionary:restored:7796bd204c13e85103",
+      "pos": "noun",
+      "definition": "A number of flues embodied in one structure, rising above the roof.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stack&oldid=92747845",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stack",
+    "entryId": "ve-b9fedab",
+    "parentSenseId": "kaikki:40d6111b144221e4a6",
+    "parentSourceHash": "a20c27780ed5008b9e97cfd9c76efd5d2acd6ea423071b285c91db7ede8ee61d",
+    "sourcePage": "stack",
+    "revision": 92747845,
+    "sourceGloss": "## A [[vertical]] [[drainpipe]].",
+    "sense": {
+      "id": "wiktionary:restored:9f42a5445664041345",
+      "pos": "noun",
+      "definition": "A vertical drainpipe.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stack&oldid=92747845",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stack",
+    "entryId": "ve-b9fedab",
+    "parentSenseId": "kaikki:44ac671c25bcdadabe",
+    "parentSourceHash": "87821b21940f294889ea092e01ad3b641258b7473400b76804c01eec7e3274f3",
+    "sourcePage": "stack",
+    "revision": 92747845,
+    "sourceGloss": "## {{senseid|en|Q177929}} {{lb|en|data structure}} A linear [[data structure]] in which [[item]]s inserted are removed in reverse order (the last item inserted is the first one to be removed).",
+    "sense": {
+      "id": "wiktionary:restored:b24e84aedb67887e51",
+      "pos": "noun",
+      "definition": "A linear data structure in which items inserted are removed in reverse order (the last item inserted is the first one to be removed).",
+      "example": "",
+      "register": "data structure",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stack&oldid=92747845",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stack",
+    "entryId": "ve-b9fedab",
+    "parentSenseId": "kaikki:44ac671c25bcdadabe",
+    "parentSourceHash": "87821b21940f294889ea092e01ad3b641258b7473400b76804c01eec7e3274f3",
+    "sourcePage": "stack",
+    "revision": 92747845,
+    "sourceGloss": "## {{lb|en|data structure|often with \"the\"}} A stack [[data structure]] stored in [[main memory]] that is manipulated during [[machine language]] [[procedure call]] related instructions.",
+    "sense": {
+      "id": "wiktionary:restored:b7c5ad536efcd451ca",
+      "pos": "noun",
+      "definition": "A stack data structure stored in main memory that is manipulated during machine language procedure call related instructions.",
+      "example": "",
+      "register": "data structure, often with the",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stack&oldid=92747845",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stack",
+    "entryId": "ve-b9fedab",
+    "parentSenseId": "kaikki:44ac671c25bcdadabe",
+    "parentSourceHash": "87821b21940f294889ea092e01ad3b641258b7473400b76804c01eec7e3274f3",
+    "sourcePage": "stack",
+    "revision": 92747845,
+    "sourceGloss": "## {{lb|en|networking}} An [[implementation]] of a protocol [[suite]] (set of protocols forming a layered architecture).",
+    "sense": {
+      "id": "wiktionary:restored:b86063ee018c0ed47c",
+      "pos": "noun",
+      "definition": "An implementation of a protocol suite (set of protocols forming a layered architecture).",
+      "example": "",
+      "register": "networking",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stack&oldid=92747845",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stack",
+    "entryId": "ve-b9fedab",
+    "parentSenseId": "kaikki:44ac671c25bcdadabe",
+    "parentSourceHash": "87821b21940f294889ea092e01ad3b641258b7473400b76804c01eec7e3274f3",
+    "sourcePage": "stack",
+    "revision": 92747845,
+    "sourceGloss": "## A combination of [[interdependent]], yet individually replaceable, [[software]] components or technologies used together on a system.",
+    "sense": {
+      "id": "wiktionary:restored:edc80a049bed95c61b",
+      "pos": "noun",
+      "definition": "A combination of interdependent, yet individually replaceable, software components or technologies used together on a system.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stack&oldid=92747845",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stand",
+    "entryId": "ve-b9fef09",
+    "parentSenseId": "kaikki:febd81905c384e0a73",
+    "parentSourceHash": "203dd3f17f4c16bca72677773e0719b67dac9d464c6716218691c48707260bef",
+    "sourcePage": "stand",
+    "revision": 95587982,
+    "sourceGloss": "## {{lb|en|intransitive|cricket}} To act as an [[umpire]].",
+    "sense": {
+      "id": "wiktionary:restored:82e30c1c5c1dc26569",
+      "pos": "verb",
+      "definition": "To act as an umpire.",
+      "example": "",
+      "register": "intransitive, cricket",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stand&oldid=95587982",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stand",
+    "entryId": "ve-b9fef09",
+    "parentSenseId": "kaikki:febd81905c384e0a73",
+    "parentSourceHash": "203dd3f17f4c16bca72677773e0719b67dac9d464c6716218691c48707260bef",
+    "sourcePage": "stand",
+    "revision": 95587982,
+    "sourceGloss": "## {{lb|en|transitive}} To [[undergo]]; [[withstand]]; [[hold up]].",
+    "sense": {
+      "id": "wiktionary:restored:b17364fca13fd8c907",
+      "pos": "verb",
+      "definition": "To undergo; withstand; hold up.",
+      "example": "",
+      "register": "transitive",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stand&oldid=95587982",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stand",
+    "entryId": "ve-b9fef09",
+    "parentSenseId": "kaikki:febd81905c384e0a73",
+    "parentSourceHash": "203dd3f17f4c16bca72677773e0719b67dac9d464c6716218691c48707260bef",
+    "sourcePage": "stand",
+    "revision": 95587982,
+    "sourceGloss": "## {{senseid|en|be candidate}}{{lb|en|intransitive|British}} To be a [[candidate]] (in an election).",
+    "sense": {
+      "id": "wiktionary:restored:7f53a234fdd93e55c8",
+      "pos": "verb",
+      "definition": "To be a candidate (in an election).",
+      "example": "",
+      "register": "intransitive, British",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stand&oldid=95587982",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stand",
+    "entryId": "ve-b9fef09",
+    "parentSenseId": "kaikki:febd81905c384e0a73",
+    "parentSourceHash": "203dd3f17f4c16bca72677773e0719b67dac9d464c6716218691c48707260bef",
+    "sourcePage": "stand",
+    "revision": 95587982,
+    "sourceGloss": "## {{lb|en|intransitive}} To remain [[valid]].",
+    "sense": {
+      "id": "wiktionary:restored:3583378f79bdc96d04",
+      "pos": "verb",
+      "definition": "To remain valid.",
+      "example": "",
+      "register": "intransitive",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stand&oldid=95587982",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stand",
+    "entryId": "ve-b9fef09",
+    "parentSenseId": "kaikki:febd81905c384e0a73",
+    "parentSourceHash": "203dd3f17f4c16bca72677773e0719b67dac9d464c6716218691c48707260bef",
+    "sourcePage": "stand",
+    "revision": 95587982,
+    "sourceGloss": "## {{lb|en|transitive}} To cover the expense of; to pay for.",
+    "sense": {
+      "id": "wiktionary:restored:e95f8829df2b3df235",
+      "pos": "verb",
+      "definition": "To cover the expense of; to pay for.",
+      "example": "",
+      "register": "transitive",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stand&oldid=95587982",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stand",
+    "entryId": "ve-b9fef09",
+    "parentSenseId": "kaikki:febd81905c384e0a73",
+    "parentSourceHash": "203dd3f17f4c16bca72677773e0719b67dac9d464c6716218691c48707260bef",
+    "sourcePage": "stand",
+    "revision": 95587982,
+    "sourceGloss": "## {{lb|en|intransitive}} To have or maintain a position, order, or rank; to be in a particular relation.",
+    "sense": {
+      "id": "wiktionary:restored:8c798b1bb5c1400041",
+      "pos": "verb",
+      "definition": "To have or maintain a position, order, or rank; to be in a particular relation.",
+      "example": "",
+      "register": "intransitive",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stand&oldid=95587982",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "subtle",
+    "entryId": "ve-7f8a4ebc",
+    "parentSenseId": "kaikki:c0e9c040311eb077bf",
+    "parentSourceHash": "0dba03672a53936d6a9a07bc5c1fadc4d78fa8ffd9324118ca30f5c326fadb74",
+    "sourcePage": "subtle",
+    "revision": 92748602,
+    "sourceGloss": "## [[give#Verb|Giving]] only a slight [[impression]]; [[elusive]], [[indistinct]]; also, [[skillfully|skilfully]] [[restrained#Adjective|restrained]] or [[understated#Adjective|understated]].",
+    "sense": {
+      "id": "wiktionary:restored:df79f81c8e3e1e75b5",
+      "pos": "adj",
+      "definition": "Giving only a slight impression; elusive, indistinct; also, skilfully restrained or understated.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=subtle&oldid=92748602",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "subtle",
+    "entryId": "ve-7f8a4ebc",
+    "parentSenseId": "kaikki:c0e9c040311eb077bf",
+    "parentSourceHash": "0dba03672a53936d6a9a07bc5c1fadc4d78fa8ffd9324118ca30f5c326fadb74",
+    "sourcePage": "subtle",
+    "revision": 92748602,
+    "sourceGloss": "## Of a [[person#Noun|person]]: sensitive to the [[feeling#Noun|feelings]] of others; [[discreet]], [[tactful]].",
+    "sense": {
+      "id": "wiktionary:restored:abc4faf2921e1a0c3a",
+      "pos": "adj",
+      "definition": "Of a person: sensitive to the feelings of others; discreet, tactful.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=subtle&oldid=92748602",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "subtle",
+    "entryId": "ve-7f8a4ebc",
+    "parentSenseId": "kaikki:c0e9c040311eb077bf",
+    "parentSourceHash": "0dba03672a53936d6a9a07bc5c1fadc4d78fa8ffd9324118ca30f5c326fadb74",
+    "sourcePage": "subtle",
+    "revision": 92748602,
+    "sourceGloss": "## Of a person, their [[intellect]] or [[mind#Noun|mind]], etc.: [[discerning#Adjective|discerning]], [[perceptive]], [[shrewd]], [[wise#Adjective|wise]].",
+    "sense": {
+      "id": "wiktionary:restored:e57343485361e3dd41",
+      "pos": "adj",
+      "definition": "Of a person, their intellect or mind, etc.: discerning, perceptive, shrewd, wise.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=subtle&oldid=92748602",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "subtle",
+    "entryId": "ve-7f8a4ebc",
+    "parentSenseId": "kaikki:c0e9c040311eb077bf",
+    "parentSourceHash": "0dba03672a53936d6a9a07bc5c1fadc4d78fa8ffd9324118ca30f5c326fadb74",
+    "sourcePage": "subtle",
+    "revision": 92748602,
+    "sourceGloss": "## [[act#Verb|Acting]] (especially [[cause#Verb|causing]] [[harm#Noun|harm]]) in a [[stealthy]], often [[gradual#Adjective|gradual]], [[manner#Noun|manner]]; [[insidious]].",
+    "sense": {
+      "id": "wiktionary:restored:086b9e61715f98a1ea",
+      "pos": "adj",
+      "definition": "Acting (especially causing harm) in a stealthy, often gradual, manner; insidious.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=subtle&oldid=92748602",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "translate",
+    "entryId": "ve-18ba6343",
+    "parentSenseId": "kaikki:90fa0dc62275f91672",
+    "parentSourceHash": "d5315b03969b0dbb3cad5fa5f995f907d852fb12362728c23ee331a35a82c3fd",
+    "sourcePage": "translate",
+    "revision": 92199414,
+    "sourceGloss": "### {{lb|en|transitive}} To transfer the [[remains]] of a [[deceased#Adjective|deceased]] [[person]] (such as a [[monarch]] or other [[important]] person) from one place to another; {{lb|en|specifically|Christianity}} to transfer a [[holy]] [[relic]] from one [[shrine]] to another.",
+    "sense": {
+      "id": "wiktionary:restored:e4de617b5289a372e5",
+      "pos": "verb",
+      "definition": "To transfer the remains of a deceased person (such as a monarch or other important person) from one place to another; to transfer a holy relic from one shrine to another.",
+      "example": "",
+      "register": "transitive, Christianity",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=translate&oldid=92199414",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "translate",
+    "entryId": "ve-18ba6343",
+    "parentSenseId": "kaikki:90fa0dc62275f91672",
+    "parentSourceHash": "d5315b03969b0dbb3cad5fa5f995f907d852fb12362728c23ee331a35a82c3fd",
+    "sourcePage": "translate",
+    "revision": 92199414,
+    "sourceGloss": "### {{lb|en|transitive|Christianity}} To transfer a [[bishop]] or other [[cleric]] from one [[post#Noun|post]] to another.",
+    "sense": {
+      "id": "wiktionary:restored:56e850fa78a7b237c8",
+      "pos": "verb",
+      "definition": "To transfer a bishop or other cleric from one post to another.",
+      "example": "",
+      "register": "transitive, Christianity",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=translate&oldid=92199414",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "translate",
+    "entryId": "ve-18ba6343",
+    "parentSenseId": "kaikki:90fa0dc62275f91672",
+    "parentSourceHash": "d5315b03969b0dbb3cad5fa5f995f907d852fb12362728c23ee331a35a82c3fd",
+    "sourcePage": "translate",
+    "revision": 92199414,
+    "sourceGloss": "### {{lb|en|transitive|mathematics}} In [[Euclidean geometry]]: to [[transform#Verb|transform]] (a [[geometric]] [[figure#Noun|figure]] or [[space#Noun|space]]) by moving every [[point#Noun|point]] by the same [[distance#Noun|distance]] in a [[given#Adjective|given]] [[direction]].",
+    "sense": {
+      "id": "wiktionary:restored:266d9dfd1b516124b7",
+      "pos": "verb",
+      "definition": "In Euclidean geometry: to transform (a geometric figure or space) by moving every point by the same distance in a given direction.",
+      "example": "",
+      "register": "transitive, mathematics",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=translate&oldid=92199414",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "translate",
+    "entryId": "ve-18ba6343",
+    "parentSenseId": "kaikki:90fa0dc62275f91672",
+    "parentSourceHash": "d5315b03969b0dbb3cad5fa5f995f907d852fb12362728c23ee331a35a82c3fd",
+    "sourcePage": "translate",
+    "revision": 92199414,
+    "sourceGloss": "### {{lb|en|intransitive|physics}} Of a body: to be subjected to linear motion with no rotation.",
+    "sense": {
+      "id": "wiktionary:restored:749472d2198427ab3a",
+      "pos": "verb",
+      "definition": "Of a body: to be subjected to linear motion with no rotation.",
+      "example": "",
+      "register": "intransitive, physics",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=translate&oldid=92199414",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "turtle",
+    "entryId": "ve-670c55cb",
+    "parentSenseId": "kaikki:ee4c5264881cbeeb12",
+    "parentSourceHash": "f30221c83c7c95eb3e15f653625e66fff23507835f494e12b0803cbd10a3e6cb",
+    "sourcePage": "turtle",
+    "revision": 92776724,
+    "sourceGloss": "## {{lb|en|computing}} A type of [[robot]] having a [[domed]] case (and so resembling the reptile), used in education, especially for making [[line drawing]]s by means of a [[computer program]].",
+    "sense": {
+      "id": "wiktionary:restored:7a86e6abae6812b2cb",
+      "pos": "noun",
+      "definition": "A type of robot having a domed case (and so resembling the reptile), used in education, especially for making line drawings by means of a computer program.",
+      "example": "",
+      "register": "computing",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=turtle&oldid=92776724",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "turtle",
+    "entryId": "ve-670c55cb",
+    "parentSenseId": "kaikki:ee4c5264881cbeeb12",
+    "parentSourceHash": "f30221c83c7c95eb3e15f653625e66fff23507835f494e12b0803cbd10a3e6cb",
+    "sourcePage": "turtle",
+    "revision": 92776724,
+    "sourceGloss": "## {{lb|en|computing}} An [[on-screen]] [[cursor]] that serves the same function as a turtle for drawing.",
+    "sense": {
+      "id": "wiktionary:restored:48e774e9779d7be17d",
+      "pos": "noun",
+      "definition": "An on-screen cursor that serves the same function as a turtle for drawing.",
+      "example": "",
+      "register": "computing",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=turtle&oldid=92776724",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "turtle",
+    "entryId": "ve-670c55cb",
+    "parentSenseId": "kaikki:ee4c5264881cbeeb12",
+    "parentSourceHash": "f30221c83c7c95eb3e15f653625e66fff23507835f494e12b0803cbd10a3e6cb",
+    "sourcePage": "turtle",
+    "revision": 92776724,
+    "sourceGloss": "## {{lb|en|dance}} A [[breakdancing]] [[move]] consisting of a [[float]] during which the dancer's weight shifts from one hand to the other, producing rotation or a circular \"walk\".",
+    "sense": {
+      "id": "wiktionary:restored:741ee499df65dd24a7",
+      "pos": "noun",
+      "definition": "A breakdancing move consisting of a float during which the dancer's weight shifts from one hand to the other, producing rotation or a circular \"walk\".",
+      "example": "",
+      "register": "dance",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=turtle&oldid=92776724",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "turtle",
+    "entryId": "ve-670c55cb",
+    "parentSenseId": "kaikki:ee4c5264881cbeeb12",
+    "parentSourceHash": "f30221c83c7c95eb3e15f653625e66fff23507835f494e12b0803cbd10a3e6cb",
+    "sourcePage": "turtle",
+    "revision": 92776724,
+    "sourceGloss": "## {{lb|en|genericized trademark}} A candy with pecans, caramel, and chocolate, often shaped like a turtle.",
+    "sense": {
+      "id": "wiktionary:restored:60a08cbd2390f1be94",
+      "pos": "noun",
+      "definition": "A candy with pecans, caramel, and chocolate, often shaped like a turtle.",
+      "example": "",
+      "register": "genericized trademark",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=turtle&oldid=92776724",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "twin",
+    "entryId": "ve-7c736661",
+    "parentSenseId": "kaikki:6ded15539ede5e4bf8",
+    "parentSourceHash": "592310e758bc7300b4920b55e13ba66fdea6b543bdd71c2c73ba901b27453a27",
+    "sourcePage": "twin",
+    "revision": 92385994,
+    "sourceGloss": "## {{lb|en|US}} A twin-size [[mattress]].",
+    "sense": {
+      "id": "wiktionary:restored:4b25fc27e59b654409",
+      "pos": "noun",
+      "definition": "A twin-size mattress.",
+      "example": "",
+      "register": "US",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=twin&oldid=92385994",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "twin",
+    "entryId": "ve-7c736661",
+    "parentSenseId": "kaikki:6ded15539ede5e4bf8",
+    "parentSourceHash": "592310e758bc7300b4920b55e13ba66fdea6b543bdd71c2c73ba901b27453a27",
+    "sourcePage": "twin",
+    "revision": 92385994,
+    "sourceGloss": "## {{lb|en|US}} A [[bed]], set of [[sheets]], etc., designed for a twin-size mattress.",
+    "sense": {
+      "id": "wiktionary:restored:0155422c4f392496cf",
+      "pos": "noun",
+      "definition": "A bed, set of sheets, etc., designed for a twin-size mattress.",
+      "example": "",
+      "register": "US",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=twin&oldid=92385994",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "twin",
+    "entryId": "ve-7c736661",
+    "parentSenseId": "kaikki:db3e797870203ebd39",
+    "parentSourceHash": "b7d1307e9ac76690920fea1252c8bb295e6897275fb91f3e92500b3c8992c59b",
+    "sourcePage": "twin",
+    "revision": 92385994,
+    "sourceGloss": "## A room in a [[hotel]], [[guesthouse]], etc. with two beds; a [[twin room]].",
+    "sense": {
+      "id": "wiktionary:restored:05098fef45122e2452",
+      "pos": "noun",
+      "definition": "A room in a hotel, guesthouse, etc. with two beds; a twin room.",
+      "example": "",
+      "register": "synecdoche",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=twin&oldid=92385994",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "twin",
+    "entryId": "ve-7c736661",
+    "parentSenseId": "kaikki:db3e797870203ebd39",
+    "parentSourceHash": "b7d1307e9ac76690920fea1252c8bb295e6897275fb91f3e92500b3c8992c59b",
+    "sourcePage": "twin",
+    "revision": 92385994,
+    "sourceGloss": "## {{lb|en|aviation}} A two-[[engine]] [[aircraft]].",
+    "sense": {
+      "id": "wiktionary:restored:e7e649b75b12312246",
+      "pos": "noun",
+      "definition": "A two-engine aircraft.",
+      "example": "",
+      "register": "synecdoche, aviation",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=twin&oldid=92385994",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "van",
+    "entryId": "ve-b877afc",
+    "parentSenseId": "kaikki:f80a1d6608ba7a3f9b",
+    "parentSourceHash": "73988081e5424d5fc5df6645cecdc5860abb8dab96bbaa4bac6cd25ddb27b076",
+    "sourcePage": "Van",
+    "revision": 93000605,
+    "sourceGloss": "## {{place|en|ucomm|co/Arkansas County|s/Arkansas}}.",
+    "sense": {
+      "id": "wiktionary:restored:68980e6dd1c895925f",
+      "pos": "name",
+      "definition": "An unincorporated community in Arkansas County, Arkansas.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Van&oldid=93000605",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "van",
+    "entryId": "ve-b877afc",
+    "parentSenseId": "kaikki:f80a1d6608ba7a3f9b",
+    "parentSourceHash": "73988081e5424d5fc5df6645cecdc5860abb8dab96bbaa4bac6cd25ddb27b076",
+    "sourcePage": "Van",
+    "revision": 93000605,
+    "sourceGloss": "## {{place|en|ucomm|co/Polk County|s/Missouri}}.",
+    "sense": {
+      "id": "wiktionary:restored:32938914fdf17af1ea",
+      "pos": "name",
+      "definition": "An unincorporated community in Polk County, Missouri.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Van&oldid=93000605",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "van",
+    "entryId": "ve-b877afc",
+    "parentSenseId": "kaikki:f80a1d6608ba7a3f9b",
+    "parentSourceHash": "73988081e5424d5fc5df6645cecdc5860abb8dab96bbaa4bac6cd25ddb27b076",
+    "sourcePage": "Van",
+    "revision": 93000605,
+    "sourceGloss": "## {{place|en|ucomm|co/Harney County|s/Oregon}}.",
+    "sense": {
+      "id": "wiktionary:restored:1918c9d8498f5c0ccf",
+      "pos": "name",
+      "definition": "An unincorporated community in Harney County, Oregon.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Van&oldid=93000605",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "van",
+    "entryId": "ve-b877afc",
+    "parentSenseId": "kaikki:f80a1d6608ba7a3f9b",
+    "parentSourceHash": "73988081e5424d5fc5df6645cecdc5860abb8dab96bbaa4bac6cd25ddb27b076",
+    "sourcePage": "Van",
+    "revision": 93000605,
+    "sourceGloss": "## {{place|en|ucomm|co/Lee County|s/Virginia}}.",
+    "sense": {
+      "id": "wiktionary:restored:23fe10dac95b09aa7f",
+      "pos": "name",
+      "definition": "An unincorporated community in Lee County, Virginia.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Van&oldid=93000605",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "van",
+    "entryId": "ve-b877afc",
+    "parentSenseId": "kaikki:f80a1d6608ba7a3f9b",
+    "parentSourceHash": "73988081e5424d5fc5df6645cecdc5860abb8dab96bbaa4bac6cd25ddb27b076",
+    "sourcePage": "Van",
+    "revision": 93000605,
+    "sourceGloss": "## {{place|en|CDP|co/Boone County|s/West Virginia}}.",
+    "sense": {
+      "id": "wiktionary:restored:8b2e85e962dd18cfeb",
+      "pos": "name",
+      "definition": "A census-designated place in Boone County, West Virginia.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Van&oldid=93000605",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "cardiff",
+    "entryId": "ve-d0ebfb78",
+    "parentSenseId": "kaikki:eaae7fdebd8b46d6df",
+    "parentSourceHash": "2cc9f1bfaea16d4d9572923339f795905bd63816f5a3f5170029882bc06e88ee",
+    "sourcePage": "Cardiff",
+    "revision": 94609219,
+    "sourceGloss": "## {{place|en|ucomm|co/Harford County|s/Maryland}}.",
+    "sense": {
+      "id": "wiktionary:restored:1b56017aced0df0f3e",
+      "pos": "name",
+      "definition": "An unincorporated community in Harford County, Maryland.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Cardiff&oldid=94609219",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "academy",
+    "entryId": "ve-192f7a93",
+    "parentSenseId": "kaikki:8c86f77929cc191bc7",
+    "parentSourceHash": "1806a692828b32c062d8a1549683533185328386a3d8cc36e6e29a351063dba4",
+    "sourcePage": "Academy",
+    "revision": 92135669,
+    "sourceGloss": "## {{place|en|ucomm|co/Charles Mix County|s/South Dakota}}.",
+    "sense": {
+      "id": "wiktionary:restored:82ce6a915416da6e43",
+      "pos": "name",
+      "definition": "An unincorporated community in Charles Mix County, South Dakota.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Academy&oldid=92135669",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "champion",
+    "entryId": "ve-846893ba",
+    "parentSenseId": "kaikki:d36748d4172a2d7290",
+    "parentSourceHash": "d5e678f1d8ef3e56baf0f6cc1871190a6a959fe624ba7e9c2dd5d2143e51cc94",
+    "sourcePage": "Champion",
+    "revision": 90674004,
+    "sourceGloss": "## {{place|en|CDP|co/Chase County|s/Nebraska}}.",
+    "sense": {
+      "id": "wiktionary:restored:9622589739d2a6d834",
+      "pos": "name",
+      "definition": "A census-designated place in Chase County, Nebraska.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Champion&oldid=90674004",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "hay",
+    "entryId": "ve-b8750f5",
+    "parentSenseId": "kaikki:cadfa326783ea67b76",
+    "parentSourceHash": "17a90782bd052a926c94eae01fe27b3295b98dbe32529d8b44023d2485cb60b8",
+    "sourcePage": "Hay",
+    "revision": 92183654,
+    "sourceGloss": "## {{place|en|ucomm|co/Whitman County|s/Washington|c/USA}}.",
+    "sense": {
+      "id": "wiktionary:restored:47a18ec8a70f1d8d19",
+      "pos": "name",
+      "definition": "An unincorporated community in Whitman County, Washington, the United States.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Hay&oldid=92183654",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "humble",
+    "entryId": "ve-5f5fd7fe",
+    "parentSenseId": "kaikki:06c2de528f7d327e32",
+    "parentSourceHash": "7a9a9d9fbb87e88f369da21c967dd1ec5c0e662821cbdb9d816119e52288a3ef",
+    "sourcePage": "Humble",
+    "revision": 87349627,
+    "sourceGloss": "## {{place|en|ucomm|co/Russell County|s/Kentucky|c/USA}}.",
+    "sense": {
+      "id": "wiktionary:restored:79f3c43bd82f52aa07",
+      "pos": "name",
+      "definition": "An unincorporated community in Russell County, Kentucky, the United States.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Humble&oldid=87349627",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "plum",
+    "entryId": "ve-7c75dca1",
+    "parentSenseId": "kaikki:7fd3777837e1fb95be",
+    "parentSourceHash": "5b95128c26fdb9da090487c922ad5f0b192683f6da07f94f7cbaf36e8f2ecce7",
+    "sourcePage": "Plum",
+    "revision": 88511525,
+    "sourceGloss": "## {{place|en|ucomm|co/Fayette County|s/Texas|c/USA}}.",
+    "sense": {
+      "id": "wiktionary:restored:cc655a17262f41631c",
+      "pos": "name",
+      "definition": "An unincorporated community in Fayette County, Texas, the United States.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Plum&oldid=88511525",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "riddle",
+    "entryId": "ve-7f75c6d7",
+    "parentSenseId": "kaikki:5622fee6b4879ae939",
+    "parentSourceHash": "4e126bcfd0c2c403be342f9cfc5b5a8fff09b7614ee6992af12c59eb6691be40",
+    "sourcePage": "Riddle",
+    "revision": 87719378,
+    "sourceGloss": "## {{place|en|ucomm|co/Owyhee County|s/Idaho}}.",
+    "sense": {
+      "id": "wiktionary:restored:1fb1198fdb76039d85",
+      "pos": "name",
+      "definition": "An unincorporated community in Owyhee County, Idaho.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Riddle&oldid=87719378",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "speed",
+    "entryId": "ve-ba20f62",
+    "parentSenseId": "kaikki:053637903a7bd4c6d6",
+    "parentSourceHash": "3d6dd097dbed84ce194677c6ad4e91ebfef209cb54069173350622bc1ba5b2af",
+    "sourcePage": "Speed",
+    "revision": 89324970,
+    "sourceGloss": "## {{place|en|ucomm|co/Roane County|s/West Virginia}}.",
+    "sense": {
+      "id": "wiktionary:restored:732a059a823565b458",
+      "pos": "name",
+      "definition": "An unincorporated community in Roane County, West Virginia.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Speed&oldid=89324970",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "rake",
+    "entryId": "ve-7c790bf8",
+    "parentSenseId": "kaikki:a3276b94debf2bb7d0",
+    "parentSourceHash": "54989c947430078d79be611b7ad5775d1bb535ecd35ef359196d2b4bac0cd67b",
+    "sourcePage": "rake",
+    "revision": 92922167,
+    "sourceGloss": "## A [[slant#Noun|slant]] that [[cause#Verb|causes]] the [[bow#Noun|bow]] or [[stern#Noun|stern]] of a watercraft to [[extend]] beyond the [[keel#Noun|keel]]; also, the [[upper#Adjective|upper]] [[part#Noun|part]] of the bow or stern that extends beyond the keel.",
+    "sense": {
+      "id": "wiktionary:restored:5ead54f529a4342107",
+      "pos": "noun",
+      "definition": "A slant that causes the bow or stern of a watercraft to extend beyond the keel; also, the upper part of the bow or stern that extends beyond the keel.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=rake&oldid=92922167",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "rake",
+    "entryId": "ve-7c790bf8",
+    "parentSenseId": "kaikki:bb966559db4fdef6b1",
+    "parentSourceHash": "2cc683161986531d31658653118c26411871e6fab9899b37cd923eaa3c2ceba3",
+    "sourcePage": "rake",
+    "revision": 92922167,
+    "sourceGloss": "## {{lb|en|transitive}} To [[provide]] (the [[bow#Noun|bow]] or [[stern#Noun|stern]] of a watercraft) with a {{l|en|rake|t=a [[slant#Noun|slant]] that [[cause#Verb|causes]] it to [[extend]] beyond the [[keel#Noun|keel]]}}.",
+    "sense": {
+      "id": "wiktionary:restored:bbf887ca64fb910e8e",
+      "pos": "verb",
+      "definition": "To provide (the bow or stern of a watercraft) with a rake (a slant that causes it to extend beyond the keel).",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=rake&oldid=92922167",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors",
+      "register": "transitive"
+    }
+  },
+  {
+    "term": "thesis",
+    "entryId": "ve-685c1155",
+    "parentSenseId": "kaikki:2a7fe67dfe5e93eeb6",
+    "parentSourceHash": "8108b5056ec77976bcda12bf282a7273ff072dc4f87faedebabe9a04b315c278",
+    "sourcePage": "thesis",
+    "revision": 93041035,
+    "sourceGloss": "## {{lb|en|music|prosody|originally}} The [[action]] of [[lower#Verb|lowering]] the [[hand#Noun|hand]] or bringing down the [[foot#Noun|foot]] when [[indicate|indicating]] a [[rhythm]]; hence, an [[accented#Adjective|accented]] [[part#Noun|part]] of a [[measure#Noun|measure]] of [[music]] or [[verse#Noun|verse]] indicated by this action; an [[ictus]], a [[stress#Noun|stress]].",
+    "sense": {
+      "id": "wiktionary:restored:b5c134e9cdcebee08c",
+      "pos": "noun",
+      "definition": "The action of lowering the hand or bringing down the foot when indicating a rhythm; hence, an accented part of a measure of music or verse indicated by this action; an ictus, a stress.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=thesis&oldid=93041035",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "steamer",
+    "entryId": "ve-739d821c",
+    "parentSenseId": "kaikki:9343076c714013f206",
+    "parentSourceHash": "1388d1d55195732d5f28d5de2f85911c16f126052efa1aa17c563bd629e0b318",
+    "sourcePage": "steamer",
+    "revision": 93109022,
+    "sourceGloss": "## A [[steamer duck]]: any of the four [[species]] of the [[duck#Noun|duck]] [[genus]] {{taxfmt|Tachyeres|genus}} which are all found in [[South America]], three of which are [[flightless]].",
+    "sense": {
+      "id": "wiktionary:restored:0323f43ededf35517a",
+      "pos": "noun",
+      "definition": "A steamer duck: any of the four species of the duck genus Tachyeres which are all found in South America, three of which are flightless.",
+      "example": "",
+      "register": "South American birds",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=steamer&oldid=93109022",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "glasgow",
+    "entryId": "ve-ba72f783",
+    "parentSenseId": "kaikki:268b74fe8a4f746c3a",
+    "parentSourceHash": "444e999faf522635a8686b198f34ec3c16eef69b508b042cc8c595ea210fb759",
+    "sourcePage": "Glasgow",
+    "revision": 95642849,
+    "sourceGloss": "## {{place|en|CDP|co/New Castle County|s/Delaware}}.",
+    "sense": {
+      "id": "wiktionary:restored:018105a218cb5ea2b2",
+      "pos": "name",
+      "definition": "A census-designated place in New Castle County, Delaware.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Glasgow&oldid=95642849",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "london",
+    "entryId": "ve-54c9626d",
+    "parentSenseId": "kaikki:22237a05d4e5adb442",
+    "parentSourceHash": "0ad3423c46616ab579d4109b4e8d47bc395619ec7de2032e46ad9c1d2242be76",
+    "sourcePage": "London",
+    "revision": 95746661,
+    "sourceGloss": "## {{place|en|ucomm|co/Kanawha County|s/West Virginia}}.",
+    "sense": {
+      "id": "wiktionary:restored:8d082fce648d8a40bd",
+      "pos": "name",
+      "definition": "An unincorporated community in Kanawha County, West Virginia.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=London&oldid=95746661",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "manchester",
+    "entryId": "ve-77c31b39",
+    "parentSenseId": "kaikki:d9dc3ee66b4daba0e5",
+    "parentSourceHash": "c22262b5ee37c50e70952f1a90cd864d608a44397d6f50a642cbdb35127332da",
+    "sourcePage": "Manchester",
+    "revision": 95516418,
+    "sourceGloss": "## {{place|en|CDP|co/Mendocino County|s/California}}.",
+    "sense": {
+      "id": "wiktionary:restored:e22570e8d4ea88f645",
+      "pos": "name",
+      "definition": "A census-designated place in Mendocino County, California.",
+      "example": "",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Manchester&oldid=95516418",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "carrier",
+    "entryId": "ve-d0e89ed9",
+    "parentSenseId": "kaikki:db3755f94f61af00b4",
+    "parentSourceHash": "aa81b203cbb89f3bc0ea78e6da96d4d541fbbc5b44b2a93e11dcc3293a80433a",
+    "sourcePage": "carrier",
+    "revision": 92925018,
+    "sourceGloss": "## A piece which communicates to an object in a [[lathe]] the motion of the [[faceplate]]; a lathe dog.",
+    "sense": {
+      "id": "wiktionary:restored:0e7562eda2e3209309",
+      "pos": "noun",
+      "definition": "A piece which communicates to an object in a lathe the motion of the faceplate; a lathe dog.",
+      "example": "",
+      "register": "Mechanical engineering",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=carrier&oldid=92925018",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "carrier",
+    "entryId": "ve-d0e89ed9",
+    "parentSenseId": "kaikki:db3755f94f61af00b4",
+    "parentSourceHash": "aa81b203cbb89f3bc0ea78e6da96d4d541fbbc5b44b2a93e11dcc3293a80433a",
+    "sourcePage": "carrier",
+    "revision": 92925018,
+    "sourceGloss": "## A [[spool]] holder or [[bobbin]] holder in a [[braid]]ing [[machine]].",
+    "sense": {
+      "id": "wiktionary:restored:f089ee9239c54266d7",
+      "pos": "noun",
+      "definition": "A spool holder or bobbin holder in a braiding machine.",
+      "example": "",
+      "register": "Textile machinery",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=carrier&oldid=92925018",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "challenge",
+    "entryId": "ve-efb0f06",
+    "parentSenseId": "kaikki:e46c8a154fead8f672",
+    "parentSourceHash": "0a825dcbfc80e4702f5db4bbfb013567d73c8c487500a472081feb3faef3c763",
+    "sourcePage": "challenge",
+    "revision": 92971206,
+    "sourceGloss": "## {{lb|en|US}} An act of [[seek]]ing to have a certain person be [[declare]]d not [[legally]] [[qualified]] to [[vote]], made when the person [[offer]]s their [[ballot]].",
+    "sense": {
+      "id": "wiktionary:restored:55b9f7755679e02f59",
+      "pos": "noun",
+      "definition": "An act of seeking to have a certain person be declared not legally qualified to vote, made when the person offers their ballot.",
+      "example": "",
+      "register": "US election law",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=challenge&oldid=92971206",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "copper",
+    "entryId": "ve-5c17869e",
+    "parentSenseId": "kaikki:ed371aa47b9ef8f84a",
+    "parentSourceHash": "46351deee2e33be49c50b8e236612513422ddc74fdf1245f386b9efb0f6f765c",
+    "sourcePage": "copper",
+    "revision": 92944134,
+    "sourceGloss": "## A [[prisoner]] who [[inform#Verb|informs]] on [[fellow#Adjective|fellow]] prisoners.",
+    "sense": {
+      "id": "wiktionary:restored:59ab215e7fd1dea13a",
+      "pos": "noun",
+      "definition": "A prisoner who informs on fellow prisoners.",
+      "example": "",
+      "register": "Chiefly Australian and British slang",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=copper&oldid=92944134",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "drift",
+    "entryId": "ve-9cd6a48",
+    "parentSenseId": "kaikki:4d11abee438845fd85",
+    "parentSourceHash": "74f85fb36f97c7dff93ab0b88e2c260e6d3755167a07c3a299aefacf8a4e0061",
+    "sourcePage": "drift",
+    "revision": 92719663,
+    "sourceGloss": "## A slightly tapered [[tool]] of steel for enlarging or shaping a [[hole]] in metal, by being forced or driven into or through it; a [[broach]].",
+    "sense": {
+      "id": "wiktionary:restored:794f6c7393c65f3e8c",
+      "pos": "noun",
+      "definition": "A slightly tapered tool of steel for enlarging or shaping a hole in metal, by being forced or driven into or through it; a broach.",
+      "example": "",
+      "register": "Metalworking",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=drift&oldid=92719663",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "drift",
+    "entryId": "ve-9cd6a48",
+    "parentSenseId": "kaikki:4d11abee438845fd85",
+    "parentSourceHash": "74f85fb36f97c7dff93ab0b88e2c260e6d3755167a07c3a299aefacf8a4e0061",
+    "sourcePage": "drift",
+    "revision": 92719663,
+    "sourceGloss": "## A tool used to insert or extract a removable pin made of metal or hardwood, for the purpose of aligning and/or securing two pieces of material together.",
+    "sense": {
+      "id": "wiktionary:restored:9de6b3182d5a8c7710",
+      "pos": "noun",
+      "definition": "A tool used to insert or extract a removable pin made of metal or hardwood, for the purpose of aligning and/or securing two pieces of material together.",
+      "example": "",
+      "register": "Workshop terminology",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=drift&oldid=92719663",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "drift",
+    "entryId": "ve-9cd6a48",
+    "parentSenseId": "kaikki:ea8abab99367871b39",
+    "parentSourceHash": "b022694d063e63aae99401b654c57a20d20f81afd6b99cea38d53235a37aeb6c",
+    "sourcePage": "drift",
+    "revision": 92719663,
+    "sourceGloss": "## The distance a vessel is carried off from her desired [[course]] by the wind, currents, or other causes.",
+    "sense": {
+      "id": "wiktionary:restored:098ccb8fe28fbee85f",
+      "pos": "noun",
+      "definition": "The distance a vessel is carried off from her desired course by the wind, currents, or other causes.",
+      "example": "",
+      "register": "Nautical",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=drift&oldid=92719663",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "drift",
+    "entryId": "ve-9cd6a48",
+    "parentSenseId": "kaikki:ea8abab99367871b39",
+    "parentSourceHash": "b022694d063e63aae99401b654c57a20d20f81afd6b99cea38d53235a37aeb6c",
+    "sourcePage": "drift",
+    "revision": 92719663,
+    "sourceGloss": "## The distance between the two blocks of a [[tackle]].",
+    "sense": {
+      "id": "wiktionary:restored:ba3b41683efc79b606",
+      "pos": "noun",
+      "definition": "The distance between the two blocks of a tackle.",
+      "example": "",
+      "register": "Nautical",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=drift&oldid=92719663",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "drive",
+    "entryId": "ve-9cd6849",
+    "parentSenseId": "kaikki:63442df09e5c8b2587",
+    "parentSourceHash": "797d9447f583274b1da5f4b45357c0427834e14279577b32fb9fbb647880b0fc",
+    "sourcePage": "drive",
+    "revision": 95739042,
+    "sourceGloss": "## A [[driveway]].",
+    "sense": {
+      "id": "wiktionary:restored:67356ed525a7ab94e7",
+      "pos": "noun",
+      "definition": "A driveway.",
+      "example": "",
+      "register": "British English",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=drive&oldid=95739042",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "drive",
+    "entryId": "ve-9cd6849",
+    "parentSenseId": "kaikki:63442df09e5c8b2587",
+    "parentSourceHash": "797d9447f583274b1da5f4b45357c0427834e14279577b32fb9fbb647880b0fc",
+    "sourcePage": "drive",
+    "revision": 95739042,
+    "sourceGloss": "## {{lb|en|generally|capitalized}} A type of [[public]] [[roadway]].",
+    "sense": {
+      "id": "wiktionary:restored:cf6d9813952ffecd30",
+      "pos": "noun",
+      "definition": "A type of public roadway.",
+      "example": "",
+      "register": "Usually capitalised in road names",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=drive&oldid=95739042",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "fall",
+    "entryId": "ve-7c6e14c2",
+    "parentSenseId": "kaikki:e05fb2a99d4e123bc4",
+    "parentSourceHash": "f70c372f5e072e1a9d94ba10b7b09028e59186ee3815444276f3a67eea2f5bb3",
+    "sourcePage": "fall",
+    "revision": 95709065,
+    "sourceGloss": "## {{lb|en|cricket|of a [[wicket]]}} The action of a [[batsman]] being [[out]].",
+    "sense": {
+      "id": "wiktionary:restored:afeaa7b96bfa34ad12",
+      "pos": "noun",
+      "definition": "The action of a batsman being out.",
+      "example": "",
+      "register": "Cricket",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=fall&oldid=95709065",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "fall",
+    "entryId": "ve-7c6e14c2",
+    "parentSenseId": "kaikki:e05fb2a99d4e123bc4",
+    "parentSourceHash": "f70c372f5e072e1a9d94ba10b7b09028e59186ee3815444276f3a67eea2f5bb3",
+    "sourcePage": "fall",
+    "revision": 95709065,
+    "sourceGloss": "## {{lb|en|curling}} A defect in the ice which causes [[stone]]s thrown into an area to [[drift]] in a given direction.",
+    "sense": {
+      "id": "wiktionary:restored:5a8096255967b600c5",
+      "pos": "noun",
+      "definition": "A defect in the ice which causes stones thrown into an area to drift in a given direction.",
+      "example": "",
+      "register": "Curling",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=fall&oldid=95709065",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "fall",
+    "entryId": "ve-7c6e14c2",
+    "parentSenseId": "kaikki:e05fb2a99d4e123bc4",
+    "parentSourceHash": "f70c372f5e072e1a9d94ba10b7b09028e59186ee3815444276f3a67eea2f5bb3",
+    "sourcePage": "fall",
+    "revision": 95709065,
+    "sourceGloss": "## {{lb|en|wrestling}} An instance of a wrestler being [[pin]]ned to the [[mat]].",
+    "sense": {
+      "id": "wiktionary:restored:ed8a4dff259fb25301",
+      "pos": "noun",
+      "definition": "An instance of a wrestler being pinned to the mat.",
+      "example": "",
+      "register": "Wrestling",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=fall&oldid=95709065",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "hand",
+    "entryId": "ve-7c716d46",
+    "parentSenseId": "kaikki:e0f33aa84d48c80c3a",
+    "parentSourceHash": "c37351e96d5e203aa66cd2c65ce683b63325b105eca08dbba8f8d74239197b62",
+    "sourcePage": "hand",
+    "revision": 95747636,
+    "sourceGloss": "## An index or [[pointer]] on a dial; such as the hour and minute hands on the [[face]] of an analog [[clock]], which are used to indicate the [[time]] of day.",
+    "sense": {
+      "id": "wiktionary:restored:64e36ae8baf407298f",
+      "pos": "noun",
+      "definition": "An index or pointer on a dial; such as the hour and minute hands on the face of an analog clock, which are used to indicate the time of day.",
+      "example": "",
+      "register": "Clock or dial",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=hand&oldid=95747636",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "helmet",
+    "entryId": "ve-5e3aa738",
+    "parentSenseId": "kaikki:dda620fa6f39c4b891",
+    "parentSourceHash": "9f050067754a278046152d8b504f60e1cdf44cd6811f8c823baf79db8bb18b5c",
+    "sourcePage": "helmet",
+    "revision": 92415088,
+    "sourceGloss": "## The upper part of a chemist's [[retort]].",
+    "sense": {
+      "id": "wiktionary:restored:243a6249599cce44e1",
+      "pos": "noun",
+      "definition": "The upper part of a chemist's retort.",
+      "example": "",
+      "register": "Historical chemistry",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=helmet&oldid=92415088",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "helmet",
+    "entryId": "ve-5e3aa738",
+    "parentSenseId": "kaikki:dda620fa6f39c4b891",
+    "parentSourceHash": "9f050067754a278046152d8b504f60e1cdf44cd6811f8c823baf79db8bb18b5c",
+    "sourcePage": "helmet",
+    "revision": 92415088,
+    "sourceGloss": "## The [[hood]]-shaped upper [[sepal]] or [[petal]] of some flowers, as of the [[monkshood]] or the [[snapdragon]].",
+    "sense": {
+      "id": "wiktionary:restored:2629ee1c092eb9010d",
+      "pos": "noun",
+      "definition": "The hood-shaped upper sepal or petal of some flowers, as of the monkshood or the snapdragon.",
+      "example": "",
+      "register": "Botany",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=helmet&oldid=92415088",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "helmet",
+    "entryId": "ve-5e3aa738",
+    "parentSenseId": "kaikki:dda620fa6f39c4b891",
+    "parentSourceHash": "9f050067754a278046152d8b504f60e1cdf44cd6811f8c823baf79db8bb18b5c",
+    "sourcePage": "helmet",
+    "revision": 92415088,
+    "sourceGloss": "## A naked [[shield]] or [[protuberance]] on the top or fore part of the head of a bird.",
+    "sense": {
+      "id": "wiktionary:restored:8abd958553717d690d",
+      "pos": "noun",
+      "definition": "A naked shield or protuberance on the top or fore part of the head of a bird.",
+      "example": "",
+      "register": "Ornithology",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=helmet&oldid=92415088",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "pan",
+    "entryId": "ve-b8772fa",
+    "parentSenseId": "kaikki:02928908b0f86569ee",
+    "parentSourceHash": "26fd912ad845e7c386148a4d6248cb2724e4db6b927391a774157a0479d90181",
+    "sourcePage": "pan",
+    "revision": 93023862,
+    "sourceGloss": "## {{lb|en|especially|_|South Africa}} A [[dry lake]] or [[playa]], [[especially]] a [[salt flat]].",
+    "sense": {
+      "id": "wiktionary:restored:bb88d5dc47de082401",
+      "pos": "noun",
+      "definition": "A dry lake or playa, especially a salt flat.",
+      "example": "",
+      "register": "Geography, especially South Africa",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=pan&oldid=93023862",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "pan",
+    "entryId": "ve-b8772fa",
+    "parentSenseId": "kaikki:02928908b0f86569ee",
+    "parentSourceHash": "26fd912ad845e7c386148a4d6248cb2724e4db6b927391a774157a0479d90181",
+    "sourcePage": "pan",
+    "revision": 93023862,
+    "sourceGloss": "## {{ellipsis of|en|salt pan}}: a [[flat]] [[artificial]] [[pond]] [[use]]d for [[collect]]ing [[mineral]]s from [[evaporate]]d [[water]].",
+    "sense": {
+      "id": "wiktionary:restored:9d5a221caad3015ff3",
+      "pos": "noun",
+      "definition": "Ellipsis of salt pan: a flat artificial pond used for collecting minerals from evaporated water.",
+      "example": "",
+      "register": "Short for salt pan",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=pan&oldid=93023862",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "rake",
+    "entryId": "ve-7c790bf8",
+    "parentSenseId": "kaikki:1c0e1f48a4f12301bb",
+    "parentSourceHash": "264d2360f07fcb17343818e89292edda76e8519164c852b2db1c1f35f3037b69",
+    "sourcePage": "rake",
+    "revision": 92922167,
+    "sourceGloss": "## {{lb|en|chiefly|Ireland|Scotland|slang}} A [[lot#Noun|lot]], [[plenty]].",
+    "sense": {
+      "id": "wiktionary:restored:3169cb25f7cdc399cb",
+      "pos": "noun",
+      "definition": "A lot, plenty.",
+      "example": "",
+      "register": "Irish and Scottish slang",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=rake&oldid=92922167",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "rake",
+    "entryId": "ve-7c790bf8",
+    "parentSenseId": "kaikki:625a68599cd3f3009b",
+    "parentSourceHash": "155af03396407504156c736e66bcf41287e777641ebeb1b6ef63f1b84b4a32e5",
+    "sourcePage": "rake",
+    "revision": 92922167,
+    "sourceGloss": "## {{lb|en|gambling}} A tool with a [[straight#Adjective|straight]] [[edge#Noun|edge]] at the end used by a [[croupier]] to move [[chip#Noun|chips]] or [[money]] across a [[gaming#Noun|gaming]] [[table#Noun|table]].",
+    "sense": {
+      "id": "wiktionary:restored:5a7787525f7b38ee90",
+      "pos": "noun",
+      "definition": "A tool with a straight edge at the end used by a croupier to move chips or money across a gaming table.",
+      "example": "",
+      "register": "Gambling",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=rake&oldid=92922167",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "rake",
+    "entryId": "ve-7c790bf8",
+    "parentSenseId": "kaikki:625a68599cd3f3009b",
+    "parentSourceHash": "155af03396407504156c736e66bcf41287e777641ebeb1b6ef63f1b84b4a32e5",
+    "sourcePage": "rake",
+    "revision": 92922167,
+    "sourceGloss": "## A type of [[lockpick]] that has a ridged or notched [[blade]] that moves across the pins in a pin tumbler [[lock]],  causing them to settle into a shear line.",
+    "sense": {
+      "id": "wiktionary:restored:b5271be78b906fd1db",
+      "pos": "noun",
+      "definition": "A type of lockpick that has a ridged or notched blade that moves across the pins in a pin tumbler lock, causing them to settle into a shear line.",
+      "example": "",
+      "register": "Locksmithing",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=rake&oldid=92922167",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "reserve",
+    "entryId": "ve-51654ac5",
+    "parentSenseId": "kaikki:2282f804142b16a2d3",
+    "parentSourceHash": "4387494922901fbbf9c94b67898692d9b92d76e8c326a1d9b6d14c3bafc5e699",
+    "sourcePage": "reserve",
+    "revision": 92305271,
+    "sourceGloss": "## {{lb|en|sports}} A member of a team who does not participate from the start of the game, but can be used to replace tired or injured team-mates.",
+    "sense": {
+      "id": "wiktionary:restored:fec02a7857381f1785",
+      "pos": "noun",
+      "definition": "A member of a team who does not participate from the start of the game, but can be used to replace tired or injured team-mates.",
+      "example": "",
+      "register": "Sport",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=reserve&oldid=92305271",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "reserve",
+    "entryId": "ve-51654ac5",
+    "parentSenseId": "kaikki:2282f804142b16a2d3",
+    "parentSourceHash": "4387494922901fbbf9c94b67898692d9b92d76e8c326a1d9b6d14c3bafc5e699",
+    "sourcePage": "reserve",
+    "revision": 92305271,
+    "sourceGloss": "## {{lb|en|card games}} A group or pile of cards dealt out at the beginning of a [[patience]] or [[solitaire]] game to be used during play.",
+    "sense": {
+      "id": "wiktionary:restored:09bd0a037e1ca07d97",
+      "pos": "noun",
+      "definition": "A group or pile of cards dealt out at the beginning of a patience or solitaire game to be used during play.",
+      "example": "",
+      "register": "Card games",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=reserve&oldid=92305271",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "rock",
+    "entryId": "ve-7c790370",
+    "parentSenseId": "kaikki:900fe0306dcb78e21e",
+    "parentSourceHash": "4b7cf9522f1d90bb7f7867ccc635586461297940fac68e4e63ec981a48054f93",
+    "sourcePage": "Rock",
+    "revision": 92290734,
+    "sourceGloss": "## {{lb|en|preceded by \"the\" or \"The\"}} [[nickname|Nickname]] of [[Gibraltar]].",
+    "sense": {
+      "id": "wiktionary:restored:12f8b38e8722da9a19",
+      "pos": "name",
+      "definition": "Nickname of Gibraltar.",
+      "example": "",
+      "register": "Nickname, with the",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Rock&oldid=92290734",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "rock",
+    "entryId": "ve-7c790370",
+    "parentSenseId": "kaikki:900fe0306dcb78e21e",
+    "parentSourceHash": "4b7cf9522f1d90bb7f7867ccc635586461297940fac68e4e63ec981a48054f93",
+    "sourcePage": "Rock",
+    "revision": 92290734,
+    "sourceGloss": "## {{lb|en|Australia|preceded by \"the\" or \"The\"}} [[nickname|Nickname]] of [[Uluru]].",
+    "sense": {
+      "id": "wiktionary:restored:a4b9402cd3925696f4",
+      "pos": "name",
+      "definition": "Nickname of Uluru.",
+      "example": "",
+      "register": "Australian nickname, with the",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Rock&oldid=92290734",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "rock",
+    "entryId": "ve-7c790370",
+    "parentSenseId": "kaikki:900fe0306dcb78e21e",
+    "parentSourceHash": "4b7cf9522f1d90bb7f7867ccc635586461297940fac68e4e63ec981a48054f93",
+    "sourcePage": "Rock",
+    "revision": 92290734,
+    "sourceGloss": "## {{lb|en|preceded by \"the\" or \"The\"}} Nickname of the [[prison]] on [[Alcatraz]] [[island|Island]], USA.",
+    "sense": {
+      "id": "wiktionary:restored:31c836f8ed0cd05b3d",
+      "pos": "name",
+      "definition": "Nickname of the prison on Alcatraz Island, USA.",
+      "example": "",
+      "register": "US nickname, with the",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Rock&oldid=92290734",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "rock",
+    "entryId": "ve-7c790370",
+    "parentSenseId": "kaikki:900fe0306dcb78e21e",
+    "parentSourceHash": "4b7cf9522f1d90bb7f7867ccc635586461297940fac68e4e63ec981a48054f93",
+    "sourcePage": "Rock",
+    "revision": 92290734,
+    "sourceGloss": "## {{lb|en|Canada|preceded by \"the\" or \"The\"}} Nickname of the island of [[Newfoundland]] in the Canadian province of [[Newfoundland and Labrador]].",
+    "sense": {
+      "id": "wiktionary:restored:26601947edccf03ea3",
+      "pos": "name",
+      "definition": "Nickname of the island of Newfoundland in the Canadian province of Newfoundland and Labrador.",
+      "example": "",
+      "register": "Canadian nickname, with the",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=Rock&oldid=92290734",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "run",
+    "entryId": "ve-b87896c",
+    "parentSenseId": "kaikki:08f043686365247f4e",
+    "parentSourceHash": "e4823fc1e9aec940b4a830475382516df4ce7d46c76ba08fd4ec8c669e88d7a5",
+    "sourcePage": "run",
+    "revision": 95587801,
+    "sourceGloss": "## {{senseid|en|stair}} The horizontal length of a set of stairs",
+    "sense": {
+      "id": "wiktionary:restored:ed3122f986e75f85ab",
+      "pos": "noun",
+      "definition": "The horizontal length of a set of stairs",
+      "example": "",
+      "register": "Building",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=run&oldid=95587801",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "run",
+    "entryId": "ve-b87896c",
+    "parentSenseId": "kaikki:08f043686365247f4e",
+    "parentSourceHash": "e4823fc1e9aec940b4a830475382516df4ce7d46c76ba08fd4ec8c669e88d7a5",
+    "sourcePage": "run",
+    "revision": 95587801,
+    "sourceGloss": "## {{lb|en|construction}} [[horizontal|Horizontal]] [[dimension]] of a [[slope]].",
+    "sense": {
+      "id": "wiktionary:restored:e8dc976c667d1fb250",
+      "pos": "noun",
+      "definition": "Horizontal dimension of a slope.",
+      "example": "",
+      "register": "Construction",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=run&oldid=95587801",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "scratch",
+    "entryId": "ve-a2f7a939",
+    "parentSenseId": "kaikki:529900dd693f76a2a3",
+    "parentSourceHash": "34c5ed547e492b457ef9f32f47aa33a2ebcd8e52c74cc957ad13bdb54242af0f",
+    "sourcePage": "scratch",
+    "revision": 93140274,
+    "sourceGloss": "### A foul in [[pool]], as where the cue ball is put into a pocket or jumps off the table.",
+    "sense": {
+      "id": "wiktionary:restored:1c2a0df2af4a31525f",
+      "pos": "noun",
+      "definition": "A foul in pool, as where the cue ball is put into a pocket or jumps off the table.",
+      "example": "",
+      "register": "Pool",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=scratch&oldid=93140274",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "scratch",
+    "entryId": "ve-a2f7a939",
+    "parentSenseId": "kaikki:529900dd693f76a2a3",
+    "parentSourceHash": "34c5ed547e492b457ef9f32f47aa33a2ebcd8e52c74cc957ad13bdb54242af0f",
+    "sourcePage": "scratch",
+    "revision": 93140274,
+    "sourceGloss": "### {{lb|en|archaic|US|slang}} A [[shot]] which scores by chance and not as intended by the player; a [[fluke]].",
+    "sense": {
+      "id": "wiktionary:restored:d910533ccee3d6c589",
+      "pos": "noun",
+      "definition": "A shot which scores by chance and not as intended by the player; a fluke.",
+      "example": "",
+      "register": "Archaic US billiards slang",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=scratch&oldid=93140274",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "shoot",
+    "entryId": "ve-baefe2a",
+    "parentSenseId": "kaikki:0252ee59c1f658aa5e",
+    "parentSourceHash": "ba4ec2db16bf828e1fc2c9aaa4333251a67a8a30216164ccd70d59070b75e0ee",
+    "sourcePage": "shoot",
+    "revision": 92983642,
+    "sourceGloss": "## {{lb|en|wrestling}} To [[lunge]].",
+    "sense": {
+      "id": "wiktionary:restored:902206b4d9464d00a1",
+      "pos": "verb",
+      "definition": "To lunge.",
+      "example": "",
+      "register": "Wrestling",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=shoot&oldid=92983642",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "shoot",
+    "entryId": "ve-baefe2a",
+    "parentSenseId": "kaikki:0252ee59c1f658aa5e",
+    "parentSourceHash": "ba4ec2db16bf828e1fc2c9aaa4333251a67a8a30216164ccd70d59070b75e0ee",
+    "sourcePage": "shoot",
+    "revision": 92983642,
+    "sourceGloss": "## {{lb|en|professional wrestling}} To deviate from [[kayfabe]], either intentionally or accidentally; to actually connect with unchoreographed fighting blows and maneuvers, or speak one's mind (instead of an agreed script).",
+    "sense": {
+      "id": "wiktionary:restored:e2db93bc81f0d46bc7",
+      "pos": "verb",
+      "definition": "To deviate from kayfabe, either intentionally or accidentally; to actually connect with unchoreographed fighting blows and maneuvers, or speak one's mind (instead of an agreed script).",
+      "example": "",
+      "register": "Professional wrestling",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=shoot&oldid=92983642",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "shoot",
+    "entryId": "ve-baefe2a",
+    "parentSenseId": "kaikki:0252ee59c1f658aa5e",
+    "parentSourceHash": "ba4ec2db16bf828e1fc2c9aaa4333251a67a8a30216164ccd70d59070b75e0ee",
+    "sourcePage": "shoot",
+    "revision": 92983642,
+    "sourceGloss": "## To make (the stated score).",
+    "sense": {
+      "id": "wiktionary:restored:978af24a5c01e523e0",
+      "pos": "verb",
+      "definition": "To make (the stated score).",
+      "example": "",
+      "register": "Sport, especially golf",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=shoot&oldid=92983642",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "sing",
+    "entryId": "ve-7c79a6b6",
+    "parentSenseId": "kaikki:7a625c8c8964c994bd",
+    "parentSourceHash": "bb5ac55a05828479f7ce577cb3592d5053d83ddb92170d0413f9eba00afc52e3",
+    "sourcePage": "sing",
+    "revision": 92958544,
+    "sourceGloss": "## {{lb|en|ornithology}} To produce a '[[song]]', for the purposes of [[defend]]ing a [[breeding]] [[territory]] or to attract a [[mate]].",
+    "sense": {
+      "id": "wiktionary:restored:417afb6da89bdab51a",
+      "pos": "verb",
+      "definition": "To produce a 'song', for the purposes of defending a breeding territory or to attract a mate.",
+      "example": "",
+      "register": "Ornithology",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=sing&oldid=92958544",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "starter",
+    "entryId": "ve-7359e832",
+    "parentSenseId": "kaikki:a42d5dcd28fd6d6218",
+    "parentSourceHash": "78e07f5377a842e2e88cca133c12398301ec4dee53bcb6f34f2a4e01accab84d",
+    "sourcePage": "starter",
+    "revision": 93148526,
+    "sourceGloss": "## An [[electric]] [[motor]] that starts an [[internal combustion engine]].",
+    "sense": {
+      "id": "wiktionary:restored:c471645b8112454074",
+      "pos": "noun",
+      "definition": "An electric motor that starts an internal combustion engine.",
+      "example": "",
+      "register": "Motoring",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=starter&oldid=93148526",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "starter",
+    "entryId": "ve-7359e832",
+    "parentSenseId": "kaikki:a42d5dcd28fd6d6218",
+    "parentSourceHash": "78e07f5377a842e2e88cca133c12398301ec4dee53bcb6f34f2a4e01accab84d",
+    "sourcePage": "starter",
+    "revision": 93148526,
+    "sourceGloss": "## A device that initiates the flow of high voltage [[electricity]] in a [[fluorescent lamp]].",
+    "sense": {
+      "id": "wiktionary:restored:35bfac2e817c6c6c0e",
+      "pos": "noun",
+      "definition": "A device that initiates the flow of high voltage electricity in a fluorescent lamp.",
+      "example": "",
+      "register": "Lighting",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=starter&oldid=93148526",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "starter",
+    "entryId": "ve-7359e832",
+    "parentSenseId": "kaikki:a42d5dcd28fd6d6218",
+    "parentSourceHash": "78e07f5377a842e2e88cca133c12398301ec4dee53bcb6f34f2a4e01accab84d",
+    "sourcePage": "starter",
+    "revision": 93148526,
+    "sourceGloss": "## {{senseid|en|yeast culture or medium containing one}} A [[yeast]] [[culture]], or a [[medium]] containing one, used to start a [[fermentation]] process.",
+    "sense": {
+      "id": "wiktionary:restored:e647ab762cb57f98e1",
+      "pos": "noun",
+      "definition": "A yeast culture, or a medium containing one, used to start a fermentation process.",
+      "example": "",
+      "register": "Baking",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=starter&oldid=93148526",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stick",
+    "entryId": "ve-ba00fa3",
+    "parentSenseId": "kaikki:4e0052e66c85db4316",
+    "parentSourceHash": "21918af04756b6114aa1af8a10bfe8f8f5daf91596d6837069a1ef8cc44a1066",
+    "sourcePage": "stick",
+    "revision": 92964711,
+    "sourceGloss": "## {{lb|en|fishing}} The amount of fishing line resting on the water surface before a [[cast]]; [[line stick]].",
+    "sense": {
+      "id": "wiktionary:restored:915a5804014c322ab4",
+      "pos": "noun",
+      "definition": "The amount of fishing line resting on the water surface before a cast; line stick.",
+      "example": "",
+      "register": "Fly fishing",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stick&oldid=92964711",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stock",
+    "entryId": "ve-ba00825",
+    "parentSenseId": "kaikki:9c4158b95c3255fc5c",
+    "parentSourceHash": "3c52aad484487aaf100cf1ae35629faa89a68c362d7769255f621e97f61a3d72",
+    "sourcePage": "stock",
+    "revision": 92199099,
+    "sourceGloss": "## A [[ski pole]].",
+    "sense": {
+      "id": "wiktionary:restored:9c1f9825030b031f22",
+      "pos": "noun",
+      "definition": "A ski pole.",
+      "example": "",
+      "register": "Skiing",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stock&oldid=92199099",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stock",
+    "entryId": "ve-ba00825",
+    "parentSenseId": "kaikki:9c4158b95c3255fc5c",
+    "parentSourceHash": "3c52aad484487aaf100cf1ae35629faa89a68c362d7769255f621e97f61a3d72",
+    "sourcePage": "stock",
+    "revision": 92199099,
+    "sourceGloss": "## {{lb|en|nautical}} A [[bar]] going through an [[anchor]], perpendicular to the [[fluke]]s.",
+    "sense": {
+      "id": "wiktionary:restored:315c4c355a7b40510c",
+      "pos": "noun",
+      "definition": "A bar going through an anchor, perpendicular to the flukes.",
+      "example": "",
+      "register": "Nautical",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stock&oldid=92199099",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stock",
+    "entryId": "ve-ba00825",
+    "parentSenseId": "kaikki:9c4158b95c3255fc5c",
+    "parentSourceHash": "3c52aad484487aaf100cf1ae35629faa89a68c362d7769255f621e97f61a3d72",
+    "sourcePage": "stock",
+    "revision": 92199099,
+    "sourceGloss": "## {{lb|en|nautical}} The axle attached to the [[rudder]], which transfers the movement of the helm to the rudder.",
+    "sense": {
+      "id": "wiktionary:restored:e4e704d5ad5e97adde",
+      "pos": "noun",
+      "definition": "The axle attached to the rudder, which transfers the movement of the helm to the rudder.",
+      "example": "",
+      "register": "Nautical",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stock&oldid=92199099",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
+  },
+  {
+    "term": "stock",
+    "entryId": "ve-ba00825",
+    "parentSenseId": "kaikki:9c4158b95c3255fc5c",
+    "parentSourceHash": "3c52aad484487aaf100cf1ae35629faa89a68c362d7769255f621e97f61a3d72",
+    "sourcePage": "stock",
+    "revision": 92199099,
+    "sourceGloss": "## {{lb|en|geology}} A [[pipe]] (vertical cylinder of ore)",
+    "sense": {
+      "id": "wiktionary:restored:f79d2a2fe52e6f2ec0",
+      "pos": "noun",
+      "definition": "A pipe (vertical cylinder of ore)",
+      "example": "",
+      "register": "Geology",
+      "source": "English Wiktionary, restored submeaning",
+      "sourceUrl": "https://en.wiktionary.org/w/index.php?title=stock&oldid=92199099",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "English Wiktionary contributors"
+    }
   }
 ]

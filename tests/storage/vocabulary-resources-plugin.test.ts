@@ -1,5 +1,6 @@
 import { beforeAll, expect, test, vi } from 'vitest';
 import { buildVocabularyResources, vocabularyResourcesPlugin } from '../../scripts/vocabularyResources';
+import { onRequest } from '../../functions/vocabulary-resources/[[path]]';
 
 let currentOnly: ReturnType<typeof buildVocabularyResources>;
 
@@ -177,4 +178,66 @@ test('vocabularyResourcesPlugin build emits only current active packs (< 600) by
     if (prevEnv === undefined) delete process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY;
     else process.env.FIELDBOOK_INCLUDE_RESOURCE_HISTORY = prevEnv;
   }
+}, 30_000);
+
+test('Pages archives preserve exact public paths and bytes, including conditional and HEAD requests', async () => {
+  const first = '/vocabulary-resources/entries/0.ab0123456789abcd.json';
+  const second = '/vocabulary-resources/teaching/groups/6161-6262.ab123456789abcde.json';
+  const larger = '/vocabulary-resources/entries/1.ab23456789abcdef.json';
+  const firstText = '{"label":"词典 · Montréal"}\n';
+  const secondText = '{ "label": "second" }\n';
+  const build = () => {
+    const release = buildVocabularyResources(process.cwd(), { includeHistory: false });
+    release.resources.setBytes(first, Buffer.from(firstText));
+    release.resources.setBytes(second, Buffer.from(secondText));
+    release.resources.setBytes(larger, Buffer.alloc(256 * 1024 + 1, 32));
+    return release;
+  };
+  const assets = new Map<string, Buffer>();
+  vi.stubEnv('CF_PAGES', '1');
+  vi.stubEnv('FIELDBOOK_INCLUDE_RESOURCE_HISTORY', 'true');
+  try {
+    const plugin = vocabularyResourcesPlugin(process.cwd(), build);
+    (plugin.generateBundle as (this: { emitFile: (asset: { type: 'asset'; fileName: string; source: unknown }) => void }) => void).call({
+      emitFile({ fileName, source }) { if (Buffer.isBuffer(source)) assets.set('/' + fileName, source); },
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  for (const path of currentOnly.resources.keys()) expect(assets.has(path), path).toBe(true);
+  expect(assets.has(first)).toBe(false);
+  expect(assets.has(second)).toBe(false);
+  expect(assets.has(larger)).toBe(true);
+  expect(assets.has('/vocabulary-archive/ab.bin')).toBe(true);
+  const env = { ASSETS: { fetch: async (input: Request | string) => {
+    const req = new Request(input);
+    const { pathname, search } = new URL(req.url);
+    const asset = assets.get(pathname);
+    if (!asset) return new Response('<html>SPA</html>', { headers: { 'Content-Type': 'text/html' } });
+    expect(req.method).toBe('GET');
+    expect(search).toBe('');
+    for (const key of ['If-None-Match', 'Cookie', 'Range']) expect(req.headers.has(key)).toBe(false);
+    return new Response(new Uint8Array(asset), { headers: { 'Content-Type': 'application/octet-stream' } });
+  } } };
+  const fetchPack = (path: string, init?: RequestInit) => onRequest({
+    request: new Request('https://fieldbook.test' + path + '?reload=1', init), env,
+  });
+  expect(await (await fetchPack(first)).text()).toBe(firstText);
+  const response = await fetchPack(second, { headers: { Cookie: 'test=1', Range: 'bytes=1-4' } });
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(secondText);
+  expect(response.headers.get('Content-Type')).toContain('application/json');
+  expect(response.headers.get('Cache-Control')).toContain('immutable');
+  expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  const etag = response.headers.get('ETag');
+  expect(etag).toBe('"ab123456789abcde"');
+  const head = await fetchPack(second, { method: 'HEAD' });
+  expect(head.status).toBe(200);
+  expect(head.headers.get('ETag')).toBe(etag);
+  expect(head.body).toBeNull();
+  const cached = await fetchPack(second, { headers: { 'If-None-Match': 'W/' + etag } });
+  expect(cached.status).toBe(304);
+  expect(cached.body).toBeNull();
+  expect((await fetchPack(first.replace('/0.', '/1.'))).status).toBe(404);
+  expect((await fetchPack(first.replace('.ab', '.ee'))).status).toBe(404);
 }, 30_000);

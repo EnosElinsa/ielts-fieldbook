@@ -11,7 +11,7 @@ import { accountId } from "../../storage/remote";
 import { VocabularySenseContent } from "./VocabularySenseContent";
 import { SelectField } from '../../components/SelectField';
 import { vocabularyPartOfSpeech, vocabularySensePresentation } from '../../domain/vocabulary/dictionaryPresentation';
-import { getVocabularyLearningPriority, isVocabularyMeaningGroup, isVocabularySpellingReference, isVocabularyUsageReference, previousDictionaryExample } from '../../domain/vocabulary/readiness';
+import { getVocabularyLearningPriority, isVocabularyPracticeReference, previousDictionaryExample, vocabularyReferenceLabel } from '../../domain/vocabulary/readiness';
 import { getLoadedVocabularySenseDiagram, useVocabularySenseDiagramsLoaded } from '../../domain/vocabulary/senseDiagrams';
 import { VocabularyDiagramDisclosure } from './VocabularyDiagramDisclosure';
 import { practiceUrl } from "./vocabularyNavigation";
@@ -106,7 +106,7 @@ export function DictionarySenses({
   useEffect(() => {
     onSources?.(senses);
   }, [senses, onSources]);
-  const withNotes = senses.filter(sense => !getVocabularyLearningPriority(entry.id, sense) && !isVocabularyMeaningGroup(entry.id, sense) && !isVocabularyUsageReference(entry.id, sense) && !isVocabularySpellingReference(entry.id, sense) && sense.editorial && sense.collocations?.length && sense.distinctions?.length);
+  const withNotes = senses.filter(sense => !getVocabularyLearningPriority(entry.id, sense) && !isVocabularyPracticeReference(entry.id, sense) && sense.editorial && sense.collocations?.length && sense.distinctions?.length);
   const everyday = senses.filter(sense => getVocabularyLearningPriority(entry.id, sense) === 'general');
   const hasEverydayMeanings = [...loaded, ...excludeSenses].some(sense => getVocabularyLearningPriority(entry.id, sense) === 'general');
   const recommended = hasEverydayMeanings ? everyday : withNotes;
@@ -251,13 +251,14 @@ export function DictionarySenses({
             .map((sense) => {
               const diagram = diagramsLoaded ? getLoadedVocabularySenseDiagram({ entry, sense }) : undefined;
               const priority = getVocabularyLearningPriority(entry.id, sense);
+              const reference = vocabularyReferenceLabel(entry.id, sense);
               const priorityLabel = priority && priority !== 'general' ? { specialist: 'Specialist', historical: 'Historical', 'proper-name': 'Proper name' }[priority] : undefined;
               return (
               <section className="vocabulary-sense" key={sense.id}>
                 <div className="vocabulary-sense-head">
                   <h3>Meaning {meaningNumbers.get(sense.id)}</h3>
                   {priorityLabel ? <span className="pill">{priorityLabel}</span> : null}
-                  {isVocabularyMeaningGroup(entry.id, sense) ? <span className="pill">Meaning group</span> : isVocabularyUsageReference(entry.id, sense) ? <span className="pill">Usage reference</span> : isVocabularySpellingReference(entry.id, sense) ? <span className="pill">Spelling reference</span> : <button
+                  {reference ? <span className="pill">{reference}</span> : <button
                     type="button"
                     className="btn line"
                     disabled={saving !== null}
