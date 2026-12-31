@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import * as zlib from 'node:zlib';
+import { vocabularyArchivePath } from './vocabularyArchive.ts';
 import type { Plugin } from 'vite';
 import type { VocabularyTeachingData } from '../src/domain/vocabulary/runtimeData';
 import type { VocabularyEntry } from '../src/domain/vocabulary/types';
@@ -732,6 +733,40 @@ function buildResourceCatalog(source: Catalog, teaching: VocabularyTeachingData,
   return { manifest, resources, manifestUrl, previousManifestUrl, teachingIndex, teachingIndexUrl };
 }
 
+// Limit the number of Pages assets without changing the catalog or its URLs.
+// Current packs and all discovery files remain individual static assets.
+export function* pagesResourceFiles({ manifest, resources }: ReturnType<typeof buildVocabularyResources>): Generator<[string, Buffer]> {
+  const active = new Set([
+    ...Object.values(manifest.entryResources),
+    ...Object.values(manifest.entryTeachingResources),
+    ...manifest.units.flatMap(unit => [unit.resource, unit.teachingResource]),
+  ]);
+  const archives = new Map<string, { index: Record<string, [number, number]>; parts: Buffer[]; size: number }>();
+  for (const [url, bytes] of resources.byteEntries()) {
+    const path = !active.has(url) && bytes.length <= 256 * 1024 && vocabularyArchivePath(url);
+    if (!path) {
+      yield [url, bytes];
+      continue;
+    }
+    let group = archives.get(path);
+    if (!group) {
+      group = { index: {}, parts: [], size: 0 };
+      archives.set(path, group);
+    }
+    // Bound the memory needed for one historical lookup on the edge.
+    if (group.size + bytes.length > 4 * 1024 * 1024 || group.parts.length >= 64) {
+      yield [url, bytes];
+      continue;
+    }
+    group.index[url] = [group.size, bytes.length];
+    group.parts.push(bytes);
+    group.size += bytes.length;
+  }
+  for (const [url, { index, parts }] of archives) {
+    yield [url, Buffer.concat([Buffer.from(JSON.stringify(index) + '\n'), ...parts])];
+  }
+}
+
 export function vocabularyResourcesPlugin(
   root: string,
   buildResources: typeof buildVocabularyResources = buildVocabularyResources,
@@ -778,7 +813,10 @@ export function vocabularyResourcesPlugin(
     },
     generateBundle() {
       const current = ensure(shouldIncludeHistory());
-      for (const [url, source] of current.resources.byteEntries()) this.emitFile({ type: 'asset', fileName: url.slice(1), source });
+      const files = process.env.CF_PAGES === '1' && generatedIncludesHistory
+        ? pagesResourceFiles(current)
+        : current.resources.byteEntries();
+      for (const [url, source] of files) this.emitFile({ type: 'asset', fileName: url.slice(1), source });
       const headersPath = path.join(root, 'public/_headers');
       const existing = fs.existsSync(headersPath) ? fs.readFileSync(headersPath, 'utf8').trimEnd() + '\n\n' : '';
       this.emitFile({ type: 'asset', fileName: '_headers', source: existing + vocabularyResourceHeaders(current.manifestUrl, current.teachingIndexUrl, current.previousManifestUrl) });
